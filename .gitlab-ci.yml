@@ -5,12 +5,15 @@ stages: [build, smoke]
 variables:
   MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
   MAVEN_CLI_OPTS: "-B -s settings.xml"      # settings.xml points at the Nexus mirror
+  # The build downloads Node.js and npm packages. Set both to the Nexus addresses (not tested behind Nexus).
+  SMOKER_NODE_ROOT: "https://nodejs.org/dist/"
+  SMOKER_NPM_REGISTRY: "https://registry.npmjs.org/"
 
 build:
   stage: build
-  image: maven:3.9-eclipse-temurin-8       # from the Nexus Docker proxy
+  image: maven:3.9-eclipse-temurin-21      # from the Nexus Docker proxy; the image name is not tested
   script:
-    - mvn $MAVEN_CLI_OPTS package -DskipTests
+    - mvn $MAVEN_CLI_OPTS package -DskipTests -Dsmoker.node.downloadRoot=$SMOKER_NODE_ROOT -Dsmoker.npm.registry=$SMOKER_NPM_REGISTRY
   artifacts:
     paths:
       - smoker-agent/target/smoker-agent.jar

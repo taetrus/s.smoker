@@ -18,6 +18,10 @@
       <artifactId>smoker-core</artifactId>
     </dependency>
     <dependency>
+      <groupId>smoker</groupId>
+      <artifactId>smoker-ui</artifactId>
+    </dependency>
+    <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
     </dependency>

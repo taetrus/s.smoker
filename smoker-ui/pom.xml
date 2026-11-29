@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>smoker</groupId>
+    <artifactId>smoker-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>smoker-ui</artifactId>
+  <name>smoker-ui (web UI: static files below smoker/ui/static)</name>
+
+  <properties>
+    <!-- For a build behind Nexus, set both properties on the command line. -->
+    <smoker.node.downloadRoot>https://nodejs.org/dist/</smoker.node.downloadRoot>
+    <smoker.npm.registry>https://registry.npmjs.org/</smoker.npm.registry>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <configuration>
+          <installDirectory>target</installDirectory>
+          <workingDirectory>src/main/frontend</workingDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <id>install-node-and-npm</id>
+            <phase>generate-resources</phase>
+            <goals><goal>install-node-and-npm</goal></goals>
+            <configuration>
+              <nodeVersion>v26.13.1</nodeVersion>
+              <nodeDownloadRoot>${smoker.node.downloadRoot}</nodeDownloadRoot>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-ci</id>
+            <phase>generate-resources</phase>
+            <goals><goal>npm</goal></goals>
+            <configuration>
+              <arguments>ci</arguments>
+              <npmRegistryURL>${smoker.npm.registry}</npmRegistryURL>
+            </configuration>
+          </execution>
+          <execution>
+            <id>npm-run-build</id>
+            <phase>generate-resources</phase>
+            <goals><goal>npm</goal></goals>
+            <configuration>
+              <arguments>run build</arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

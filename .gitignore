@@ -5,3 +5,6 @@ smoker-out/
 .DS_Store
 .superpowers/
 .impeccable/hook.cache.json
+node_modules/
+node/
+*.tsbuildinfo

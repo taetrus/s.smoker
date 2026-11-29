@@ -6,6 +6,7 @@ application log, or the EDT misbehaves. Attaches with `-javaagent`, no app code 
 ```
 smoker-core   model (Scenario/Step/Action/Locator/Snapshot), diff, JSON, JUnit-XML + HTML reports — no Swing
 smoker-agent  -javaagent: recorder toolbar, semantic player, snapshot taker, log tailer, EDT watchdog   → smoker-agent.jar (shaded)
+smoker-ui     web UI (React, Vite): the built files are in smoker-cli.jar below smoker/ui/static   → smoker-ui.jar
 smoker-cli    launches the app with the agent, approves goldens, writes reports                           → smoker-cli.jar   (shaded)
 smoker-demo   tiny Swing app + scenarios for the self-test
 smoker-it     integration test: CLI + agent + demo app, full record-free cycle
@@ -14,11 +15,37 @@ smoker-it     integration test: CLI + agent + demo app, full record-free cycle
 ## Build
 
 ```bash
-mvn -B package                 # JDK 8–21; on JDK 9+ compiles with --release 8; runs the unit tests
+mvn -B package                 # Maven on JDK 17 or later; compiles with --release 8; runs the unit tests
 mvn -B verify                  # also runs the integration test in smoker-it (needs a display)
 mvn -B verify -Plocale-tr      # all tests in the Turkish locale (tr_TR)
 xvfb-run -a mvn -B verify      # Linux without a display
 ```
+
+Maven needs JDK 17 or later: `frontend-maven-plugin` 2.0.2 needs it.
+The Java code keeps source level 8, and the applications run on Java 8.
+The tests can use a JRE 8 with `-Djvm`, for example `-Djvm=/path/to/jre8/bin/java`.
+Build result: the build ran on JDK 27 (Homebrew) and on JDK 21 (Temurin) on macOS.
+On JDK 21 the build ran with `package -DskipTests`; the Java tests did not run there.
+
+The module `smoker-ui` builds the web UI.
+The build downloads Node.js v26.13.1 into `smoker-ui/target/node`, runs `npm ci`, and runs `npm run build`.
+`npm run build` runs the type check, the Vitest tests and the Vite build.
+The Vitest tests need no network.
+Vite writes the files to `smoker-ui/target/classes/smoker/ui/static`.
+The shade step copies them to `smoker-cli.jar`. `smoker-agent.jar` has none.
+The first build needs the network for Node.js, for npm and for the Maven plugin.
+Two properties set the addresses for a build behind Nexus:
+
+```bash
+mvn -B package -Dsmoker.node.downloadRoot=https://nexus.example/repository/nodejs-dist/ \
+               -Dsmoker.npm.registry=https://nexus.example/repository/npm-group/
+```
+
+The defaults are `https://nodejs.org/dist/` and `https://registry.npmjs.org/`.
+Not tested: a build behind Nexus, a build on Windows.
+npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
+For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
+It proxies `/api` to `http://127.0.0.1:8765`.
 
 The integration test runs `run`, `approve`, `run`, `run` on `smoker-demo/scenarios` and `run` on
 `smoker-demo/scenarios-failing`. It expects NO_GOLDEN, PASS, FAIL with `CHANGED …#demo.lang`, ERROR for `empty-name` and HANG.
