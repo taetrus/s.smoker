@@ -1,20 +1,20 @@
-# Windows builds of s.smoker on a self-hosted runner (development aid; the corporate pipeline is .gitlab-ci.yml, WP-07).
+# Windows builds of s.smoker on GitHub-hosted runners (development aid; the corporate pipeline is .gitlab-ci.yml, WP-07).
 #
-# The runner must run in a logged-in desktop session (start it with run.cmd, not as a service):
-# SelfTestIT and the window tests open real Swing windows. Do not type on the runner PC while a job runs:
-# the demo windows take the focus, and a key press changes a text field.
-#
-# Never use this runner with a public repository: a pull request can run any code on it.
+# The repository is public: do not add a self-hosted runner. A pull request can run any code on it.
+# A push to a branch hosted-check/** runs the builds without a pull request.
 
 name: windows
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'hosted-check/**']
     paths-ignore: ['**.md']   # a change to documentation only does not need the three builds
   pull_request:
     paths-ignore: ['**.md']
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -23,31 +23,29 @@ concurrency:
 jobs:
   build:
     name: windows (${{ matrix.build }})
-    runs-on: [self-hosted, Windows]
+    runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 1          # one desktop: the jobs must not open demo windows at the same time
       matrix:
         build: [default, locale-tr, locale-tr-jre8]
-    env:
-      # The test JVM of the third build. Set the repository variable JRE8_JAVA if the path is different.
-      JRE8_JAVA: ${{ vars.JRE8_JAVA || 'C:\Program Files\Java\jdk1.8.0_341\bin\java.exe' }}
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            21
+
       - name: mvn verify (${{ matrix.build }})
-        shell: powershell
+        shell: bash
         run: |
-          $mvnArgs = @('-B', 'verify')
-          if ('${{ matrix.build }}' -ne 'default') { $mvnArgs += '-Plocale-tr' }
-          if ('${{ matrix.build }}' -eq 'locale-tr-jre8') {
-            if (-not (Test-Path $env:JRE8_JAVA)) { throw "JRE 8 not found: $env:JRE8_JAVA" }
-            $mvnArgs += "-Djvm=$env:JRE8_JAVA"
-          }
-          Write-Host "mvn $($mvnArgs -join ' ')"
-          mvn @mvnArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          args=(-B -ntp verify)
+          if [ "${{ matrix.build }}" != default ]; then args+=(-Plocale-tr); fi
+          if [ "${{ matrix.build }}" = locale-tr-jre8 ]; then args+=("-Djvm=$JAVA_HOME_8_X64/bin/java.exe"); fi
+          mvn "${args[@]}"
 
       - name: Keep the test reports
         if: failure()

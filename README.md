@@ -862,14 +862,8 @@ The next scenario starts a fresh JVM.
 See `.gitlab-ci.yml`. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
 logged-in-user process (not a service in Session 0) for screenshots; semantic replay itself works without focus.
 
-For development, `.github/workflows/windows.yml` runs the three Windows builds (default, `-Plocale-tr`, tr_TR with
-JRE 8) on each pull request and each push to `master`, except when the change has only Markdown files (`*.md`). It uses a self-hosted runner on a Windows PC:
+For development, `.github/workflows/windows.yml` runs three Windows builds on GitHub-hosted runners: default and
+`-Plocale-tr` on JDK 21, and tr_TR with JRE 8. They run on each pull request, each push to `master` and each push to a
+branch `hosted-check/**`, except when the change has only Markdown files (`*.md`).
 
-1. On GitHub, open Settings > Actions > Runners > New self-hosted runner. Select Windows and do the steps that GitHub shows.
-2. When `config.cmd` asks to run the runner as a service, answer no. Start the runner with `run.cmd` in your desktop session.
-3. If JRE 8 is not at `C:\Program Files\Java\jdk1.8.0_341`, set the repository variable `JRE8_JAVA` to its `java.exe`.
-
-Do not type on the runner PC while a job runs. The jobs run one at a time.
-
-`.github/workflows/hosted-check.yml` runs all tests on a GitHub-hosted Windows runner with JRE 8 (default locale and
-`-Plocale-tr`) for each push to a branch `hosted-check/**`. It does not use the self-hosted runner.
+Do not add a self-hosted runner while the repository is public: a pull request can run any code on it.

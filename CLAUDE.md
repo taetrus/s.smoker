@@ -82,8 +82,10 @@ after every change to `smoker-agent` or `smoker-core`.
 
 - Branch `hosted-check/recorder-bugs`: the recorder toolbar takes no focus (F-25), and a click on a table header records
   its column (F-26). The README sections "Recorder toolbar" and "Table header" describe them.
-- `.github/workflows/hosted-check.yml` runs the tests on GitHub-hosted Windows with JRE 8 (push to `hosted-check/**`).
-- Tests on that workflow (both builds): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
+- The self-hosted runner `CARLOSCARMEN` is removed: the repository is public. `.github/workflows/windows.yml` uses
+  GitHub-hosted runners (JDK 21 and JRE 8); a push to `hosted-check/**` runs it without a pull request.
+  `pilot-check.yml` is removed: a hosted runner has no `p2.product`. Checks on `p2.product` run by hand on the Windows PC.
+- Tests on GitHub-hosted Windows with JRE 8 (default and `-Plocale-tr`): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
 - Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
 
 ## State on 2026-11-25 (WP-07)
@@ -145,12 +147,8 @@ after every change to `smoker-agent` or `smoker-core`.
 - The record log and `app-output.log` are in the console charset of the application (Cp1252 on Windows), not UTF-8.
   PR #8 (merged 2026-11-19) makes the `[smoker]` texts ASCII and documents this in `README.md`.
   Windows record session: the record log has no non-ASCII byte (PR #8 comment).
-- Windows CI (PR #9, merged 2026-11-19): `.github/workflows/windows.yml` runs the three Windows builds on each pull
-  request and each push to `master`, except for a change to `*.md` files only. Self-hosted runner `CARLOSCARMEN` in `D:\Dev\actions-runner` on the Windows PC
-  (outside the repository; not a service). Start it with `run.cmd` in the desktop session. When it is offline, the
-  checks wait in the queue. Do not type on the PC while a job runs. Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning).
-  `.github/workflows/pilot-check.yml` runs checks on `p2.product` through the same runner: push a branch `pilot-check/**`,
-  then read the summary in the log or the artifact `stop-check` (`gh run download`).
+- Windows CI (PR #9, merged 2026-11-19): `.github/workflows/windows.yml`. It used a self-hosted runner until 2026-11-29 (see above).
+  Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning).
 - Pilot goldens approved again on Windows on 2026-11-16 (`docs/wp-01-handoff.md` section 5).
 - Decision 6 (2026-11-15): test reports go into `docs/` on GitHub, not Confluence.
 - Open findings: F-02 fixed in the tool, untested on a product with the simulator. F-08, F-09, F-22, F-24 are closed (WP-04).
