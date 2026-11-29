@@ -142,6 +142,7 @@ public final class Main {
         Files.createDirectories(out);
         List<RunResult> results = new ArrayList<RunResult>();
         List<String> keys = new ArrayList<String>();
+        List<String> dirs = new ArrayList<String>();
         int failures = 0;
         for (int index = 0; index < scenarios.size(); index++) {
             Path sc = scenarios.get(index);
@@ -164,6 +165,7 @@ public final class Main {
             RunResult r = resultOf(runDir, name, sc, exit, budgetMs, "app-output.log");
             r.label = label;
             keys.add(name);
+            dirs.add(Files.isDirectory(runDir) ? name : null);
             // make screenshot paths relative to the report
             for (RunResult.StepResult s : r.steps) if (s.screenshot != null) s.screenshot = name + "/" + s.screenshot;
             results.add(r);
@@ -173,7 +175,7 @@ public final class Main {
         }
         JUnitXmlWriter.write(out.resolve("junit.xml"), results);
         HtmlReportWriter.write(out.resolve("report.html"), results);
-        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, results));
+        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, dirs, results));
         System.out.println("\n" + results.size() + " scenario(s), " + failures + " failed. Report: " + out.resolve("report.html"));
         return failures == 0 ? 0 : 1;
     }

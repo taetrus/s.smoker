@@ -725,6 +725,8 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar
 - `run` writes `<out>/job-result.json` when it writes `report.html`. The file has the label, the times, the Java
   version, the operating system and, for each scenario, the key, the name, the status and the steps.
   The `key` of a scenario is its file name without the extension (in suite mode: the name in the suite).
+  The optional field `dir` of a scenario names its result folder in `<out>`, for example `orders` or `orders.shared`
+  (suite mode, second attempt). It is absent when the folder does not exist, for example for `(application start)`.
   The matrix report reads this file.
 
 `report --merge` joins the `job-result.json` files of several jobs into one page:

@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** {@code run --suite} (WP-05, F-03, F-04, R-36, R-37). */
@@ -221,6 +222,9 @@ public class SuiteRunnerTest {
         assertEquals("Scenario b", j.scenarios.get(1).name);
         assertEquals(RunResult.Status.PASS, j.scenarios.get(1).status);
         assertEquals("failed in a shared JVM, passed in a new JVM", j.scenarios.get(1).note);
+        assertEquals("a", j.scenarios.get(0).dir);
+        // the verdict is the pass of the new JVM; b.shared holds the failed first attempt
+        assertEquals("b", j.scenarios.get(1).dir);
     }
 
     private Path suiteWithApp(String appArgs, String extra) throws Exception {
@@ -245,6 +249,8 @@ public class SuiteRunnerTest {
         assertEquals("a", j.scenarios.get(0).key);
         assertEquals("(application start)", j.scenarios.get(1).key);
         assertEquals(RunResult.Status.ERROR, j.scenarios.get(1).status);
+        assertEquals(Files.isDirectory(out.resolve("a")) ? "a" : null, j.scenarios.get(0).dir);
+        assertNull(j.scenarios.get(1).dir);
         String report = new String(Files.readAllBytes(out.resolve("report.html")), StandardCharsets.UTF_8);
         assertTrue(report, report.contains("not run: the application did not start 3 times"));
         assertTrue(Files.exists(out.resolve("agent-3.cfg")));

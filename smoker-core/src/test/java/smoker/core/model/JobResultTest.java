@@ -97,4 +97,36 @@ public class JobResultTest {
         JobResult old = Json.read(f, JobResult.class);
         assertTrue(old.scenarios.get(0).warnings.isEmpty());
     }
+
+    @Test
+    public void dirIsWrittenOnlyWhenGiven() throws Exception {
+        JobResult j = JobResult.of("a", Arrays.asList("x", "y"), Arrays.asList("x.shared", (String) null),
+                Arrays.asList(orders(), hang()));
+        assertEquals("x.shared", j.scenarios.get(0).dir);
+        assertNull(j.scenarios.get(1).dir);
+        assertEquals(1, j.version);
+        Path f = tmp.getRoot().toPath().resolve(JobResult.FILE);
+        Json.write(f, j);
+        String text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+        assertTrue(text, text.contains("\"dir\": \"x.shared\""));
+        assertEquals(1, text.split("\"dir\"", -1).length - 1);
+        JobResult back = Json.read(f, JobResult.class);
+        assertEquals("x.shared", back.scenarios.get(0).dir);
+        assertNull(back.scenarios.get(1).dir);
+        assertEquals(1, back.version);
+    }
+
+    @Test
+    public void oldFileWithoutDirIsRead() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve(JobResult.FILE);
+        Files.write(f, "{\"version\":1,\"scenarios\":[{\"key\":\"a\",\"name\":\"A\",\"status\":\"PASS\"}]}"
+                .getBytes(StandardCharsets.UTF_8));
+        assertNull(Json.read(f, JobResult.class).scenarios.get(0).dir);
+    }
+
+    @Test
+    public void threeParameterOfGivesNoDir() {
+        JobResult j = JobResult.of("a", Arrays.asList("orders"), Arrays.asList(orders()));
+        assertNull(j.scenarios.get(0).dir);
+    }
 }

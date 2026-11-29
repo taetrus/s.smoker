@@ -21,6 +21,8 @@ public class JobResult {
     public static class Scenario {
         /** File name of the scenario without the extension: the name of the result folder. Unique in a job. */
         public String key;
+        /** Name of the result folder in {@code <out>}, for example {@code orders} or {@code orders.shared}. Null when no folder exists. */
+        public String dir;
         /** {@code scenarioName} of the result, as {@code report.html} shows it. */
         public String name;
         public RunResult.Status status;
@@ -46,6 +48,13 @@ public class JobResult {
      * @param keys {@code keys.get(i)} is the key of {@code verdicts.get(i)}
      */
     public static JobResult of(String label, List<String> keys, List<RunResult> verdicts) {
+        return of(label, keys, null, verdicts);
+    }
+
+    /**
+     * @param dirs {@code dirs.get(i)} is the result folder of {@code verdicts.get(i)}, or null; the list can be null
+     */
+    public static JobResult of(String label, List<String> keys, List<String> dirs, List<RunResult> verdicts) {
         JobResult j = new JobResult();
         j.label = label;
         for (int i = 0; i < verdicts.size(); i++) {
@@ -59,6 +68,7 @@ public class JobResult {
             if (j.lookAndFeel == null) j.lookAndFeel = r.lookAndFeel;
             Scenario s = new Scenario();
             s.key = keys.get(i);
+            s.dir = dirs == null ? null : dirs.get(i);
             s.name = r.scenarioName;
             s.status = r.status;
             s.note = r.note;
