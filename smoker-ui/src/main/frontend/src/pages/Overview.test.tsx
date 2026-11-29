@@ -33,7 +33,8 @@ test('sayPlainWhenNothingIsOpen', async () => {
   await screen.findByRole('heading', { name: 'Overview' })
   expect(screen.getByText('No run yet')).toBeInTheDocument()
   expect(screen.getByText('12 scenarios. Each has a golden.')).toBeInTheDocument()
-  expect(screen.getByText('Each component has a name.')).toBeInTheDocument()
+  expect(screen.getByText('No component without a name found.')).toBeInTheDocument()
+  expect(screen.queryByText(/Each component has a name/)).toBeNull()
 })
 
 test('aSessionWithoutScenarioSaysSo', async () => {

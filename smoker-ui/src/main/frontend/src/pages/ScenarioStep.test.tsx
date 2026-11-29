@@ -134,3 +134,22 @@ test('aChangeOfTheQueryLoadsNothing', async () => {
   await router.navigate('/sessions/s/scenarios/orders-create/s004?x=1')
   expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('/steps/')).length).toBe(calls)
 })
+
+test('theKeyApplicationStartReachesTheApiOnceEncoded', async () => {
+  step({ changes: [changed], history: [{ runId: 'r1', startedAt: longAgo, status: 'PASS' }] }, '?tab=history', '(application start)', 'startup')
+  const row = await screen.findByRole('link', { name: /Jan 2024/ })
+  expect(row).toHaveAttribute('href', '/sessions/s/runs/r1/(application%20start)/startup')
+})
+
+test('aHistoryWithANotInThisRunRowHasAWideStatusColumn', async () => {
+  // "Not in this run" is wider than the 96 px status column and would run into the time.
+  step({ history }, '?tab=history')
+  await screen.findAllByRole('link', { name: /Jan 2024/ })
+  expect(document.querySelector('ul.rows')).toHaveClass('rows--wide')
+})
+
+test('aHistoryWithoutANotInThisRunRowKeepsTheNormalColumn', async () => {
+  step({ history: history.slice(0, 2) }, '?tab=history')
+  await screen.findAllByRole('link', { name: /Jan 2024/ })
+  expect(document.querySelector('ul.rows')).not.toHaveClass('rows--wide')
+})

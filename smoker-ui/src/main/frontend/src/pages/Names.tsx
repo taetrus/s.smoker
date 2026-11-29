@@ -9,8 +9,18 @@ import { useSession } from './SessionLayout.tsx'
 /** The component: the field, else the text, else the label. */
 const componentOf = (e: LintRow) => e.field || e.text || e.label || e.type || e.runtimeClass || 'No field, text or label'
 
-/** The text of a password field never shows, not even from a file that holds it. */
 const isPassword = (e: LintRow) => /password/i.test(`${e.type ?? ''} ${e.runtimeClass ?? ''}`)
+
+/**
+ * The text of a password field shows nowhere (F-19), not even from a file that holds it. A proposed name or a
+ * generated name that comes from the text (source `text`) is the text again, so it does not show either.
+ * All parts of a row read this entry, not the one from the server.
+ */
+function safe(e: LintRow): LintRow {
+  if (!isPassword(e)) return e
+  const fromText = e.source === 'text'
+  return { ...e, text: undefined, proposedName: fromText ? undefined : e.proposedName, autoName: fromText ? undefined : e.autoName }
+}
 
 const fieldsOf = (e: LintRow): [string, string | undefined][] => [
   ['Window', e.window],
@@ -18,7 +28,7 @@ const fieldsOf = (e: LintRow): [string, string | undefined][] => [
   ['Declaring class', e.declaringClass],
   ['Field', e.field],
   ['Type', e.type],
-  ['Text', isPassword(e) ? undefined : e.text],
+  ['Text', e.text],
   ['Label', e.label],
   ['Generated name', e.autoName],
   ['Proposed name', e.proposedName],
@@ -42,7 +52,8 @@ function Facts({ names }: { names: Names }) {
   )
 }
 
-function Entry({ entry, baseline }: { entry: LintRow; baseline: boolean }) {
+function Entry({ item, baseline }: { item: LintRow; baseline: boolean }) {
+  const entry = safe(item)
   const fields = fieldsOf(entry).filter((f): f is [string, string] => f[1] !== undefined && f[1] !== '')
   return (
     <li>
@@ -83,7 +94,7 @@ export function NamesPage() {
           <Facts names={names} />
           <ul className="nrows">
             {names.entries.map((entry, index) => (
-              <Entry key={index} entry={entry} baseline={names.baseline.present} />
+              <Entry key={index} item={entry} baseline={names.baseline.present} />
             ))}
           </ul>
           <p className="names-download">

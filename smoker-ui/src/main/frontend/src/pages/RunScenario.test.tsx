@@ -25,9 +25,9 @@ test('stepsAreInGroupsAndKeepTheSequence', async () => {
   })
   await screen.findByRole('heading', { level: 1, name: /orders-create/ })
   const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-  expect(headings).toEqual(['Without a group', 'Form', 'Without a group', 'Table', 'Form'])
+  expect(headings).toEqual(['Form', 'Form', 'Table', 'Form'])
   const lists = screen.getAllByRole('list').filter((l) => l.querySelector('a[href*="/s0"]'))
-  expect(lists.map((l) => within(l).getAllByRole('link').length)).toEqual([1, 2, 1, 1, 1])
+  expect(lists.map((l) => within(l).getAllByRole('link').length)).toEqual([1, 1, 2, 1, 1])
   expect(screen.getAllByRole('link', { name: /s00/ })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create/s001`)
 })
 

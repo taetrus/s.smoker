@@ -121,3 +121,51 @@ test('aRowWithoutAProposalSaysSo', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Names' })
   expect(within(summaryOf(screen.getByRole('group'))).getByText('No proposal')).toBeInTheDocument()
 })
+
+const password = (extra: Partial<LintRow>) => row({ runtimeClass: 'javax.swing.JPasswordField', type: 'JPasswordField', text: 'hunter2', ...extra })
+
+test.each([
+  ['a label', { label: 'Password' }],
+  ['no label', {}],
+])('thePasswordTextShowsNowhereForAnEntryWithoutAFieldAnd %s', async (_name, extra) => {
+  names([password({ ...extra, proposedName: 'hunter2', autoName: 'hunter2', source: 'text' })])
+  await screen.findByRole('heading', { level: 1, name: 'Names' })
+  const group = screen.getByRole('group')
+  await userEvent.click(summaryOf(group))
+  expect(document.body.textContent).not.toContain('hunter2')
+  expect(document.body.innerHTML).not.toContain('hunter2')
+  const shown = within(summaryOf(group)).getByText('Password', { exact: false })
+  expect(shown).toBeInTheDocument()
+})
+
+test('aPasswordEntryWithoutFieldTextOrLabelShowsItsTypeAndNoText', async () => {
+  names([password({})])
+  await screen.findByRole('heading', { level: 1, name: 'Names' })
+  expect(within(summaryOf(screen.getByRole('group'))).getByText('JPasswordField')).toBeInTheDocument()
+  expect(document.body.innerHTML).not.toContain('hunter2')
+})
+
+test('aProposalThatDoesNotComeFromTheTextOfAPasswordStaysVisible', async () => {
+  names([password({ field: 'pw', proposedName: 'login.pw', source: 'field' })])
+  await screen.findByRole('heading', { level: 1, name: 'Names' })
+  expect(within(summaryOf(screen.getByRole('group'))).getByText('login.pw')).toBeInTheDocument()
+  expect(document.body.innerHTML).not.toContain('hunter2')
+})
+
+test('anEntryWithoutFieldTextAndLabelShowsItsTypeOrAPlainSentence', async () => {
+  names([row({ type: 'JButton' }), row({ proposedName: 'x.y' })])
+  await screen.findByRole('heading', { level: 1, name: 'Names' })
+  const [first, second] = screen.getAllByRole('group').map(summaryOf)
+  expect(within(first).getByText('JButton')).toBeInTheDocument()
+  expect(within(second).getByText('No field, text or label')).toBeInTheDocument()
+})
+
+test('aTextOf2000CharactersWrapsAndCrashesNothing', async () => {
+  const long = 'abcdefghij'.repeat(200)
+  names([row({ text: long })])
+  await screen.findByRole('heading', { level: 1, name: 'Names' })
+  const group = screen.getByRole('group')
+  expect(within(summaryOf(group)).getByText(long)).toHaveClass('nrow__component')
+  await userEvent.click(summaryOf(group))
+  expect(within(group).getAllByText(long).length).toBeGreaterThan(0)
+})

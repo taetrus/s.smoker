@@ -86,7 +86,7 @@ export function OverviewPage() {
           <p>
             {names.unnamed > 0
               ? `${names.unnamed} without a name${names.newCount > 0 ? `, ${names.newCount} new since the baseline` : ''}`
-              : 'Each component has a name.'}
+              : 'No component without a name found.'}
           </p>
         </Block>
       </div>

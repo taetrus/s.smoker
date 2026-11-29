@@ -9,12 +9,14 @@
 .crumbs [aria-current] { color: var(--text); padding: var(--sp-1); } /* same 4 px as a link, so each arrow has equal space on both sides */
 .crumbs .back { display: none; }
 
-.sessiontabs { display: flex; gap: var(--sp-4); padding: 0 var(--sp-4); background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.sessiontabs { display: flex; gap: var(--sp-2); padding: 0 var(--sp-4); background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
 /* overflow-x also clips vertically: the focus ring of a tab is drawn inside its box (offset -2px), so nothing is cut. */
-.sessiontabs a { padding: var(--sp-3) var(--sp-2); color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.sessiontabs a { position: relative; padding: var(--sp-3) var(--sp-2) 10px; color: var(--muted); white-space: nowrap; }
+/* The padding keeps the focus ring off the text; the indicator is as wide as the text (mockup), with 24 px between two tabs. */
+.sessiontabs a[aria-current]::after, .tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: 0; height: 2px; background: var(--accent); }
 .sessiontabs a:focus-visible, .tabs button:focus-visible, .row:focus-visible, details.fold > summary:focus-visible { outline-offset: -2px; }
 .sessiontabs a:hover { color: var(--text); }
-.sessiontabs a[aria-current] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.sessiontabs a[aria-current] { color: var(--text); font-weight: 600; }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: var(--sp-1) var(--sp-3); border: 1px solid transparent; border-radius: var(--radius-control);
@@ -37,7 +39,8 @@
 /* lists of rows */
 .group { font-size: var(--fs-13); font-weight: 600; color: var(--muted); margin: var(--sp-6) 0 var(--sp-1); }
 .rows { border-top: 1px solid var(--border); }
-.row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 16px; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3);
+.rows--wide { --status-col: 144px; }
+.row { display: grid; grid-template-columns: var(--status-col, 96px) minmax(0, 1fr) auto 16px; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3);
        border-bottom: 1px solid var(--border); transition: background-color var(--ease); }
 .row:hover { background: var(--sunken); }
 .row--plain { grid-template-columns: minmax(0, 1fr) auto 16px; }
@@ -63,10 +66,10 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
 .fold__list .row--plain { padding-left: calc(var(--sp-3) + 96px + var(--sp-3)); }
 
 /* tabs of one page */
-.tabs { display: flex; gap: var(--sp-4); margin: var(--sp-6) calc(-1 * var(--sp-2)) var(--sp-5); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tabs button { padding: var(--sp-2); background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tabs { display: flex; gap: var(--sp-2); margin: var(--sp-6) calc(-1 * var(--sp-2)) var(--sp-5); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs button { position: relative; padding: var(--sp-2); background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
 
 /* a slow navigation: the page stays, dimmed, with a thin line at the top */
 .shell[aria-busy="true"] { opacity: 0.6; transition: opacity var(--ease); }
@@ -93,7 +96,7 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
   .sessiontabs { padding: 0 var(--sp-4); }
   .crumbs li { display: none; }
   .crumbs li.back { display: flex; }
-  .row { grid-template-columns: 96px minmax(0, 1fr) 16px; }
+  .row { grid-template-columns: var(--status-col, 96px) minmax(0, 1fr) 16px; }
   .row .fact { grid-column: 2; grid-row: 2; }
   .row .fact:empty { display: none; }
   .row > svg { grid-column: 3; grid-row: 1; }

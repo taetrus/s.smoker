@@ -23,7 +23,7 @@ function History({ step, id, scenario }: { step: ScenarioStep; id: string; scena
   if (step.history.length === 0) return <p className="hint">No run has kept this step yet.</p>
   const now = Date.now()
   return (
-    <Rows boxed>
+    <Rows boxed wide={step.history.some((h) => h.status === 'NONE')}>
       {step.history.map((h) => (
         <RowLink
           key={h.runId}

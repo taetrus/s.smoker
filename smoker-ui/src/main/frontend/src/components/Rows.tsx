@@ -3,9 +3,10 @@ import { Link } from 'react-router'
 import { Icon } from './Icon.tsx'
 import { isFailing, Status, type StatusValue } from './Status.tsx'
 
-/** A list of rows. Its children are `RowLink` or `Fold`, and each makes one `li`. */
-export function Rows({ boxed, children }: { boxed?: boolean; children: ReactNode }) {
-  return <ul className={boxed ? 'rows rows--boxed' : 'rows'}>{children}</ul>
+/** A list of rows. `wide` makes the status column wider, for a long status word. Its children are `RowLink` or `Fold`, and each makes one `li`. */
+export function Rows({ boxed, wide, children }: { boxed?: boolean; wide?: boolean; children: ReactNode }) {
+  const classes = ['rows', boxed ? 'rows--boxed' : '', wide ? 'rows--wide' : ''].filter(Boolean).join(' ')
+  return <ul className={classes}>{children}</ul>
 }
 
 /** A row: a status, a name with an optional second line, one fact, and an arrow. */

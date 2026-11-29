@@ -59,3 +59,8 @@ test('aFailedLoadKeepsTheTabs', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('scenarios: folder unreadable')
   expect(screen.getByRole('navigation', { name: 'p2.product' })).toBeInTheDocument()
 })
+
+test('theKeyApplicationStartIsEncodedInTheLink', async () => {
+  scenarios([scenario({ key: '(application start)', name: 'start' })])
+  expect(await screen.findByRole('link', { name: /start/ })).toHaveAttribute('href', '/sessions/s/scenarios/(application%20start)')
+})
