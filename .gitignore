@@ -3,3 +3,5 @@ target/
 *.record.log
 smoker-out/
 .DS_Store
+.superpowers/
+.impeccable/hook.cache.json

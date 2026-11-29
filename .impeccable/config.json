@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "repeated-container-text",
+        "value": "*",
+        "files": [
+          "docs/superpowers/specs/2026-11-29-wp-10-web-ui-mockup.html"
+        ],
+        "createdAt": "2026-11-29T20:02:52.978Z",
+        "reason": "model decided: the file is a mockup sheet; 'New session' repeats in the sheet of button states and 'Passed' is the status column of row lists"
+      }
+    ]
+  }
+}

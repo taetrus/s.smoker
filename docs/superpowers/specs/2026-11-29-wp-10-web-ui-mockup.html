@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s.smoker web UI: chosen design (WP-10)</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#fafafa; --surface:#ffffff; --sunken:#f2f2f2; --border:#e4e4e4; --border-strong:#c9c9c9;
+    --text:#171717; --muted:#5f5f5f; --accent:#1d4ed8; --on-accent:#ffffff; --accent-tint:#dbe6ff;
+    --fail-bg:#fdeceb; --fail-fg:#a3210f; --fail-border:#efb3ab;
+    --warn-bg:#fdf1dc; --warn-fg:#7d4508; --warn-border:#e6c58a;
+    --idle-bg:#efefef; --idle-fg:#525252; --idle-border:#d6d6d6;
+    --pass-fg:#17703a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#141414; --surface:#1c1c1c; --sunken:#242424; --border:#2e2e2e; --border-strong:#4a4a4a;
+      --text:#ededed; --muted:#a6a6a6; --accent:#8fb6ff; --on-accent:#0b1b3a; --accent-tint:#1f3566;
+      --fail-bg:#3a1613; --fail-fg:#ffb3a7; --fail-border:#7d3027;
+      --warn-bg:#382a0e; --warn-fg:#f3c57c; --warn-border:#6e5320;
+      --idle-bg:#262626; --idle-fg:#b8b8b8; --idle-border:#3d3d3d;
+      --pass-fg:#7fd69c;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { font-size: 16px; }
+  body { margin:0; background:var(--bg); color:var(--text); font:0.875rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+         font-variant-numeric: tabular-nums; -webkit-text-size-adjust:100%; }
+  ::selection { background:var(--accent-tint); color:var(--text); }
+  :focus-visible, .is-focus { outline:2px solid var(--accent); outline-offset:2px; }
+  a { color:inherit; text-decoration:none; }
+  a.link { color:var(--accent); text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+  h1, h2, h3, h4, p, ul, ol, dl, dd { margin:0; padding:0; }
+  ul, ol { list-style:none; }
+  svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  .mono { font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace; font-size:0.8125rem; }
+  .muted { color:var(--muted); }
+
+  /* the document around the mock pages */
+  .doc { max-width:920px; margin:0 auto; padding:40px 24px 80px; }
+  .doc > h1 { font-size:1.375rem; line-height:1.3; font-weight:600; letter-spacing:-0.01em; }
+  .doc > p { color:var(--muted); max-width:70ch; margin-top:8px; }
+  .doc > h2 { font-size:0.9375rem; font-weight:600; margin:48px 0 4px; }
+  .doc > h2 + p { margin:0 0 12px; }
+  .frame { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--bg); }
+
+  /* application chrome */
+  .topbar { display:flex; align-items:center; gap:16px; min-height:52px; padding:8px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
+  .brand { font-weight:600; border-radius:4px; }
+  .crumbs ol { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+  .crumbs li { display:flex; align-items:center; gap:4px; color:var(--muted); }
+  .crumbs a { padding:4px 2px; border-radius:4px; }
+  .crumbs a:hover { color:var(--text); }
+  .crumbs [aria-current] { color:var(--text); }
+  .crumbs .back { display:none; }
+  .grow { flex:1; }
+  .btn { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 12px; border:1px solid transparent; border-radius:6px;
+         font:inherit; font-weight:500; cursor:pointer; transition:background-color .15s ease-out, border-color .15s ease-out; }
+  .btn--primary { background:var(--accent); color:var(--on-accent); }
+  .btn--primary:hover, .btn--primary.is-hover { background:color-mix(in srgb, var(--accent) 86%, var(--text)); }
+  .btn--plain { background:var(--surface); color:var(--text); border-color:var(--border-strong); }
+  .btn--plain:hover { background:var(--sunken); }
+  .btn[disabled] { background:var(--sunken); color:var(--muted); border-color:var(--border); cursor:not-allowed; }
+  .sessiontabs { display:flex; gap:24px; padding:0 24px; background:var(--surface); border-bottom:1px solid var(--border); overflow-x:auto; }
+  .sessiontabs a { padding:12px 0 10px; color:var(--muted); border-bottom:2px solid transparent; white-space:nowrap; }
+  .sessiontabs a:hover { color:var(--text); }
+  .sessiontabs a[aria-current] { color:var(--text); font-weight:600; border-bottom-color:var(--accent); }
+  .page { padding:32px; max-width:880px; }
+  .title { font-size:1.25rem; line-height:1.3; font-weight:600; letter-spacing:-0.01em; display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  .meta { color:var(--muted); margin-top:4px; }
+
+  /* status: a mark and a word, never color alone */
+  .status { display:inline-flex; align-items:center; gap:6px; font-size:0.8125rem; font-weight:500; white-space:nowrap; }
+  .status--pass { color:var(--muted); padding:1px 0; border:1px solid transparent; } .status--pass svg { color:var(--pass-fg); }
+  .status--fail, .status--warn, .status--idle { padding:1px 8px 1px 6px; border:1px solid; border-radius:4px; }
+  .status--fail { background:var(--fail-bg); color:var(--fail-fg); border-color:var(--fail-border); }
+  .status--warn { background:var(--warn-bg); color:var(--warn-fg); border-color:var(--warn-border); }
+  .status--idle { background:var(--idle-bg); color:var(--idle-fg); border-color:var(--idle-border); }
+
+  /* session cards */
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:16px; }
+  .cards > li { display:grid; }
+  .card { display:block; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:16px;
+          transition:border-color .15s ease-out, background-color .15s ease-out; }
+  .card:hover { border-color:var(--border-strong); }
+  .card--fail { border-color:var(--fail-border); }
+  .card h3 { font-size:1rem; font-weight:600; margin-bottom:8px; }
+  .card .line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .card .why { color:var(--muted); margin-top:8px; }
+
+  /* lists of rows */
+  .group { font-size:0.8125rem; font-weight:600; color:var(--muted); margin:24px 0 4px; }
+  .rows { border-top:1px solid var(--border); }
+  .row { display:grid; grid-template-columns:96px minmax(0,1fr) auto 16px; align-items:center; gap:12px; min-height:44px; padding:8px 12px;
+         border-bottom:1px solid var(--border); transition:background-color .15s ease-out; }
+  .row:hover, .row.is-hover { background:var(--sunken); }
+  .row--fail { background:color-mix(in srgb, var(--fail-bg) 60%, transparent); }
+  .row--fail:hover { background:var(--fail-bg); }
+  .row > .status { justify-self:start; }
+  .row .name small { display:block; font-size:inherit; color:var(--muted); }
+  .row .fact { color:var(--muted); }
+  .row > svg { color:var(--muted); }
+  details.fold > summary { list-style:none; cursor:pointer; }
+  details.fold > summary::-webkit-details-marker { display:none; }
+  details.fold > summary svg.chev { transition:transform .2s ease-out; }
+  details.fold[open] > summary svg.chev { transform:rotate(90deg); }
+  .rows--boxed { margin-top:24px; border:1px solid var(--border); border-radius:8px; background:var(--surface); overflow:hidden; }
+  .rows--boxed .row:last-child { border-bottom:0; }
+
+  /* tabs of one page */
+  .tabs { display:flex; gap:24px; margin:24px 0 20px; border-bottom:1px solid var(--border); overflow-x:auto; }
+  .tabs button { padding:8px 0; background:none; border:0; border-bottom:2px solid transparent; font:inherit; color:var(--muted); cursor:pointer; white-space:nowrap; }
+  .tabs button:hover { color:var(--text); }
+  .tabs button[aria-selected="true"] { color:var(--text); font-weight:600; border-bottom-color:var(--accent); }
+
+  /* one difference */
+  .diff { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  .diff dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 16px; margin-top:12px; align-items:baseline; }
+  .diff dt { color:var(--muted); }
+  .val { display:inline-block; padding:1px 6px; border:1px solid var(--border); border-radius:4px; background:var(--sunken); overflow-wrap:anywhere; }
+  .val--actual { background:var(--fail-bg); color:var(--fail-fg); border-color:var(--fail-border); }
+
+  /* states */
+  .empty { max-width:52ch; }
+  .empty p { color:var(--muted); margin:8px 0 16px; }
+  .alert { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:12px 16px; border:1px solid var(--warn-border); border-radius:8px; background:var(--warn-bg); color:var(--warn-fg); }
+  .sk { height:12px; border-radius:4px; background:var(--sunken); }
+  .statesgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:24px 32px; }
+  .statesgrid h3 { font-size:0.8125rem; font-weight:600; color:var(--muted); margin-bottom:8px; }
+  .stack { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+
+  @media (max-width: 640px) {
+    .topbar { padding:8px 16px; } .sessiontabs { padding:0 16px; } .page { padding:24px 16px; }
+    .crumbs li { display:none; } .crumbs li.back { display:flex; }
+    .row { grid-template-columns:96px minmax(0,1fr) 16px; }
+    .row .fact { grid-column:2; grid-row:2; }
+    .row > svg { grid-column:3; grid-row:1; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" stroke-dasharray="2.2 2.6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.3v.2"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+</svg>
+
+<div class="doc">
+  <h1>s.smoker web UI: the chosen design</h1>
+  <p>Layout A (a home page of session cards, then tabs inside a session), one page for each level, direction "Quiet". Example data. The page follows the light or dark setting of the PC. Make the window narrow to see the layout for a window beside the application.</p>
+
+  <h2>Home</h2>
+  <p>Which application needs attention? Failed sessions come first, and the card gives the reason.</p>
+  <div class="frame">
+    <div class="topbar"><a class="brand" href="#">s.smoker</a><span class="grow"></span>
+      <a class="btn btn--primary" href="#"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New session</a></div>
+    <div class="page">
+      <ul class="cards">
+        <li><a class="card card--fail" href="#"><h3>p2.product</h3>
+          <div class="line"><span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span><span>1 of 12 scenarios</span></div>
+          <p class="why">orders-create · today 20:41</p></a></li>
+        <li><a class="card" href="#"><h3>spike.master</h3>
+          <div class="line"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span>4 scenarios</span></div>
+          <p class="why">yesterday 17:02</p></a></li>
+        <li><a class="card" href="#"><h3>smoker-demo</h3>
+          <div class="line"><span class="status status--idle"><svg class="i" aria-hidden="true"><use href="#i-ring"/></svg>No run</span><span>4 scenarios</span></div>
+          <p class="why">Run it from the command line</p></a></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>One run</h2>
+  <p>What failed? Passed scenarios fold into one line; select it to open the list.</p>
+  <div class="frame">
+    <div class="topbar"><a class="brand" href="#">s.smoker</a>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol>
+        <li><a href="#">Sessions</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">p2.product</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">Runs</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><span aria-current="page">today 20:41</span></li>
+        <li class="back"><a href="#"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Runs</a></li>
+      </ol></nav></div>
+    <div class="page">
+      <h3 class="title">1 of 12 scenarios failed</h3>
+      <p class="meta">today 20:41 · 3 min · Java 8 · <a class="link" href="#">Run details</a></p>
+      <ul class="rows rows--boxed">
+        <li><a class="row row--fail" href="#"><span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span>
+          <span class="name"><b>orders-create</b><small>s004 · set quantity</small></span><span class="fact">1 difference, 1 log hit</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><details class="fold">
+          <summary class="row"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span>
+            <span class="name">11 scenarios</span><span class="fact">Show</span><svg class="i chev" aria-hidden="true"><use href="#i-right"/></svg></summary>
+          <ul>
+            <li><a class="row" href="#"><span></span><span class="name">about-dialog</span><span class="fact">3 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">chatbot-send</span><span class="fact">9 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">clock-open</span><span class="fact">5 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">customers-create</span><span class="fact">8 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">customers-search</span><span class="fact">6 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">login-logout</span><span class="fact">4 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">orders-delete</span><span class="fact">6 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">orders-filter</span><span class="fact">7 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">orders-list</span><span class="fact">5 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">report-print</span><span class="fact">6 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row" href="#"><span></span><span class="name">settings-locale</span><span class="fact">4 steps</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+          </ul>
+        </details></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>One scenario of the run</h2>
+  <p>Where did it fail? A passed step is a quiet mark and a word; only the failed step has color.</p>
+  <div class="frame">
+    <div class="topbar"><a class="brand" href="#">s.smoker</a>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol>
+        <li><a href="#">Sessions</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">p2.product</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">Runs</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">today 20:41</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><span aria-current="page">orders-create</span></li>
+        <li class="back"><a href="#"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>today 20:41</a></li>
+      </ol></nav></div>
+    <div class="page">
+      <h3 class="title">orders-create <span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span></h3>
+      <p class="meta">41 s · failed in a shared JVM and in a new JVM</p>
+      <h4 class="group">Form</h4>
+      <ul class="rows">
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s001 · new order</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s002 · customer</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+      </ul>
+      <h4 class="group">Table</h4>
+      <ul class="rows">
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s003 · select row 2</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row row--fail" href="#"><span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span><span class="name">s004 · set quantity</span><span class="fact">1 difference, 1 log hit</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s005 · wait for total</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>One step</h2>
+  <p>Why did it fail? The expected value is neutral. Only the actual value, which is the wrong one, has the failure color.</p>
+  <div class="frame">
+    <div class="topbar"><a class="brand" href="#">s.smoker</a>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol>
+        <li><a href="#">Sessions</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">p2.product</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">Runs</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">today 20:41</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><a href="#">orders-create</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><span aria-current="page">s004</span></li>
+        <li class="back"><a href="#"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>orders-create</a></li>
+      </ol></nav></div>
+    <div class="page">
+      <h3 class="title">s004 · set quantity <span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span></h3>
+      <p class="meta mono">SET_CELL #orders.table [2, qty] = "5"</p>
+      <div class="tabs" role="tablist" aria-label="Details of the step">
+        <button role="tab" aria-selected="true">Differences · 1</button>
+        <button role="tab" aria-selected="false" tabindex="-1">Log hits · 1</button>
+        <button role="tab" aria-selected="false" tabindex="-1">Screenshot</button>
+      </div>
+      <div class="diff" role="tabpanel">
+        <p class="mono">[Orders]/#orders.total <span class="muted">· text</span></p>
+        <dl>
+          <dt>Expected</dt><dd><span class="val mono">"total 10"</span></dd>
+          <dt>Actual</dt><dd><span class="val val--actual mono">"total 9"</span></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <h2>A session page with its tabs</h2>
+  <p>The five tabs show on the five main pages of a session only. A page below them has the breadcrumb and no tabs, so two rows of tabs never show together.</p>
+  <div class="frame">
+    <div class="topbar"><a class="brand" href="#">s.smoker</a>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol>
+        <li><a href="#">Sessions</a><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></li>
+        <li><span aria-current="page">p2.product</span></li>
+        <li class="back"><a href="#"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Sessions</a></li>
+      </ol></nav></div>
+    <nav class="sessiontabs" aria-label="p2.product">
+      <a href="#">Overview</a><a href="#">Scenarios</a><a href="#">Names</a><a href="#" aria-current="page">Runs</a><a href="#">Settings</a></nav>
+    <div class="page">
+      <h3 class="title">Runs</h3>
+      <p class="meta">The newest 20 runs are kept.</p>
+      <ul class="rows rows--boxed">
+        <li><a class="row row--fail" href="#"><span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span><span class="name">today 20:41</span><span class="fact">1 of 12 failed</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">today 14:10</span><span class="fact">12 scenarios</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">yesterday 17:02</span><span class="fact">12 scenarios</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+        <li><a class="row" href="#"><span class="status status--warn"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Hang</span><span class="name">27 Nov 09:30</span><span class="fact">1 of 12 did not respond</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>States</h2>
+  <p>Each control has these states. The focus ring shows for keyboard use.</p>
+  <div class="frame">
+    <div class="page">
+      <div class="statesgrid">
+        <div><h3>Buttons: default, pointer over, keyboard focus, not available</h3>
+          <div class="stack"><button class="btn btn--primary">New session</button><button class="btn btn--primary is-hover">New session</button><button class="btn btn--primary is-focus">New session</button><button class="btn" disabled>New session</button></div></div>
+        <div><h3>Rows: pointer over, keyboard focus</h3>
+          <ul class="rows">
+            <li><a class="row is-hover" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s001 · new order</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+            <li><a class="row is-focus" href="#"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span><span class="name">s002 · customer</span><span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></li>
+          </ul></div>
+        <div><h3>No session</h3>
+          <div class="empty"><b>No session yet</b><p>A session holds the scenarios, the names and the runs of one application.</p><a class="btn btn--primary" href="#"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New session</a></div></div>
+        <div><h3>A folder is missing</h3>
+          <div class="alert" role="status"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span>Folder not found: <span class="mono">C:\work\p2\smoke</span></span><button class="btn btn--plain">Remove from the list</button></div></div>
+        <div><h3>Data is loading</h3>
+          <div aria-busy="true" aria-label="Loading"><div class="sk" style="width:46%"></div><div class="sk" style="width:72%;margin-top:14px"></div><div class="sk" style="width:64%;margin-top:14px"></div></div></div>
+        <div><h3>Statuses</h3>
+          <div class="stack"><span class="status status--pass"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Passed</span>
+            <span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg>Failed</span>
+            <span class="status status--fail"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Error</span>
+            <span class="status status--warn"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Hang</span>
+            <span class="status status--idle"><svg class="i" aria-hidden="true"><use href="#i-ring"/></svg>No golden</span>
+            <span class="status status--idle"><svg class="i" aria-hidden="true"><use href="#i-ring"/></svg>No run</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
