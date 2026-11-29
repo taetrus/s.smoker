@@ -71,3 +71,10 @@ test('a change sends JSON and a removal gives no body', async () => {
 test('the names patch address is encoded', () => {
   expect(namesPatchUrl('a b')).toBe('/api/v1/sessions/a%20b/names/patch')
 })
+
+test('a 2xx answer that is not JSON gives an ApiFailure', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(new Response('<html>', { status: 200 })))
+  const error = (await getSession('x').catch((e: unknown) => e)) as ApiFailure
+  expect(error).toBeInstanceOf(ApiFailure)
+  expect(error.message).toBe('The server did not send data.')
+})

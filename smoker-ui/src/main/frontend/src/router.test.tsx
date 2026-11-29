@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -6,6 +6,8 @@ import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
 
 const fetchMock = vi.fn()
+let slow: Promise<Response>
+let finishSlow: () => void
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -21,9 +23,14 @@ const session = {
 }
 
 beforeEach(() => {
+  slow = new Promise((resolve) => {
+    finishSlow = () => resolve(json({}))
+  })
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/s/names') return Promise.resolve(json({ error: 'lint: file not readable' }, 500))
+    if (url === '/api/v1/sessions/s/runs/slow') return slow
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
     return Promise.resolve(json({}))
   })
@@ -77,4 +84,29 @@ test('an unknown address shows a failure page with a link home', async () => {
   open('/nothing/here')
   expect(await screen.findByRole('alert')).toHaveTextContent('This page does not exist.')
   expect(screen.getByRole('link', { name: 'Back to sessions' })).toHaveAttribute('href', '/')
+})
+
+test('a failing loader of a tab page keeps the session tabs and shows the error below them', async () => {
+  open(paths.names('s'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('lint: file not readable')
+  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
+  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
+  expect(tabs.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('a slow navigation keeps the page, marks it busy and shows a quiet sign', async () => {
+  const router = open(paths.session('s'))
+  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  act(() => {
+    void router.navigate(paths.run('s', 'slow'))
+  })
+  expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
+  expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Overview' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  await act(async () => {
+    finishSlow()
+  })
+  expect(await screen.findByRole('heading', { name: 'Run slow' })).toBeInTheDocument()
+  expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
 })

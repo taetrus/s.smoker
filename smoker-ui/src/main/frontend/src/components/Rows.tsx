@@ -24,8 +24,8 @@ export function RowLink({
 }) {
   return (
     <li>
-      <Link className={isFailing(status) ?'row row--fail' : 'row'} to={to}>
-        {status ? <Status value={status} /> : <span />}
+      <Link className={isFailing(status) ? 'row row--fail' : status ? 'row' : 'row row--plain'} to={to}>
+        {status ? <Status value={status} /> : null}
         <span className="name">
           <b>{name}</b>
           {sub ? <small>{sub}</small> : null}
@@ -58,7 +58,7 @@ export function Fold({
           <span className="fact">{fact}</span>
           <Icon name="right" className="chev" />
         </summary>
-        <ul>{children}</ul>
+        <ul className="fold__list">{children}</ul>
       </details>
     </li>
   )

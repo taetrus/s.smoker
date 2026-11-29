@@ -52,3 +52,14 @@ test('a Fold is closed at the start and shows its label', () => {
   expect(screen.getByText('11 scenarios')).toBeInTheDocument()
   expect(container.querySelector('details')).not.toHaveAttribute('open')
 })
+
+test('a row without a status has no empty status cell', () => {
+  renderRows(
+    <Rows>
+      <RowLink to="/a" name="a" fact="3 steps" />
+    </Rows>,
+  )
+  const link = screen.getByRole('link')
+  expect(link).toHaveClass('row--plain')
+  expect(link.firstElementChild).toHaveClass('name')
+})

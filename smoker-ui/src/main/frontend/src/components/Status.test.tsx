@@ -26,6 +26,7 @@ test('the icon is hidden from a screen reader', () => {
 test('PASS has no tint class, each other status has one', () => {
   const { container: pass } = render(<Status value="PASS" />)
   expect(pass.firstElementChild).toHaveClass('status--pass')
+  expect(pass.firstElementChild?.className).not.toMatch(/status--(fail|warn|idle)/)
   for (const [value] of words.filter(([v]) => v !== 'PASS')) {
     const { container } = render(<Status value={value} />)
     expect(container.firstElementChild?.className).toMatch(/status--(fail|warn|idle)/)

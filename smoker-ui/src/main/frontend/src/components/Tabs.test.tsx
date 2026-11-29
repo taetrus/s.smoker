@@ -60,3 +60,10 @@ test('a click selects a tab', async () => {
   await user.click(screen.getByRole('tab', { name: 'Screenshot' }))
   expect(screen.getByRole('tab', { name: 'Screenshot' })).toHaveAttribute('aria-selected', 'true')
 })
+
+test('only the selected tab points at its panel', () => {
+  render(<Harness />)
+  const [first, second] = screen.getAllByRole('tab')
+  expect(first).toHaveAttribute('aria-controls', 'panel-diff')
+  expect(second).not.toHaveAttribute('aria-controls')
+})

@@ -1,15 +1,18 @@
+/* Lines of 1 px and 2 px (borders, tab indicator, focus ring, pending line) are strokes, not space: they stay off the 4 px step. */
 /* application chrome */
 .topbar { display: flex; align-items: center; gap: var(--sp-4); min-height: 52px; padding: var(--sp-2) var(--sp-6); background: var(--surface); border-bottom: 1px solid var(--border); }
 .brand { font-weight: 600; border-radius: var(--radius-label); }
-.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
-.crumbs li { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); }
-.crumbs a { padding: var(--sp-1) 2px; border-radius: var(--radius-label); }
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; }
+.crumbs li { display: flex; align-items: center; color: var(--muted); }
+.crumbs a { display: inline-flex; align-items: center; padding: var(--sp-1); border-radius: var(--radius-label); }
 .crumbs a:hover { color: var(--text); }
 .crumbs [aria-current] { color: var(--text); }
 .crumbs .back { display: none; }
 
-.sessiontabs { display: flex; gap: var(--sp-6); padding: 0 var(--sp-6); background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.sessiontabs a { padding: var(--sp-3) 0 10px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.sessiontabs { display: flex; gap: var(--sp-4); padding: 0 var(--sp-4); background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
+/* overflow-x also clips vertically: the focus ring of a tab is drawn inside its box (offset -2px), so nothing is cut. */
+.sessiontabs a { padding: var(--sp-3) var(--sp-2); color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.sessiontabs a:focus-visible, .tabs button:focus-visible, .row:focus-visible, details.fold > summary:focus-visible { outline-offset: -2px; }
 .sessiontabs a:hover { color: var(--text); }
 .sessiontabs a[aria-current] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 
@@ -37,6 +40,7 @@
 .row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 16px; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3);
        border-bottom: 1px solid var(--border); transition: background-color var(--ease); }
 .row:hover { background: var(--sunken); }
+.row--plain { grid-template-columns: minmax(0, 1fr) auto 16px; }
 .row--fail { background: color-mix(in srgb, var(--fail-bg) 60%, transparent); }
 .row--fail:hover { background: var(--fail-bg); }
 .row > .status { justify-self: start; }
@@ -48,14 +52,25 @@ details.fold > summary { list-style: none; cursor: pointer; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary svg.chev { transition: transform 200ms ease-out; }
 details.fold[open] > summary svg.chev { transform: rotate(90deg); }
-.rows--boxed { margin-top: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius-box); background: var(--surface); overflow: hidden; }
-.rows--boxed .row:last-child { border-bottom: 0; }
+/* No overflow:hidden on the box: it would clip the focus ring. The first and the last row take the rounded corners. */
+.rows--boxed { margin-top: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius-box); background: var(--surface); }
+.rows--boxed > li:first-child > .row,
+.rows--boxed > li:first-child > details > summary { border-top-left-radius: var(--radius-box); border-top-right-radius: var(--radius-box); }
+.rows--boxed > li:last-child > .row,
+.rows--boxed > li:last-child > details:not([open]) > summary,
+.rows--boxed > li:last-child > details[open] > ul > li:last-child > .row { border-bottom: 0; border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }
+/* A row without a status, inside a fold, lines up with the name of the fold line. */
+.fold__list .row--plain { padding-left: calc(var(--sp-3) + 96px + var(--sp-3)); }
 
 /* tabs of one page */
-.tabs { display: flex; gap: var(--sp-6); margin: var(--sp-6) 0 var(--sp-5); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tabs button { padding: var(--sp-2) 0; background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tabs { display: flex; gap: var(--sp-4); margin: var(--sp-6) calc(-1 * var(--sp-2)) var(--sp-5); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tabs button { padding: var(--sp-2); background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+
+/* a slow navigation: the page stays, dimmed, with a thin line at the top */
+.shell[aria-busy="true"] { opacity: 0.6; transition: opacity var(--ease); }
+.pending { position: fixed; inset: 0 0 auto 0; height: 2px; background: var(--accent); z-index: 1; }
 
 /* states */
 .empty { max-width: 52ch; }
@@ -80,4 +95,9 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
   .row { grid-template-columns: 96px minmax(0, 1fr) 16px; }
   .row .fact { grid-column: 2; grid-row: 2; }
   .row > svg { grid-column: 3; grid-row: 1; }
+  .row--plain { grid-template-columns: minmax(0, 1fr) 16px; }
+  .row--plain .name { grid-column: 1; }
+  .row--plain .fact { grid-column: 1; }
+  .row--plain > svg { grid-column: 2; }
+  .fold__list .row--plain { padding-left: var(--sp-6); }
 }

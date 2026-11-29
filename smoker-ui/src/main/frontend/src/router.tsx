@@ -1,4 +1,4 @@
-import { Outlet, type RouteObject } from 'react-router'
+import type { RouteObject } from 'react-router'
 import {
   getNames,
   getRun,
@@ -29,6 +29,7 @@ import {
 } from './pages/placeholders.tsx'
 import { NotFoundPage, RouteError } from './pages/RouteError.tsx'
 import { SESSION_ROUTE, SessionLayout } from './pages/SessionLayout.tsx'
+import { Shell } from './pages/Shell.tsx'
 
 // Router decodes the params, so a loader gets the exact key and api.ts encodes it once.
 type Args = { params: Record<string, string | undefined> }
@@ -44,7 +45,7 @@ const loading = (
 export const routes: RouteObject[] = [
   {
     path: '/',
-    element: <Outlet />,
+    element: <Shell />,
     hydrateFallbackElement: loading,
     errorElement: <RouteError />,
     children: [

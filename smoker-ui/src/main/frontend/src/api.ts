@@ -43,7 +43,11 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     throw new ApiFailure(response.status, message)
   }
   if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiFailure(response.status, 'The server did not send data.')
+  }
 }
 
 const session = (id: string) => `/sessions/${e(id)}`

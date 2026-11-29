@@ -50,7 +50,7 @@ export function Tabs({
           role="tab"
           id={tabId(item.id)}
           aria-selected={item.id === active}
-          aria-controls={panelId(item.id)}
+          aria-controls={item.id === active ? panelId(item.id) : undefined}
           tabIndex={item.id === active ? 0 : -1}
           onClick={() => onChange(item.id)}
           onKeyDown={(event) => onKeyDown(event, index)}
@@ -62,7 +62,7 @@ export function Tabs({
   )
 }
 
-/** The panel of the selected tab. */
+/** The panel of the selected tab. Render it for the active tab only: the active tab points at it with aria-controls. */
 export function TabPanel({ id, children }: { id: string; children: ReactNode }) {
   return (
     <div role="tabpanel" id={panelId(id)} aria-labelledby={tabId(id)}>
