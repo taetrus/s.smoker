@@ -1,0 +1,35 @@
+# Window tests on a GitHub-hosted Windows runner with JRE 8 (development aid, not a CI gate).
+# A push to a branch hosted-check/** starts the job. It does not use the self-hosted runner.
+
+name: hosted-check
+
+on:
+  push:
+    branches: ['hosted-check/**']
+
+permissions:
+  contents: read
+
+jobs:
+  recorder:
+    name: recorder tests (windows-latest, JRE 8)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            21
+      - name: recorder tests
+        shell: bash
+        run: |
+          mvn -B -ntp -pl smoker-agent -am test "-Dtest=Recorder*Test" -DfailIfNoTests=false \
+            -Dsurefire.failIfNoSpecifiedTests=false "-Djvm=$JAVA_HOME_8_X64/bin/java.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: surefire-reports
+          path: smoker-agent/target/surefire-reports/
