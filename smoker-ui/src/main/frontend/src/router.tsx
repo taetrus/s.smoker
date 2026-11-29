@@ -13,12 +13,10 @@ import {
 } from './api.ts'
 import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
-import {
-  NamesPage,
-  ScenarioPage,
-  ScenariosPage,
-  ScenarioStepPage,
-} from './pages/placeholders.tsx'
+import { NamesPage } from './pages/Names.tsx'
+import { ScenarioPage } from './pages/Scenario.tsx'
+import { ScenariosPage } from './pages/Scenarios.tsx'
+import { ScenarioStepPage } from './pages/ScenarioStep.tsx'
 import { RunPage } from './pages/Run.tsx'
 import { RUN_ROUTE, RunRoute, type RunData } from './pages/RunRoute.tsx'
 import { RunScenarioPage } from './pages/RunScenario.tsx'
@@ -87,12 +85,14 @@ export const routes: RouteObject[] = [
               {
                 path: 'scenarios',
                 loader: (a: Args) => getScenarios(p(a, 'id')),
+                shouldRevalidate: freshOnNewPath,
                 element: <ScenariosPage />,
                 errorElement: <RouteError bar={false} />,
               },
               {
                 path: 'names',
                 loader: (a: Args) => getNames(p(a, 'id')),
+                shouldRevalidate: freshOnNewPath,
                 element: <NamesPage />,
                 errorElement: <RouteError bar={false} />,
               },
@@ -108,12 +108,14 @@ export const routes: RouteObject[] = [
           {
             path: 'scenarios/:key',
             loader: (a: Args) => getScenario(p(a, 'id'), p(a, 'key')),
+            shouldRevalidate: freshOnNewPath,
             element: <ScenarioPage />,
             errorElement: <RouteError />,
           },
           {
             path: 'scenarios/:key/:stepId',
             loader: (a: Args) => getScenarioStep(p(a, 'id'), p(a, 'key'), p(a, 'stepId')),
+            shouldRevalidate: freshOnNewPath,
             element: <ScenarioStepPage />,
             errorElement: <RouteError />,
           },

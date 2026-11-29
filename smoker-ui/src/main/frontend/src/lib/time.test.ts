@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatDuration, formatTime } from './time.ts'
+import { formatDuration, formatLimit, formatTime } from './time.ts'
 
 // Local dates, so the tests do not depend on the time zone of the PC.
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).getTime()
@@ -39,4 +39,8 @@ test('a duration under 60 min has whole minutes', () => {
 test('a long duration has hours and minutes', () => {
   expect(formatDuration(65 * 60_000)).toBe('1 h 5 min')
   expect(formatDuration(2 * 3_600_000)).toBe('2 h')
+})
+
+test.each([[300, '300 ms'], [1000, '1 s'], [30000, '30 s'], [1500, '1.5 s'], [90000, '90 s'], [0, '0 ms']])('formatLimit %d is %s', (ms, text) => {
+  expect(formatLimit(ms)).toBe(text)
 })

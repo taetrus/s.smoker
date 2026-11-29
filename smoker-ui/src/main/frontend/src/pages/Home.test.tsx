@@ -91,7 +91,7 @@ test('missingFolderShowsThePathAndRemove', async () => {
   await user.click(within(card).getByRole('button', { name: 'Remove from the list' }))
   expect(card).toHaveTextContent('No file is deleted')
   await user.click(within(card).getByRole('button', { name: 'Remove' }))
-  expect(fetchMock).toHaveBeenCalledWith('/api/v1/sessions/s', { method: 'DELETE' })
+  expect(fetchMock).toHaveBeenCalledWith('/api/v1/sessions/s', expect.objectContaining({ method: 'DELETE' }))
 })
 
 test('invalidSessionWithoutScenarioShowsAHint', async () => {

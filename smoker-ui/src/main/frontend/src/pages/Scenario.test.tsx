@@ -1,0 +1,80 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import { detail, json, mockApi, open } from '../test-utils.tsx'
+import type { ScenarioDetail } from '../types.ts'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const st = (id: string, extra: Partial<ScenarioDetail['steps'][number]> = {}) => ({ id, name: `name ${id}`, action: `CLICK #demo.${id}`, ...extra })
+
+function scenario(extra: Partial<ScenarioDetail> = {}, key = 'orders-create') {
+  const body: ScenarioDetail = {
+    key, name: 'Orders create', file: 'C:\\work\\p2\\scenarios\\orders-create.json', startupTimeoutMs: 30000, quietMs: 300,
+    stepTimeoutMs: 5000, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [], ...extra,
+  }
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}`]: () => json(body) })
+  open(`/sessions/s/scenarios/${encodeURIComponent(key)}`)
+}
+
+test('stepsAreInGroupsAndTheActionLineIsMonospace', async () => {
+  scenario({ steps: [st('s001'), st('s002', { group: 'Form' }), st('s003', { group: 'Form' }), st('s004')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Without a group', 'Form', 'Without a group'])
+  const row = screen.getByRole('link', { name: /s002/ })
+  expect(row).toHaveAttribute('href', '/sessions/s/scenarios/orders-create/s002')
+  expect(row).toHaveTextContent('name s002')
+  expect(within(row).getByText('CLICK #demo.s002')).toHaveClass('mono')
+})
+
+test('noGroupGivesNoHeading', async () => {
+  scenario({ steps: [st('s001'), st('s002')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
+})
+
+test('theFoldHasTheTimesWithUnitsAndTheFile', async () => {
+  scenario({ steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const summary = screen.getByText('Settings and file')
+  const fold = summary.closest('details') as HTMLElement
+  expect(fold).not.toHaveAttribute('open')
+  await userEvent.click(summary)
+  expect(within(fold).getByText('Startup time limit').nextSibling).toHaveTextContent('30 s')
+  expect(within(fold).getByText('Quiet time').nextSibling).toHaveTextContent('300 ms')
+  expect(within(fold).getByText('Step time limit').nextSibling).toHaveTextContent('5 s')
+  expect(within(fold).getByText('C:\\work\\p2\\scenarios\\orders-create.json')).toBeInTheDocument()
+  expect(within(fold).getByRole('button', { name: /Copy path/ })).toBeInTheDocument()
+})
+
+test('anEmptyIgnoreListDoesNotShowAndAFilledOneDoes', async () => {
+  scenario({ ignore: { paths: ['[Main]/#clock'], attributes: [], valuePatterns: ['\\d+:\\d+'] }, steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  await userEvent.click(screen.getByText('Settings and file'))
+  expect(screen.getByText('Ignored paths')).toBeInTheDocument()
+  expect(screen.getByText('[Main]/#clock')).toHaveClass('mono')
+  expect(screen.getByText('Ignored value patterns')).toBeInTheDocument()
+  expect(screen.queryByText('Ignored attributes')).toBeNull()
+})
+
+test('descriptionAndStepCountAreFacts', async () => {
+  scenario({ description: 'Creates one order', steps: [st('s001'), st('s002')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getByText(/Creates one order/)).toBeInTheDocument()
+  expect(screen.getByText(/2 steps/)).toBeInTheDocument()
+})
+
+test('breadcrumbEndsWithTheScenarioAndThereAreNoSessionTabs', async () => {
+  scenario({ steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+  expect(within(nav).getAllByRole('link', { name: 'Scenarios' })[0]).toHaveAttribute('href', '/sessions/s/scenarios')
+  expect(within(nav).getByText('Orders create')).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+})
+
+test('aKeyWithSpecialCharactersReachesTheApiOnce', async () => {
+  scenario({ steps: [st('s001')] }, 'a b#c%')
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getByRole('link', { name: /s001/ })).toHaveAttribute('href', '/sessions/s/scenarios/a%20b%23c%25/s001')
+})

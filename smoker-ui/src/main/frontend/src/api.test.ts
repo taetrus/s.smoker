@@ -68,6 +68,15 @@ test('a change sends JSON and a removal gives no body', async () => {
   expect(fetchMock.mock.calls[1][1].method).toBe('DELETE')
 })
 
+test('everyChangeSendsTheJsonContentTypeAlsoARemovalWithoutABody', async () => {
+  // The server refuses each request that is not a GET and has another content type (spec 7.1, rule 2).
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await removeSession('a')
+  const init = fetchMock.mock.calls[0][1]
+  expect(init.headers['Content-Type']).toBe('application/json')
+  expect(init.body).toBeUndefined()
+})
+
 test('the names patch address is encoded', () => {
   expect(namesPatchUrl('a b')).toBe('/api/v1/sessions/a%20b/names/patch')
 })

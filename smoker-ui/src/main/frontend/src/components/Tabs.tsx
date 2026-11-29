@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useRef } from 'react'
+import { useSearchParams } from 'react-router'
 
 export type TabItem = { id: string; label: string }
 
@@ -69,4 +70,15 @@ export function TabPanel({ id, children }: { id: string; children: ReactNode }) 
       {children}
     </div>
   )
+}
+
+/**
+ * The selected tab of a page is the `?tab=` value, so a link can open a tab. An unknown value gives `fallback`.
+ * A change replaces the history entry: the tabs of one page are not pages to go back through.
+ */
+export function useTabParam(items: TabItem[], fallback: string): [string, (id: string) => void] {
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const active = items.some((i) => i.id === asked) ? (asked as string) : fallback
+  return [active, (id) => setParams({ tab: id }, { replace: true })]
 }

@@ -30,7 +30,7 @@ export function RowLink({
           <b>{name}</b>
           {sub ? <small>{sub}</small> : null}
         </span>
-        {fact ? <span className="fact">{fact}</span> : <span />}
+        <span className="fact">{fact}</span>
         <Icon name="right" />
       </Link>
     </li>

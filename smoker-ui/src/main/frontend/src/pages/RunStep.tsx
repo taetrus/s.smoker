@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useLoaderData, useParams, useSearchParams } from 'react-router'
+import { useLoaderData, useParams } from 'react-router'
+import { Diffs } from '../components/Diffs.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { Status } from '../components/Status.tsx'
-import { TabPanel, Tabs, type TabItem } from '../components/Tabs.tsx'
+import { TabPanel, Tabs, useTabParam, type TabItem } from '../components/Tabs.tsx'
 import { TopBar } from '../components/TopBar.tsx'
-import { parseDiffLine } from '../lib/diffLine.ts'
 import { firstLine } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { paths } from '../lib/paths.ts'
@@ -15,34 +15,7 @@ import { useSession } from './SessionLayout.tsx'
 
 function Differences({ lines }: { lines: string[] }) {
   if (lines.length === 0) return <p className="hint">This step has no differences.</p>
-  return (
-    <ul className="diffs">
-      {lines.map((line, index) => {
-        const diff = parseDiffLine(line)
-        return diff ? (
-          <li key={index} className="diff">
-            <p className="mono diff__path">
-              {diff.path} <span className="muted">· {diff.attr}</span>
-            </p>
-            <dl>
-              <dt>Expected</dt>
-              <dd>
-                <span className="val mono">{diff.expected}</span>
-              </dd>
-              <dt>Actual</dt>
-              <dd>
-                <span className="val val--actual mono">{diff.actual}</span>
-              </dd>
-            </dl>
-          </li>
-        ) : (
-          <li key={index} className="diff">
-            <pre className="mono longtext">{line}</pre>
-          </li>
-        )
-      })}
-    </ul>
-  )
+  return <Diffs lines={lines} />
 }
 
 function LogHits({ hits }: { hits: RunStep['logHits'] }) {
@@ -101,17 +74,15 @@ function defaultTab(step: RunStep): string {
 
 /** The state of the panels (an open log hit, a failed image) belongs to one step: the page keys this by step. */
 function StepBody({ step }: { step: RunStep }) {
-  const [params, setParams] = useSearchParams()
   const items = tabsOf(step)
-  const asked = params.get('tab')
-  const active = items.some((i) => i.id === asked) ? (asked as string) : defaultTab(step)
+  const [active, select] = useTabParam(items, defaultTab(step))
   return (
     <>
       <Tabs
         items={items}
         active={active}
         label="Details of the step"
-        onChange={(id) => setParams({ tab: id }, { replace: true })}
+        onChange={select}
       />
       <TabPanel id={active}>
         {active === 'differences' ? <Differences lines={step.differences} /> : null}

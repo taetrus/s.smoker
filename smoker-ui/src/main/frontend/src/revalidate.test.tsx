@@ -15,7 +15,7 @@ test('opening the overview from another tab page loads the session again', async
       answers += 1
       return json(detail({ summary: summary(answers === 1 ? {} : { lastRun: { id: RUN_ID, startedAt: longAgo, finishedAt: longAgo, status: 'FAIL', total: 12, failed: 1 } }) }))
     },
-    '/api/v1/sessions/s/names': () => json({}),
+    '/api/v1/sessions/s/names': () => json({ counts: { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }, baseline: { present: false, results: 0, inBaseline: 0, newCount: 0, notFound: 0 }, entries: [] }),
   })
   const router = open(paths.names('s'))
   await screen.findByRole('heading', { name: 'Names' })

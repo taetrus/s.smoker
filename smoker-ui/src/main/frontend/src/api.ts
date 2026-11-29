@@ -27,10 +27,11 @@ export class ApiFailure extends Error {
 const e = encodeURIComponent
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  // The server refuses each request that is not a GET and has no JSON content type (a removal has no body).
   const init: RequestInit =
-    body === undefined
+    method === 'GET'
       ? { method }
-      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }
   let response: Response
   try {
     response = await fetch(base + path, init)

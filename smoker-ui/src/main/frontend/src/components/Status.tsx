@@ -12,7 +12,7 @@ const looks: Record<StatusValue, Look> = {
   HANG: { word: 'Hang', icon: 'alert', tint: 'warn' },
   NO_GOLDEN: { word: 'No golden', icon: 'ring', tint: 'idle' },
   NO_RESULT: { word: 'No result', icon: 'ring', tint: 'idle' },
-  NONE: { word: 'Not run', icon: 'ring', tint: 'idle' },
+  NONE: { word: 'Not in this run', icon: 'ring', tint: 'idle' },
   NO_RUN: { word: 'No run', icon: 'ring', tint: 'idle' },
 }
 

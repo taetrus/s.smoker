@@ -1,0 +1,41 @@
+import { useLoaderData } from 'react-router'
+import { CopyText } from '../components/CopyText.tsx'
+import { Page } from '../components/Page.tsx'
+import { PageState } from '../components/PageState.tsx'
+import { RowLink, Rows } from '../components/Rows.tsx'
+import { paths } from '../lib/paths.ts'
+import { plural } from '../lib/text.ts'
+import type { ScenarioSummary } from '../types.ts'
+import { useSession } from './SessionLayout.tsx'
+
+/** The folder path with the separator of the PC that made it. */
+const inFolder = (dir: string, file: string) => `${dir}${dir.includes('\\') ? '\\' : '/'}${file}`
+
+export function ScenariosPage() {
+  const scenarios = useLoaderData() as ScenarioSummary[]
+  const { summary, scenariosDir } = useSession()
+  return (
+    <Page title="Scenarios">
+      {scenarios.length === 0 ? (
+        <PageState.Empty title="No scenario yet" action={<CopyText text={scenariosDir} label="Copy path" />}>
+          This is the folder of the scenarios. To record one, run{' '}
+          <code className="mono">record --scenario {inFolder(scenariosDir, '<name>.json')}</code> in a terminal on the PC of the
+          application.
+        </PageState.Empty>
+      ) : (
+        <Rows boxed>
+          {scenarios.map((s) => (
+            <RowLink
+              key={s.key}
+              to={paths.scenario(summary.id, s.key)}
+              status={s.lastStatus ?? 'NO_RUN'}
+              name={s.name}
+              sub={s.description}
+              fact={plural(s.steps, 'step')}
+            />
+          ))}
+        </Rows>
+      )}
+    </Page>
+  )
+}

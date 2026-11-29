@@ -9,7 +9,7 @@ const words: [Parameters<typeof Status>[0]['value'], string][] = [
   ['HANG', 'Hang'],
   ['NO_GOLDEN', 'No golden'],
   ['NO_RESULT', 'No result'],
-  ['NONE', 'Not run'],
+  ['NONE', 'Not in this run'],
   ['NO_RUN', 'No run'],
 ]
 

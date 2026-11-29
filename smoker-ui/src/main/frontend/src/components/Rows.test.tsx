@@ -81,3 +81,14 @@ test('a Fold shows its word when closed and openFact when open', async () => {
   await userEvent.click(summary)
   expect(summary).toHaveTextContent('Show')
 })
+
+test('aRowWithoutAFactKeepsAnEmptyFactCellThatTheNarrowLayoutHides', () => {
+  // The CSS rule `.row .fact:empty { display: none }` (480 px) needs the class on the empty cell: no empty second line.
+  const { container } = renderRows(
+    <Rows>
+      <RowLink to="/a" name="a" />
+    </Rows>,
+  )
+  const cell = container.querySelector('.row .fact') as HTMLElement
+  expect(cell).toBeEmptyDOMElement()
+})
