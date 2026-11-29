@@ -1,0 +1,133 @@
+package smoker.cli;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import smoker.core.io.Json;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** The session file {@code session.json}: one folder for each application under test (WP-10, R-50). */
+final class SessionFile {
+
+    static final String FILE = "session.json";
+
+    private static final Set<String> FIELDS = new HashSet<String>(Arrays.asList(
+            "schemaVersion", "name", "suite", "keepRuns", "lintBaseline"));
+    private static final String DEFAULT_SUITE = "suite.json";
+    private static final String DEFAULT_BASELINE = "lint-baseline.json";
+    private static final int DEFAULT_KEEP_RUNS = 20;
+
+    final Path folder;
+    final String name;
+    final Path suite;
+    final int keepRuns;
+    final Path lintBaseline;
+
+    private SessionFile(Path folder, String name, Path suite, int keepRuns, Path lintBaseline) {
+        this.folder = folder;
+        this.name = name;
+        this.suite = suite;
+        this.keepRuns = keepRuns;
+        this.lintBaseline = lintBaseline;
+    }
+
+    /** @throws IllegalArgumentException with a text that starts with {@code session: } for each wrong file */
+    static SessionFile read(Path folder) throws IOException {
+        Path base = folder.toAbsolutePath().normalize();
+        Path file = base.resolve(FILE);
+        if (!Files.isRegularFile(file)) throw new IllegalArgumentException("session: no " + FILE + " in " + folder);
+        JsonElement tree;
+        try {
+            tree = Json.readTree(file);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("session: cannot read " + file + ": " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("session: " + file + " is not valid JSON: " + e.getMessage(), e);
+        }
+        if (tree == null || !tree.isJsonObject()) throw new IllegalArgumentException("session: " + file + " must hold a JSON object");
+        JsonObject root = tree.getAsJsonObject();
+        for (Map.Entry<String, JsonElement> e : root.entrySet()) {
+            if (!FIELDS.contains(e.getKey())) throw new IllegalArgumentException("session: unknown field '" + e.getKey() + "'");
+        }
+        if (!isNumber(root.get("schemaVersion")) || root.get("schemaVersion").getAsDouble() != 1) {
+            throw new IllegalArgumentException("session: schemaVersion must be 1");
+        }
+        String name = string(root, "name");
+        if (name == null || name.trim().isEmpty()) throw new IllegalArgumentException("session: 'name' is required");
+        String suite = string(root, "suite");
+        String baseline = string(root, "lintBaseline");
+        int keep = DEFAULT_KEEP_RUNS;
+        if (root.has("keepRuns")) {
+            JsonElement k = root.get("keepRuns");
+            if (!isNumber(k) || k.getAsDouble() != Math.rint(k.getAsDouble()) || k.getAsDouble() < 0 || k.getAsDouble() > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("session: keepRuns must be 0 or more");
+            }
+            keep = k.getAsInt();
+        }
+        return new SessionFile(base, name, base.resolve(suite == null ? DEFAULT_SUITE : suite).normalize(), keep,
+                base.resolve(baseline == null ? DEFAULT_BASELINE : baseline).normalize());
+    }
+
+    /** Writes session.json in the folder. A null {@code suite} or {@code lintBaseline} gives the default name. */
+    static void write(Path folder, String name, String suite, int keepRuns, String lintBaseline) throws IOException {
+        JsonObject o = new JsonObject();
+        o.addProperty("schemaVersion", 1);
+        o.addProperty("name", name);
+        o.addProperty("suite", suite == null ? DEFAULT_SUITE : suite);
+        o.addProperty("keepRuns", keepRuns);
+        o.addProperty("lintBaseline", lintBaseline == null ? DEFAULT_BASELINE : lintBaseline);
+        Json.writeAtomic(folder.resolve(FILE), o);
+    }
+
+    /** The folder of the runs of this session. */
+    Path runs() {
+        return folder.resolve("runs");
+    }
+
+    /**
+     * The scenario files that the suite names, in suite sequence. A missing or wrong suite file,
+     * or a missing entry, gives no files for that part. This method throws no exception.
+     */
+    List<Path> scenarioFiles() {
+        List<Path> out = new ArrayList<Path>();
+        try {
+            if (!Files.isRegularFile(suite)) return out;
+            JsonElement tree = Json.readTree(suite);
+            if (tree == null || !tree.isJsonObject()) return out;
+            JsonElement list = tree.getAsJsonObject().get("scenarios");
+            if (list == null || !list.isJsonArray()) return out;
+            Path base = suite.getParent();
+            for (JsonElement e : (JsonArray) list) {
+                if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) continue;
+                Path p = base.resolve(e.getAsString()).toAbsolutePath().normalize();
+                if (Files.isDirectory(p)) out.addAll(Main.scenariosIn(p));
+                else if (Files.isRegularFile(p)) out.add(p);
+            }
+        } catch (IOException e) {
+            // an unreadable suite gives the files found so far
+        } catch (RuntimeException e) {
+            // a suite that is not valid JSON gives the files found so far
+        }
+        return out;
+    }
+
+    private static boolean isNumber(JsonElement e) {
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber();
+    }
+
+    private static String string(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        if (e == null) return null;
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("session: '" + key + "' must be a string");
+        return e.getAsString();
+    }
+}
