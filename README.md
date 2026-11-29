@@ -328,7 +328,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 - The command runs until you stop it (Ctrl+C). It starts no other process.
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
 - Exit code 2 and a text that starts with `ui: ` or `session: `: an unknown option, a `--port` that is not a number from 0 to 65535,
-  a missing value of `--home`, `--session` or `--agent`, an `--agent` that is not a file, a `--session` folder that is not valid,
+  a missing value of `--home`, `--session` or `--agent`, a path of one of them that is not valid (`ui: --<option> is not a valid path`), an `--agent` that is not a file, a `--session` folder that is not valid,
   a `--home` where `sessions.json` cannot be written, a port in use (`ui: port <n> is in use; give --port`),
   and a jar without the web UI (`ui: this jar has no web UI`).
 - The session list is `<home>/sessions.json`. A listed folder that is missing stays in the list.
@@ -343,16 +343,18 @@ Protection (the server reads files, and a later work package will start commands
 3. A request that is not `GET` needs `Content-Type: application/json` and an `Origin` header that is the address of the server.
    Without them the status is 403, also for `HEAD`. A method other than `GET`, `POST`, `PUT` and `DELETE` gives 405.
    The server sends no CORS header.
-4. A request body larger than 1 MB gives 413. The server reads no more than that.
-5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+4. A request body larger than 1 MB gives 413. The server reads at most 1 MB and one byte of it. The JDK server may drain up to 64 KB more
+   of an unread body when it closes the exchange, and a client that is still sending can get a connection reset instead of the 413.
+5. Each response of the tool has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+   The JDK server makes some answers itself, for example 400 for a bad request line or a second `Host` header and 404 for `OPTIONS *`. They have no such header.
    Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
 A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
 
-The JDK server has a pool of 4 threads and sets no time limit for a request. A client that sends its request slowly keeps one thread
-(the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
+The JDK server has a pool of 4 threads and sets no time limit for a request. A slow request, or a refused request whose body is not sent,
+can hold one of the 4 threads (seen on Temurin 8 and on JDK 21 in a review; the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
 
 Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
 with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and

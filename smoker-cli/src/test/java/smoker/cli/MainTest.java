@@ -681,8 +681,19 @@ public class MainTest {
 
     // ---- WP-10: ui (R-52) ------------------------------------------------------------------------
 
+    /** A refusal returns at once. A timeout makes a broken refusal fail: the real run would wait for ever. */
     private int ui(String... kv) throws Exception {
-        return UiCommand.run(options(kv));
+        final Map<String, String> o = options(kv);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            return pool.submit(new java.util.concurrent.Callable<Integer>() {
+                public Integer call() throws Exception {
+                    return UiCommand.run(o);
+                }
+            }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -786,5 +797,25 @@ public class MainTest {
             if (st != null) st.server.stop();
         }
     }
-}
 
+    @Test
+    public void uiTellsThatADamagedListWasMovedAlsoWhenTheSessionIsWrong() throws Exception {
+        Path home = tmp.newFolder("h").toPath();
+        Files.write(home.resolve("sessions.json"), "not json".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, ui("no-open", "true", "home", home.toString(), "session", tmp.newFolder("s").toString()));
+        assertTrue(err(), err().contains("ui: sessions.json was not readable"));
+        assertTrue(err(), err().contains("session: no session.json in "));
+        assertTrue(err(), err().indexOf("sessions.json was not readable") < err().indexOf("session: no session.json"));
+    }
+
+    @Test
+    public void uiWithAPathThatIsNotValidGivesExitCode2() throws Exception {
+        Path ok = tmp.newFolder("h").toPath();
+        for (String k : new String[] {"agent", "home", "session"}) {
+            err.reset();
+            assertEquals(k, 2, ui("no-open", "true", "home", ok.toString(), k, "a\u0000b"));
+            assertTrue(k + err(), err().contains("ui: --" + k + " is not a valid path"));
+            assertFalse(err(), err().contains("Exception"));
+        }
+    }
+}

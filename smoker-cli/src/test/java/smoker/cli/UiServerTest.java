@@ -12,9 +12,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -340,11 +338,14 @@ public class UiServerTest {
                 .getBytes(StandardCharsets.ISO_8859_1));
         byte[] chunk = new byte[64 * 1024];
         java.util.Arrays.fill(chunk, (byte) ' ');
-        for (int i = 0; i < 17; i++) {
+        // 16 chunks of 64 KB are the limit, and one more byte is over it. The excess is small, because the JDK
+        // drains up to 64 KB of an unread body at close, and a larger excess could end in a reset.
+        for (int i = 0; i < 16; i++) {
             out.write((Integer.toHexString(chunk.length) + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
             out.write(chunk);
             out.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
         }
+        out.write("1\r\n \r\n".getBytes(StandardCharsets.ISO_8859_1));
         out.write("0\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
         Reply r = send(out.toByteArray());
         assertEquals(413, r.status);
@@ -374,10 +375,8 @@ public class UiServerTest {
 
     @Test
     public void anExceptionInTheHandlerGives500AndTheServerGoesOn() throws Exception {
-        final List<String> calls = new ArrayList<String>();
         restartWith(new UiServer.Handler() {
             public UiApi.Response handle(String m, String p, byte[] b) {
-                calls.add(p);
                 if (p.endsWith("boom")) throw new IllegalStateException("boom");
                 return new UiApi.Response(200, "text/plain", new byte[0], null);
             }
@@ -396,8 +395,10 @@ public class UiServerTest {
 
     @Test
     public void aClientThatDisconnectsPrintsNoStackTrace() throws Exception {
+        final java.util.concurrent.CountDownLatch handled = new java.util.concurrent.CountDownLatch(1);
         restartWith(new UiServer.Handler() {
             public UiApi.Response handle(String m, String p, byte[] b) {
+                handled.countDown();
                 return new UiApi.Response(200, "text/plain", new byte[4 * 1024 * 1024], null);
             }
         });
@@ -411,12 +412,69 @@ public class UiServerTest {
                     .getBytes(StandardCharsets.ISO_8859_1));
             s.getOutputStream().flush();
             s.close();
-            Thread.sleep(500);
+            assertTrue(handled.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            Thread.sleep(200); // the send of the aborted exchange follows the handler; a negative has no signal
             assertEquals(200, request("GET", "/api/v1/ok").status);
         } finally {
             System.setErr(old);
         }
         assertEquals(err.toString(), "", err.toString());
+    }
+
+    /** A class loader whose UI files cannot be read, as after the CLI jar was replaced while the server ran. */
+    private static final class BrokenLoader extends ClassLoader {
+        BrokenLoader() {
+            super(UiServerTest.class.getClassLoader());
+        }
+
+        @Override
+        public java.net.URL getResource(String name) {
+            if (!name.startsWith(UiServer.STATIC)) return super.getResource(name);
+            try {
+                return new java.net.URL("broken", null, -1, "/" + name, new java.net.URLStreamHandler() {
+                    @Override
+                    protected java.net.URLConnection openConnection(java.net.URL u) {
+                        return new java.net.URLConnection(u) {
+                            @Override
+                            public void connect() throws IOException {
+                                throw new IOException("truncated jar");
+                            }
+
+                            @Override
+                            public InputStream getInputStream() throws IOException {
+                                throw new IOException("truncated jar");
+                            }
+                        };
+                    }
+                });
+            } catch (java.net.MalformedURLException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Test
+    public void aReadErrorOfAStaticFileGives500AndOneStackTrace() throws Exception {
+        server.stop();
+        server = new UiServer(new UiServer.Handler() {
+            public UiApi.Response handle(String m, String p, byte[] b) {
+                return new UiApi.Response(200, "text/plain", new byte[0], null);
+            }
+        }, 0, new BrokenLoader());
+        port = server.start();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        java.io.PrintStream old = System.err;
+        System.setErr(new java.io.PrintStream(err));
+        Reply r;
+        try {
+            r = request("GET", "/");
+        } finally {
+            System.setErr(old);
+        }
+        assertEquals(500, r.status);
+        assertTrue(r.text(), r.text().contains("\"error\""));
+        assertTrue(err.toString(), err.toString().contains("truncated jar"));
+        assertEquals(err.toString(), 1, err.toString().split("java.io.UncheckedIOException", -1).length - 1);
     }
 
     @Test

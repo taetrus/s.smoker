@@ -49,6 +49,7 @@ final class UiServer {
 
     private final Handler handler;
     private final int requestedPort;
+    private final ClassLoader loader;
     private HttpServer server;
     private ExecutorService pool;
     private volatile int port;
@@ -63,8 +64,14 @@ final class UiServer {
     }
 
     UiServer(Handler handler, int port) {
+        this(handler, port, UiServer.class.getClassLoader());
+    }
+
+    /** The class loader finds the files of the UI. A test gives one that fails. */
+    UiServer(Handler handler, int port, ClassLoader loader) {
         this.handler = handler;
         this.requestedPort = port;
+        this.loader = loader;
     }
 
     /** @return the bound port; port 0 selects a free one @throws java.net.BindException when the port is in use */
@@ -138,7 +145,12 @@ final class UiServer {
             }
             return handler.handle(method, raw, body);
         }
-        return staticFile(x.getRequestURI().getPath());
+        try {
+            return staticFile(x.getRequestURI().getPath());
+        } catch (IOException e) {
+            // A read error of a UI file is no disconnect: it gives 500 and one stack trace.
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /** @return the body, or null when it is larger than the limit. Reads at most one byte more than the limit. */
@@ -164,15 +176,15 @@ final class UiServer {
 
     // ---- static files --------------------------------------------------------------------------
 
-    private static UiApi.Response staticFile(String path) throws IOException {
+    private UiApi.Response staticFile(String path) throws IOException {
         boolean asset = path.startsWith("/assets/");
         String name = nameOf(path);
-        URL url = name == null ? null : fileUrl(STATIC + name);
-        if (url != null) return file(url, name);
+        byte[] bytes = name == null ? null : read(STATIC + name);
+        if (bytes != null) return new UiApi.Response(200, contentType(name), bytes, null);
         if (asset) return errorResponse(404, "ui: not found");
-        URL index = fileUrl(STATIC + INDEX);
-        if (index == null) return errorResponse(404, "ui: this jar has no web UI");
-        return file(index, INDEX);
+        bytes = read(STATIC + INDEX);
+        if (bytes == null) return errorResponse(404, "ui: this jar has no web UI");
+        return new UiApi.Response(200, contentType(INDEX), bytes, null);
     }
 
     /** The relative name for a decoded path, or null when it is the root or has a part that is not allowed. */
@@ -191,34 +203,34 @@ final class UiServer {
         return b.toString();
     }
 
-    /** The URL of a file on the class path below the UI folder, or null when the name is missing or a folder. */
-    private static URL fileUrl(String resource) throws IOException {
-        URL url = UiServer.class.getClassLoader().getResource(resource);
+    /**
+     * The bytes of a file on the class path below the UI folder, or null when the name is missing or a folder.
+     * A jar file is read through one connection, and the stream closes the jar.
+     */
+    private byte[] read(String resource) throws IOException {
+        URL url = loader.getResource(resource);
         if (url == null) return null;
         try {
-            if ("file".equals(url.getProtocol())) return Files.isRegularFile(Paths.get(url.toURI())) ? url : null;
-            URLConnection c = url.openConnection();
-            if (c instanceof JarURLConnection) {
-                c.setUseCaches(false);
-                return ((JarURLConnection) c).getJarEntry().isDirectory() ? null : url;
+            if ("file".equals(url.getProtocol())) {
+                java.nio.file.Path p = Paths.get(url.toURI());
+                return Files.isRegularFile(p) ? Files.readAllBytes(p) : null;
             }
         } catch (URISyntaxException e) {
             return null;
         }
-        return url;
-    }
-
-    private static UiApi.Response file(URL url, String name) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        InputStream in = url.openStream();
+        URLConnection c = url.openConnection();
+        c.setUseCaches(false);
+        InputStream in = c.getInputStream();
         try {
+            if (c instanceof JarURLConnection && ((JarURLConnection) c).getJarEntry().isDirectory()) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
         } finally {
             in.close();
         }
-        return new UiApi.Response(200, contentType(name), out.toByteArray(), null);
     }
 
     static String contentType(String name) {

@@ -6,6 +6,7 @@ import java.net.BindException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
@@ -75,18 +76,29 @@ final class UiCommand {
         }
         Path cliJar = cliJar();
         Path agent = null;
-        if (o.containsKey("agent")) {
-            agent = Paths.get(o.get("agent")).toAbsolutePath().normalize();
+        Path home;
+        Path folder = null;
+        String bad = null;
+        try {
+            bad = "agent";
+            if (o.containsKey("agent")) agent = Paths.get(o.get("agent")).toAbsolutePath().normalize();
+            bad = "home";
+            home = o.containsKey("home") ? Paths.get(o.get("home")) : Paths.get(System.getProperty("user.home"), ".smoker");
+            home = home.toAbsolutePath().normalize();
+            bad = "session";
+            if (o.containsKey("session")) folder = Paths.get(o.get("session"));
+        } catch (InvalidPathException e) {
+            return refuse("ui: --" + bad + " is not a valid path: " + e.getMessage().replace('\0', '?'));
+        }
+        if (agent != null) {
             if (!Files.isRegularFile(agent)) return refuse("ui: --agent is not a file: " + o.get("agent"));
         } else if (Files.isRegularFile(cliJar)) {
             Path beside = cliJar.resolveSibling("smoker-agent.jar");
             if (Files.isRegularFile(beside)) agent = beside;
         }
-        Path home = o.containsKey("home") ? Paths.get(o.get("home")) : Paths.get(System.getProperty("user.home"), ".smoker");
-        home = home.toAbsolutePath().normalize();
         SessionList list = new SessionList(home);
-        if (o.containsKey("session")) {
-            Path folder = Paths.get(o.get("session"));
+        if (list.message() != null) System.err.println(list.message());
+        if (folder != null) {
             try {
                 SessionFile session = SessionFile.read(folder);
                 list.add(session.folder, session.name);
@@ -96,7 +108,6 @@ final class UiCommand {
                 return refuse("ui: cannot write " + home.resolve("sessions.json") + ": " + e);
             }
         }
-        if (list.message() != null) System.err.println(list.message());
         UiServer server = new UiServer(new UiApi(list, cliJar, agent), port);
         int bound;
         try {
