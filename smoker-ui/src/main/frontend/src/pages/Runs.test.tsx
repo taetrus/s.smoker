@@ -1,0 +1,54 @@
+import { screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { detail, json, longAgo, mockApi, open } from '../test-utils.tsx'
+import type { RunSummary } from '../types.ts'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const run = (extra: Partial<RunSummary>): RunSummary => ({
+  id: 'r1', startedAt: longAgo, finishedAt: longAgo + 1000, status: 'PASS', total: 12, failed: 0, ...extra,
+})
+
+function runs(list: RunSummary[]) {
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), '/api/v1/sessions/s/runs': () => json(list) })
+  open('/sessions/s/runs')
+}
+
+test('eachRowHasTheTimeTheStatusAndOneFact', async () => {
+  runs([
+    run({ id: 'r3', status: 'FAIL', failed: 1, label: 'nightly', startedAt: longAgo + 7_200_000 }),
+    run({ id: 'r2', status: 'NO_GOLDEN' }),
+    run({ id: 'r1', startedAt: longAgo - 86_400_000 }),
+  ])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toHaveAttribute('href', '/sessions/s/runs/r3')
+  expect(rows[0]).toHaveTextContent('15 Jan 2024 11:30')
+  expect(within(rows[0]).getByText('Failed')).toBeInTheDocument()
+  expect(rows[0]).toHaveTextContent('1 of 12 failed')
+  expect(rows[0]).toHaveTextContent('nightly')
+  expect(rows[1]).toHaveTextContent('No golden')
+  expect(rows[1]).toHaveTextContent('some of 12 without golden')
+  expect(rows[2]).toHaveTextContent('12 passed')
+  expect(rows[2]).not.toHaveTextContent('nightly')
+})
+
+test('theSessionTabsShowOnTheRunsPage', async () => {
+  runs([run({})])
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(screen.getByRole('navigation', { name: 'p2.product' })).toBeInTheDocument()
+})
+
+test('aRunWithoutAResultSaysSo', async () => {
+  runs([run({ status: 'NO_RESULT', total: 0 })])
+  const row = await screen.findByRole('link', { name: /No result/ })
+  expect(row).toHaveTextContent('did not end')
+})
+
+test('noRunShowsTheCommandWithACopyButton', async () => {
+  runs([])
+  await screen.findByText('No run yet')
+  expect(screen.getByText(/--session/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
+})

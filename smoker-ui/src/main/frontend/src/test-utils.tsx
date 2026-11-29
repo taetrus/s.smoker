@@ -3,7 +3,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { routes } from './router.tsx'
-import type { SessionDetail, SessionSummary } from './types.ts'
+import type { RunDetail, SessionDetail, SessionSummary } from './types.ts'
 
 export function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -52,3 +52,18 @@ export function detail(extra: Partial<SessionDetail> = {}): SessionDetail {
 
 /** A past time as ms, so the card shows a date and not `today`. */
 export const longAgo = new Date(2024, 0, 15, 9, 30).getTime()
+
+export const RUN_ID = '20240115-093000'
+
+export function runDetail(extra: Partial<RunDetail> = {}, scenarios: RunDetail['scenarios'] = []): RunDetail {
+  return {
+    summary: { id: RUN_ID, startedAt: longAgo, finishedAt: longAgo + 180_000, status: 'PASS', total: scenarios.length, failed: 0 },
+    commandErrors: [],
+    scenarios,
+    ...extra,
+  }
+}
+
+export const runScenarioRow = (key: string, extra: Partial<RunDetail['scenarios'][number]> = {}): RunDetail['scenarios'][number] => ({
+  key, name: key, status: 'PASS', warnings: [], steps: 3, ...extra,
+})

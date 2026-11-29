@@ -15,14 +15,15 @@ import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import {
   NamesPage,
-  RunPage,
-  RunScenarioPage,
-  RunsPage,
-  RunStepPage,
   ScenarioPage,
   ScenariosPage,
   ScenarioStepPage,
 } from './pages/placeholders.tsx'
+import { RunPage } from './pages/Run.tsx'
+import { RUN_ROUTE, RunRoute } from './pages/RunRoute.tsx'
+import { RunScenarioPage } from './pages/RunScenario.tsx'
+import { RunsPage } from './pages/Runs.tsx'
+import { RunStepPage } from './pages/RunStep.tsx'
 import { HomePage } from './pages/Home.tsx'
 import { NewSessionPage } from './pages/NewSession.tsx'
 import { OverviewPage } from './pages/Overview.tsx'
@@ -97,21 +98,25 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'runs/:runId',
+            id: RUN_ROUTE,
             loader: (a: Args) => getRun(p(a, 'id'), p(a, 'runId')),
-            element: <RunPage />,
+            element: <RunRoute />,
             errorElement: <RouteError />,
-          },
-          {
-            path: 'runs/:runId/:key',
-            loader: (a: Args) => getRunScenario(p(a, 'id'), p(a, 'runId'), p(a, 'key')),
-            element: <RunScenarioPage />,
-            errorElement: <RouteError />,
-          },
-          {
-            path: 'runs/:runId/:key/:stepId',
-            loader: (a: Args) => getRunStep(p(a, 'id'), p(a, 'runId'), p(a, 'key'), p(a, 'stepId')),
-            element: <RunStepPage />,
-            errorElement: <RouteError />,
+            children: [
+              { index: true, element: <RunPage /> },
+              {
+                path: ':key',
+                loader: (a: Args) => getRunScenario(p(a, 'id'), p(a, 'runId'), p(a, 'key')),
+                element: <RunScenarioPage />,
+                errorElement: <RouteError />,
+              },
+              {
+                path: ':key/:stepId',
+                loader: (a: Args) => getRunStep(p(a, 'id'), p(a, 'runId'), p(a, 'key'), p(a, 'stepId')),
+                element: <RunStepPage />,
+                errorElement: <RouteError />,
+              },
+            ],
           },
         ],
       },

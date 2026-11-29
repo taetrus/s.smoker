@@ -153,3 +153,48 @@ a.card:hover { border-color: var(--border-strong); }
 .readonly dd { max-height: 6em; overflow: auto; overflow-wrap: anywhere; }
 .danger-zone { display: grid; gap: var(--sp-2); justify-items: start; margin-top: var(--sp-10); padding-top: var(--sp-6); border-top: 1px solid var(--border); max-width: 560px; }
 .title + .empty { margin-top: var(--sp-6); }
+
+/* run pages */
+.hint { color: var(--muted); margin-top: var(--sp-4); max-width: 60ch; }
+.page > .rows--boxed, .page > .notes, .page > .alert { margin-top: var(--sp-6); }
+.page > .hint:first-of-type { margin-top: var(--sp-4); }
+.run-details { margin-top: var(--sp-6); }
+.longtext { margin: 0; font: inherit; font-family: var(--font-mono); font-size: var(--fs-13); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; min-width: 0; }
+.scroll { max-height: 480px; overflow: auto; padding: var(--sp-3); background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-control); }
+.alert .longtext { flex: 1 1 24ch; }
+.alert--fail { border-color: var(--fail-border); background: var(--fail-bg); color: var(--fail-fg); }
+.notes { display: grid; gap: var(--sp-2); }
+.steps-block { margin-top: var(--sp-6); }
+.steps-block .group { margin: 0 0 var(--sp-1); }
+
+/* one difference (the expected value is neutral; only the actual value has the failure color) */
+.diffs { display: grid; gap: var(--sp-3); }
+.diff { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-box); padding: var(--sp-4); min-width: 0; }
+.diff__path { overflow-wrap: anywhere; }
+.diff dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); align-items: baseline; }
+.diff dt { color: var(--muted); }
+.diff dd { min-width: 0; }
+.val { display: inline-block; max-width: 100%; padding: 1px var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-label); background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+.val--actual { background: var(--fail-bg); color: var(--fail-fg); border-color: var(--fail-border); }
+
+/* log hits: one line each, the full text on demand */
+.hits { border: 1px solid var(--border); border-radius: var(--radius-box); background: var(--surface); }
+.hits > li + li { border-top: 1px solid var(--border); }
+.hit > summary { display: grid; grid-template-columns: 16px auto auto minmax(0, 1fr); align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none; border-radius: var(--radius-box); }
+.hit > summary::-webkit-details-marker { display: none; }
+.hit > summary:hover { background: var(--sunken); }
+.hit > summary:focus-visible { outline-offset: -2px; }
+.hit > summary svg { align-self: center; color: var(--muted); transition: transform 200ms ease-out; }
+.hit[open] > summary svg { transform: rotate(90deg); }
+.hit__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit > pre { padding: var(--sp-2) var(--sp-3) var(--sp-4) calc(var(--sp-3) + 16px + var(--sp-3)); }
+
+.shot { display: inline-block; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-control); overflow: hidden; }
+.shot img { display: block; max-width: 100%; height: auto; }
+
+@media (max-width: 640px) {
+  .hit > summary { grid-template-columns: 16px minmax(0, 1fr) auto; }
+  .hit__line { grid-column: 2 / 4; }
+  .diff dl { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .diff dd { margin-bottom: var(--sp-2); }
+}

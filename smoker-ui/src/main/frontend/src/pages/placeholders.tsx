@@ -8,7 +8,6 @@ import { sessionCrumbs, useSession } from './SessionLayout.tsx'
 // The five tab pages: the layout above them has the top bar.
 export const ScenariosPage = () => <Page title="Scenarios" />
 export const NamesPage = () => <Page title="Names" />
-export const RunsPage = () => <Page title="Runs" />
 
 // The detail pages: the breadcrumb and no session tabs.
 function Detail({ title, trail }: { title: string; trail: { label: string; to?: string }[] }) {
@@ -34,40 +33,6 @@ export function ScenarioStepPage() {
       trail={[
         { label: 'Scenarios', to: paths.scenarios(id) },
         { label: key, to: paths.scenario(id, key) },
-        { label: stepId },
-      ]}
-    />
-  )
-}
-
-export function RunPage() {
-  const { id, runId } = useParams() as { id: string; runId: string }
-  return <Detail title={`Run ${runId}`} trail={[{ label: 'Runs', to: paths.runs(id) }, { label: runId }]} />
-}
-
-export function RunScenarioPage() {
-  const { id, runId, key } = useParams() as { id: string; runId: string; key: string }
-  return (
-    <Detail
-      title={key}
-      trail={[
-        { label: 'Runs', to: paths.runs(id) },
-        { label: runId, to: paths.run(id, runId) },
-        { label: key },
-      ]}
-    />
-  )
-}
-
-export function RunStepPage() {
-  const { id, runId, key, stepId } = useParams() as { id: string; runId: string; key: string; stepId: string }
-  return (
-    <Detail
-      title={`Step ${stepId}`}
-      trail={[
-        { label: 'Runs', to: paths.runs(id) },
-        { label: runId, to: paths.run(id, runId) },
-        { label: key, to: paths.runScenario(id, runId, key) },
         { label: stepId },
       ]}
     />

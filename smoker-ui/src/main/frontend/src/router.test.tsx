@@ -24,16 +24,21 @@ const session = {
 
 beforeEach(() => {
   slow = new Promise((resolve) => {
-    finishSlow = () => resolve(json({}))
+    finishSlow = () => resolve(json({ summary: { id: 'slow', startedAt: 1, finishedAt: 0, status: 'PASS', total: 0, failed: 0 }, commandErrors: [], scenarios: [] }))
   })
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions') return Promise.resolve(json([]))
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
     if (url === '/api/v1/sessions/s/names') return Promise.resolve(json({ error: 'lint: file not readable' }, 500))
+    if (url === '/api/v1/sessions/s/runs') return Promise.resolve(json([]))
     if (url === '/api/v1/sessions/s/runs/slow') return slow
+    if (url === '/api/v1/sessions/s/runs/1')
+      return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'FAIL', total: 1, failed: 1 }, commandErrors: [], scenarios: [] }))
+    if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
+      return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [] }))
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
-    return Promise.resolve(json({}))
+    return Promise.resolve(json({ summary: { id: 'slow', startedAt: 1, finishedAt: 0, status: 'PASS', total: 0, failed: 0 }, commandErrors: [], scenarios: [] }))
   })
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -62,7 +67,7 @@ test('the five tab pages show the session tabs, a detail page does not', async (
 
 test('a detail page has the breadcrumb and no session tabs', async () => {
   open(paths.runStep('s', '1', 'k', 's001'))
-  expect(await screen.findByRole('heading', { name: 'Step s001' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
   expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
   expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
 })
@@ -108,6 +113,6 @@ test('a slow navigation keeps the page, marks it busy and shows a quiet sign', a
   await act(async () => {
     finishSlow()
   })
-  expect(await screen.findByRole('heading', { name: 'Run slow' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'No scenario ran' })).toBeInTheDocument()
   expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
 })
