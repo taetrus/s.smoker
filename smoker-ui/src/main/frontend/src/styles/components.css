@@ -1,7 +1,7 @@
 /* Lines of 1 px and 2 px (borders, tab indicator, focus ring, pending line) are strokes, not space: they stay off the 4 px step. */
 /* application chrome */
 .topbar { display: flex; align-items: center; gap: var(--sp-4); min-height: 52px; padding: var(--sp-2) var(--sp-6); background: var(--surface); border-bottom: 1px solid var(--border); }
-.brand { font-weight: 600; border-radius: var(--radius-label); }
+.brand { display: inline-flex; align-items: center; min-height: 24px; font-weight: 600; border-radius: var(--radius-label); }
 .crumbs ol { display: flex; flex-wrap: wrap; align-items: center; }
 .crumbs li { display: flex; align-items: center; color: var(--muted); }
 .crumbs a { display: inline-flex; align-items: center; padding: var(--sp-1); border-radius: var(--radius-label); }
