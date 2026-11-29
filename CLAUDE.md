@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-24, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -77,6 +77,13 @@ It checks R-41 (lint baseline) with `lintBaselineFailsOnlyForANewResult` on `not
 with the same results gives exit code 0 and `0 new, 0 baseline entries not found`; with one entry removed it gives exit code 1 and `1 new`.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-11-29 (field findings F-25, F-26)
+
+- Branch `hosted-check/recorder-bugs`: the recorder toolbar takes no focus (F-25), and a click on a table header records
+  its column (F-26). The README sections "Recorder toolbar" and "Table header" describe them.
+- `.github/workflows/hosted-check.yml` runs the tests on GitHub-hosted Windows with JRE 8 (push to `hosted-check/**`).
+- Not tested: JIDE components, the field application. JIDE support is open and needs a design.
 
 ## State on 2026-11-25 (WP-07)
 

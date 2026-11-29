@@ -1,4 +1,4 @@
-# Window tests on a GitHub-hosted Windows runner with JRE 8 (development aid, not a CI gate).
+# All tests on a GitHub-hosted Windows runner with JRE 8 (development aid, not a CI gate).
 # A push to a branch hosted-check/** starts the job. It does not use the self-hosted runner.
 
 name: hosted-check
@@ -11,10 +11,14 @@ permissions:
   contents: read
 
 jobs:
-  recorder:
-    name: recorder tests (windows-latest, JRE 8)
+  verify:
+    name: verify (windows-latest, JRE 8, ${{ matrix.build }})
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [default, locale-tr]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,13 +27,16 @@ jobs:
           java-version: |
             8
             21
-      - name: recorder tests
+      - name: mvn verify (${{ matrix.build }})
         shell: bash
         run: |
-          mvn -B -ntp -pl smoker-agent -am test "-Dtest=Recorder*Test" -DfailIfNoTests=false \
-            -Dsurefire.failIfNoSpecifiedTests=false "-Djvm=$JAVA_HOME_8_X64/bin/java.exe"
+          profile=""
+          if [ "${{ matrix.build }}" = "locale-tr" ]; then profile="-Plocale-tr"; fi
+          mvn -B -ntp verify $profile "-Djvm=$JAVA_HOME_8_X64/bin/java.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: surefire-reports
-          path: smoker-agent/target/surefire-reports/
+          name: reports-${{ matrix.build }}
+          path: |
+            */target/surefire-reports/
+            smoker-it/target/failsafe-reports/

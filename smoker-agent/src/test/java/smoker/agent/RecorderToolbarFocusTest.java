@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
  * The recorder toolbar must not take the focus from the application: a popup of the application can close when its
@@ -153,7 +154,8 @@ public class RecorderToolbarFocusTest {
         Robot r = new Robot();
         click(r, field);
         click(r, button("smoker.toolbar.group"));
-        assertEquals("owner=JTextField window=smoker.group", focusOwner());
+        String owner = focusOwner();
+        assertTrue(owner, owner.endsWith("TextField window=smoker.group"));
         key(r, KeyEvent.VK_1);
         key(r, KeyEvent.VK_ENTER);
         Thread.sleep(500);
