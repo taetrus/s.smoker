@@ -710,6 +710,20 @@ In one window, the second equal proposal gets the suffix `2`, the third `3` (`or
 Interactive components are buttons, menu items, text components, combo boxes, lists, tables, trees, tabbed panes,
 spinners and sliders. The text field inside a spinner is part of the spinner: it gives no entry of its own.
 
+#### Lint of a session
+
+```bash
+java -jar smoker-cli.jar lint --session session/ [--emit-patch names.patch] [--baseline [<file>] | --write-baseline [<file>]]
+```
+
+`--session` takes the place of `--run`. Use only one of them: both together exit with 2.
+`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/`.
+It uses the same table, summary, patch and exit codes as `lint --run`.
+One result stays for each key. The lint files come first, so they win over the run.
+`--baseline` and `--write-baseline` without a file use `lintBaseline` of `session.json`.
+With a file, they use that file. `--run` still needs a file.
+An error in `session.json` exits with 2. Tested in unit tests (`LintTest`, `MainTest`); not tested with a real run folder.
+
 #### Lint baseline
 
 ```bash

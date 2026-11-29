@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
+ * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run)
  * java -jar smoker-cli.jar report  --merge out-jre8/ out-jre21/ --out merged/ [--history h.json] [--run-id id] [--ref ref]   (one page for the job-result.json files)
  * java -jar smoker-cli.jar check-release product/ [more paths]   (exit code 1: the product has the agent option in an .ini file)
  * </pre>
@@ -450,13 +451,35 @@ public final class Main {
     // ---- lint ----------------------------------------------------------------------------------
 
     static int lint(Map<String, String> o) throws Exception {
-        Path dir = Paths.get(req(o, "run"));
+        SessionFile session = null;
+        Path dir;
         Lint.Loaded loaded;
-        try {
-            loaded = Files.isDirectory(dir) ? Lint.load(dir) : new Lint.Loaded();
-        } catch (IOException | java.io.UncheckedIOException e) {
-            System.err.println("lint: cannot read " + dir + ": " + e.getMessage());
-            return 2;
+        if (o.containsKey("session")) {
+            if (o.containsKey("run")) {
+                System.err.println("lint: --session cannot be used with --run");
+                return 2;
+            }
+            try {
+                session = SessionFile.read(Paths.get(o.get("session")));
+            } catch (IllegalArgumentException e) {
+                System.err.println(e.getMessage());
+                return 2;
+            }
+            dir = session.folder;
+            try {
+                loaded = Lint.loadSession(session);
+            } catch (IOException | java.io.UncheckedIOException e) {
+                System.err.println("lint: cannot read " + dir + ": " + e.getMessage());
+                return 2;
+            }
+        } else {
+            dir = Paths.get(req(o, "run"));
+            try {
+                loaded = Files.isDirectory(dir) ? Lint.load(dir) : new Lint.Loaded();
+            } catch (IOException | java.io.UncheckedIOException e) {
+                System.err.println("lint: cannot read " + dir + ": " + e.getMessage());
+                return 2;
+            }
         }
         if (loaded.files == 0) {
             System.err.println("lint: no run-result.json and no *.lint.json below " + dir);
@@ -470,6 +493,10 @@ public final class Main {
         }
         for (String opt : new String[] {"baseline", "write-baseline"}) {
             if (o.containsKey(opt) && "true".equals(o.get(opt))) {   // parse() gives "true" for an option without a value
+                if (session != null) {
+                    o.put(opt, session.lintBaseline.toString());
+                    continue;
+                }
                 System.err.println("lint: --" + opt + " needs a file. Use lint --run <dir> [--baseline <file> | --write-baseline <file>]");
                 return 2;
             }
@@ -478,37 +505,21 @@ public final class Main {
         if (compare) {
             String b = o.get("baseline");
             try {
-                LintBaseline base = Json.read(Paths.get(b), LintBaseline.class); // Paths.get: Windows refuses * ? "
-                if (base == null || base.entries == null) throw new IOException("no entries list");
-                for (LintBaseline.Entry be : base.entries) {
-                    if (be == null || be.key == null) throw new IOException("an entry has no key");
-                }
-                baselineKeys = base.keys();
+                baselineKeys = LintBaseline.readChecked(Paths.get(b)).keys(); // Paths.get: Windows refuses * ? "
             } catch (Exception e) {
                 System.err.println("lint: cannot read the baseline " + b + ": " + e.getMessage());
                 return 2;
             }
         }
-        List<smoker.core.model.LintEntry> shown = entries;
         int newCount = 0;
         if (compare) {
-            shown = new ArrayList<smoker.core.model.LintEntry>();
-            Set<String> current = new java.util.HashSet<String>();
-            for (smoker.core.model.LintEntry e : entries) {
-                String key = Lint.baselineKey(e);
-                current.add(key);
-                if (!baselineKeys.contains(key)) shown.add(e);
-            }
-            int inBaseline = 0;
-            for (String k : current) if (baselineKeys.contains(k)) inBaseline++;
-            int notFound = 0;
-            for (String k : baselineKeys) if (!current.contains(k)) notFound++;
-            newCount = current.size() - inBaseline;
-            System.out.print(Lint.table(shown));
+            LintBaseline.Comparison c = LintBaseline.compare(entries, baselineKeys);
+            newCount = c.newCount;
+            System.out.print(Lint.table(c.newEntries));
             System.out.println();
-            System.out.println(Lint.summary(shown));
-            System.out.println("lint: " + current.size() + " result(s), " + inBaseline + " in the baseline, " + newCount
-                    + " new, " + notFound + " baseline entries not found");
+            System.out.println(Lint.summary(c.newEntries));
+            System.out.println("lint: " + c.results + " result(s), " + c.inBaseline + " in the baseline, " + c.newCount
+                    + " new, " + c.notFound + " baseline entries not found");
         } else {
             System.out.print(Lint.table(entries));
             System.out.println();
@@ -650,6 +661,8 @@ public final class Main {
                 + "  approve --run <out/scenario-dir> --scenario <file> [--steps s001,s002]\n"
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"
                 + "          [--baseline <file> | --write-baseline <file>]\n"
+                + "  lint    --session <session folder> [--emit-patch <file>] [--baseline [<file>] | --write-baseline [<file>]]\n"
+                + "          (the lint files of the suite and the newest run; the baseline file comes from session.json)\n"
                 + "  report  --merge <dir> [<dir> ...] --out <dir> [--history <file>] [--run-id <text>] [--ref <text>]\n"
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");

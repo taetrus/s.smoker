@@ -261,4 +261,77 @@ public class LintTest {
         assertEquals("nametest.OrdersPanel", base.entries.get(0).runtimeClass);
         assertEquals(2, base.keys().size());
     }
+
+    // ---- WP-10: data methods and the session set (R-51) ----------------------------------------
+
+    @Test
+    public void countsBySource() {
+        LintEntry label = fieldEntry("x", "a.x");
+        label.source = "label";
+        LintEntry auto = textEntry("w", "a.ok");
+        auto.autoName = "auto.ok";
+        Lint.Counts c = Lint.counts(Arrays.asList(fieldEntry("a", "a.a"), auto, label,
+                entry("w", "p.A", null, null, "JTable", null, null, null, null)));
+        assertEquals(4, c.unnamed);
+        assertEquals(3, c.proposed);
+        assertEquals(1, c.fromFields);
+        assertEquals(1, c.fromText);
+        assertEquals(1, c.fromLabels);
+        assertEquals(1, c.autoNames);
+    }
+
+    @Test
+    public void summaryTextIsUnchanged() {
+        LintEntry label = fieldEntry("x", "a.x");
+        label.source = "label";
+        LintEntry auto = textEntry("w", "a.ok");
+        auto.autoName = "auto.ok";
+        String s = Lint.summary(Arrays.asList(fieldEntry("a", "a.a"), auto, label,
+                entry("w", "p.A", null, null, "JTable", null, null, null, null)));
+        assertEquals("4 unnamed interactive component(s), 3 with a proposed name (75 %: 1 from fields, 1 from text, "
+                + "1 from labels), 1 with an automatic name", s);
+        assertEquals("0 unnamed interactive component(s), 0 with a proposed name (0 %: 0 from fields, 0 from text, "
+                + "0 from labels), 0 with an automatic name", Lint.summary(new ArrayList<LintEntry>()));
+    }
+
+    @Test
+    public void compareCountsNewAndNotFound() {
+        LintEntry a = fieldEntry("a", "x.a");
+        LintEntry b = fieldEntry("b", "x.b");
+        LintEntry b2 = fieldEntry("b", "x.b2");
+        java.util.Set<String> keys = new java.util.HashSet<String>(Arrays.asList(
+                Lint.baselineKey(a), "field|gone|gone"));
+        LintBaseline.Comparison c = LintBaseline.compare(Arrays.asList(a, b, b2), keys);
+        assertEquals(2, c.results);
+        assertEquals(1, c.inBaseline);
+        assertEquals(1, c.newCount);
+        assertEquals(1, c.notFound);
+        assertEquals(2, c.newEntries.size());
+    }
+
+    @Test
+    public void sessionSetIsLintFilesAndTheNewestRun() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        Files.createDirectories(s.resolve("scenarios"));
+        SessionFile.write(s, "app", null, 20, null);
+        Files.write(s.resolve("suite.json"), "{\"scenarios\": [\"scenarios/walk.json\"]}".getBytes(StandardCharsets.UTF_8));
+        Json.write(s.resolve("scenarios/walk.json"), new RunResult());
+        LintFile f = new LintFile();
+        f.lint.add(fieldEntry("saveButton", "orders.btn.save"));
+        Json.write(s.resolve("scenarios/walk.lint.json"), f);
+        for (String[] run : new String[][] {{"20250101-000000", "oldButton"}, {"20250102-000000", "newButton"}}) {
+            Path d = s.resolve("runs").resolve(run[0]);
+            Files.createDirectories(d);
+            RunResult r = new RunResult();
+            r.lint.add(fieldEntry(run[1], "orders.btn." + run[1]));
+            r.lint.add(fieldEntry("saveButton", "orders.btn.other"));
+            Json.write(d.resolve("run-result.json"), r);
+        }
+        Lint.Loaded loaded = Lint.loadSession(SessionFile.read(s));
+        List<String> fields = new ArrayList<String>();
+        for (LintEntry e : loaded.entries) fields.add(e.field);
+        assertEquals(Arrays.asList("saveButton", "newButton"), fields);
+        assertEquals("the lint file wins", "orders.btn.save", loaded.entries.get(0).proposedName);
+        assertEquals(2, loaded.files);
+    }
 }

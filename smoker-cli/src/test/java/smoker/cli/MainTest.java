@@ -639,4 +639,42 @@ public class MainTest {
         assertEquals(2, Main.run(options("session", "x", "agent", "a.jar", "log", "a.log")));
         assertTrue(err(), err().contains("run: --log is not permitted with --session"));
     }
+
+    // ---- WP-10: lint --session (R-51) ------------------------------------------------------------
+
+    private Path lintSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        Files.createDirectories(s.resolve("scenarios"));
+        SessionFile.write(s, "app", null, 20, null);
+        Files.write(s.resolve("suite.json"), "{\"scenarios\": [\"scenarios/walk.json\"]}".getBytes(StandardCharsets.UTF_8));
+        Json.write(s.resolve("scenarios/walk.json"), new RunResult());
+        LintFile f = new LintFile();
+        LintEntry e = new LintEntry();
+        e.window = "Orders";
+        e.runtimeClass = "p.OrdersPanel";
+        e.field = "saveButton";
+        e.type = "JButton";
+        e.proposedName = "orders.save";
+        e.source = "field";
+        f.lint.add(e);
+        Json.write(s.resolve("scenarios/walk.lint.json"), f);
+        return s;
+    }
+
+    @Test
+    public void lintSessionUsesTheBaselineOfTheSession() throws Exception {
+        Path s = lintSession();
+        assertEquals(0, lint("--session", s.toString(), "--write-baseline"));
+        assertTrue(Files.isRegularFile(s.resolve("lint-baseline.json")));
+        out.reset();
+        assertEquals(0, lint("--session", s.toString(), "--baseline"));
+        assertTrue(out(), out().contains("lint: 1 result(s), 1 in the baseline, 0 new, 0 baseline entries not found"));
+    }
+
+    @Test
+    public void lintSessionWithRunIsRefused() throws Exception {
+        Path s = lintSession();
+        assertEquals(2, lint("--session", s.toString(), "--run", s.toString()));
+        assertTrue(err(), err().contains("lint:"));
+    }
 }
