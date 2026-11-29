@@ -51,6 +51,11 @@ public final class Json {
         }
     }
 
+    /** Parses the text as a JSON tree, with the same parser as {@link #readTree}. Throws a RuntimeException for wrong JSON. */
+    public static JsonElement parse(String text) {
+        return JsonParser.parseReader(new java.io.StringReader(text));
+    }
+
     public static <T> T fromTree(JsonElement tree, Class<T> type) {
         return GSON.fromJson(tree, type);
     }

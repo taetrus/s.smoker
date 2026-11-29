@@ -23,6 +23,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -436,8 +437,140 @@ public class UiApiTest {
     }
 
     @Test
-    public void invalidUtf8InTheBodyIs400() {
-        assertEquals(400, api.handle("PUT", BASE + "/sessions/s1", new byte[] {'{', (byte) 0xff, '}'}).status);
+    public void invalidUtf8InTheBodyIs400AndChangesNothing() throws Exception {
+        byte[] head = bytes("{\"name\":\"X");
+        byte[] tail = bytes("Y\"}");
+        byte[] body = new byte[head.length + 1 + tail.length];
+        System.arraycopy(head, 0, body, 0, head.length);
+        body[head.length] = (byte) 0xff;
+        System.arraycopy(tail, 0, body, head.length + 1, tail.length);
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", body);
+        assertEquals(400, r.status);
+        assertEquals("ui: the body is not valid UTF-8", errorOf(r));
+        assertEquals("S1", SessionFile.read(folder).name);
+        assertEquals(400, api.handle("POST", BASE + "/sessions", body).status);
+        assertEquals(1, list.entries().size());
+    }
+
+    /** Runs the two calls at the same moment, many times. */
+    private void race(int rounds, final java.util.function.IntFunction<UiApi.Response> first,
+                      final java.util.function.IntFunction<UiApi.Response> second, java.util.function.IntConsumer after) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < rounds; i++) {
+                final int n = i;
+                final CountDownLatch start = new CountDownLatch(1);
+                Future<UiApi.Response> a = pool.submit(new Callable<UiApi.Response>() {
+                    @Override
+                    public UiApi.Response call() throws Exception {
+                        start.await();
+                        return first.apply(n);
+                    }
+                });
+                Future<UiApi.Response> b = pool.submit(new Callable<UiApi.Response>() {
+                    @Override
+                    public UiApi.Response call() throws Exception {
+                        start.await();
+                        return second.apply(n);
+                    }
+                });
+                start.countDown();
+                assertEquals(200, a.get().status);
+                assertEquals(200, b.get().status);
+                after.accept(n);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private UiApi.Response put(String json) {
+        return api.handle("PUT", BASE + "/sessions/s1", bytes(json));
+    }
+
+    @Test
+    public void parallelPutsOfOneFileKeepBothChanges() throws Exception {
+        race(300, n -> put("{\"name\":\"N" + n + "\"}"), n -> put("{\"keepRuns\":" + n + "}"), n -> {
+            try {
+                SessionFile s = SessionFile.read(folder);
+                assertEquals("N" + n, s.name);
+                assertEquals(n, s.keepRuns);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    @Test
+    public void parallelPutsOfTheSuiteFileKeepBothChanges() throws Exception {
+        race(300, n -> put("{\"app\":\"app" + n + "\"}"), n -> put("{\"failLevel\":\"" + (n % 2 == 0 ? "WARN" : "ERROR") + "\"}"), n -> {
+            try {
+                JsonObject suite = Json.readTree(folder.resolve("suite.json")).getAsJsonObject();
+                assertEquals("app" + n, suite.get("app").getAsString());
+                assertEquals(n % 2 == 0 ? "WARN" : "ERROR", suite.getAsJsonObject("agentConfig").get("failLevel").getAsString());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    @Test
+    public void parallelPutOfNameAndAppKeepBothChanges() throws Exception {
+        race(300, n -> put("{\"name\":\"N" + n + "\"}"), n -> put("{\"app\":\"app" + n + "\"}"), n -> {
+            try {
+                assertEquals("N" + n, SessionFile.read(folder).name);
+                assertEquals("app" + n, Json.readTree(folder.resolve("suite.json")).getAsJsonObject().get("app").getAsString());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    @Test
+    public void parallelCreatesOfOneFolderGiveOneWinner() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 100; i++) {
+                final Path target = root.resolve("race" + i);
+                final CountDownLatch start = new CountDownLatch(1);
+                List<Future<UiApi.Response>> fs = new ArrayList<Future<UiApi.Response>>();
+                for (int k = 0; k < 2; k++) {
+                    final int who = k;
+                    fs.add(pool.submit(new Callable<UiApi.Response>() {
+                        @Override
+                        public UiApi.Response call() throws Exception {
+                            start.await();
+                            return api.handle("POST", BASE + "/sessions", bytes("{\"mode\":\"create\",\"path\":\"" + esc(target.toString())
+                                    + "\",\"name\":\"W" + who + "\",\"app\":\"app" + who + "\"}"));
+                        }
+                    }));
+                }
+                start.countDown();
+                int created = 0;
+                int refused = 0;
+                String winner = null;
+                for (int k = 0; k < 2; k++) {
+                    UiApi.Response r = fs.get(k).get();
+                    if (r.status == 201) {
+                        created++;
+                        winner = tree(r).getAsJsonObject().get("name").getAsString();
+                    } else if (r.status == 400) {
+                        refused++;
+                    }
+                }
+                assertEquals(1, created);
+                assertEquals(1, refused);
+                assertEquals(winner, SessionFile.read(target).name);
+                assertEquals("app" + winner.substring(1), Json.readTree(target.resolve("suite.json")).getAsJsonObject().get("app").getAsString());
+                int entries = 0;
+                for (SessionList.Entry e : list.entries()) {
+                    if (e.path.equals(target.toString())) entries++;
+                }
+                assertEquals(1, entries);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

@@ -2,12 +2,10 @@ package smoker.cli;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import smoker.core.io.Json;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -46,6 +44,8 @@ final class UiApi {
         }
     }
 
+    /** One lock for POST, PUT and DELETE: a change reads, edits and writes the files of a session. Reads need none. */
+    private final Object changes = new Object();
     private final SessionList list;
     private final Path cliJar;
     private final Path agentJar;
@@ -102,8 +102,10 @@ final class UiApi {
         if (route.equals("sessions")) {
             if (get) return listSessions();
             if ("POST".equals(method)) {
-                SessionList.Entry e = SessionEdit.create(list, object(body));
-                return json(201, SessionData.summary(e));
+                JsonObject o = object(body);
+                synchronized (changes) {
+                    return json(201, SessionData.summary(SessionEdit.create(list, o)));
+                }
             }
             return notAllowed(method);
         }
@@ -111,12 +113,16 @@ final class UiApi {
             if (get) return json(200, SessionData.detail(entry(r.get(1)), cliJar, agentJar));
             if ("PUT".equals(method)) {
                 SessionList.Entry e = entry(r.get(1));
-                SessionEdit.change(e, object(body));
-                return json(200, SessionData.detail(e, cliJar, agentJar));
+                JsonObject o = object(body);
+                synchronized (changes) {
+                    SessionEdit.change(e, o);
+                    return json(200, SessionData.detail(e, cliJar, agentJar));
+                }
             }
             if ("DELETE".equals(method)) {
-                entry(r.get(1));
-                if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+                synchronized (changes) {
+                    if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+                }
                 return new Response(204, JSON, new byte[0], null);
             }
             return notAllowed(method);
@@ -199,8 +205,9 @@ final class UiApi {
     private static JsonObject object(byte[] body) {
         JsonElement tree;
         try {
-            String text = new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8);
-            tree = JsonParser.parseReader(new StringReader(text));
+            tree = Json.parse(strictUtf8(body == null ? new byte[0] : body));
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("ui: the body is not valid UTF-8");
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("ui: the body is not valid JSON");
         }
@@ -241,11 +248,16 @@ final class UiApi {
             }
         }
         try {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
+            return strictUtf8(bytes.toByteArray());
         } catch (CharacterCodingException e) {
             throw badEscape();
         }
+    }
+
+    /** Decodes UTF-8 and refuses wrong bytes. */
+    private static String strictUtf8(byte[] bytes) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static IllegalArgumentException badEscape() {
