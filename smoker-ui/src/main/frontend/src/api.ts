@@ -1,0 +1,71 @@
+import type {
+  Names,
+  RunDetail,
+  RunScenario,
+  RunStep,
+  ScenarioDetail,
+  ScenarioStep,
+  ScenarioSummary,
+  SessionDetail,
+  SessionSummary,
+  ApiError,
+  RunSummary,
+} from './types.ts'
+
+const base = '/api/v1'
+
+/** A response that is not 2xx. The message is the `error` text of the server. */
+export class ApiFailure extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiFailure'
+    this.status = status
+  }
+}
+
+const e = encodeURIComponent
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const init: RequestInit =
+    body === undefined
+      ? { method }
+      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+  const response = await fetch(base + path, init)
+  if (!response.ok) {
+    let message = `The server answered with status ${response.status}.`
+    try {
+      const data = (await response.json()) as Partial<ApiError>
+      if (typeof data.error === 'string' && data.error !== '') message = data.error
+    } catch {
+      // not JSON: keep the generic message
+    }
+    throw new ApiFailure(response.status, message)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+const session = (id: string) => `/sessions/${e(id)}`
+
+export const getSessions = () => request<SessionSummary[]>('/sessions')
+export const getSession = (id: string) => request<SessionDetail>(session(id))
+export const createSession = (body: object) => request<SessionSummary>('/sessions', 'POST', body)
+export const changeSession = (id: string, body: object) => request<SessionDetail>(session(id), 'PUT', body)
+export const removeSession = (id: string) => request<void>(session(id), 'DELETE')
+
+export const getScenarios = (id: string) => request<ScenarioSummary[]>(`${session(id)}/scenarios`)
+export const getScenario = (id: string, key: string) => request<ScenarioDetail>(`${session(id)}/scenarios/${e(key)}`)
+export const getScenarioStep = (id: string, key: string, stepId: string) =>
+  request<ScenarioStep>(`${session(id)}/scenarios/${e(key)}/steps/${e(stepId)}`)
+
+export const getNames = (id: string) => request<Names>(`${session(id)}/names`)
+/** The address of the `names.patch` download. A link uses it, not fetch. */
+export const namesPatchUrl = (id: string) => `${base}${session(id)}/names/patch`
+
+export const getRuns = (id: string) => request<RunSummary[]>(`${session(id)}/runs`)
+export const getRun = (id: string, runId: string) => request<RunDetail>(`${session(id)}/runs/${e(runId)}`)
+export const getRunScenario = (id: string, runId: string, key: string) =>
+  request<RunScenario>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}`)
+export const getRunStep = (id: string, runId: string, key: string, stepId: string) =>
+  request<RunStep>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/steps/${e(stepId)}`)

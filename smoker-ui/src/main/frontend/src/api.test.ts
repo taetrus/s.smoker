@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import {
+  ApiFailure,
+  getRunStep,
+  getScenario,
+  getSession,
+  namesPatchUrl,
+  removeSession,
+  createSession,
+} from './api.ts'
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function ok(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+test('encodesEachPathPart', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await getScenario('p 1', '(application start)')
+  await getScenario('s', 'a b#c%')
+  await getRunStep('s', '20261130-101500', 'a b#c%', 's001')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/p%201/scenarios/(application%20start)')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/sessions/s/scenarios/a%20b%23c%25')
+  expect(fetchMock.mock.calls[2][0]).toBe(
+    '/api/v1/sessions/s/runs/20261130-101500/scenarios/a%20b%23c%25/steps/s001',
+  )
+})
+
+test('the key of an application start has the encodeURIComponent form', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await getScenario('s', '(application start)')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/s/scenarios/' + encodeURIComponent('(application start)'))
+})
+
+test('failureHasStatusAndMessage', async () => {
+  fetchMock.mockResolvedValue(ok({ error: 'session: no session with the id x' }, 404))
+  const error = await getSession('x').catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(ApiFailure)
+  expect((error as ApiFailure).status).toBe(404)
+  expect((error as ApiFailure).message).toBe('session: no session with the id x')
+})
+
+test('a failure without a JSON body still has a message', async () => {
+  fetchMock.mockResolvedValue(new Response('boom', { status: 500 }))
+  const error = (await getSession('x').catch((e: unknown) => e)) as ApiFailure
+  expect(error.status).toBe(500)
+  expect(error.message).toBe('The server answered with status 500.')
+})
+
+test('a change sends JSON and a removal gives no body', async () => {
+  fetchMock.mockResolvedValueOnce(ok({ id: 'a' }, 201)).mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await createSession({ name: 'a' })
+  await removeSession('a')
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('/api/v1/sessions')
+  expect(init.method).toBe('POST')
+  expect(init.headers['Content-Type']).toBe('application/json')
+  expect(init.body).toBe('{"name":"a"}')
+  expect(fetchMock.mock.calls[1][1].method).toBe('DELETE')
+})
+
+test('the names patch address is encoded', () => {
+  expect(namesPatchUrl('a b')).toBe('/api/v1/sessions/a%20b/names/patch')
+})

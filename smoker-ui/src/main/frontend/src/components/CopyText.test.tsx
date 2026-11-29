@@ -1,0 +1,53 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { CopyText } from './CopyText.tsx'
+
+const text = 'java -jar "smoker-cli.jar" run --session "C:\\work"'
+
+beforeEach(() => {
+  vi.useRealTimers()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+test('shows the text and a button with the label', () => {
+  render(<CopyText text={text} label="Copy command" />)
+  expect(screen.getByText(text)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
+})
+
+test('copies the text, says Copied and clears it after 2 s', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  render(<CopyText text={text} label="Copy command" />)
+  await user.click(screen.getByRole('button', { name: 'Copy command' }))
+  expect(writeText).toHaveBeenCalledWith(text)
+  expect(screen.getByRole('status')).toHaveTextContent('Copied')
+  await act(async () => {
+    vi.advanceTimersByTime(2100)
+  })
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+})
+
+test('on a failure it selects the text and says Press Ctrl+C', async () => {
+  const user = userEvent.setup()
+  const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  render(<CopyText text={text} label="Copy command" />)
+  await user.click(screen.getByRole('button', { name: 'Copy command' }))
+  expect(await screen.findByText('Press Ctrl+C')).toBeInTheDocument()
+  expect(window.getSelection()?.toString()).toBe(text)
+})
+
+test('without a clipboard it also asks for Ctrl+C', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+  render(<CopyText text={text} label="Copy command" />)
+  await user.click(screen.getByRole('button', { name: 'Copy command' }))
+  expect(await screen.findByText('Press Ctrl+C')).toBeInTheDocument()
+})

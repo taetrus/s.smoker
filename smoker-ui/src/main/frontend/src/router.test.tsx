@@ -1,0 +1,80 @@
+import { render, screen } from '@testing-library/react'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { paths } from './lib/paths.ts'
+import { routes } from './router.tsx'
+
+const fetchMock = vi.fn()
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+const session = {
+  summary: { id: 's', name: 'p2.product', path: 'C:\\w', state: 'ok', scenarioCount: 1 },
+  basic: { app: '', workDir: '', log: [], failLevel: 'ERROR' },
+  runCommand: '',
+  scenariosDir: '',
+  withoutGolden: 0,
+  names: { unnamed: 0, newCount: 0 },
+}
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
+    return Promise.resolve(json({}))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+test('the home page shows its title', async () => {
+  open(paths.home)
+  expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
+})
+
+test('the five tab pages show the session tabs, a detail page does not', async () => {
+  open(paths.runs('s'))
+  expect(await screen.findByRole('heading', { name: 'Runs' })).toBeInTheDocument()
+  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
+  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
+  expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('a detail page has the breadcrumb and no session tabs', async () => {
+  open(paths.runStep('s', '1', 'k', 's001'))
+  expect(await screen.findByRole('heading', { name: 'Step s001' })).toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
+})
+
+test.each(['a b#c%', '(application start)'])('the key %s reaches the page and the API once encoded', async (key) => {
+  open(paths.scenario('s', key))
+  expect(await screen.findByRole('heading', { name: key })).toBeInTheDocument()
+  const calls = fetchMock.mock.calls.map((c) => c[0])
+  expect(calls).toContain('/api/v1/sessions/s/scenarios/' + encodeURIComponent(key))
+  expect(calls.filter((u: string) => u.includes('/scenarios/'))).toHaveLength(1)
+})
+
+test('a failing loader shows the message and a link home', async () => {
+  open(paths.runs('gone'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('session: no session with the id gone')
+  expect(screen.getByRole('link', { name: 'Back to sessions' })).toBeInTheDocument()
+})
+
+test('an unknown address shows a failure page with a link home', async () => {
+  open('/nothing/here')
+  expect(await screen.findByRole('alert')).toHaveTextContent('This page does not exist.')
+  expect(screen.getByRole('link', { name: 'Back to sessions' })).toHaveAttribute('href', '/')
+})
