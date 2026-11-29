@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run)
  * java -jar smoker-cli.jar report  --merge out-jre8/ out-jre21/ --out merged/ [--history h.json] [--run-id id] [--ref ref]   (one page for the job-result.json files)
  * java -jar smoker-cli.jar check-release product/ [more paths]   (exit code 1: the product has the agent option in an .ini file)
+ * java -jar smoker-cli.jar ui      [--port 8765] [--no-open] [--home ~/.smoker] [--session session/] [--agent smoker-agent.jar]   (web UI on 127.0.0.1 until Ctrl+C)
  * </pre>
  * {@code --app} is the full command line; the token {@code {agent}} marks where the -javaagent option goes.
  * Without the token it is inserted right after the first argument (the java executable).
@@ -62,6 +63,7 @@ public final class Main {
         }
         Map<String, String> o = parse(Arrays.copyOfRange(argv, 1, argv.length));
         String cmd = argv[0];
+        if ("ui".equals(cmd)) System.exit(UiCommand.run(o));
         int code;
         if ("run".equals(cmd)) code = run(o);
         else if ("record".equals(cmd)) code = record(o);
@@ -665,6 +667,8 @@ public final class Main {
                 + "          (the lint files of the suite and the newest run; the baseline file comes from session.json)\n"
                 + "  report  --merge <dir> [<dir> ...] --out <dir> [--history <file>] [--run-id <text>] [--ref <text>]\n"
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
+                + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"
+                + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
         System.exit(code);
     }

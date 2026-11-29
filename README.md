@@ -307,6 +307,58 @@ Tested: the run id, the list and the deletion of run folders with a symbolic lin
 Not tested: a junction (the tests exist and run on Windows only), and a delete on Windows.
 Not tested: a full `run --session` with an application (comes with the integration test of WP-10).
 
+### Web UI
+
+`ui` starts a local web server for the session folders (WP-10, R-52). It serves the API and the pages of the UI.
+
+```
+java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--session <folder>] [--agent <agent jar>]
+```
+
+| option | meaning | default |
+|---|---|---|
+| `--port` | TCP port from 0 to 65535; 0 selects a free port | 8765 |
+| `--no-open` | do not open the browser | the browser opens |
+| `--home` | folder of the session list | `<user.home>/.smoker` |
+| `--session` | add this session folder to the list before the start | none |
+| `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
+
+- The first line on stdout is `ui: http://127.0.0.1:<port>/`. The command prints and flushes it after the server is bound.
+  A message on stderr, for example about a damaged `sessions.json`, comes before it.
+- The command runs until you stop it (Ctrl+C). It starts no other process.
+- The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
+- Exit code 2 and a text that starts with `ui: ` or `session: `: an unknown option, a `--port` that is not a number from 0 to 65535,
+  a missing value of `--home`, `--session` or `--agent`, an `--agent` that is not a file, a `--session` folder that is not valid,
+  a `--home` where `sessions.json` cannot be written, a port in use (`ui: port <n> is in use; give --port`),
+  and a jar without the web UI (`ui: this jar has no web UI`).
+- The session list is `<home>/sessions.json`. A listed folder that is missing stays in the list.
+  The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
+- The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
+  The UI starts no command.
+
+Protection (the server reads files, and a later work package will start commands):
+
+1. The server binds `127.0.0.1` only.
+2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
+3. A request that is not `GET` needs `Content-Type: application/json` and an `Origin` header that is the address of the server.
+   Without them the status is 403, also for `HEAD`. A method other than `GET`, `POST`, `PUT` and `DELETE` gives 405.
+   The server sends no CORS header.
+4. A request body larger than 1 MB gives 413. The server reads no more than that.
+5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+   Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
+
+Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
+A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
+A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
+
+The JDK server has a pool of 4 threads and sets no time limit for a request. A client that sends its request slowly keeps one thread
+(the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
+
+Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
+with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
+`kill` (SIGTERM) ends the command.
+Not tested: Windows, a real browser, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
+
 ### Suite file
 
 `run --suite <file>` runs many scenarios in one application start. It also runs commands around them: a simulator

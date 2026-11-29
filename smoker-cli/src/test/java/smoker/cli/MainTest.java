@@ -29,6 +29,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -677,4 +678,113 @@ public class MainTest {
         assertEquals(2, lint("--session", s.toString(), "--run", s.toString()));
         assertTrue(err(), err().contains("lint:"));
     }
+
+    // ---- WP-10: ui (R-52) ------------------------------------------------------------------------
+
+    private int ui(String... kv) throws Exception {
+        return UiCommand.run(options(kv));
+    }
+
+    @Test
+    public void uiWithUnknownOptionGivesExitCode2() throws Exception {
+        assertEquals(2, ui("no-open", "true", "log", "a.log"));
+        assertTrue(err(), err().contains("ui: unknown option --log"));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAPortThatIsNotANumberGivesExitCode2() throws Exception {
+        for (String p : new String[] {"abc", "-1", "65536", "true", "", "1.5", "99999999999"}) {
+            err.reset();
+            assertEquals(p, 2, ui("no-open", "true", "port", p));
+            assertTrue(p + err(), err().contains("ui: --port must be a number from 0 to 65535"));
+        }
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAMissingValueGivesExitCode2() throws Exception {
+        for (String k : new String[] {"home", "session", "agent"}) {
+            err.reset();
+            assertEquals(k, 2, ui("no-open", "true", k, "true"));
+            assertTrue(k + err(), err().contains("ui: --" + k + " needs a value"));
+        }
+    }
+
+    @Test
+    public void uiWithAnAgentThatIsNotAFileGivesExitCode2() throws Exception {
+        Path missing = tmp.getRoot().toPath().resolve("no-agent.jar");
+        assertEquals(2, ui("no-open", "true", "home", tmp.getRoot().toPath().toString(), "agent", missing.toString()));
+        assertTrue(err(), err().contains("ui: --agent is not a file: " + missing));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithASessionFolderWithoutSessionJsonGivesExitCode2() throws Exception {
+        assertEquals(2, ui("no-open", "true", "home", tmp.newFolder("h").toString(), "session", tmp.newFolder("s").toString()));
+        assertTrue(err(), err().contains("session: no session.json in "));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAHomeThatCannotBeWrittenGivesExitCode2() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        SessionFile.write(s, "demo", null, 5, null);
+        Path home = file("home-is-a-file", "x");
+        assertEquals(2, ui("no-open", "true", "home", home.toString(), "session", s.toString()));
+        assertTrue(err(), err().contains("ui: cannot write"));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAPortInUseGivesExitCode2() throws Exception {
+        java.net.ServerSocket taken = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
+        try {
+            int port = taken.getLocalPort();
+            assertEquals(2, ui("no-open", "true", "home", tmp.newFolder("h").toString(), "port", String.valueOf(port)));
+            assertTrue(err(), err().contains("ui: port " + port + " is in use; give --port"));
+            assertEquals("", out());
+        } finally {
+            taken.close();
+        }
+    }
+
+    @Test
+    public void uiPrintsTheAddressLineFirstAndServesTheListWithTheSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        SessionFile.write(s, "P2 Product", null, 5, null);
+        Path home = tmp.newFolder("h").toPath();
+        UiCommand.Started st = UiCommand.start(options("no-open", "true", "home", home.toString(), "port", "0",
+                "session", s.toString()));
+        try {
+            assertNotNull(st);
+            assertEquals("ui: http://127.0.0.1:" + st.port + "/\n", out().replace("\r\n", "\n"));
+            assertEquals(err(), "", err());
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL("http://127.0.0.1:" + st.port + "/api/v1/sessions").openConnection();
+            assertEquals(200, c.getResponseCode());
+            java.io.InputStream in = c.getInputStream();
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+            assertTrue(body.toString("UTF-8"), body.toString("UTF-8").contains("p2-product"));
+        } finally {
+            if (st != null) st.server.stop();
+        }
+    }
+
+    @Test
+    public void uiWithADamagedSessionListPrintsTheMessageOnStderrBeforeTheAddress() throws Exception {
+        Path home = tmp.newFolder("h").toPath();
+        Files.write(home.resolve("sessions.json"), "not json".getBytes(StandardCharsets.UTF_8));
+        UiCommand.Started st = UiCommand.start(options("no-open", "true", "home", home.toString(), "port", "0"));
+        try {
+            assertNotNull(st);
+            assertTrue(err(), err().contains("ui: sessions.json was not readable"));
+            assertTrue(out(), out().startsWith("ui: http://127.0.0.1:"));
+        } finally {
+            if (st != null) st.server.stop();
+        }
+    }
 }
+
