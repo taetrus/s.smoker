@@ -174,4 +174,29 @@ public class SessionRunsTest {
         assertFalse(Files.exists(runs.resolve("1")));
         assertTrue(Files.exists(target.resolve("keep.txt")));
     }
+
+    @Test
+    public void runsThatIsALinkIsNotListedAndNothingIsDeleted() throws Exception {
+        Path real = tmp.newFolder("real").toPath();
+        folders(real, "1", "2", "3");
+        Path runs = tmp.getRoot().toPath().resolve("linked-runs");
+        try {
+            Files.createSymbolicLink(runs, real);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Assume.assumeNoException(e);
+        }
+        assertTrue(SessionRuns.list(runs).isEmpty());
+        assertTrue(SessionRuns.prune(runs, 1, "3").isEmpty());
+        assertEquals(Arrays.asList("1", "2", "3"), names(SessionRuns.list(real)));
+    }
+
+    @Test
+    public void runsThatIsAJunctionIsNotListedAndNothingIsDeleted() throws Exception {
+        Path real = tmp.newFolder("jreal").toPath();
+        folders(real, "1", "2", "3");
+        Path runs = junction(tmp.getRoot().toPath().resolve("junction-runs"), real);
+        assertTrue(SessionRuns.list(runs).isEmpty());
+        assertTrue(SessionRuns.prune(runs, 1, "3").isEmpty());
+        assertEquals(Arrays.asList("1", "2", "3"), names(SessionRuns.list(real)));
+    }
 }

@@ -48,7 +48,7 @@ final class SessionRuns {
     /** The direct subfolders in name sequence. A file, a link and a junction do not count. A missing folder gives an empty list. */
     static List<Path> list(Path runs) {
         List<Path> out = new ArrayList<Path>();
-        if (!Files.isDirectory(runs)) return out;
+        if (!isPlainDirectory(runs)) return out;
         try (DirectoryStream<Path> s = Files.newDirectoryStream(runs)) {
             for (Path p : s) {
                 if (isPlainDirectory(p)) out.add(p);

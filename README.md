@@ -273,6 +273,7 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
+`runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
 `runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep. Add `runs/` to `.gitignore`.
 
 Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
