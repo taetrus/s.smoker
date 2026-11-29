@@ -1,0 +1,268 @@
+package smoker.cli;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import smoker.core.io.Json;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The API of the web UI (WP-10, R-52, R-53): a method, the raw path and a body give a response. This class has no
+ * HTTP code and starts no process. It has no state of its own, and {@link SessionList} is synchronized, so the
+ * HTTP server can call {@link #handle} from more than one thread.
+ *
+ * <p>A decoded part of the path is only data. It is never resolved as a path here. The screenshot check is in
+ * {@link SessionData#screenshot}.
+ */
+final class UiApi {
+
+    private static final String JSON = "application/json; charset=utf-8";
+    private static final String PREFIX = "/api/v1";
+
+    /** One response. A {@code fileName} that is not null makes the browser download the body. */
+    static final class Response {
+        final int status;
+        final String contentType;
+        final byte[] body;
+        final String fileName;
+
+        Response(int status, String contentType, byte[] body, String fileName) {
+            this.status = status;
+            this.contentType = contentType;
+            this.body = body;
+            this.fileName = fileName;
+        }
+    }
+
+    private final SessionList list;
+    private final Path cliJar;
+    private final Path agentJar;
+
+    UiApi(SessionList list, Path cliJar, Path agentJar) {
+        this.list = list;
+        this.cliJar = cliJar;
+        this.agentJar = agentJar;
+    }
+
+    /**
+     * @param rawPath the path of the request as it came, still percent-encoded, without the query
+     * @param body the body of the request, or null
+     */
+    Response handle(String method, String rawPath, byte[] body) {
+        try {
+            return dispatch(method, rawPath, body);
+        } catch (SessionData.NotFound e) {
+            return error(404, e.getMessage(), "ui: not found");
+        } catch (IllegalArgumentException e) {
+            return error(400, e.getMessage(), "ui: bad request");
+        } catch (IOException e) {
+            return internal(e);
+        } catch (RuntimeException e) {
+            return internal(e);
+        }
+    }
+
+    private static Response internal(Exception e) {
+        e.printStackTrace();
+        String text = e.getClass().getName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        return error(500, text, text);
+    }
+
+    private static Response error(int status, String message, String fallback) {
+        JsonObject o = new JsonObject();
+        o.addProperty("error", message == null || message.isEmpty() ? fallback : message);
+        return json(status, o);
+    }
+
+    private static Response json(int status, Object value) {
+        return new Response(status, JSON, Json.toString(value).getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    private Response dispatch(String method, String rawPath, byte[] body) throws IOException {
+        List<String> parts = parts(rawPath);
+        if (parts == null || parts.size() < 3 || !"api".equals(parts.get(0)) || !"v1".equals(parts.get(1))) {
+            return error(404, "ui: no such path", "");
+        }
+        List<String> r = parts.subList(2, parts.size());
+        String route = routeOf(r);
+        if (route == null) return error(404, "ui: no such path", "");
+        boolean get = "GET".equals(method);
+        if (route.equals("sessions")) {
+            if (get) return listSessions();
+            if ("POST".equals(method)) {
+                SessionList.Entry e = SessionEdit.create(list, object(body));
+                return json(201, SessionData.summary(e));
+            }
+            return notAllowed(method);
+        }
+        if (route.equals("session")) {
+            if (get) return json(200, SessionData.detail(entry(r.get(1)), cliJar, agentJar));
+            if ("PUT".equals(method)) {
+                SessionList.Entry e = entry(r.get(1));
+                SessionEdit.change(e, object(body));
+                return json(200, SessionData.detail(e, cliJar, agentJar));
+            }
+            if ("DELETE".equals(method)) {
+                entry(r.get(1));
+                if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+                return new Response(204, JSON, new byte[0], null);
+            }
+            return notAllowed(method);
+        }
+        if (!get) return notAllowed(method);
+        SessionFile s = session(r.get(1));
+        if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
+        if (route.equals("scenario")) return json(200, SessionData.scenario(s, r.get(3)));
+        if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
+        if (route.equals("names")) return json(200, SessionData.names(s));
+        if (route.equals("patch")) {
+            return new Response(200, "text/plain; charset=utf-8",
+                    SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
+        }
+        if (route.equals("runs")) return json(200, SessionData.runs(s));
+        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3)));
+        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5)));
+        if (route.equals("runStep")) {
+            String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
+            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix));
+        }
+        Path png = SessionData.screenshot(s, r.get(3), r.get(5), r.get(6));
+        return new Response(200, "image/png", Files.readAllBytes(png), null);
+    }
+
+    /** The name of the route that the parts after {@code /api/v1} match, or null. */
+    private static String routeOf(List<String> r) {
+        int n = r.size();
+        if (n == 0 || !"sessions".equals(r.get(0))) return null;
+        if (n == 1) return "sessions";
+        if (n == 2) return "session";
+        String sub = r.get(2);
+        if (sub.equals("scenarios")) {
+            if (n == 3) return "scenarios";
+            if (n == 4) return "scenario";
+            if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
+        } else if (sub.equals("names")) {
+            if (n == 3) return "names";
+            if (n == 4 && r.get(3).equals("patch")) return "patch";
+        } else if (sub.equals("runs")) {
+            if (n == 3) return "runs";
+            if (n == 4) return "run";
+            if (n == 6 && r.get(4).equals("scenarios")) return "runScenario";
+            if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
+            if (n == 7 && r.get(4).equals("files")) return "file";
+        }
+        return null;
+    }
+
+    private Response listSessions() {
+        List<SessionData.SessionSummary> out = new ArrayList<SessionData.SessionSummary>();
+        for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e));
+        return json(200, out);
+    }
+
+    private static Response notAllowed(String method) {
+        return error(405, "ui: the method is not allowed: " + method, "");
+    }
+
+    private SessionList.Entry entry(String id) {
+        SessionList.Entry e = list.find(id);
+        if (e == null) throw new SessionData.NotFound("session: no session with the id " + id);
+        return e;
+    }
+
+    /** The session file of a listed session. A missing or wrong folder or file gives NotFound. */
+    private SessionFile session(String id) {
+        SessionList.Entry e = entry(id);
+        try {
+            return SessionFile.read(Paths.get(e.path));
+        } catch (IOException ex) {
+            throw new SessionData.NotFound("session: " + ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            String m = ex.getMessage() == null ? "" : ex.getMessage();
+            throw new SessionData.NotFound(m.startsWith("session: ") ? m : "session: " + m);
+        }
+    }
+
+    /** The body as a JSON object. */
+    private static JsonObject object(byte[] body) {
+        JsonElement tree;
+        try {
+            String text = new String(body == null ? new byte[0] : body, StandardCharsets.UTF_8);
+            tree = JsonParser.parseReader(new StringReader(text));
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("ui: the body is not valid JSON");
+        }
+        if (tree == null || !tree.isJsonObject()) throw new IllegalArgumentException("ui: the body must be a JSON object");
+        return tree.getAsJsonObject();
+    }
+
+    // ---- percent-encoding ----
+
+    /** The decoded parts of the path, or null when a part is empty. @throws IllegalArgumentException for a wrong escape */
+    private static List<String> parts(String rawPath) {
+        if (rawPath == null || !rawPath.startsWith("/")) return null;
+        String[] raw = rawPath.substring(1).split("/", -1);
+        List<String> out = new ArrayList<String>();
+        for (String p : raw) {
+            if (p.isEmpty()) return null;
+            out.add(decode(p));
+        }
+        return out;
+    }
+
+    private static String decode(String part) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        for (int i = 0; i < part.length(); ) {
+            char c = part.charAt(i);
+            if (c == '%') {
+                if (i + 2 >= part.length()) throw badEscape();
+                int a = Character.digit(part.charAt(i + 1), 16);
+                int b = Character.digit(part.charAt(i + 2), 16);
+                if (a < 0 || b < 0) throw badEscape();
+                bytes.write(a * 16 + b);
+                i += 3;
+            } else {
+                int cp = part.codePointAt(i);
+                byte[] u = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
+                bytes.write(u, 0, u.length);
+                i += Character.charCount(cp);
+            }
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
+        } catch (CharacterCodingException e) {
+            throw badEscape();
+        }
+    }
+
+    private static IllegalArgumentException badEscape() {
+        return new IllegalArgumentException("ui: the path is not correctly encoded");
+    }
+
+    /** Percent-encodes UTF-8 bytes; only A-Z, a-z, 0-9, {@code - . _ ~} stay. */
+    static String encode(String part) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : part.getBytes(StandardCharsets.UTF_8)) {
+            int c = b & 0xff;
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~') {
+                sb.append((char) c);
+            } else {
+                sb.append('%').append("0123456789ABCDEF".charAt(c >> 4)).append("0123456789ABCDEF".charAt(c & 15));
+            }
+        }
+        return sb.toString();
+    }
+}

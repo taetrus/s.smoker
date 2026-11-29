@@ -507,6 +507,19 @@ public class SessionDataTest {
     }
 
     @Test
+    public void scenariosDirIsTheFirstNonJsonEntryAlsoWhenTheFolderIsMissing() throws Exception {
+        suite("{\"app\":\"x\",\"scenarios\":[\"ONE.JSON\",\"later/none\"]}");
+        assertEquals(folder.resolve("later").resolve("none").toString(),
+                SessionData.detail(entry, Paths.get("c.jar"), null).scenariosDir);
+    }
+
+    @Test
+    public void scenariosDirWithOnlyJsonEntriesIsTheScenariosFolderOfTheSession() throws Exception {
+        suite("{\"app\":\"x\",\"scenarios\":[\"one.json\"]}");
+        assertEquals(folder.resolve("scenarios").toString(), SessionData.detail(entry, Paths.get("c.jar"), null).scenariosDir);
+    }
+
+    @Test
     public void detailWithASuiteThatIsNotJson() throws Exception {
         suite("{");
         SessionData.SessionDetail d = SessionData.detail(entry, Paths.get("c.jar"), null);

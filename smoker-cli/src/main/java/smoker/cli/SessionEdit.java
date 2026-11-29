@@ -83,7 +83,11 @@ final class SessionEdit {
         JsonArray scenarios = new JsonArray();
         scenarios.add("scenarios");
         suite.add("scenarios", scenarios);
-        Files.createDirectories(folder.resolve("scenarios"));
+        try {
+            Files.createDirectories(folder.resolve("scenarios"));
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("session: cannot create the folder: " + folder, ex);
+        }
         Json.writeAtomic(folder.resolve("suite.json"), suite);
         SessionFile.write(folder, v.name, null, DEFAULT_KEEP_RUNS, null);
         Files.write(folder.resolve(".gitignore"), "runs/\n".getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE_NEW);

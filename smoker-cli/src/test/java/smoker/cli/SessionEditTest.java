@@ -59,6 +59,14 @@ public class SessionEditTest {
         Files.write(f, s.getBytes(StandardCharsets.UTF_8));
     }
 
+    @Test
+    public void createRefusesAFolderThatCannotBeMade() throws Exception {
+        Path file = root.resolve("afile");
+        write(file, "x");
+        Path folder = file.resolve("sub");
+        expectRefused("session: cannot create the folder: " + folder, createBody(folder, ""));
+    }
+
     private void expectRefused(String text, String body) throws Exception {
         try {
             SessionEdit.create(list, body(body));

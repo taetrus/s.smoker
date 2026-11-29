@@ -1,0 +1,507 @@
+package smoker.cli;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import smoker.core.io.Json;
+import smoker.core.model.Action;
+import smoker.core.model.JobResult;
+import smoker.core.model.Locator;
+import smoker.core.model.RunResult;
+import smoker.core.model.Scenario;
+import smoker.core.model.Step;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+/** The routes, the rulings and the errors of the API of the web UI (WP-10, R-52, R-53). */
+public class UiApiTest {
+
+    private static final String BASE = "/api/v1";
+    private static final String[] KEYS = {"a", "(application start)", "a b#c%", "a+b"};
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private Path root;
+    private Path home;
+    private Path folder;
+    private SessionList list;
+    private UiApi api;
+
+    @Before
+    public void setUp() throws Exception {
+        root = tmp.getRoot().toPath().toAbsolutePath().normalize();
+        home = root.resolve("home");
+        folder = root.resolve("s1");
+        Path scenarios = folder.resolve("scenarios");
+        Files.createDirectories(scenarios);
+        SessionFile.write(folder, "S1", null, 20, null);
+        text(folder.resolve("suite.json"), "{\"app\":\"java -jar app.jar\",\"workDir\":\"" + esc(folder.toString())
+                + "\",\"scenarios\":[\"scenarios\"]}");
+        for (String key : KEYS) scenario(scenarios.resolve(key + ".json"));
+        JobResult job = new JobResult();
+        job.startedAt = 1000;
+        job.finishedAt = 1500;
+        for (String key : KEYS) {
+            JobResult.Scenario js = new JobResult.Scenario();
+            js.key = key;
+            js.name = key;
+            js.dir = "d-" + Integer.toHexString(key.hashCode());
+            js.status = RunResult.Status.PASS;
+            job.scenarios.add(js);
+            RunResult rr = new RunResult();
+            rr.status = RunResult.Status.PASS;
+            RunResult.StepResult st = new RunResult.StepResult();
+            st.stepId = "s001";
+            st.stepName = "step s001";
+            st.status = RunResult.Status.PASS;
+            st.screenshot = "s001.png";
+            rr.steps.add(st);
+            Path d = folder.resolve("runs").resolve("r 1").resolve(js.dir);
+            Files.createDirectories(d);
+            Json.write(d.resolve("run-result.json"), rr);
+            Files.write(d.resolve("s001.png"), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
+        }
+        Json.write(folder.resolve("runs").resolve("r 1").resolve(JobResult.FILE), job);
+        list = new SessionList(home);
+        list.add(folder, "S1");
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null);
+    }
+
+    private static String esc(String s) {
+        return s.replace("\\", "\\\\");
+    }
+
+    private static void text(Path f, String s) throws Exception {
+        Files.createDirectories(f.getParent());
+        Files.write(f, s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void scenario(Path file) throws Exception {
+        Scenario sc = new Scenario();
+        sc.name = "Name";
+        Locator l = new Locator();
+        l.name = "demo.go";
+        sc.steps.add(new Step("s001", "step s001", Action.click(l)));
+        Files.createDirectories(file.getParent());
+        Json.write(file, sc);
+    }
+
+    private static String enc(String s) {
+        return UiApi.encode(s);
+    }
+
+    private UiApi.Response get(String path) {
+        return api.handle("GET", BASE + path, null);
+    }
+
+    private static JsonElement tree(UiApi.Response r) {
+        return new JsonParser().parse(new String(r.body, StandardCharsets.UTF_8));
+    }
+
+    private static String errorOf(UiApi.Response r) {
+        assertEquals("application/json; charset=utf-8", r.contentType);
+        return tree(r).getAsJsonObject().get("error").getAsString();
+    }
+
+    private static UiApi.Response ok(UiApi.Response r) {
+        assertEquals(new String(r.body, StandardCharsets.UTF_8), 200, r.status);
+        return r;
+    }
+
+    private static byte[] bytes(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    // ---- one test for each route ----
+
+    @Test
+    public void listSessions() {
+        UiApi.Response r = ok(get("/sessions"));
+        assertEquals("application/json; charset=utf-8", r.contentType);
+        JsonArray a = tree(r).getAsJsonArray();
+        assertEquals(1, a.size());
+        assertEquals("s1", a.get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals("S1", a.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("ok", a.get(0).getAsJsonObject().get("state").getAsString());
+        assertEquals(4, a.get(0).getAsJsonObject().get("scenarioCount").getAsInt());
+    }
+
+    @Test
+    public void createSessionGives201WithTheSummary() throws Exception {
+        Path created = root.resolve("new one");
+        String body = "{\"mode\":\"create\",\"path\":\"" + esc(created.toString()) + "\",\"name\":\"New\",\"app\":\"java -jar x.jar\"}";
+        UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
+        assertEquals(201, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("new", o.get("id").getAsString());
+        assertEquals("New", o.get("name").getAsString());
+        assertTrue(Files.isRegularFile(created.resolve("session.json")));
+        assertEquals(2, list.entries().size());
+    }
+
+    @Test
+    public void addSessionGives201() throws Exception {
+        Path other = root.resolve("other");
+        text(other.resolve("suite.json"), "{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
+        String body = "{\"mode\":\"add\",\"path\":\"" + esc(other.toString()) + "\",\"name\":\"Other\"}";
+        UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
+        assertEquals(201, r.status);
+        assertEquals("Other", tree(r).getAsJsonObject().get("name").getAsString());
+    }
+
+    @Test
+    public void createRefusedFolderIs400() throws Exception {
+        Path file = root.resolve("afile");
+        text(file, "x");
+        String body = "{\"mode\":\"create\",\"path\":\"" + esc(file.resolve("sub").toString()) + "\",\"name\":\"N\",\"app\":\"x\"}";
+        UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
+        assertEquals(400, r.status);
+        assertTrue(errorOf(r).startsWith("session: cannot create the folder: "));
+    }
+
+    @Test
+    public void sessionDetail() {
+        JsonObject o = tree(ok(get("/sessions/s1"))).getAsJsonObject();
+        assertEquals("s1", o.getAsJsonObject("summary").get("id").getAsString());
+        assertEquals("java -jar app.jar", o.getAsJsonObject("basic").get("app").getAsString());
+        assertEquals(folder.resolve("scenarios").toString(), o.get("scenariosDir").getAsString());
+    }
+
+    @Test
+    public void putChangesTheSessionAndGivesTheDetail() throws Exception {
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"name\":\"Renamed\",\"keepRuns\":5}"));
+        assertEquals(200, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("Renamed", o.getAsJsonObject("summary").get("name").getAsString());
+        assertEquals(5, o.getAsJsonObject("session").get("keepRuns").getAsInt());
+        assertEquals("Renamed", SessionFile.read(folder).name);
+    }
+
+    @Test
+    public void putWithAWrongValueIs400() {
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"name\":\"\"}"));
+        assertEquals(400, r.status);
+        assertTrue(errorOf(r).startsWith("session: "));
+    }
+
+    @Test
+    public void putOfAnUnknownSessionIs404() {
+        assertEquals(404, api.handle("PUT", BASE + "/sessions/nope", bytes("{}")).status);
+    }
+
+    @Test
+    public void deleteRemovesFromTheListOnly() {
+        UiApi.Response r = api.handle("DELETE", BASE + "/sessions/s1", null);
+        assertEquals(204, r.status);
+        assertEquals(0, r.body.length);
+        assertTrue(list.entries().isEmpty());
+        assertTrue(Files.isRegularFile(folder.resolve("session.json")));
+        assertTrue(Files.isDirectory(folder.resolve("scenarios")));
+        assertEquals(404, api.handle("DELETE", BASE + "/sessions/s1", null).status);
+    }
+
+    @Test
+    public void scenarioList() {
+        JsonArray a = tree(ok(get("/sessions/s1/scenarios"))).getAsJsonArray();
+        assertEquals(4, a.size());
+        assertEquals("(application start)", a.get(0).getAsJsonObject().get("key").getAsString());
+    }
+
+    @Test
+    public void scenarioDetail() {
+        JsonObject o = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertEquals("a", o.get("key").getAsString());
+        assertEquals("s001", o.getAsJsonArray("steps").get(0).getAsJsonObject().get("id").getAsString());
+    }
+
+    @Test
+    public void scenarioStep() {
+        JsonObject o = tree(ok(get("/sessions/s1/scenarios/a/steps/s001"))).getAsJsonObject();
+        assertEquals("s001", o.get("id").getAsString());
+        assertEquals("CLICK #demo.go", o.get("action").getAsString());
+    }
+
+    @Test
+    public void names() {
+        JsonObject o = tree(ok(get("/sessions/s1/names"))).getAsJsonObject();
+        assertEquals(0, o.getAsJsonObject("counts").get("unnamed").getAsInt());
+        assertFalse(o.getAsJsonObject("baseline").get("present").getAsBoolean());
+    }
+
+    @Test
+    public void namesPatchIsADownload() {
+        UiApi.Response r = ok(get("/sessions/s1/names/patch"));
+        assertEquals("names.patch", r.fileName);
+        assertEquals("text/plain; charset=utf-8", r.contentType);
+    }
+
+    @Test
+    public void runList() {
+        JsonArray a = tree(ok(get("/sessions/s1/runs"))).getAsJsonArray();
+        assertEquals(1, a.size());
+        assertEquals("r 1", a.get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals("PASS", a.get(0).getAsJsonObject().get("status").getAsString());
+    }
+
+    @Test
+    public void runDetail() {
+        JsonObject o = tree(ok(get("/sessions/s1/runs/r%201"))).getAsJsonObject();
+        assertEquals("r 1", o.getAsJsonObject("summary").get("id").getAsString());
+        assertEquals(4, o.getAsJsonArray("scenarios").size());
+    }
+
+    @Test
+    public void runScenario() {
+        JsonObject o = tree(ok(get("/sessions/s1/runs/r%201/scenarios/a"))).getAsJsonObject();
+        assertEquals("a", o.get("key").getAsString());
+        assertEquals("s001", o.getAsJsonArray("steps").get(0).getAsJsonObject().get("id").getAsString());
+    }
+
+    @Test
+    public void runStepHasTheScreenshotUrlWithEncodedParts() {
+        String dir = "d-" + Integer.toHexString("a".hashCode());
+        JsonObject o = tree(ok(get("/sessions/s1/runs/r%201/scenarios/a/steps/s001"))).getAsJsonObject();
+        assertEquals("PASS", o.get("status").getAsString());
+        assertEquals(BASE + "/sessions/s1/runs/r%201/files/" + dir + "/s001.png", o.get("screenshot").getAsString());
+    }
+
+    @Test
+    public void screenshotIsAPng() {
+        String dir = "d-" + Integer.toHexString("a".hashCode());
+        UiApi.Response r = ok(get("/sessions/s1/runs/r%201/files/" + dir + "/s001.png"));
+        assertEquals("image/png", r.contentType);
+        assertEquals(4, r.body.length);
+        assertNull(r.fileName);
+    }
+
+    @Test
+    public void screenshotOfTheUrlInRunStepIsReachable() {
+        JsonObject o = tree(ok(get("/sessions/s1/runs/r%201/scenarios/a/steps/s001"))).getAsJsonObject();
+        String url = o.get("screenshot").getAsString();
+        assertEquals("image/png", api.handle("GET", url, null).contentType);
+    }
+
+    @Test
+    public void screenshotOutsideRunsIs404() throws Exception {
+        String dir = "d-" + Integer.toHexString("a".hashCode());
+        Files.write(folder.resolve("secret.png"), new byte[] {1});
+        Files.write(folder.resolve("runs").resolve("r 1").resolve(dir).resolve("note.txt"), new byte[] {1});
+        String[] paths = {
+            "/sessions/s1/runs/r%201/files/%2E%2E/secret.png",
+            "/sessions/s1/runs/r%201/files/..%2F..%2Fsecret.png/x.png",
+            "/sessions/s1/runs/r%201/files/" + dir + "/..%2F..%2F..%2Fsecret.png",
+            "/sessions/s1/runs/r%201/files/" + dir + "/..%5C..%5Csecret.png",
+            "/sessions/s1/runs/r%201/files/" + dir + "/s001.png%00",
+            "/sessions/s1/runs/r%201/files/" + dir + "/note.txt",
+            "/sessions/s1/runs/r%201/files/" + dir + "/none.png",
+            "/sessions/s1/runs/..%2Fr%201/files/" + dir + "/s001.png"};
+        for (String p : paths) assertEquals(p, 404, get(p).status);
+    }
+
+    // ---- rulings ----
+
+    @Test
+    public void keyWithSpecialCharactersIsDecoded() {
+        String[] keys = {"(application start)", "a b#c%", "a+b"};
+        for (String key : keys) {
+            JsonObject o = tree(ok(get("/sessions/s1/scenarios/" + enc(key)))).getAsJsonObject();
+            assertEquals(key, o.get("key").getAsString());
+            JsonObject r = tree(ok(get("/sessions/s1/runs/r%201/scenarios/" + enc(key)))).getAsJsonObject();
+            assertEquals(key, r.get("key").getAsString());
+        }
+        assertEquals("%28application%20start%29", enc("(application start)"));
+        JsonObject o = tree(ok(get("/sessions/s1/scenarios/%28application%20start%29"))).getAsJsonObject();
+        assertEquals("(application start)", o.get("key").getAsString());
+    }
+
+    @Test
+    public void plusStaysAPlus() {
+        assertEquals(404, get("/sessions/s1/scenarios/a+").status);
+        assertEquals("a+b", tree(ok(get("/sessions/s1/scenarios/a+b"))).getAsJsonObject().get("key").getAsString());
+    }
+
+    @Test
+    public void encodedSlashInAKeyDoesNotSplitThePath() {
+        assertEquals(404, get("/sessions/s1/scenarios/a%2Fb").status);
+        assertEquals(404, get("/sessions/s1/scenarios/a%2Fsteps%2Fs001").status);
+        assertEquals(404, get("/sessions/s1/scenarios/a%5Cb").status);
+        assertEquals(404, get("/sessions/s1/scenarios/a%00").status);
+        assertEquals(404, get("/sessions/s1/scenarios/%2E%2E").status);
+    }
+
+    @Test
+    public void wrongEscapesAre400() {
+        String[] paths = {"/sessions/s1/scenarios/%", "/sessions/s1/scenarios/a%", "/sessions/s1/scenarios/a%2",
+            "/sessions/s1/scenarios/%zz", "/sessions/s1/scenarios/%C3", "/sessions/s1/scenarios/%FF%FE", "/sessions/s%/names"};
+        for (String p : paths) {
+            UiApi.Response r = get(p);
+            assertEquals(p, 400, r.status);
+            assertEquals("ui: the path is not correctly encoded", errorOf(r));
+        }
+    }
+
+    @Test
+    public void emptyPartsAre404() {
+        String[] paths = {"//sessions", "/sessions//s1", "/sessions/", "/sessions/s1/", "/sessions/s1/names/"};
+        for (String p : paths) assertEquals(p, 404, get(p).status);
+        assertEquals(404, api.handle("GET", "", null).status);
+        assertEquals(404, api.handle("GET", "/", null).status);
+        assertEquals(404, api.handle("GET", "sessions", null).status);
+    }
+
+    @Test
+    public void unknownPathsAre404() {
+        assertEquals(404, api.handle("GET", "/api/v2/sessions", null).status);
+        assertEquals(404, api.handle("GET", "/api/v1", null).status);
+        assertEquals(404, api.handle("GET", "/api", null).status);
+        assertEquals(404, get("/nothing").status);
+        assertEquals(404, get("/sessions/s1/nothing").status);
+        assertEquals(404, get("/sessions/s1/scenarios/a/steps").status);
+        assertEquals(404, get("/sessions/s1/runs/r%201/files/x").status);
+        assertEquals(404, get("/sessions/s1/runs/r%201/scenarios/a/steps/s001/more").status);
+    }
+
+    @Test
+    public void unknownSessionIs404() {
+        String[] paths = {"/sessions/nope", "/sessions/nope/scenarios", "/sessions/nope/scenarios/a", "/sessions/nope/scenarios/a/steps/s001",
+            "/sessions/nope/names", "/sessions/nope/names/patch", "/sessions/nope/runs", "/sessions/nope/runs/r1",
+            "/sessions/nope/runs/r1/scenarios/a", "/sessions/nope/runs/r1/scenarios/a/steps/s001", "/sessions/nope/runs/r1/files/d/x.png"};
+        for (String p : paths) {
+            UiApi.Response r = get(p);
+            assertEquals(p, 404, r.status);
+            assertTrue(errorOf(r).startsWith("session: "));
+        }
+    }
+
+    @Test
+    public void unknownDataIs404() {
+        assertEquals(404, get("/sessions/s1/scenarios/zzz").status);
+        assertEquals(404, get("/sessions/s1/scenarios/a/steps/zzz").status);
+        assertEquals(404, get("/sessions/s1/runs/zzz").status);
+        assertEquals(404, get("/sessions/s1/runs/r%201/scenarios/zzz").status);
+    }
+
+    @Test
+    public void wrongMethodIs405() {
+        String[][] cases = {{"DELETE", "/sessions"}, {"PUT", "/sessions"}, {"POST", "/sessions/s1"}, {"PATCH", "/sessions/s1"},
+            {"POST", "/sessions/s1/names"}, {"PUT", "/sessions/s1/scenarios/a"}, {"DELETE", "/sessions/s1/runs"},
+            {"POST", "/sessions/s1/runs/r%201/files/d/x.png"}, {"GET2", "/sessions"}};
+        for (String[] c : cases) {
+            UiApi.Response r = api.handle(c[0], BASE + c[1], null);
+            assertEquals(c[0] + " " + c[1], 405, r.status);
+            assertFalse(errorOf(r).isEmpty());
+        }
+    }
+
+    @Test
+    public void headIsNotAMethodOfTheApi() {
+        UiApi.Response r = api.handle("HEAD", BASE + "/sessions", null);
+        assertEquals(405, r.status);
+        assertFalse(errorOf(r).isEmpty());
+        assertEquals(405, api.handle("HEAD", BASE + "/sessions/s1/runs", null).status);
+    }
+
+    @Test
+    public void badBodyIs400() {
+        String[] bodies = {"not json", "[1,2]", "\"text\"", "null", "", "{\"a\":1} x", "{"};
+        for (String b : bodies) {
+            UiApi.Response post = api.handle("POST", BASE + "/sessions", bytes(b));
+            assertEquals(b, 400, post.status);
+            assertTrue(errorOf(post).startsWith("ui: "));
+            assertEquals(b, 400, api.handle("PUT", BASE + "/sessions/s1", bytes(b)).status);
+        }
+        assertEquals(400, api.handle("POST", BASE + "/sessions", null).status);
+        assertEquals(400, api.handle("PUT", BASE + "/sessions/s1", null).status);
+    }
+
+    @Test
+    public void invalidUtf8InTheBodyIs400() {
+        assertEquals(400, api.handle("PUT", BASE + "/sessions/s1", new byte[] {'{', (byte) 0xff, '}'}).status);
+    }
+
+    @Test
+    public void getOnASessionWithAMissingFolderStillGives200() throws Exception {
+        list.add(root.resolve("gone"), "Gone");
+        JsonArray a = tree(ok(get("/sessions"))).getAsJsonArray();
+        assertEquals("missing", a.get(1).getAsJsonObject().get("state").getAsString());
+        JsonObject d = tree(ok(get("/sessions/gone"))).getAsJsonObject();
+        assertEquals("missing", d.getAsJsonObject("summary").get("state").getAsString());
+        String[] below = {"/scenarios", "/scenarios/a", "/names", "/names/patch", "/runs", "/runs/r1"};
+        for (String p : below) {
+            UiApi.Response r = get("/sessions/gone" + p);
+            assertEquals(p, 404, r.status);
+            assertTrue(errorOf(r).startsWith("session: "));
+        }
+    }
+
+    @Test
+    public void getOnASessionWithAnUnreadableSessionFileStillGives200() throws Exception {
+        text(folder.resolve("session.json"), "{");
+        assertEquals("invalid", tree(ok(get("/sessions"))).getAsJsonArray().get(0).getAsJsonObject().get("state").getAsString());
+        ok(get("/sessions/s1"));
+        UiApi.Response r = get("/sessions/s1/runs");
+        assertEquals(404, r.status);
+        assertTrue(errorOf(r).startsWith("session: "));
+    }
+
+    @Test
+    public void anUnreadableHomeIs500WithoutAStackTrace() throws Exception {
+        Files.delete(home.resolve("sessions.json"));
+        Files.delete(home);
+        text(home, "a file, not a folder");
+        UiApi.Response r = api.handle("DELETE", BASE + "/sessions/s1", null);
+        assertEquals(500, r.status);
+        String e = errorOf(r);
+        assertTrue(e, e.startsWith("java.nio.file.") && e.contains(home.toString()));
+        assertFalse(e.contains("\tat "));
+        assertTrue(list.find("s1") != null);
+    }
+
+    @Test
+    public void everyErrorHasAText() {
+        UiApi.Response[] all = {get("/x"), get("/sessions/nope"), api.handle("DELETE", BASE + "/sessions", null),
+            api.handle("POST", BASE + "/sessions", bytes("x")), get("/sessions/%")};
+        for (UiApi.Response r : all) assertFalse(errorOf(r).isEmpty());
+    }
+
+    @Test
+    public void handleIsThreadSafe() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<Integer>> futures = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < 40; i++) {
+                futures.add(pool.submit(new Callable<Integer>() {
+                    @Override
+                    public Integer call() {
+                        return get("/sessions/s1/scenarios/a%20").status + get("/sessions").status;
+                    }
+                }));
+            }
+            for (Future<Integer> f : futures) assertEquals(Integer.valueOf(604), f.get());
+        } finally {
+            pool.shutdownNow();
+        }
+        assertNotNull(list.find("s1"));
+    }
+}
