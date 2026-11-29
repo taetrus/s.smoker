@@ -424,4 +424,76 @@ public class SessionDataRunsTest {
         expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "link.png"));
         expectNotFound(() -> SessionData.screenshot(session, "r1", "linkdir", "secret.png"));
     }
+    // ---- corrections of Task 7 ----
+
+    @Test
+    public void nullDifferencesAndLogHitsAreDroppedAndTheCountsUseTheFilteredLists() throws Exception {
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.FAIL));
+        Files.createDirectories(run.resolve("a"));
+        text(run.resolve("a").resolve("run-result.json"),
+                "{\"steps\":[{\"stepId\":\"s001\",\"status\":\"FAIL\",\"differences\":[null,\"d1\"],"
+                        + "\"logHits\":[null,{\"source\":\"stdout\"},null]}]}");
+        SessionData.RunStep st = SessionData.runStep(session, "r1", "a", "s001", "/p");
+        assertEquals(Collections.singletonList("d1"), st.differences);
+        assertEquals(1, st.logHits.size());
+        SessionData.RunScenario sc = SessionData.runScenario(session, "r1", "a");
+        assertEquals(1, sc.steps.get(0).differences);
+        assertEquals(1, sc.steps.get(0).logHits);
+        SessionData.RunDetail.FirstFailedStep f = SessionData.run(session, "r1").scenarios.get(0).firstFailedStep;
+        assertEquals(1, f.differences);
+        assertEquals(1, f.logHits);
+    }
+
+    @Test
+    public void aStepWithANullStatusIsErrorEverywhere() throws Exception {
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.FAIL));
+        Files.createDirectories(run.resolve("a"));
+        text(run.resolve("a").resolve("run-result.json"),
+                "{\"steps\":[{\"stepId\":\"s001\",\"status\":\"PASS\"},{\"stepId\":\"s002\",\"status\":null}]}");
+        assertEquals(RunResult.Status.ERROR, SessionData.runStep(session, "r1", "a", "s002", "/p").status);
+        assertEquals(RunResult.Status.ERROR, SessionData.runScenario(session, "r1", "a").steps.get(1).status);
+        assertEquals("s002", SessionData.run(session, "r1").scenarios.get(0).firstFailedStep.id);
+    }
+
+    @Test
+    public void screenshotIsAbsentWhenTheNameIsNotAPng() throws Exception {
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.FAIL));
+        RunResult.StepResult st = step("s001", RunResult.Status.FAIL);
+        st.screenshot = "run-result.json";
+        Path d = runResult(run, "a", RunResult.Status.FAIL, st);
+        assertTrue(Files.isRegularFile(d.resolve("run-result.json")));
+        assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p").screenshot);
+    }
+
+    private void suiteWithScenario(String scenarioJson) throws Exception {
+        Path sc = folder.resolve("scenarios");
+        Files.createDirectories(sc);
+        text(folder.resolve("suite.json"), "{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
+        if (scenarioJson != null) text(sc.resolve("a.json"), scenarioJson);
+    }
+
+    private SessionData.RunStep stepOfRunA() throws Exception {
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.PASS));
+        runResult(run, "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
+        return SessionData.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p");
+    }
+
+    @Test
+    public void runStepHasTheActionOfTheStepWithTheSameIdInTheScenarioFile() throws Exception {
+        suiteWithScenario("{\"schemaVersion\":2,\"name\":\"A\",\"steps\":[{\"id\":\"s000\",\"name\":\"x\",\"action\":{\"type\":\"KEY\",\"value\":\"F5\"}},"
+                + "{\"id\":\"s001\",\"name\":\"y\",\"action\":{\"type\":\"CLICK\",\"locator\":{\"name\":\"demo.greet\"}}}]}");
+        assertEquals("CLICK #demo.greet", stepOfRunA().action);
+    }
+
+    @Test
+    public void runStepActionIsAbsentWhenTheScenarioOrTheStepIsMissingOrUnreadable() throws Exception {
+        suiteWithScenario(null);
+        assertNull(stepOfRunA().action);
+        suiteWithScenario("{\"schemaVersion\":2,\"steps\":[{\"id\":\"other\",\"action\":{\"type\":\"KEY\",\"value\":\"F5\"}}]}");
+        assertNull(stepOfRunA().action);
+        suiteWithScenario("{\"steps\":[");
+        assertNull(stepOfRunA().action);
+        suiteWithScenario("{\"schemaVersion\":2,\"steps\":[{\"id\":\"s001\"}]}");
+        assertNull(stepOfRunA().action);
+    }
 }

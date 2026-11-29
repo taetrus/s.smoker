@@ -1,0 +1,559 @@
+package smoker.cli;
+
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import smoker.core.io.Json;
+import smoker.core.io.ScenarioFiles;
+import smoker.core.model.Action;
+import smoker.core.model.JobResult;
+import smoker.core.model.LintEntry;
+import smoker.core.model.LintFile;
+import smoker.core.model.Locator;
+import smoker.core.model.NodeSnapshot;
+import smoker.core.model.RunResult;
+import smoker.core.model.Scenario;
+import smoker.core.model.Snapshot;
+import smoker.core.model.Step;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/** The session, scenario and name data of a session (WP-10, R-53). */
+public class SessionDataTest {
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private Path folder;
+    private Path scenarios;
+    private SessionList.Entry entry;
+
+    @Before
+    public void setUp() throws Exception {
+        folder = tmp.getRoot().toPath().resolve("s1").toAbsolutePath().normalize();
+        scenarios = folder.resolve("scenarios");
+        Files.createDirectories(scenarios);
+        SessionFile.write(folder, "S1", null, 20, null);
+        suite("{\"app\":\"java -jar app.jar\",\"workDir\":\"" + esc(folder.toString()) + "\",\"scenarios\":[\"scenarios\"]}");
+        entry = new SessionList.Entry("s1", folder.toString());
+    }
+
+    private static String esc(String s) {
+        return s.replace("\\", "\\\\");
+    }
+
+    private void suite(String json) throws Exception {
+        text(folder.resolve("suite.json"), json);
+    }
+
+    private static void text(Path f, String s) throws Exception {
+        Files.createDirectories(f.getParent());
+        Files.write(f, s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private SessionFile session() throws Exception {
+        return SessionFile.read(folder);
+    }
+
+    private Path scenario(Path dir, String key, String... stepIds) throws Exception {
+        Scenario sc = new Scenario();
+        sc.name = "Name " + key;
+        sc.description = "about " + key;
+        for (String id : stepIds) {
+            Locator l = new Locator();
+            l.name = "demo." + id;
+            sc.steps.add(new Step(id, "step " + id, Action.click(l)));
+        }
+        Path f = dir.resolve(key + ".json");
+        Files.createDirectories(dir);
+        Json.write(f, sc);
+        return f;
+    }
+
+    private static Snapshot snap(String text) {
+        Snapshot s = new Snapshot();
+        NodeSnapshot n = new NodeSnapshot();
+        n.path = "[w]/#a";
+        n.type = "JLabel";
+        n.text = text;
+        s.nodes.add(n);
+        return s;
+    }
+
+    private static void golden(Path scenario, String... idAndText) throws Exception {
+        LinkedHashMap<String, Snapshot> m = new LinkedHashMap<String, Snapshot>();
+        for (int i = 0; i < idAndText.length; i += 2) m.put(idAndText[i], snap(idAndText[i + 1]));
+        ScenarioFiles.writeGolden(scenario, "n", m);
+    }
+
+    private Path run(String id, JobResult.Scenario... list) throws Exception {
+        JobResult j = new JobResult();
+        j.startedAt = 1000;
+        j.finishedAt = 1500;
+        j.scenarios.addAll(Arrays.asList(list));
+        Path p = folder.resolve("runs").resolve(id);
+        Files.createDirectories(p);
+        Json.write(p.resolve(JobResult.FILE), j);
+        return p;
+    }
+
+    private static JobResult.Scenario job(String key, RunResult.Status status, String... stepAndStatus) {
+        JobResult.Scenario s = new JobResult.Scenario();
+        s.key = key;
+        s.name = key;
+        s.status = status;
+        for (int i = 0; i < stepAndStatus.length; i += 2) {
+            JobResult.Step st = new JobResult.Step();
+            st.id = stepAndStatus[i];
+            st.status = RunResult.Status.valueOf(stepAndStatus[i + 1]);
+            s.steps.add(st);
+        }
+        return s;
+    }
+
+    private static void assertNotFound(Runnable r) {
+        try {
+            r.run();
+            fail("expected NotFound");
+        } catch (SessionData.NotFound expected) {
+            // ok
+        }
+    }
+
+    // ---- summary ----
+
+    @Test
+    public void missingFolderIsMissing() {
+        SessionData.SessionSummary s = SessionData.summary(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()));
+        assertEquals("missing", s.state);
+        assertEquals("gone", s.name);
+        assertEquals(0, s.scenarioCount);
+        assertNull(s.lastRun);
+    }
+
+    @Test
+    public void folderWithoutSessionJsonIsMissing() throws Exception {
+        Files.delete(folder.resolve("session.json"));
+        assertEquals("missing", SessionData.summary(entry).state);
+    }
+
+    @Test
+    public void invalidSessionJsonGivesTheIdAsName() throws Exception {
+        text(folder.resolve("session.json"), "{\"schemaVersion\":1}");
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("invalid", s.state);
+        assertEquals("s1", s.name);
+        assertTrue(s.error, s.error.startsWith("session: "));
+    }
+
+    @Test
+    public void newSessionIsInvalidWithTheSuiteText() throws Exception {
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("invalid", s.state);
+        assertEquals("S1", s.name);
+        assertEquals("suite: 'scenarios' has no scenario", s.error);
+        assertEquals(0, s.scenarioCount);
+    }
+
+    @Test
+    public void suiteThatIsNotJsonIsInvalid() throws Exception {
+        suite("{");
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("invalid", s.state);
+        assertTrue(s.error, s.error.startsWith("suite: "));
+    }
+
+    @Test
+    public void summaryHasTheLastRun() throws Exception {
+        scenario(scenarios, "a", "s001");
+        scenario(scenarios, "b", "s001");
+        run("20261129-100000", job("a", RunResult.Status.PASS));
+        run("20261129-110000", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("ok", s.state);
+        assertNull(s.error);
+        assertEquals(2, s.scenarioCount);
+        assertEquals("20261129-110000", s.lastRun.id);
+        assertEquals("FAIL", s.lastRun.status);
+    }
+
+    // ---- scenarios ----
+
+    @Test
+    public void scenarioKeyIsTheFileNameWithoutExtension() throws Exception {
+        scenario(scenarios, "greet", "s001", "s002");
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertEquals(1, list.size());
+        assertEquals("greet", list.get(0).key);
+        assertEquals("Name greet", list.get(0).name);
+        assertEquals("about greet", list.get(0).description);
+        assertEquals(2, list.get(0).steps);
+    }
+
+    @Test
+    public void scenarioListHasGoldenAndLastStatus() throws Exception {
+        Path a = scenario(scenarios, "a", "s001");
+        scenario(scenarios, "b", "s001");
+        scenario(scenarios, "c", "s001");
+        golden(a, "s001", "x");
+        run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
+        run("r2", job("a", RunResult.Status.PASS));
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertTrue(list.get(0).golden);
+        assertFalse(list.get(1).golden);
+        assertEquals(RunResult.Status.PASS, list.get(0).lastStatus);
+        assertEquals(RunResult.Status.PASS, list.get(1).lastStatus);
+        assertNull(list.get(2).lastStatus);
+    }
+
+    @Test
+    public void firstOfTwoScenariosWithTheSameKeyWins() throws Exception {
+        scenario(folder.resolve("one"), "a", "s001");
+        scenario(folder.resolve("two"), "a", "s001", "s002");
+        suite("{\"app\":\"x\",\"scenarios\":[\"one\",\"two\"]}");
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertEquals(1, list.size());
+        assertEquals(1, list.get(0).steps);
+        assertEquals(folder.resolve("one").resolve("a.json").toString(), SessionData.scenario(session(), "a").file);
+    }
+
+    @Test
+    public void damagedScenarioStaysInTheListWithItsKey() throws Exception {
+        text(scenarios.resolve("bad.json"), "{\"steps\":[");
+        text(scenarios.resolve("old.json"), "[]");
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertEquals(2, list.size());
+        assertEquals("bad", list.get(0).name);
+        assertEquals(0, list.get(0).steps);
+        assertEquals("old", list.get(1).name);
+        final SessionFile sf = session();
+        assertNotFound(new Runnable() {
+            public void run() {
+                SessionData.scenario(sf, "bad");
+            }
+        });
+    }
+
+    @Test
+    public void unknownScenarioIsNotFound() throws Exception {
+        final SessionFile s = session();
+        assertNotFound(new Runnable() {
+            public void run() {
+                SessionData.scenario(s, "none");
+            }
+        });
+        assertNotFound(new Runnable() {
+            public void run() {
+                SessionData.scenarioStep(s, "none", "s001");
+            }
+        });
+    }
+
+    @Test
+    public void scenarioDetailHasStepsAndIgnoreRules() throws Exception {
+        Scenario sc = new Scenario();
+        sc.name = "N";
+        sc.quietMs = 123;
+        sc.ignore.paths.add("p.*");
+        sc.ignore.attributes.add("title");
+        sc.ignore.valuePatterns.add("[0-9]+");
+        Step st = new Step("s001", "first", Action.setText(named("demo.name"), "K"));
+        st.group = "G";
+        sc.steps.add(st);
+        Json.write(scenarios.resolve("n.json"), sc);
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "n");
+        assertEquals("n", d.key);
+        assertEquals(scenarios.resolve("n.json").toString(), d.file);
+        assertEquals(123L, d.quietMs);
+        assertEquals(60000L, d.startupTimeoutMs);
+        assertEquals(15000L, d.stepTimeoutMs);
+        assertEquals(Collections.singletonList("p.*"), d.ignore.paths);
+        assertEquals(Collections.singletonList("title"), d.ignore.attributes);
+        assertEquals(Collections.singletonList("[0-9]+"), d.ignore.valuePatterns);
+        assertEquals("s001", d.steps.get(0).id);
+        assertEquals("G", d.steps.get(0).group);
+        assertEquals("SET_TEXT #demo.name = \"K\"", d.steps.get(0).action);
+    }
+
+    private static Locator named(String n) {
+        Locator l = new Locator();
+        l.name = n;
+        return l;
+    }
+
+    // ---- steps ----
+
+    @Test
+    public void goldenChangesCompareWithTheNearestEarlierSnapshot() throws Exception {
+        Path f = scenario(scenarios, "a", "s001", "s002", "s003");
+        golden(f, "s001", "one", "s003", "three");
+        SessionData.ScenarioStep s3 = SessionData.scenarioStep(session(), "a", "s003");
+        assertEquals(Collections.singletonList("CHANGED [w]/#a .text: expected=\"one\" actual=\"three\""), s3.changes);
+        assertEquals("CLICK #demo.s003", s3.action);
+        assertEquals("step s003", s3.name);
+    }
+
+    @Test
+    public void stepWithoutGoldenSnapshotHasNoChanges() throws Exception {
+        Path f = scenario(scenarios, "a", "s001", "s002", "s003");
+        golden(f, "s001", "one", "s003", "three");
+        assertTrue(SessionData.scenarioStep(session(), "a", "s002").changes.isEmpty());
+    }
+
+    @Test
+    public void firstStepSaysFirstGolden() throws Exception {
+        Path f = scenario(scenarios, "a", "s001", "s002");
+        golden(f, "s001", "one", "s002", "two");
+        assertEquals(Collections.singletonList("first golden: no earlier step to compare"),
+                SessionData.scenarioStep(session(), "a", "s001").changes);
+    }
+
+    @Test
+    public void noGoldenFileGivesNoChanges() throws Exception {
+        scenario(scenarios, "a", "s001");
+        assertTrue(SessionData.scenarioStep(session(), "a", "s001").changes.isEmpty());
+    }
+
+    @Test
+    public void damagedGoldenFileGivesOneLine() throws Exception {
+        Path f = scenario(scenarios, "a", "s001", "s002");
+        text(ScenarioFiles.goldenPath(f), "{\"steps\":");
+        assertEquals(Collections.singletonList("golden file is not readable"), SessionData.scenarioStep(session(), "a", "s002").changes);
+        text(ScenarioFiles.goldenPath(f), "[]");
+        assertEquals(Collections.singletonList("golden file is not readable"), SessionData.scenarioStep(session(), "a", "s002").changes);
+    }
+
+    @Test
+    public void unknownStepIsNotFound() throws Exception {
+        scenario(scenarios, "a", "s001");
+        final SessionFile s = session();
+        assertNotFound(new Runnable() {
+            public void run() {
+                SessionData.scenarioStep(s, "a", "s009");
+            }
+        });
+    }
+
+    @Test
+    public void stepHistoryComesFromTheKeptRuns() throws Exception {
+        scenario(scenarios, "a", "s001", "s002");
+        run("r1", job("a", RunResult.Status.PASS, "s001", "PASS", "s002", "PASS"));
+        run("r2", job("a", RunResult.Status.FAIL, "s001", "PASS"));
+        Files.createDirectories(folder.resolve("runs").resolve("r3"));
+        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s002").history;
+        assertEquals(3, h.size());
+        assertEquals("r3", h.get(0).runId);
+        assertEquals("NONE", h.get(0).status);
+        assertEquals("r2", h.get(1).runId);
+        assertEquals("NONE", h.get(1).status);
+        assertEquals("r1", h.get(2).runId);
+        assertEquals("PASS", h.get(2).status);
+        assertEquals(1000L, h.get(2).startedAt);
+    }
+
+    @Test
+    public void stepHistoryHasTwentyEntriesAtMost() throws Exception {
+        scenario(scenarios, "a", "s001");
+        for (int i = 10; i < 35; i++) run("r" + i, job("a", RunResult.Status.PASS, "s001", "PASS"));
+        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s001").history;
+        assertEquals(20, h.size());
+        assertEquals("r34", h.get(0).runId);
+        assertEquals("r15", h.get(19).runId);
+    }
+
+    @Test
+    public void nullStepStatusInHistoryIsError() throws Exception {
+        scenario(scenarios, "a", "s001");
+        text(folder.resolve("runs").resolve("r1").resolve(JobResult.FILE),
+                "{\"scenarios\":[{\"key\":\"a\",\"status\":\"PASS\",\"steps\":[null,{\"id\":\"s001\"}]}]}");
+        assertEquals("ERROR", SessionData.scenarioStep(session(), "a", "s001").history.get(0).status);
+    }
+
+    // ---- names ----
+
+    private static LintEntry lint(String field, String proposed) {
+        LintEntry e = new LintEntry();
+        e.window = "w";
+        e.runtimeClass = "app.Main";
+        e.declaringClass = "app.Main";
+        e.field = field;
+        e.type = "JButton";
+        e.proposedName = proposed;
+        e.source = "field";
+        return e;
+    }
+
+    private void lintFile(Path scenario, LintEntry... entries) throws Exception {
+        LintFile f = new LintFile();
+        f.lint.addAll(Arrays.asList(entries));
+        Json.write(ScenarioFiles.lintPath(scenario), f);
+    }
+
+    @Test
+    public void namesMarkNewAgainstTheBaseline() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        LintEntry old = lint("okButton", "main.ok");
+        LintEntry fresh = lint("saveButton", "main.save");
+        lintFile(f, old, fresh);
+        Json.write(folder.resolve("lint-baseline.json"), LintBaseline.of(Arrays.asList(old, lint("gone", "main.gone"))));
+        SessionData.Names n = SessionData.names(session());
+        assertEquals(2, n.counts.unnamed);
+        assertEquals(2, n.counts.proposed);
+        assertTrue(n.baseline.present);
+        assertEquals(2, n.baseline.results);
+        assertEquals(1, n.baseline.inBaseline);
+        assertEquals(1, n.baseline.newCount);
+        assertEquals(1, n.baseline.notFound);
+        assertEquals("baseline", n.entries.get(0).state);
+        assertEquals("okButton", n.entries.get(0).field);
+        assertEquals("new", n.entries.get(1).state);
+    }
+
+    @Test
+    public void namesWithoutBaselineFile() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        lintFile(f, lint("okButton", "main.ok"));
+        SessionData.Names n = SessionData.names(session());
+        assertFalse(n.baseline.present);
+        assertEquals(0, n.baseline.newCount);
+        assertEquals("none", n.entries.get(0).state);
+    }
+
+    @Test
+    public void damagedBaselineFileCountsAsNotPresent() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        lintFile(f, lint("okButton", "main.ok"));
+        text(folder.resolve("lint-baseline.json"), "{\"entries\":");
+        assertFalse(SessionData.names(session()).baseline.present);
+        text(folder.resolve("lint-baseline.json"), "[]");
+        assertFalse(SessionData.names(session()).baseline.present);
+        text(folder.resolve("lint-baseline.json"), "{\"version\":1}");
+        assertFalse(SessionData.names(session()).baseline.present);
+    }
+
+    @Test
+    public void namesPatchIsTheLintPatch() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        lintFile(f, lint("okButton", "main.ok"));
+        assertTrue(SessionData.namesPatch(session()).contains("okButton.setName(\"main.ok\");"));
+    }
+
+    // ---- detail ----
+
+    @Test
+    public void detailOfAnOkSession() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        scenario(scenarios, "b", "s001");
+        golden(f, "s001", "x");
+        lintFile(f, lint("okButton", "main.ok"));
+        suite("{\"app\":\"java -jar app.jar\",\"workDir\":\"/w\",\"agentConfig\":{\"log\":[\"a.log\",\"b.log\"],\"failLevel\":\"WARN\"},"
+                + "\"scenarios\":[\"scenarios\"]}");
+        Path cli = Paths.get("cli.jar").toAbsolutePath();
+        SessionData.SessionDetail d = SessionData.detail(entry, cli, null);
+        assertEquals("ok", d.summary.state);
+        assertEquals("S1", d.session.name);
+        assertEquals("suite.json", d.session.suite);
+        assertEquals(20, d.session.keepRuns);
+        assertEquals("lint-baseline.json", d.session.lintBaseline);
+        assertTrue(d.suite.isJsonObject());
+        assertEquals("java -jar app.jar", d.basic.app);
+        assertEquals("/w", d.basic.workDir);
+        assertEquals(Arrays.asList("a.log", "b.log"), d.basic.log);
+        assertEquals("WARN", d.basic.failLevel);
+        assertEquals(SessionList.runCommand(cli, null, folder), d.runCommand);
+        assertEquals(scenarios.toString(), d.scenariosDir);
+        assertEquals(1, d.withoutGolden);
+        assertEquals(1, d.names.unnamed);
+        assertEquals(0, d.names.newCount);
+    }
+
+    @Test
+    public void detailTakesALogThatIsOneString() throws Exception {
+        suite("{\"app\":\"x\",\"agentConfig\":{\"log\":\"one.log\"},\"scenarios\":[\"scenarios\"]}");
+        assertEquals(Collections.singletonList("one.log"), SessionData.detail(entry, Paths.get("c.jar"), null).basic.log);
+    }
+
+    @Test
+    public void detailOfANewSessionHasTheSessionAndTheBasicFields() throws Exception {
+        SessionData.SessionDetail d = SessionData.detail(entry, Paths.get("c.jar").toAbsolutePath(), null);
+        assertEquals("invalid", d.summary.state);
+        assertEquals("S1", d.session.name);
+        assertEquals("java -jar app.jar", d.basic.app);
+        assertEquals("", d.basic.failLevel);
+        assertTrue(d.basic.log.isEmpty());
+        assertEquals(scenarios.toString(), d.scenariosDir);
+    }
+
+    @Test
+    public void scenariosDirIsTheFirstFolderOfTheSuiteResolvedAgainstTheSuite() throws Exception {
+        Files.createDirectories(folder.resolve("sub").resolve("sc"));
+        suite("{\"app\":\"x\",\"scenarios\":[\"one.json\",\"sub/sc\"]}");
+        assertEquals(folder.resolve("sub").resolve("sc").toString(),
+                SessionData.detail(entry, Paths.get("c.jar"), null).scenariosDir);
+    }
+
+    @Test
+    public void detailWithASuiteThatIsNotJson() throws Exception {
+        suite("{");
+        SessionData.SessionDetail d = SessionData.detail(entry, Paths.get("c.jar"), null);
+        assertEquals("invalid", d.summary.state);
+        assertEquals("S1", d.session.name);
+        assertNull(d.suite);
+        assertEquals("", d.basic.app);
+        assertEquals(0, d.withoutGolden);
+    }
+
+    @Test
+    public void detailOfAMissingSession() {
+        SessionData.SessionDetail d = SessionData.detail(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()),
+                Paths.get("c.jar"), null);
+        assertEquals("missing", d.summary.state);
+        assertNull(d.session);
+        assertNull(d.suite);
+        assertEquals("", d.runCommand);
+        assertEquals("", d.scenariosDir);
+        assertEquals("", d.basic.app);
+        assertEquals(0, d.withoutGolden);
+        assertEquals(0, d.names.unnamed);
+    }
+
+    @Test
+    public void detailOfAnInvalidSessionJson() throws Exception {
+        text(folder.resolve("session.json"), "{\"schemaVersion\":1}");
+        SessionData.SessionDetail d = SessionData.detail(entry, Paths.get("c.jar"), null);
+        assertEquals("invalid", d.summary.state);
+        assertNull(d.session);
+        assertNull(d.suite);
+    }
+
+    // ---- no exception from a GET method ----
+
+    @Test
+    public void wrongFilesGiveNoException() throws Exception {
+        Path f = scenario(scenarios, "a", "s001");
+        text(ScenarioFiles.lintPath(f), "[1]");
+        text(folder.resolve("lint-baseline.json"), "5");
+        text(ScenarioFiles.goldenPath(f), "null");
+        SessionFile s = session();
+        SessionData.scenarios(s);
+        SessionData.scenarioStep(s, "a", "s001");
+        SessionData.names(s);
+        SessionData.namesPatch(s);
+        SessionData.detail(entry, Paths.get("c.jar"), null);
+        SessionData.summary(entry);
+    }
+}
