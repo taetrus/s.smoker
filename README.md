@@ -269,13 +269,14 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
 3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
 4. It deletes the oldest folders in `runs/` until `keepRuns` folders remain. The folder of the run that just ended stays and counts as one of them.
-   Only direct subfolders of `runs/` count, in name sequence. The tool does not follow a link. A delete error prints a `run:` warning and does not change the exit code.
+   Only direct subfolders of `runs/` count, in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
 
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
 `runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep. Add `runs/` to `.gitignore`.
 
-Tested: the run id, the list and the deletion of run folders (`SessionRunsTest`), and the option checks (`MainTest`).
+Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
+Not tested: a junction (the tests exist and run on Windows only), and a delete on Windows.
 Not tested: a full `run --session` with an application (comes with the integration test of WP-10).
 
 ### Suite file

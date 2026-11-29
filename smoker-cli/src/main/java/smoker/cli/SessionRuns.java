@@ -32,13 +32,26 @@ final class SessionRuns {
         return id;
     }
 
-    /** The direct subfolders in name sequence. A file and a link do not count. A missing folder gives an empty list. */
+    /**
+     * A folder that is not a link and not another special entry. A Windows junction is a directory and also {@code isOther}
+     * (JDK 8 {@code WindowsFileAttributes}: {@code isOther} is true for a reparse point that is not a symbolic link).
+     */
+    private static boolean isPlainDirectory(Path p) {
+        try {
+            BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return a.isDirectory() && !a.isOther();
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The direct subfolders in name sequence. A file, a link and a junction do not count. A missing folder gives an empty list. */
     static List<Path> list(Path runs) {
         List<Path> out = new ArrayList<Path>();
-        if (!Files.isDirectory(runs, LinkOption.NOFOLLOW_LINKS)) return out;
+        if (!Files.isDirectory(runs)) return out;
         try (DirectoryStream<Path> s = Files.newDirectoryStream(runs)) {
             for (Path p : s) {
-                if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) out.add(p);
+                if (isPlainDirectory(p)) out.add(p);
             }
         } catch (IOException e) {
             return out;
@@ -49,7 +62,7 @@ final class SessionRuns {
 
     /**
      * Deletes the oldest folders until {@code keepRuns} remain. The folder {@code keepId} stays and counts as one of them.
-     * {@code keepRuns} 0 deletes nothing. A link inside a folder is removed as a link.
+     * {@code keepRuns} 0 deletes nothing. A link or a junction inside a folder is removed as an entry; its target stays.
      *
      * @return one text for each delete error
      */
@@ -73,6 +86,13 @@ final class SessionRuns {
 
     private static void deleteTree(Path root) throws IOException {
         Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes a) throws IOException {
+                if (!a.isOther()) return FileVisitResult.CONTINUE;
+                Files.delete(d);
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+
             @Override
             public FileVisitResult visitFile(Path f, BasicFileAttributes a) throws IOException {
                 Files.delete(f);

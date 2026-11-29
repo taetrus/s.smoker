@@ -140,4 +140,38 @@ public class SessionRunsTest {
         assertFalse(Files.exists(runs.resolve("1")));
         assertTrue(Files.exists(target.resolve("keep.txt")));
     }
+
+    private Path junction(Path link, Path target) throws Exception {
+        Assume.assumeTrue(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows"));
+        Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
+                .redirectErrorStream(true).start();
+        p.getInputStream().close();
+        Assume.assumeTrue(p.waitFor() == 0);
+        return link;
+    }
+
+    @Test
+    public void aJunctionInRunsIsNotListedAndStays() throws Exception {
+        Path runs = runs();
+        folders(runs, "1", "2");
+        Path target = tmp.newFolder("jtarget").toPath();
+        Files.write(target.resolve("keep.txt"), new byte[] {1});
+        junction(runs.resolve("0"), target);
+        assertEquals(Arrays.asList("1", "2"), names(SessionRuns.list(runs)));
+        assertTrue(SessionRuns.prune(runs, 1, "2").isEmpty());
+        assertTrue(Files.exists(runs.resolve("0").resolve("keep.txt")));
+        assertTrue(Files.exists(target.resolve("keep.txt")));
+    }
+
+    @Test
+    public void pruneRemovesAJunctionInsideARunAndKeepsItsTarget() throws Exception {
+        Path runs = runs();
+        folders(runs, "1", "2");
+        Path target = tmp.newFolder("jtarget2").toPath();
+        Files.write(target.resolve("keep.txt"), new byte[] {1});
+        junction(runs.resolve("1").resolve("junction"), target);
+        assertTrue(SessionRuns.prune(runs, 1, "2").isEmpty());
+        assertFalse(Files.exists(runs.resolve("1")));
+        assertTrue(Files.exists(target.resolve("keep.txt")));
+    }
 }
