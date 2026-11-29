@@ -75,6 +75,11 @@ It checks R-40a with `checkReleaseFindsTheAgentOption`: an `eclipse.ini` with `-
 `eclipse.ini:3: -javaagent:`; the same file without the line gives exit code 0 and `1 file(s) checked, no agent option`.
 It checks R-41 (lint baseline) with `lintBaselineFailsOnlyForANewResult` on `notes.json`: `lint --write-baseline` gives exit code 0; `lint --baseline`
 with the same results gives exit code 0 and `0 new, 0 baseline entries not found`; with one entry removed it gives exit code 1 and `1 new`.
+It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShowsThem` (session folder `session-demo` from `suite/short.json`): `run --session` gives NO_GOLDEN,
+`approve` and a second `run --session` give PASS, `runs/` has two folders and each `job-result.json` has `"dir": "short"`, `lint --session` gives exit code 0.
+`ui --port 0 --no-open` prints the port; `GET /api/v1/sessions` shows the session `demo` with the last status PASS, the step `s001` has two history entries,
+`GET /` and `GET /sessions/x/runs` give the same page with `id="root"`, `Host: example.org` gives 403, a `DELETE` with a wrong `Origin` gives 403,
+and a `DELETE` with the own `Origin` gives 204 and keeps the folder. With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
