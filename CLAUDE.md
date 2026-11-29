@@ -83,7 +83,8 @@ after every change to `smoker-agent` or `smoker-core`.
 - Branch `hosted-check/recorder-bugs`: the recorder toolbar takes no focus (F-25), and a click on a table header records
   its column (F-26). The README sections "Recorder toolbar" and "Table header" describe them.
 - `.github/workflows/hosted-check.yml` runs the tests on GitHub-hosted Windows with JRE 8 (push to `hosted-check/**`).
-- Not tested: JIDE components, the field application. JIDE support is open and needs a design.
+- Tests on that workflow (both builds): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
+- Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
 
 ## State on 2026-11-25 (WP-07)
 

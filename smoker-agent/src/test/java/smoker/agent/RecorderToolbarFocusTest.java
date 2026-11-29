@@ -38,7 +38,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * The recorder toolbar must not take the focus from the application: a popup of the application can close when its
- * window loses the focus. Uses java.awt.Robot: a synthetic event does not activate a window. Needs a desktop.
+ * window loses the focus. Uses java.awt.Robot: a synthetic event does not activate a window. Needs a Windows desktop.
  */
 public class RecorderToolbarFocusTest {
 
@@ -50,6 +50,8 @@ public class RecorderToolbarFocusTest {
     @Before
     public void showFrame() throws Exception {
         Assume.assumeFalse("needs a display", GraphicsEnvironment.isHeadless());
+        // The smoke tests run on Windows only; the focus rules and the Robot permission differ on other platforms.
+        Assume.assumeTrue("Windows only", System.getProperty("os.name", "").startsWith("Windows"));
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {
                 frame = new JFrame("Focus");
@@ -197,7 +199,6 @@ public class RecorderToolbarFocusTest {
     /** A window that takes no focus must still move with its title bar. */
     @Test
     public void theTitleBarStillMovesTheToolbar() throws Exception {
-        Assume.assumeTrue("window decorations differ", System.getProperty("os.name", "").startsWith("Windows"));
         showToolbar();
         Point before = toolbar.getLocationOnScreen();
         Robot r = new Robot();
