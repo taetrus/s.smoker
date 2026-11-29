@@ -79,6 +79,10 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-41, R-42 | S | The report shall join the results of all matrix jobs. It shall show the step results of the last 20 runs. | One report shows two matrix columns. |
 | R-05, R-15 | C | Hints API and Logback fragment (see WP-08). | See WP-08. |
 | R-40a | M | The build shall prevent the release of an application that contains the agent option. | A release build with `-javaagent:smoker` in `eclipse.ini` fails. |
+| R-50 | M | One session folder shall hold all data of one application under test: the suite file, the scenarios, the names and the runs. The CLI and the UI shall read and write the same files. | `run --session` and the UI use one folder. |
+| R-51 | M | `run --session <folder>` shall keep each run in its own folder. `lint --session <folder>` shall read the names of the session. | Two runs leave two folders in `runs/`. `lint --session` gives the same numbers as the Names page. |
+| R-52 | M | The command `ui` shall start a web server on the PC of the user. The server shall answer on the local address only. | `ui --port 0 --no-open` prints `ui: http://127.0.0.1:<port>/`. A request with another `Host` header gets status 403. |
+| R-53 | M | The UI shall show, for each session: the scenarios and their steps, the components without a name and their proposals, the runs, and for each failed step its differences, log hits and screenshot. | An Impeccable audit of the built UI gives no P0 and no P1 finding. On the Windows PC the owner sees the data of two runs in each page. |
 
 ## 4. Development plan
 
@@ -106,6 +110,9 @@ The field phase comes after them. It contains the tasks that need people or the 
 Milestone 1, the usability test of WP-06 (tasks 1 and 8, and its completion criterion) and WP-07 task 4.
 A work package is "code complete" when its code tasks are done. It is complete only when its completion criterion passes.
 
+Decision 10 (2026-11-29) adds a web UI in six parts, WP-10 to WP-15. WP-10 is code complete on branch `wp-10-web-ui-sessions`.
+The owner has not decided if WP-10 comes before Milestone 1. The field phase stays open as decision 8 sets it.
+
 ### 4.2 Work packages
 
 | WP | Title | Findings | Effort (pd) | Result |
@@ -119,6 +126,12 @@ A work package is "code complete" when its code tasks are done. It is complete o
 | WP-07 | CI matrix and report | F-18 | 5 | Four matrix jobs. Joined report. Run history. Release guard. |
 | WP-08 | Extensions | F-12, F-18 | 10 | Hints API. Logback fragment. Robot fallback. Region screenshot comparison. |
 | WP-09 | Naming assistant | Risk: components without a name | 6 | Lint with proposed names. Patch lines. Automatic names at run time. |
+| WP-10 | Web UI, part 1: sessions and data views | R-50 to R-53 | not estimated | Session folder, `run --session`, `lint --session`, `ui` command, UI with the 12 routes of spec section 8. No change to the agent. |
+| WP-11 | Web UI, part 2: start a run, live status | not designed | not estimated | Start a run from the UI. Progress events from the agent. |
+| WP-12 | Web UI, part 3: approve, editor, names | not designed | not estimated | Approve for each step. Scenario editor. Name and baseline handling. |
+| WP-13 | Web UI, part 4: record from the UI | not designed | not estimated | A control channel to the agent. It changes decision 3 of `docs/architecture.md`. |
+| WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
+| WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the channel of WP-13. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
 
@@ -208,6 +221,7 @@ State on 2026-11-22: WP-05 is on branch `wp-05-suite-mode` (PR #15). On the demo
 6. DONE: Show the changes of the golden snapshot for the selected step in the toolbar.
 7. DONE: Add the functions to move a step and to add a step group.
 8. Correct the problems from task 1.
+9. A larger recording control in the application, docked to a screen edge, with keyboard shortcuts for record, pause and mark step. It answers the problem of full-screen applications (the small toolbar is not easy to find) without the web UI. Not designed, not started.
 
 State (2026-11-25): tasks 2 to 7 are code complete; merged in PR #25 (2026-11-25). `SelfTestIT` checks R-20a on the demo (`recorder.json`).
 F-13 and F-21 stay open until the field phase (tasks 1 and 8, decision 8).
@@ -234,6 +248,29 @@ F-18 stays open until the field phase (R-02a) and WP-08.
 WP-07 is "code complete", not complete.
 
 Completion criterion: R-02a, R-34, R-41, R-42 and R-40a pass.
+
+**WP-10 Web UI, part 1: sessions and data views (not estimated)**
+
+Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Plan: `docs/superpowers/plans/2026-11-29-wp-10-web-ui-sessions.md`.
+
+1. DONE: the session folder `session.json` with `suite.json` (R-50).
+2. DONE: `run --session` with run folders, the run id and `keepRuns` (R-51). `job-result.json` has the optional field `dir` for each scenario.
+3. DONE: `lint --session` (R-51).
+4. DONE: the command `ui` with the local server, the five protection rules and the API below `/api/v1` (R-52).
+5. DONE: the module `smoker-ui` (React, TypeScript, Vite) with the 12 routes of spec section 8 (R-53). The built files are in `smoker-cli.jar`.
+6. DONE: `SelfTestIT` checks `run --session`, `lint --session` and the server (`sessionKeepsRunsAndTheUiShowsThem`).
+7. DONE: the Impeccable audit of the built UI. It found no P0 and no P1 finding.
+8. Open: the three jobs of the Windows workflow (a push to `hosted-check/**`). The owner approves the push.
+9. Open: the owner checks the UI on the Windows PC with `p2.product`: `docs/wp-10-windows-check.md`. The report is `docs/wp-10-windows-report.md`.
+
+State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, before the final review. Not merged. No pull request.
+On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build of 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 390 (3 skipped),
+`smoker-ui` 217, `smoker-it` 22. Not tested: Windows, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
+WP-10 is "code complete", not complete.
+
+Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
+On the Windows PC with `p2.product`, the owner makes a session in the UI and runs `run --session` two times, and each page shows the data of these runs.
+An Impeccable audit of the built UI gives no P0 and no P1 finding.
 
 **Milestone 2: version 1.1.** All teams can use the tool. The Nexus repository contains the released artifacts.
 
@@ -305,3 +342,8 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
 9. DECIDED 2026-11-24: the matrix has JRE 8 and JRE 21, not JRE 8, 11, 17 and 21. JRE 8 is the JRE of the products.
    JRE 21 covers the changes after Java 8 (module system, reflective access) and runs JavaSE-17 bundles (spike.master).
    Effects: R-02a has two jobs. R-41 shows two columns. If a product ships its own JRE 11 or 17, add that JRE to the matrix.
+10. DECIDED 2026-11-29: the tool gets a web UI in six parts, WP-10 to WP-15 (React and TypeScript, served by the `ui` command of the CLI).
+    The CLI stays the entry point for pipelines. The agent stays Java in the JVM of the application.
+    Effects: Maven needs JDK 17 or later for the build of `smoker-ui`. The builds run on JDK 21 and the applications on Java 8.
+    The order against the field phase (decision 8) is open: the owner decides if WP-10 starts before Milestone 1.
+    WP-10 does not change the agent. Decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12. WP-13 changes it.

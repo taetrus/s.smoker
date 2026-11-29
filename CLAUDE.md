@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -13,6 +13,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-05-windows-report.md` — WP-05 test report (Windows, pilot application).
    `docs/wp-09-windows-report.md` — WP-09 follow-up test report (Windows, pilot application).
    `docs/wp-07-windows-report.md` — WP-07 test report (Windows, pilot application, code tasks).
+   `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-10-windows-report.md` does not exist yet.
+   `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -29,6 +31,10 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - `Locators.resolve` and `Locators.find` must use the same class rule, `Locators.classNameOf` (F-23).
 - Target applications: Swing in Equinox/OSGi, SLF4J + Logback in bundles, hardware simulator behind the UI.
 - Corporate build is air-gapped behind Nexus: add no dependency without a clear need.
+- Maven needs JDK 17 or later for the module `smoker-ui` (the plugin `frontend-maven-plugin` 2.0.2 needs it; from its documentation, a build on JDK 17 is not tested).
+  The Java code stays at source level 8. The tests can use a JRE 8 with `-Djvm`.
+- The web UI is static files in `smoker-cli.jar`. It starts no process in WP-10, binds `127.0.0.1` only, has no login, and shows no password (F-19).
+  The agent does not change for WP-10 to WP-12. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
 
 ## Commands
 
@@ -37,6 +43,8 @@ mvn -B package                         # build all modules, run the unit tests
 mvn -B verify                          # also the integration test smoker-it (macOS / Windows / Linux with a display)
 xvfb-run -a mvn -B verify              # Linux, no display
 mvn -B verify -Plocale-tr              # all tests in tr_TR (F-16)
+(cd smoker-ui/src/main/frontend && npm run build)   # UI only: type check, Vitest, Vite build (needs Node.js on the PATH; the Maven build has its own copy in smoker-ui/target/node)
+java -jar smoker-cli/target/smoker-cli.jar ui --no-open --port 0 --home <folder> [--session <folder>]   # the UI server; Ctrl+C ends it
 ```
 
 Windows (PowerShell 5.1): put each `-D` argument in quotes, for example `"-Djvm=C:\Program Files\Java\jdk1.8.0_341\bin\java.exe"`.
@@ -82,6 +90,23 @@ It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShows
 and a `DELETE` with the own `Origin` gives 204 and keeps the folder. With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-11-30 (WP-10)
+
+- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`, after the Tasks 1 to 16 and before the final review.
+  It is not merged and has no pull request. WP-10 is not complete: the Windows workflow (a push to `hosted-check/**`, which the owner approves) and the owner's check on `p2.product`
+  (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`) are open.
+  Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, the module `smoker-ui` (12 routes). README sections "Session folder", "Web UI", "Lint of a session".
+  `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
+- Tests (`mvn -B verify` on macOS, JDK 27 for Maven, default locale, log 2026-11-30): 128 in `smoker-core`, 417 in `smoker-agent` (7 skipped), 390 in `smoker-cli` (3 skipped), 217 in `smoker-ui` (Vitest), 22 IT.
+  The same counts pass with `-Plocale-tr`.
+- Audit (Impeccable, Chromium, macOS): no P0 and no P1 finding. Open P2: three folds show the native triangle (`plain-fold`), and the Home card of a session with a damaged `session.json` shows no error.
+  Open P3: error page wording, a narrow path box on the empty Scenarios page, 16 px overflow of Home at 240 px width. The detector (`impeccable detect`) gives `[]`.
+- Open: one failure of `install-node-and-npm` on JDK 27 during Task 8 (later builds passed), and one failure of `mvn clean` on macOS (`Failed to delete .../smoker-ui/target/node/node_modules/npm`; the second run passed). Cause of both not known.
+  After `mvn clean`, a build unpacked Node.js from `~/.m2` and downloaded nothing; whether `npm ci` asked the registry is not known.
+- Open: the screenshot of a real run on this Mac is a black picture. The file on disk is black, and `screencapture -x` of the whole screen is black too. The cause is not known.
+- Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C), Linux, a build behind Nexus, the GitLab image `maven:3.9-eclipse-temurin-21`, a remote desktop,
+  the application of a product with the simulator, the links in browsers other than Chromium, a screen reader, touch, keyboard use beyond the audit (Tab, arrow keys, Home, End).
 
 ## State on 2026-11-29 (field findings F-25, F-26)
 

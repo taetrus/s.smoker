@@ -34,6 +34,8 @@ The Vitest tests need no network.
 Vite writes the files to `smoker-ui/target/classes/smoker/ui/static`.
 The shade step copies them to `smoker-cli.jar`. `smoker-agent.jar` has none.
 The first build needs the network for Node.js, for npm and for the Maven plugin.
+The Maven plugin keeps the Node.js archive in `~/.m2`. After `mvn clean`, a build on macOS unpacked Node.js from `~/.m2` and downloaded nothing (no download line in the log).
+`npm ci` then took 1 s and added 102 packages, so npm probably used its own cache. Whether it asked the registry: not known. A first build on a PC without these caches needs the network (not tested).
 Two properties set the addresses for a build behind Nexus:
 
 ```bash
@@ -42,7 +44,9 @@ mvn -B package -Dsmoker.node.downloadRoot=https://nexus.example/repository/nodej
 ```
 
 The defaults are `https://nodejs.org/dist/` and `https://registry.npmjs.org/`.
-Not tested: a build behind Nexus, a build on Windows.
+Not tested: a build behind Nexus, a build on Windows, a build on Linux, a build on JDK 17 (the JDK 17 claim comes from the documentation of the plugin).
+Open: one `install-node-and-npm` run failed once on JDK 27 during the work on WP-10. The later builds passed. The cause is not known.
+Open: one `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed. The cause is not known.
 npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
 For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
 It proxies `/api` to `http://127.0.0.1:8765`.
@@ -301,11 +305,13 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
 `runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
-`runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep. Add `runs/` to `.gitignore`.
+`runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep.
+`runs/` is not for Git. The web UI writes a `.gitignore` with the line `runs/` when it creates a session (tested in the unit tests).
+For a session that you made by hand, add the line `runs/` to `.gitignore` yourself.
 
 Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
-Not tested: a junction (the tests exist and run on Windows only), and a delete on Windows.
-Not tested: a full `run --session` with an application (comes with the integration test of WP-10).
+Tested (macOS): a full `run --session` with the demo application in `SelfTestIT` (`sessionKeepsRunsAndTheUiShowsThem`): two runs leave two folders, and with `keepRuns` 1 a third run leaves one folder.
+Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI
 
@@ -333,8 +339,12 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   and a jar without the web UI (`ui: this jar has no web UI`).
 - The session list is `<home>/sessions.json`. A listed folder that is missing stays in the list.
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
+  A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
 - The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
   The UI starts no command.
+
+The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
+Each user of the PC can reach it, because the port is open on the PC. The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
 Protection (the server reads files, and a later work package will start commands):
 
@@ -359,7 +369,29 @@ can hold one of the 4 threads (seen on Temurin 8 and on JDK 21 in a review; the 
 Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
 with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
 `kill` (SIGTERM) ends the command.
-Not tested: Windows, a real browser, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
+Tested (macOS, 2026-11-30): the pages in Chromium 1243 (playwright-core) at 1280 px and 480 px, light and dark, with a real session of the demo application.
+The check covered all routes below, the states (no scenario, damaged `session.json`, missing folder, not found, server stopped), the keyboard
+(Tab, arrow keys, Home and End in the tabs), reduced motion and the width of 200 % zoom.
+Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
+
+Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
+
+| Route | Shows |
+|---|---|
+| `/` | one card for each session: name, status of the last run, one fact; `+ New session` |
+| `/sessions/new` | the form to create a session and the form to add a present folder |
+| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button |
+| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps |
+| `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
+| `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
+| `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
+| `/sessions/<id>/runs` | the runs |
+| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run |
+| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
+| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
+| `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
+
+The UI does not start the application and no command. It shows the command to copy.
 
 ### Suite file
 
@@ -802,8 +834,9 @@ java -jar smoker-cli.jar lint --session session/ [--emit-patch names.patch] [--b
 It uses the same table, summary, patch and exit codes as `lint --run`.
 One result stays for each key. The lint files come first, so they win over the run.
 `--baseline` and `--write-baseline` without a file use `lintBaseline` of `session.json`.
-With a file, they use that file. `--run` still needs a file.
-An error in `session.json` exits with 2. Tested in unit tests (`LintTest`, `MainTest`); not tested with a real run folder.
+With a file, they use that file.
+With `--run`, `--baseline` and `--write-baseline` need a file. `lint --run <folder> --baseline` with no file gives exit code 2 and the text `lint: --baseline needs a file`.
+An error in `session.json` exits with 2. Tested (macOS): unit tests (`LintTest`, `MainTest`), `SelfTestIT` (exit code 0 on a session with two runs), and by hand on a session with a baseline (`--baseline` without a file gave `0 new`).
 
 #### Lint baseline
 
@@ -1005,7 +1038,7 @@ The next scenario starts a fresh JVM.
 
 ## CI
 
-See `.gitlab-ci.yml`. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
+See `.gitlab-ci.yml`. It builds on a JDK 21 image (`maven:3.9-eclipse-temurin-21`; the image name in the Nexus Docker proxy is not tested) and passes the two Nexus properties of the build. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
 logged-in-user process (not a service in Session 0) for screenshots; semantic replay itself works without focus.
 
 For development, `.github/workflows/windows.yml` runs three Windows builds on GitHub-hosted runners: default and
