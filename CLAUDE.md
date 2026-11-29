@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-24, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -78,6 +78,19 @@ with the same results gives exit code 0 and `0 new, 0 baseline entries not found
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
+## State on 2026-11-29 (field findings F-25, F-26)
+
+- Merged to `master` on 2026-11-29, without a pull request: the recorder toolbar takes no focus (F-25), and a click on a table header records
+  its column (F-26). The README sections "Recorder toolbar" and "Table header" describe them.
+- The self-hosted runner `CARLOSCARMEN` is removed: the repository is public. `.github/workflows/windows.yml` uses
+  GitHub-hosted runners (JDK 21 and JRE 8); a push to `hosted-check/**` runs it without a pull request.
+  `pilot-check.yml` is removed: a hosted runner has no `p2.product`. Checks on `p2.product` run by hand on the Windows PC.
+- Tests on GitHub-hosted Windows with JRE 8 (default and `-Plocale-tr`): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
+- Open: on commit 7afbfa8 the hosted `locale-tr` build (JDK 21) failed once in `RecorderCellEditTest.enterEndsTheEditAndMovesDown`
+  and `RecorderStepsTest.closeEndsTheSnapshotThreadOfAPendingStep`, and passed when rerun. 18 repeats each on `master` 4f92553 and
+  on the branch passed (8 of the recorder tests, 10 of the agent suite). Cause not known. If it recurs, keep the reports of the job.
+- Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
+
 ## State on 2026-11-25 (WP-07)
 
 - WP-07 tasks 1 to 3 and 5 to 7 are code complete on branch `wp-07-ci-report` (F-18, R-34, R-40a, R-41, R-42):
@@ -137,12 +150,8 @@ after every change to `smoker-agent` or `smoker-core`.
 - The record log and `app-output.log` are in the console charset of the application (Cp1252 on Windows), not UTF-8.
   PR #8 (merged 2026-11-19) makes the `[smoker]` texts ASCII and documents this in `README.md`.
   Windows record session: the record log has no non-ASCII byte (PR #8 comment).
-- Windows CI (PR #9, merged 2026-11-19): `.github/workflows/windows.yml` runs the three Windows builds on each pull
-  request and each push to `master`, except for a change to `*.md` files only. Self-hosted runner `CARLOSCARMEN` in `D:\Dev\actions-runner` on the Windows PC
-  (outside the repository; not a service). Start it with `run.cmd` in the desktop session. When it is offline, the
-  checks wait in the queue. Do not type on the PC while a job runs. Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning).
-  `.github/workflows/pilot-check.yml` runs checks on `p2.product` through the same runner: push a branch `pilot-check/**`,
-  then read the summary in the log or the artifact `stop-check` (`gh run download`).
+- Windows CI (PR #9, merged 2026-11-19): `.github/workflows/windows.yml`. It used a self-hosted runner until 2026-11-29 (see above).
+  Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning).
 - Pilot goldens approved again on Windows on 2026-11-16 (`docs/wp-01-handoff.md` section 5).
 - Decision 6 (2026-11-15): test reports go into `docs/` on GitHub, not Confluence.
 - Open findings: F-02 fixed in the tool, untested on a product with the simulator. F-08, F-09, F-22, F-24 are closed (WP-04).

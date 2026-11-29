@@ -79,7 +79,8 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
         setName("smoker.toolbar");
         setAlwaysOnTop(true);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setFocusableWindowState(true);
+        // A popup of the application can close when its window loses the focus. The dialogs of the toolbar take it.
+        setFocusableWindowState(false);
         waitFor = new WaitForPicker(this, recorder);
 
         for (Step s : recorder.scenario().steps) model.addElement(s);

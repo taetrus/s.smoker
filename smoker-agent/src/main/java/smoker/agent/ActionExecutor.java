@@ -63,7 +63,7 @@ final class ActionExecutor {
     }
 
     private static void click(Component c, Action a) {
-        if (a.clickCount() != 1 || a.mouseButton() != 1 || a.hasPlace()) {
+        if (a.clickCount() != 1 || a.mouseButton() != 1 || a.hasPlace() || a.hasHeaderPlace()) {
             placeClick(c, a);
             return;
         }
@@ -89,6 +89,7 @@ final class ActionExecutor {
     /** Press, release and click at the centre of the place, once for each click of the count (spec 6.2, 6.3). */
     private static void placeClick(Component c, Action a) {
         Rectangle r = Places.reveal(c, a);
+        if (a.hasHeaderPlace()) c = ((JTable) c).getTableHeader();
         int x = r.x + r.width / 2, y = r.y + r.height / 2;
         int button = a.mouseButton() == 3 ? MouseEvent.BUTTON3 : MouseEvent.BUTTON1;
         int down = button == MouseEvent.BUTTON3 ? MouseEvent.BUTTON3_DOWN_MASK : MouseEvent.BUTTON1_DOWN_MASK;

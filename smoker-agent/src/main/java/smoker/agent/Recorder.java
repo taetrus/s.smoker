@@ -22,10 +22,12 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.table.JTableHeader;
 import javax.swing.text.JTextComponent;
 import javax.swing.tree.TreePath;
 import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -137,6 +139,9 @@ final class Recorder implements AWTEventListener {
                 @Override
                 public Void call() {
                     cells.check();
+                    // The toolbar takes no focus: a field that has the focus now gives no FOCUS_GAINED.
+                    Component owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+                    beginEdit(owner != null && !isSmokerUi(owner) ? owner : null);
                     // AWT calls a listener once per registration: after pause and start, each event came twice.
                     Toolkit.getDefaultToolkit().removeAWTEventListener(Recorder.this);
                     Toolkit.getDefaultToolkit().addAWTEventListener(Recorder.this,
@@ -352,9 +357,13 @@ final class Recorder implements AWTEventListener {
     public void eventDispatched(AWTEvent event) {
         if (!recording || !(event.getSource() instanceof Component)) return;
         Component src = (Component) event.getSource();
-        if (isSmokerUi(src)) return;
-
         int id = event.getID();
+        if (isSmokerUi(src)) {
+            // The toolbar takes no focus, so the field gives no FOCUS_LOST: Pause and Save must not lose the typed text.
+            if (id == MouseEvent.MOUSE_PRESSED && editing != null) flushText();
+            return;
+        }
+
         // An event of a cell edit records no other step; the edit gives one SET_CELL at its end (spec 6.4).
         final boolean cellEdit = cells.event(event, src);
         final int stepsBefore = scenario.steps.size();
@@ -387,17 +396,22 @@ final class Recorder implements AWTEventListener {
         }
     }
 
+    /** Watches the text of {@code c} from now on. Any other component, also a password field (F-19), gives no watch. */
+    private void beginEdit(Component c) {
+        editing = c instanceof JTextComponent && !(c instanceof JPasswordField) ? (JTextComponent) c : null;
+        textAtFocusGain = editing == null ? null : editing.getText();
+    }
+
     private void onFocus(FocusEvent e, Component src) {
         if (e.getID() == FocusEvent.FOCUS_GAINED && src instanceof JPasswordField) {
             // Do not record a password: the scenario file would contain it in plain text (F-19).
             // The warning comes at the first key that edits the field (onKey), not here: a dialog can give the
             // focus to a password field without input (Windows check of WP-09, 2026-11-23).
             if (editing != null) flushText();
-            editing = null;
+            beginEdit(src);
             passwordWarned = false;
         } else if (e.getID() == FocusEvent.FOCUS_GAINED && src instanceof JTextComponent) {
-            editing = (JTextComponent) src;
-            textAtFocusGain = editing.getText();
+            beginEdit(src);
         } else if (e.getID() == FocusEvent.FOCUS_LOST && src == editing) {
             flushText();
         }
@@ -596,7 +610,13 @@ final class Recorder implements AWTEventListener {
             // Spec 6.3: the press records the right-click on each platform; isPopupTrigger is not read.
             if (e.getID() != MouseEvent.MOUSE_PRESSED) return;
             Component on = target != null ? target : src;
-            Action a = Action.click(Locators.resolve(on));
+            Action a = target == null ? headerClick(src, e.getPoint()) : null;
+            if (a != null) {
+                a.button = 3;
+                add(a);
+                return;
+            }
+            a = Action.click(Locators.resolve(on));
             a.button = 3;
             Places.fill(a, on, SwingUtilities.convertPoint(src, e.getPoint(), on));
             add(a);
@@ -616,9 +636,10 @@ final class Recorder implements AWTEventListener {
         if (e.getID() != MouseEvent.MOUSE_CLICKED) return;
         boolean second = e.getClickCount() == 2;
         if (target == null) {
-            Locator l = Locators.resolve(src);
-            if (second) doubleClick(l);
-            else add(Action.click(l));
+            Action a = headerClick(src, e.getPoint());
+            if (a == null) a = Action.click(Locators.resolve(src));
+            if (second) doubleClick(a);
+            else add(a);
             return;
         }
         if (target instanceof JTextComponent) return;          // typing is captured as SET_TEXT
@@ -698,18 +719,31 @@ final class Recorder implements AWTEventListener {
      * the first click, it becomes a double-click and is pending again: its snapshot showed the state between the two
      * clicks. Else a new step comes; no earlier step changes.
      */
-    private void doubleClick(Locator l) {
+    private void doubleClick(Action a) {
         Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
         if (last != null && last.action != null && last.action.type == Action.Type.CLICK && last.action.count == null
-                && last.action.button == null && !last.action.hasPlace() && sameLocator(last.action.locator, l)) {
+                && last.action.button == null && !last.action.hasPlace() && Locators.eq(last.action.column, a.column)
+                && sameLocator(last.action.locator, a.locator)) {
             String before = last.action.toString();
             last.action.count = 2;
             changed(last, before);
             return;
         }
-        Action a = Action.click(l);
         a.count = 2;
         add(a);
+    }
+
+    /** A click on the column of a table header: a CLICK on the table with the column and no row. Null for another component. */
+    private static Action headerClick(Component src, Point p) {
+        if (!(src instanceof JTableHeader)) return null;
+        JTableHeader h = (JTableHeader) src;
+        JTable t = h.getTable();
+        int col = h.columnAtPoint(p);
+        // The replay finds the header through the table.
+        if (t == null || t.getTableHeader() != h || col < 0) return null;
+        Action a = Action.click(Locators.resolve(t));
+        a.column = Places.columnKey(t, col);
+        return a;
     }
 
     private static boolean sameLocator(Locator a, Locator b) {

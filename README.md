@@ -431,7 +431,7 @@ Optional action fields (all are absent in an old scenario):
 | `count` | integer | `CLICK` | Click count. Absent means 1. The recorder writes only 2. |
 | `button` | integer | `CLICK` | Mouse button: 1 or 3. Absent means 1. The recorder writes only 3. |
 | `row` | integer | `CLICK`, `SET_CELL` | View row index of a `JTable` or a `JList`. |
-| `column` | string | `CLICK`, `SET_CELL` | Column of a `JTable`. |
+| `column` | string | `CLICK`, `SET_CELL` | Column of a `JTable`. A `CLICK` with `column` and no `row` is a click on the table header. |
 | `path` | array of strings | `SELECT`, `CLICK` | Node of a `JTree`: the labels from the root to the node. |
 
 `SET_CELL` sets one cell of a `JTable`. It has `locator`, `row`, `column` and `value`.
@@ -440,6 +440,7 @@ Optional action fields (all are absent in an old scenario):
 ```json
 { "type": "SELECT",   "locator": {"name": "files.tree"},   "path": ["Root", "src", "Main.java"] }
 { "type": "CLICK",    "locator": {"name": "orders.table"}, "row": 2, "column": "Status", "count": 2 }
+{ "type": "CLICK",    "locator": {"name": "orders.table"}, "column": "Status" }
 { "type": "CLICK",    "locator": {"name": "files.tree"},   "path": ["Root", "src"], "button": 3 }
 { "type": "SET_CELL", "locator": {"name": "orders.table"}, "row": 2, "column": "Qty", "value": "5" }
 { "type": "SET_TEXT", "locator": {"name": "orders.count"}, "value": "7" }
@@ -457,6 +458,11 @@ Table column: the recorder writes the header text when it is not empty and no ot
 Otherwise it writes the view index as a decimal string. Replay takes the first view column whose header text equals
 `column`. If there is none and `column` is an integer, replay takes the view column with that index. Otherwise the
 step gives ERROR `column not found: <column>`.
+
+Table header: a click, a double-click or a right-click on a column header gives a `CLICK` on the table with `column` and
+no `row`. Replay clicks the header of that column. A table without a header gives ERROR `the table has no header`.
+A scenario that was recorded before this change has a `CLICK` on the `JTableHeader`: replay clicks the centre of the
+header. Record such a step again.
 
 Step `group` (string, optional): a step with `group` starts a group. The steps after it belong to the group until the
 next step with `group`. The report shows a header row for each group. Replay ignores the field.
@@ -506,6 +512,11 @@ Do not put a real password in a scenario file.
   `paused: click Record to record the clicks`.
 - `Save` with no steps while the recorder is paused adds `no steps: the recorder is paused, click Record to record the clicks`
   to the save message. A save with no steps still writes the lint file (see "Lint without a run").
+- The toolbar takes no focus: the application keeps it when the toolbar shows and when you click the toolbar. The keys
+  thus go to the application. You cannot use the keyboard in the step list or copy text from the right pane.
+  The dialogs of the toolbar (`Rename`, `Group...`, `Wait for…`) take the keyboard.
+- A click on the toolbar ends the text input of the current field: the recorder writes its `SET_TEXT`.
+  A table cell edit stays open. End the edit before you click `Pause` or `Save`.
 - A modal dialog of the application can block the toolbar. Close the dialog, then click `Save`.
 - The status line shows `password field: typing is not recorded` at the first key that changes a password field:
   a character, Backspace or Delete. It shows the warning once each time the field gets the focus.
@@ -586,7 +597,8 @@ To record a `WAIT_FOR` step:
 1. Wait until the application shows the value.
 2. Click `Wait for…` in the toolbar. The recorder pauses. Clicks do not go to the application.
 3. Click the component. It must have a name, real or automatic. For a component without a name, the status line
-   shows `needs a name` and a proposed name. ESC or a second click on `Wait for…` cancels.
+   shows `needs a name` and a proposed name. ESC or a second click on `Wait for…` cancels. ESC does
+   not go to the application.
 4. In the dialog, set the attribute, the regex and the timeout. The default regex matches the current value.
 5. Click OK. The recorder adds the step and removes the snapshot of the step before it.
 
@@ -850,11 +862,8 @@ The next scenario starts a fresh JVM.
 See `.gitlab-ci.yml`. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
 logged-in-user process (not a service in Session 0) for screenshots; semantic replay itself works without focus.
 
-For development, `.github/workflows/windows.yml` runs the three Windows builds (default, `-Plocale-tr`, tr_TR with
-JRE 8) on each pull request and each push to `master`, except when the change has only Markdown files (`*.md`). It uses a self-hosted runner on a Windows PC:
+For development, `.github/workflows/windows.yml` runs three Windows builds on GitHub-hosted runners: default and
+`-Plocale-tr` on JDK 21, and tr_TR with JRE 8. They run on each pull request, each push to `master` and each push to a
+branch `hosted-check/**`, except when the change has only Markdown files (`*.md`).
 
-1. On GitHub, open Settings > Actions > Runners > New self-hosted runner. Select Windows and do the steps that GitHub shows.
-2. When `config.cmd` asks to run the runner as a service, answer no. Start the runner with `run.cmd` in your desktop session.
-3. If JRE 8 is not at `C:\Program Files\Java\jdk1.8.0_341`, set the repository variable `JRE8_JAVA` to its `java.exe`.
-
-Do not type on the runner PC while a job runs. The jobs run one at a time.
+Do not add a self-hosted runner while the repository is public: a pull request can run any code on it.

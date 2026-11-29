@@ -51,6 +51,8 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-22 | B | The agent reads `System.err` and the log file. Equinox writes framework errors to the console (`-consoleLog`) and to `configuration/*.log`. Found on 2026-11-14 in p.osgi.ds: on JRE 8, 14 bundles of spike.master did not resolve, and startup was PASS. When the application calls `System.exit`, the report gives only the exit code. The step and the last ERROR line are only in `app-output.log`. | Read the Equinox log, or fail on `FrameworkEvent ERROR` in the application output. Write the step and the last log hits to `run-result.json` before each action. | WP-04 |
 | F-23 | A | `Locators.resolve` counts the index among components of the same class. `Locators.find` also accepts a component whose superclass has the locator class. `JPasswordField` extends `JTextField`, so the locator `JTextField` index 0 finds the password field in front of the first text field. Found on 2026-11-14 in p.osgi.ds: step s002 typed the model name into the API key field. `approve` accepted the wrong state, and the run gave PASS. | In `find`, use the same class rule as in `resolve`: the simple class name, or the superclass name only for an anonymous class. Add a test with a `JPasswordField` in front of a `JTextField`. Done in WP-01. | WP-01 |
 | F-24 | C | `approve` on a run without `run-result.json` stops with a `NoSuchFileException` stack trace and exit code 1. `lint` gives a message and exit code 2 in the same case. Found on 2026-11-16 on Windows: `crash.json` exits through `System.exit` before the agent writes `run-result.json` (F-22). | Give a message and exit code 2, as `lint` does. | WP-04 |
+| F-25 | B | The recorder toolbar takes the focus when it shows and at each click. A popup of the application that closes when its window loses the focus cannot be recorded. Field report of 2026-11-29; reproduced on Windows with JRE 8 (`RecorderToolbarFocusTest`). | Make the toolbar not focusable. Write the typed text at a press on the toolbar. | WP-06 |
+| F-26 | B | A click on a table header is recorded without the column. The replay clicks the centre of the header and sorts another column. Found on 2026-11-29 by code analysis; reproduced on Windows with JRE 8 (`RecorderHeaderTest`). | Record a `CLICK` on the table with `column` and no `row`. | WP-06 |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -113,7 +115,7 @@ A work package is "code complete" when its code tasks are done. It is complete o
 | WP-03 | Wait conditions | F-02 | 3 | `WAIT_FOR` action in player and recorder. |
 | WP-04 | Log analysis | F-08, F-09, F-22, F-24 | 4 | Level-based fail rules. One hit for each stack trace. Correct step assignment. |
 | WP-05 | Suite mode and lifecycle | F-03, F-04, F-10, F-11 | 8 | Suite file. One JVM for many scenarios. Clean OSGi stop. Properties configuration. |
-| WP-06 | Recorder | F-13, F-14, F-21 | 10 | More event types. Usability corrections. Golden preview. |
+| WP-06 | Recorder | F-13, F-14, F-21, F-25, F-26 | 10 | More event types. Usability corrections. Golden preview. |
 | WP-07 | CI matrix and report | F-18 | 5 | Four matrix jobs. Joined report. Run history. Release guard. |
 | WP-08 | Extensions | F-12, F-18 | 10 | Hints API. Logback fragment. Robot fallback. Region screenshot comparison. |
 | WP-09 | Naming assistant | Risk: components without a name | 6 | Lint with proposed names. Patch lines. Automatic names at run time. |
@@ -209,6 +211,9 @@ State on 2026-11-22: WP-05 is on branch `wp-05-suite-mode` (PR #15). On the demo
 
 State (2026-11-25): tasks 2 to 7 are code complete; merged in PR #25 (2026-11-25). `SelfTestIT` checks R-20a on the demo (`recorder.json`).
 F-13 and F-21 stay open until the field phase (tasks 1 and 8, decision 8).
+
+State (2026-11-29): F-25 and F-26 are corrected and merged to `master`. Not tested: an application with
+JIDE components, and the field application of the report. JIDE support needs a design (task 8).
 
 Completion criterion: R-20a passes. A developer who did not see the tool before records a scenario with 10 steps in less than 10 minutes.
 
