@@ -618,4 +618,25 @@ public class MainTest {
         assertTrue(err(), err().contains("--write-baseline needs a file"));
         assertFalse(Files.exists(Paths.get("true")));
     }
+
+    @Test
+    public void sessionWithSuiteIsRefused() throws Exception {
+        for (String k : new String[] {"suite", "out", "scenarios"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("session", "x", "agent", "a.jar", k, "y")));
+            assertTrue(err(), err().contains("run: --session cannot be used with --" + k));
+        }
+    }
+
+    @Test
+    public void sessionWithoutFileGivesExitCode2() throws Exception {
+        assertEquals(2, Main.run(options("session", tmp.getRoot().toPath().toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("session: no session.json in "));
+    }
+
+    @Test
+    public void sessionWithUnknownOptionGivesExitCode2() throws Exception {
+        assertEquals(2, Main.run(options("session", "x", "agent", "a.jar", "log", "a.log")));
+        assertTrue(err(), err().contains("run: --log is not permitted with --session"));
+    }
 }

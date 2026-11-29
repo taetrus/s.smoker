@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
  *     [--failRegex r] [--allowRegex r] [--logPattern p] [--failLevel L] [--logCharset c]
  *     [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l]
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--strict] [--timeout s] [--label l]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
@@ -113,7 +114,41 @@ public final class Main {
         return new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label")).run();
     }
 
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label");
+
+    /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
+    static int runSession(Map<String, String> o) throws Exception {
+        for (String k : new String[] {"suite", "out", "scenarios"}) {
+            if (o.containsKey(k)) {
+                System.err.println("run: --session cannot be used with --" + k);
+                return 2;
+            }
+        }
+        for (String k : o.keySet()) {
+            if (!SESSION_OPTIONS.contains(k)) {
+                System.err.println("run: --" + k + " is not permitted with --session");
+                return 2;
+            }
+        }
+        SessionFile session;
+        try {
+            session = SessionFile.read(Paths.get(o.get("session")));
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            return 2;
+        }
+        String id = SessionRuns.newRunId(session.runs(), System.currentTimeMillis());
+        Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
+        suiteOptions.remove("session");
+        suiteOptions.put("suite", session.suite.toString());
+        suiteOptions.put("out", session.runs().resolve(id).toString());
+        int code = runSuite(suiteOptions);
+        for (String e : SessionRuns.prune(session.runs(), session.keepRuns, id)) System.err.println("run: " + e);
+        return code;
+    }
+
     static int run(Map<String, String> o) throws Exception {
+        if (o.containsKey("session")) return runSession(o);
         if (o.containsKey("suite")) return runSuite(o);
         String label = o.get("label");
         if (o.containsKey("label") && checkLabel(label) != null) {
@@ -607,6 +642,8 @@ public final class Main {
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
+                + "  run     --agent smoker-agent.jar --session <session folder> [--strict] [--timeout <s>] [--label <text>]\n"
+                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"

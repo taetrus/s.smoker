@@ -70,7 +70,10 @@ java -jar smoker-cli.jar approve --run out/orders-create --scenario scenarios/or
 # 5. many scenarios in one application start, with a simulator and a reset (see "Suite file")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out out/
 
-# 6. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
+# 6. the same, with the files and the runs of one application in a session folder (see "Session folder")
+java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
+
+# 7. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
 ```
 
@@ -230,6 +233,50 @@ After stages 1 and 2, the agent waits at most `stopTimeoutMs`.
 
 The agent writes one line `[smoker] stop: ...` for each stage to the console. The stop does not change the result file:
 the agent writes it before stage 1. When the application exits itself in stage 1, the exit code is the code of the application.
+
+### Session folder
+
+A session folder holds all data of one application under test (WP-10, R-50). `run --session <folder>` keeps each run in its own folder (R-51).
+
+```
+<session>/
+  session.json         name of the session and the settings of the UI
+  suite.json           the suite file (see "Suite file")
+  scenarios/           scenario files with their golden and lint files (the suite file decides)
+  lint-baseline.json   optional
+  runs/<run-id>/       the result folder of one run
+```
+
+`session.json`:
+
+```json
+{ "schemaVersion": 1, "name": "p2.product", "suite": "suite.json", "keepRuns": 20, "lintBaseline": "lint-baseline.json" }
+```
+
+| field | meaning | default |
+|---|---|---|
+| `schemaVersion` | must be 1 | required |
+| `name` | the name of the session | required |
+| `suite` | path of the suite file, relative to the session folder | `suite.json` |
+| `keepRuns` | number of run folders to keep; 0 keeps all | 20 |
+| `lintBaseline` | path of the baseline file, relative to the session folder | `lint-baseline.json` |
+
+An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
+
+`run --session <folder> --agent <agent jar> [--strict] [--timeout <s>] [--label <text>]` works in four steps:
+
+1. It reads `session.json`.
+2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
+3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+4. It deletes the oldest folders in `runs/` until `keepRuns` folders remain. The folder of the run that just ended stays and counts as one of them.
+   Only direct subfolders of `runs/` count, in name sequence. The tool does not follow a link. A delete error prints a `run:` warning and does not change the exit code.
+
+`--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
+
+`runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep. Add `runs/` to `.gitignore`.
+
+Tested: the run id, the list and the deletion of run folders (`SessionRunsTest`), and the option checks (`MainTest`).
+Not tested: a full `run --session` with an application (comes with the integration test of WP-10).
 
 ### Suite file
 
