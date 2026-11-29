@@ -5,30 +5,10 @@ import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { sessionCrumbs, useSession } from './SessionLayout.tsx'
 
-export function HomePage() {
-  return (
-    <>
-      <TopBar crumbs={[]} />
-      <Page title="Sessions" />
-    </>
-  )
-}
-
-export function NewSessionPage() {
-  return (
-    <>
-      <TopBar crumbs={[{ label: 'Sessions', to: paths.home }, { label: 'New session' }]} />
-      <Page title="New session" />
-    </>
-  )
-}
-
 // The five tab pages: the layout above them has the top bar.
-export const OverviewPage = () => <Page title="Overview" />
 export const ScenariosPage = () => <Page title="Scenarios" />
 export const NamesPage = () => <Page title="Names" />
 export const RunsPage = () => <Page title="Runs" />
-export const SettingsPage = () => <Page title="Settings" />
 
 // The detail pages: the breadcrumb and no session tabs.
 function Detail({ title, trail }: { title: string; trail: { label: string; to?: string }[] }) {

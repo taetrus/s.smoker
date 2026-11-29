@@ -1,0 +1,100 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CopyText } from '../components/CopyText.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Page } from '../components/Page.tsx'
+import { Status } from '../components/Status.tsx'
+import { paths } from '../lib/paths.ts'
+import { plural } from '../lib/text.ts'
+import { formatTime } from '../lib/time.ts'
+import { useSession } from './SessionLayout.tsx'
+
+function Block({ id, title, children, link }: { id: string; title: string; children: ReactNode; link?: ReactNode }) {
+  return (
+    <section className="block" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {children}
+      {link}
+    </section>
+  )
+}
+
+const to = (href: string, label: string) => (
+  <Link className="link" to={href}>
+    {label}
+  </Link>
+)
+
+export function OverviewPage() {
+  const { summary, runCommand, withoutGolden, names } = useSession()
+  const run = summary.lastRun
+  const count = summary.scenarioCount
+
+  if (summary.state === 'missing') {
+    return (
+      <Page title="Overview" meta={<span className="mono">{summary.path}</span>}>
+        <div className="alert" role="alert">
+          <Icon name="alert" />
+          <span>{summary.error ?? 'The folder of this session was not found.'}</span>
+          <Link className="btn btn--plain" to={paths.settings(summary.id)}>
+            Open settings
+          </Link>
+        </div>
+      </Page>
+    )
+  }
+
+  return (
+    <Page title="Overview" meta={<span className="mono">{summary.path}</span>}>
+      {summary.state === 'invalid' ? (
+        <div className="alert" role="alert">
+          <Icon name="alert" />
+          <span>{summary.error ?? 'The session files are not valid.'}</span>
+          <Link className="btn btn--plain" to={paths.settings(summary.id)}>
+            Open settings
+          </Link>
+        </div>
+      ) : null}
+      <div className="blocks">
+        <Block id="block-run" title="Last run" link={run ? to(paths.run(summary.id, run.id), 'Open run') : undefined}>
+          {run ? (
+            <>
+              <div className="line">
+                <Status value={run.status} />
+                {run.total > 0 ? (
+                  <span>{run.failed > 0 ? `${run.failed} of ${plural(run.total, 'scenario')} failed` : plural(run.total, 'scenario')}</span>
+                ) : null}
+              </div>
+              <p className="muted">{formatTime(run.startedAt, Date.now())}</p>
+            </>
+          ) : (
+            <p>No run yet</p>
+          )}
+        </Block>
+        <Block id="block-scenarios" title="Scenarios" link={to(paths.scenarios(summary.id), 'Open scenarios')}>
+          {count === 0 ? (
+            <p>No scenario yet</p>
+          ) : (
+            <p>
+              {withoutGolden > 0
+                ? `${plural(count, 'scenario')}, ${withoutGolden} without a golden`
+                : `${plural(count, 'scenario')}. Each has a golden.`}
+            </p>
+          )}
+        </Block>
+        <Block id="block-names" title="Names" link={to(paths.names(summary.id), 'Open names')}>
+          <p>
+            {names.unnamed > 0
+              ? `${names.unnamed} without a name${names.newCount > 0 ? `, ${names.newCount} new since the baseline` : ''}`
+              : 'Each component has a name.'}
+          </p>
+        </Block>
+      </div>
+      <section className="runcommand" aria-labelledby="run-command">
+        <h2 id="run-command">Run this session</h2>
+        <p className="muted">Start this command in a terminal on the PC of the application.</p>
+        <CopyText text={runCommand} label="Copy command" />
+      </section>
+    </Page>
+  )
+}

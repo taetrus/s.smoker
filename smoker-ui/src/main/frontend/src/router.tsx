@@ -14,10 +14,7 @@ import {
 import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import {
-  HomePage,
   NamesPage,
-  NewSessionPage,
-  OverviewPage,
   RunPage,
   RunScenarioPage,
   RunsPage,
@@ -25,8 +22,11 @@ import {
   ScenarioPage,
   ScenariosPage,
   ScenarioStepPage,
-  SettingsPage,
 } from './pages/placeholders.tsx'
+import { HomePage } from './pages/Home.tsx'
+import { NewSessionPage } from './pages/NewSession.tsx'
+import { OverviewPage } from './pages/Overview.tsx'
+import { SettingsPage } from './pages/Settings.tsx'
 import { NotFoundPage, RouteError } from './pages/RouteError.tsx'
 import { SESSION_ROUTE, SessionLayout } from './pages/SessionLayout.tsx'
 import { Shell } from './pages/Shell.tsx'

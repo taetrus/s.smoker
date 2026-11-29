@@ -162,9 +162,12 @@ final class SessionList {
         Json.writeAtomic(file, root);
     }
 
+    private static final String RESERVED = "new";
+
     /**
      * The id for a name: lower case, each character that is not a-z or 0-9 becomes '-'. A name with no such
      * character gives "session". A used id gets {@code -2}, {@code -3}, and so on.
+     * The id "new" counts as used: {@code /sessions/new} is the route of the form for a new session.
      */
     static String idOf(String name, Collection<String> used) {
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
@@ -178,7 +181,7 @@ final class SessionList {
         }
         String base = any ? b.toString() : "session";
         String id = base;
-        for (int n = 2; used.contains(id); n++) id = base + "-" + n;
+        for (int n = 2; used.contains(id) || RESERVED.equals(id); n++) id = base + "-" + n;
         return id;
     }
 

@@ -56,6 +56,12 @@ public class SessionListTest {
     }
 
     @Test
+    public void newIsAUsedIdBecauseItIsARoute() {
+        assertEquals("new-2", SessionList.idOf("New", Collections.<String>emptyList()));
+        assertEquals("new-3", SessionList.idOf("new", Arrays.asList("new-2")));
+    }
+
+    @Test
     public void emptyNameGivesSession() {
         assertEquals("session", SessionList.idOf("...", Collections.<String>emptyList()));
         assertEquals("session-2", SessionList.idOf("", Arrays.asList("session")));

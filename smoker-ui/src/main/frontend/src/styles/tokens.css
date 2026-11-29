@@ -1,4 +1,4 @@
-/* Colors: the two sets of the mockup (docs/superpowers/specs/2026-11-29-wp-10-web-ui-mockup.html), values unchanged. */
+/* Colors: the two sets of the mockup (docs/superpowers/specs/2026-11-29-wp-10-web-ui-mockup.html), values unchanged; --field-border is new (3:1 against the surface). */
 :root {
   color-scheme: light dark;
   --bg:#fafafa; --surface:#ffffff; --sunken:#f2f2f2; --border:#e4e4e4; --border-strong:#c9c9c9;
@@ -6,7 +6,7 @@
   --fail-bg:#fdeceb; --fail-fg:#a3210f; --fail-border:#efb3ab;
   --warn-bg:#fdf1dc; --warn-fg:#7d4508; --warn-border:#e6c58a;
   --idle-bg:#efefef; --idle-fg:#525252; --idle-border:#d6d6d6;
-  --pass-fg:#17703a;
+  --pass-fg:#17703a; --field-border:#8a8a8a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -15,7 +15,7 @@
     --fail-bg:#3a1613; --fail-fg:#ffb3a7; --fail-border:#7d3027;
     --warn-bg:#382a0e; --warn-fg:#f3c57c; --warn-border:#6e5320;
     --idle-bg:#262626; --idle-fg:#b8b8b8; --idle-border:#3d3d3d;
-    --pass-fg:#7fd69c;
+    --pass-fg:#7fd69c; --field-border:#808080;
   }
 }
 

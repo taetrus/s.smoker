@@ -1,0 +1,103 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import { bodyOf, detail, json, mockApi, open, summary } from '../test-utils.tsx'
+
+afterEach(() => vi.unstubAllGlobals())
+
+function settings(extra: Record<string, () => Response> = {}) {
+  return mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions': () => json([]),
+    ...extra,
+  })
+}
+
+test('saveIsNotAvailableWhenNothingChanged', async () => {
+  settings()
+  open('/sessions/s/settings')
+  expect(await screen.findByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByLabelText('Name')).toHaveValue('p2.product')
+  expect(screen.getByLabelText('Keep runs')).toHaveValue(20)
+  expect(screen.getByLabelText('Keep runs')).toHaveAccessibleDescription('0 keeps all runs. Older run folders are deleted.')
+  expect(screen.getByLabelText('Log files', { exact: false })).toHaveValue('app.log')
+})
+
+test('saveSendsOnlyTheBasicFields', async () => {
+  const user = userEvent.setup()
+  const changed = detail({ basic: { ...detail().basic, app: 'java -jar new.jar' } })
+  const fetchMock = settings({ 'PUT /api/v1/sessions/s': () => json(changed) })
+  open('/sessions/s/settings')
+  const app = await screen.findByLabelText('Application command')
+  await user.clear(app)
+  await user.type(app, 'java -jar new.jar')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(bodyOf(fetchMock, 'PUT', '/api/v1/sessions/s')).toEqual({ app: 'java -jar new.jar' })
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved')
+  expect(screen.getByLabelText('Application command')).toHaveValue('java -jar new.jar')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+})
+
+test('logLinesAndKeepRunsAreSentAsTheServerKnowsThem', async () => {
+  const user = userEvent.setup()
+  const fetchMock = settings({ 'PUT /api/v1/sessions/s': () => json(detail()) })
+  open('/sessions/s/settings')
+  const log = await screen.findByLabelText('Log files', { exact: false })
+  await user.type(log, '{Enter}{Enter}b.log')
+  const keep = screen.getByLabelText('Keep runs')
+  await user.clear(keep)
+  await user.type(keep, '0')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(bodyOf(fetchMock, 'PUT', '/api/v1/sessions/s')).toEqual({ keepRuns: 0, log: ['app.log', 'b.log'] })
+})
+
+test('aServerErrorShowsBesideTheFormAndKeepsTheInput', async () => {
+  const user = userEvent.setup()
+  settings({ 'PUT /api/v1/sessions/s': () => json({ error: "session: 'workDir' must be an absolute path" }, 400) })
+  open('/sessions/s/settings')
+  const work = await screen.findByLabelText('Work folder')
+  await user.clear(work)
+  await user.type(work, 'rel')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent("session: 'workDir' must be an absolute path")
+  expect(alert).toHaveFocus()
+  expect(work).toHaveValue('rel')
+})
+
+test('otherSuiteFieldsAreReadOnlyWithTheHint', async () => {
+  settings()
+  open('/sessions/s/settings')
+  await screen.findByRole('button', { name: 'Save' })
+  expect(screen.getByText(/Edit suite\.json to change/)).toBeInTheDocument()
+  expect(screen.getByText('quietMs')).toBeInTheDocument()
+  expect(screen.getByText('scenarios')).toBeInTheDocument()
+  expect(screen.queryByLabelText('quietMs')).toBeNull()
+})
+
+test('removeAsksOnceAndKeepsTheFiles', async () => {
+  const user = userEvent.setup()
+  const fetchMock = settings({ 'DELETE /api/v1/sessions/s': () => new Response(null, { status: 204 }) })
+  open('/sessions/s/settings')
+  await user.click(await screen.findByRole('button', { name: 'Remove from the list' }))
+  expect(screen.getByText(/No file is deleted/)).toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/v1/sessions/s', { method: 'DELETE' })
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByText(/No file is deleted/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Remove from the list' }))
+  await user.click(screen.getByRole('button', { name: 'Remove' }))
+  expect(fetchMock).toHaveBeenCalledWith('/api/v1/sessions/s', { method: 'DELETE' })
+  expect(await screen.findByText('No session yet')).toBeInTheDocument()
+})
+
+test('aSessionThatIsNotReadableShowsTheErrorAndOnlyRemove', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () =>
+      json(detail({ summary: summary({ state: 'invalid', error: 'session: session.json is not readable' }), session: undefined, suite: undefined })),
+  })
+  open('/sessions/s/settings')
+  expect(await screen.findByRole('alert')).toHaveTextContent('session: session.json is not readable')
+  expect(screen.getByRole('button', { name: 'Remove from the list' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  expect(screen.queryByLabelText('Name')).toBeNull()
+})

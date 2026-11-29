@@ -1,0 +1,175 @@
+import { type FormEvent, useState } from 'react'
+import { useNavigate, useRevalidator } from 'react-router'
+import { changeSession } from '../api.ts'
+import { Field, FormError } from '../components/Field.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Page } from '../components/Page.tsx'
+import { RemoveFromList } from '../components/RemoveFromList.tsx'
+import { logLines, SessionFields, type SessionErrors, type SessionValues } from '../components/SessionFields.tsx'
+import { paths } from '../lib/paths.ts'
+import type { SessionDetail } from '../types.ts'
+import { useSession } from './SessionLayout.tsx'
+
+type Values = SessionValues & { keepRuns: string }
+
+const valuesOf = (d: SessionDetail): Values => ({
+  name: d.session?.name ?? d.summary.name,
+  app: d.basic.app,
+  workDir: d.basic.workDir,
+  log: d.basic.log.join('\n'),
+  failLevel: d.basic.failLevel,
+  keepRuns: String(d.session?.keepRuns ?? 0),
+})
+
+const isRunCount = (text: string) => /^\d+$/.test(text.trim())
+
+/** The fields that the user changed, in the form the server knows. */
+function changes(now: Values, was: Values): Record<string, unknown> {
+  const body: Record<string, unknown> = {}
+  if (now.name !== was.name) body.name = now.name.trim()
+  if (now.keepRuns !== was.keepRuns) body.keepRuns = isRunCount(now.keepRuns) ? Number(now.keepRuns.trim()) : now.keepRuns
+  if (now.app !== was.app) body.app = now.app.trim()
+  if (now.workDir !== was.workDir) body.workDir = now.workDir.trim()
+  if (logLines(now.log).join('\n') !== logLines(was.log).join('\n')) body.log = logLines(now.log)
+  if (now.failLevel !== was.failLevel) body.failLevel = now.failLevel
+  return body
+}
+
+/** The fields of the suite file that this form does not edit. */
+function otherSuiteFields(suite: unknown): [string, unknown][] {
+  if (typeof suite !== 'object' || suite === null) return []
+  const root = suite as Record<string, unknown>
+  const agent = typeof root.agentConfig === 'object' && root.agentConfig !== null ? (root.agentConfig as Record<string, unknown>) : {}
+  const rest = (o: Record<string, unknown>, skip: string[]) => Object.entries(o).filter(([key]) => !skip.includes(key))
+  return [...rest(root, ['app', 'workDir', 'agentConfig']), ...rest(agent, ['log', 'failLevel'])]
+}
+
+function SettingsForm({ detail }: { detail: SessionDetail }) {
+  const revalidator = useRevalidator()
+  const [saved, setSaved] = useState(valuesOf(detail))
+  const [values, setValues] = useState(saved)
+  const [errors, setErrors] = useState<SessionErrors>({})
+  const [error, setError] = useState<{ message: string } | null>(null)
+  const [done, setDone] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const body = changes(values, saved)
+  const changed = Object.keys(body).length > 0
+  const other = otherSuiteFields(detail.suite)
+  const suiteFile = detail.session?.suite ?? 'suite.json'
+
+  function edit(next: Values) {
+    setValues(next)
+    setDone(false)
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!changed) return
+    const found: SessionErrors = {}
+    if (values.name.trim() === '') found.name = 'Enter a name.'
+    if (!isRunCount(values.keepRuns)) found.keepRuns = 'Enter a whole number, 0 or more.'
+    setErrors(found)
+    setError(null)
+    setDone(false)
+    if (Object.keys(found).length > 0) return
+    setBusy(true)
+    try {
+      const answer = await changeSession(detail.summary.id, body)
+      const next = valuesOf(answer)
+      setSaved(next)
+      setValues(next)
+      setDone(true)
+      void revalidator.revalidate()
+    } catch (failure) {
+      setError({ message: failure instanceof Error ? failure.message : 'Something went wrong.' })
+    }
+    setBusy(false)
+  }
+
+  return (
+    <form className="form" onSubmit={submit} noValidate>
+      <SessionFields
+        prefix="settings"
+        values={values}
+        errors={errors}
+        onChange={(next) => edit({ ...values, ...next })}
+        create={false}
+        atEnd={
+          <Field
+            id="settings-keepRuns"
+            label="Keep runs"
+            hint="0 keeps all runs. Older run folders are deleted."
+            error={errors.keepRuns}
+          >
+            {(p) => (
+              <input
+                {...p}
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                className="narrow"
+                value={values.keepRuns}
+                onChange={(e) => edit({ ...values, keepRuns: e.target.value })}
+              />
+            )}
+          </Field>
+        }
+      />
+      <FormError error={error} />
+      <div className="form__buttons">
+        <button type="submit" className="btn btn--primary" disabled={!changed || busy}>
+          Save
+        </button>
+        <span className="saved" role="status" aria-live="polite">
+          {done ? (
+            <>
+              <Icon name="check" />
+              Saved
+            </>
+          ) : null}
+        </span>
+      </div>
+      <p className="field__hint">
+        Other fields of the suite are read-only here. Edit {suiteFile} to change them.
+      </p>
+      {other.length > 0 ? (
+        <details className="plain-fold">
+          <summary>Other suite fields ({other.length})</summary>
+          <dl className="readonly">
+            {other.map(([key, value]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd className="mono">{JSON.stringify(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ) : null}
+    </form>
+  )
+}
+
+export function SettingsPage() {
+  const detail = useSession()
+  const navigate = useNavigate()
+  const { summary } = detail
+  const goHome = () => void navigate(paths.home)
+  return (
+    <Page title="Settings" meta={<span className="mono">{summary.path}</span>}>
+      {detail.session ? (
+        <SettingsForm detail={detail} />
+      ) : (
+        <div className="alert" role="alert">
+          <Icon name="alert" />
+          <span>{summary.error ?? 'The files of this session are not readable.'}</span>
+        </div>
+      )}
+      <section className="danger-zone" aria-labelledby="remove-title">
+        <h2 id="remove-title">Remove</h2>
+        <p className="muted">The session leaves the list. The folder and its files stay on the disk.</p>
+        <RemoveFromList id={summary.id} name={summary.name} onRemoved={goHome} />
+      </section>
+    </Page>
+  )
+}

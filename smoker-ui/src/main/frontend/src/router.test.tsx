@@ -28,6 +28,7 @@ beforeEach(() => {
   })
   fetchMock.mockReset()
   fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/v1/sessions') return Promise.resolve(json([]))
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
     if (url === '/api/v1/sessions/s/names') return Promise.resolve(json({ error: 'lint: file not readable' }, 500))
     if (url === '/api/v1/sessions/s/runs/slow') return slow
