@@ -78,9 +78,11 @@ test('passedScenariosAreInOneClosedFold', async () => {
   const about = within(fold).getByRole('link', { name: /about/ })
   expect(about).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/about`)
   expect(about).not.toBeVisible()
+  expect(summary.closest('summary')).toHaveTextContent('Show')
   await userEvent.click(summary)
   expect(fold.open).toBe(true)
   expect(about).toBeVisible()
+  expect(fold.querySelector('summary')).toHaveTextContent('Hide')
 })
 
 test('aNoGoldenScenarioIsARowOutsideTheFold', async () => {
@@ -117,4 +119,16 @@ test('breadcrumbEndsWithTheTimeOfTheRun', async () => {
   expect(within(nav).getAllByRole('link', { name: 'Runs' })[0]).toHaveAttribute('href', '/sessions/s/runs')
   expect(within(nav).getByText('15 Jan 2024 09:30')).toHaveAttribute('aria-current', 'page')
   expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+})
+
+test('aFailedLoadOfTheRunShowsTheFailureOnThePage', async () => {
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500) })
+  open(`/sessions/s/runs/${RUN_ID}`)
+  expect(await screen.findByRole('alert')).toHaveTextContent('run: result.json is not readable')
+})
+
+test('twoScenariosWithTheSameNameOpenTheirOwnKey', async () => {
+  run(runDetail({}, [runScenarioRow('login', { name: 'Login', status: 'FAIL' }), runScenarioRow('login#2', { name: 'Login', status: 'FAIL' })]))
+  const rows = await screen.findAllByRole('link', { name: /Login/ })
+  expect(rows.map((r) => r.getAttribute('href'))).toEqual([`/sessions/s/runs/${RUN_ID}/login`, `/sessions/s/runs/${RUN_ID}/login%232`])
 })

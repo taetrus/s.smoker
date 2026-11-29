@@ -6,7 +6,7 @@
 .crumbs li { display: flex; align-items: center; color: var(--muted); }
 .crumbs a { display: inline-flex; align-items: center; padding: var(--sp-1); border-radius: var(--radius-label); }
 .crumbs a:hover { color: var(--text); }
-.crumbs [aria-current] { color: var(--text); }
+.crumbs [aria-current] { color: var(--text); padding: var(--sp-1); } /* same 4 px as a link, so each arrow has equal space on both sides */
 .crumbs .back { display: none; }
 
 .sessiontabs { display: flex; gap: var(--sp-4); padding: 0 var(--sp-4); background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; }
@@ -95,6 +95,7 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
   .crumbs li.back { display: flex; }
   .row { grid-template-columns: 96px minmax(0, 1fr) 16px; }
   .row .fact { grid-column: 2; grid-row: 2; }
+  .row .fact:empty { display: none; }
   .row > svg { grid-column: 3; grid-row: 1; }
   .row--plain { grid-template-columns: minmax(0, 1fr) 16px; }
   .row--plain .name { grid-column: 1; }

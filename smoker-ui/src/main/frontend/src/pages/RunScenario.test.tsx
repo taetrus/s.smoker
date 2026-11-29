@@ -25,7 +25,7 @@ test('stepsAreInGroupsAndKeepTheSequence', async () => {
   })
   await screen.findByRole('heading', { level: 1, name: /orders-create/ })
   const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-  expect(headings).toEqual(['Form', 'Table', 'Form'])
+  expect(headings).toEqual(['Without a group', 'Form', 'Without a group', 'Table', 'Form'])
   const lists = screen.getAllByRole('list').filter((l) => l.querySelector('a[href*="/s0"]'))
   expect(lists.map((l) => within(l).getAllByRole('link').length)).toEqual([1, 2, 1, 1, 1])
   expect(screen.getAllByRole('link', { name: /s00/ })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create/s001`)
@@ -63,4 +63,37 @@ test('breadcrumbHasTheRunTimeAndTheScenarioName', async () => {
   const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
   expect(within(nav).getAllByRole('link', { name: '15 Jan 2024 09:30' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
   expect(within(nav).getByText('orders-create')).toHaveAttribute('aria-current', 'page')
+})
+
+test('aScenarioWithoutGroupsShowsNoHeading', async () => {
+  scenario({ steps: [step('s001'), step('s002')] })
+  await screen.findByRole('heading', { level: 1, name: /orders-create/ })
+  expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
+})
+
+test.each(['a b#c%', '(application start)'])('the key %s reaches the page and the API once encoded', async (key) => {
+  const e = encodeURIComponent(key)
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow(key)])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${e}`]: () => json({ key, name: key, status: 'PASS', warnings: [], hasDetails: true, steps: [step('s001')] }),
+  })
+  open(`/sessions/s/runs/${RUN_ID}/${e}`)
+  expect(await screen.findByRole('heading', { level: 1, name: new RegExp(key.replace(/[()]/g, '\\$&')) })).toBeInTheDocument()
+  expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${e}`)
+  expect(screen.getByRole('link', { name: /s001/ })).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/${e}/s001`)
+})
+
+test('aFailedLoadOfTheRunDoesNotHideTheScenario', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create`]: () => json({ key: 'orders-create', name: 'Orders', status: 'FAIL', warnings: [], hasDetails: true, steps: [step('s001')] }),
+  })
+  open(`/sessions/s/runs/${RUN_ID}/orders-create`)
+  await screen.findByRole('heading', { level: 1, name: /Orders/ })
+  expect(screen.getByRole('link', { name: /s001/ })).toBeInTheDocument()
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+  expect(within(nav).getAllByRole('link', { name: RUN_ID })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
+  expect(within(nav).getByText('Orders')).toHaveAttribute('aria-current', 'page')
 })

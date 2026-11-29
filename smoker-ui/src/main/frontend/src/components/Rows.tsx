@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from './Icon.tsx'
 import { isFailing, Status, type StatusValue } from './Status.tsx'
@@ -42,20 +42,24 @@ export function Fold({
   status,
   label,
   fact,
+  openFact,
   children,
 }: {
   status: StatusValue
   label: ReactNode
   fact: ReactNode
+  /** The fact while the fold is open (`Hide` for a `Show` fold). Default: the same as `fact`. */
+  openFact?: ReactNode
   children: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
   return (
     <li>
-      <details className="fold">
+      <details className="fold" onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="row">
           <Status value={status} />
           <span className="name">{label}</span>
-          <span className="fact">{fact}</span>
+          <span className="fact">{open && openFact !== undefined ? openFact : fact}</span>
           <Icon name="right" className="chev" />
         </summary>
         <ul className="fold__list">{children}</ul>

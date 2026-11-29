@@ -10,7 +10,7 @@ import { firstLine } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { paths } from '../lib/paths.ts'
 import type { RunStep } from '../types.ts'
-import { useRun, useRunCrumbs } from './RunRoute.tsx'
+import { useRun, useRunCrumbs, useRunId } from './RunRoute.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 function Differences({ lines }: { lines: string[] }) {
@@ -111,7 +111,7 @@ function StepBody({ step }: { step: RunStep }) {
         items={items}
         active={active}
         label="Details of the step"
-        onChange={(id) => setParams({ tab: id }, { replace: true, defaultShouldRevalidate: false })}
+        onChange={(id) => setParams({ tab: id }, { replace: true })}
       />
       <TabPanel id={active}>
         {active === 'differences' ? <Differences lines={step.differences} /> : null}
@@ -132,15 +132,16 @@ export function RunStepPage() {
   const step = useLoaderData() as RunStep
   const { key } = useParams() as { key: string }
   const { summary } = useSession()
+  const runId = useRunId()
   const run = useRun()
   const crumbs = useRunCrumbs()
-  const scenario = run.scenarios.find((s) => s.key === key)
+  const scenario = run?.scenarios.find((s) => s.key === key)
   return (
     <>
       <TopBar
         crumbs={[
           ...crumbs,
-          { label: scenario?.name ?? key, to: paths.runScenario(summary.id, run.summary.id, key) },
+          { label: scenario?.name ?? key, to: paths.runScenario(summary.id, runId, key) },
           { label: step.id },
         ]}
       />

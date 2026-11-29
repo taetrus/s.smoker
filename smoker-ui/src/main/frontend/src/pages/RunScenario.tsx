@@ -8,7 +8,7 @@ import { paths } from '../lib/paths.ts'
 import { counts } from '../lib/text.ts'
 import { formatDuration } from '../lib/time.ts'
 import type { RunScenario } from '../types.ts'
-import { useRun, useRunCrumbs } from './RunRoute.tsx'
+import { useRunCrumbs, useRunId } from './RunRoute.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 type Step = RunScenario['steps'][number]
@@ -28,7 +28,8 @@ export function RunScenarioPage() {
   const scenario = useLoaderData() as RunScenario
   const { summary } = useSession()
   const crumbs = useRunCrumbs()
-  const runId = useRun().summary.id
+  const runId = useRunId()
+  const grouped = scenario.steps.some((s) => s.group)
   const total = scenario.steps.reduce((sum, s) => sum + s.durationMs, 0)
   return (
     <>
@@ -72,7 +73,7 @@ export function RunScenarioPage() {
         ) : (
           blocks(scenario.steps).map((block, index) => (
             <section key={index} className="steps-block">
-              {block.group ? <h2 className="group">{block.group}</h2> : null}
+              {block.group || grouped ? <h2 className="group">{block.group ?? 'Without a group'}</h2> : null}
               <Rows>
                 {block.steps.map((step) => (
                   <RowLink

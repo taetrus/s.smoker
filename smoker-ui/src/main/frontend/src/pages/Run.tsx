@@ -6,7 +6,7 @@ import { paths } from '../lib/paths.ts'
 import { firstLine, plural } from '../lib/text.ts'
 import { formatDuration, formatTime } from '../lib/time.ts'
 import type { RunDetail } from '../types.ts'
-import { useRun, useRunCrumbs } from './RunRoute.tsx'
+import { useRunCrumbs, useRunData } from './RunRoute.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 type Scenario = RunDetail['scenarios'][number]
@@ -78,7 +78,9 @@ function Details({ run }: { run: RunDetail }) {
 }
 
 export function RunPage() {
-  const run = useRun()
+  const data = useRunData()
+  if ('error' in data) throw data.error
+  const run = data.run
   const { summary: session } = useSession()
   const crumbs = useRunCrumbs()
   const { summary } = run
@@ -107,7 +109,7 @@ export function RunPage() {
               <RowLink key={s.key} to={link(s)} status={s.status} name={s.name} fact={plural(s.steps, 'step')} />
             ))}
             {passed.length > 0 ? (
-              <Fold status="PASS" label={`${passed.length} passed`} fact="Show">
+              <Fold status="PASS" label={`${passed.length} passed`} fact="Show" openFact="Hide">
                 {passed.map((s) => (
                   <RowLink key={s.key} to={link(s)} name={s.name} fact={plural(s.steps, 'step')} />
                 ))}

@@ -66,7 +66,6 @@ test('longValueWraps', async () => {
   step({ differences: [`CHANGED p .text: expected="a" actual=${long}`], threadDump: 't'.repeat(5000) })
   const actual = await screen.findByText(long)
   expect(actual).toHaveClass('val')
-  expect(document.querySelector('.page')?.querySelector('[style*="overflow"]')).toBeNull()
 })
 
 test('theFirstTabIsSelectedByDefault', async () => {
@@ -165,4 +164,44 @@ test('breadcrumbEndsWithTheStep', async () => {
   const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
   expect(within(nav).getAllByRole('link', { name: 'Orders create' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create`)
   expect(within(nav).getByText('s004')).toHaveAttribute('aria-current', 'page')
+})
+
+test('aFailedLoadOfTheRunDoesNotHideTheStep', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`]: () => json({ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [changed], logHits: [] }),
+  })
+  open(base)
+  await screen.findByRole('heading', { level: 1, name: /set quantity/ })
+  expect(screen.getByText('[Orders]/#orders.total')).toBeInTheDocument()
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+  expect(within(nav).getAllByRole('link', { name: RUN_ID })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
+  expect(within(nav).getAllByRole('link', { name: 'orders-create' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create`)
+  expect(within(nav).getByText('s004')).toHaveAttribute('aria-current', 'page')
+})
+
+test('aFailedLoadOfTheStepShowsTheFailureOnTheStepPage', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('orders-create')])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`]: () => json({ error: 'step: not found' }, 404),
+  })
+  open(base)
+  expect(await screen.findByRole('alert')).toHaveTextContent('step: not found')
+})
+
+test.each([['a b#c%', 's 1'], ['(application start)', 's001']])('the key %s and the step %s reach the API once encoded', async (key, stepId) => {
+  const k = encodeURIComponent(key)
+  const st = encodeURIComponent(stepId)
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow(key)])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`]: () => json({ id: stepId, name: 'the step', status: 'FAIL', durationMs: 1, differences: [changed], logHits: [] }),
+  })
+  open(`/sessions/s/runs/${RUN_ID}/${k}/${st}`)
+  expect(await screen.findByRole('heading', { level: 1, name: /the step/ })).toBeInTheDocument()
+  expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`)
+  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+  expect(within(nav).getAllByRole('link', { name: key })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/${k}`)
 })

@@ -29,7 +29,7 @@ test('eachRowHasTheTimeTheStatusAndOneFact', async () => {
   expect(rows[0]).toHaveTextContent('1 of 12 failed')
   expect(rows[0]).toHaveTextContent('nightly')
   expect(rows[1]).toHaveTextContent('No golden')
-  expect(rows[1]).toHaveTextContent('some of 12 without golden')
+  expect(rows[1]).toHaveTextContent('12 scenarios')
   expect(rows[2]).toHaveTextContent('12 passed')
   expect(rows[2]).not.toHaveTextContent('nightly')
 })

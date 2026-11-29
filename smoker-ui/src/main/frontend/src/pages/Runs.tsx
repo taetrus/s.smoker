@@ -4,6 +4,7 @@ import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
 import { paths } from '../lib/paths.ts'
+import { plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import type { RunSummary } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
@@ -12,7 +13,7 @@ function factOf(run: RunSummary): string {
   if (run.status === 'NO_RESULT') return 'did not end'
   if (run.failed > 0) return `${run.failed} of ${run.total} failed`
   if (run.total === 0) return 'no scenario'
-  if (run.status === 'NO_GOLDEN') return `some of ${run.total} without golden`
+  if (run.status === 'NO_GOLDEN') return plural(run.total, 'scenario')
   return `${run.total} passed`
 }
 

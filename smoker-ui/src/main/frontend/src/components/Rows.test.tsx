@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, test } from 'vitest'
@@ -62,4 +63,21 @@ test('a row without a status has no empty status cell', () => {
   const link = screen.getByRole('link')
   expect(link).toHaveClass('row--plain')
   expect(link.firstElementChild).toHaveClass('name')
+})
+
+test('a Fold shows its word when closed and openFact when open', async () => {
+  const { container } = renderRows(
+    <Rows>
+      <Fold status="PASS" label="11 passed" fact="Show" openFact="Hide">
+        <RowLink to="/a" name="about-dialog" />
+      </Fold>
+    </Rows>,
+  )
+  const summary = container.querySelector('summary') as HTMLElement
+  expect(summary).toHaveTextContent('Show')
+  await userEvent.click(summary)
+  expect(summary).toHaveTextContent('Hide')
+  expect(summary).not.toHaveTextContent('Show')
+  await userEvent.click(summary)
+  expect(summary).toHaveTextContent('Show')
 })
