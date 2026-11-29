@@ -85,6 +85,7 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
 /* a text to copy */
 .copytext { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .copytext__text { flex: 1 1 24ch; min-width: 0; padding: var(--sp-2) var(--sp-3); background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
+.copytext__text .arg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .copytext__result { min-width: 12ch; color: var(--muted); }
 
 @media (max-width: 640px) {

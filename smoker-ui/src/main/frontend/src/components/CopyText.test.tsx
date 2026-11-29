@@ -15,7 +15,7 @@ afterEach(() => {
 
 test('shows the text and a button with the label', () => {
   render(<CopyText text={text} label="Copy command" />)
-  expect(screen.getByText(text)).toBeInTheDocument()
+  expect(document.querySelector('code')).toHaveTextContent(text)
   expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
 })
 
@@ -50,4 +50,18 @@ test('without a clipboard it also asks for Ctrl+C', async () => {
   render(<CopyText text={text} label="Copy command" />)
   await user.click(screen.getByRole('button', { name: 'Copy command' }))
   expect(await screen.findByText('Press Ctrl+C')).toBeInTheDocument()
+})
+
+test('each argument is one unit that does not break inside, and the text stays exact', () => {
+  render(<CopyText text={text} label="Copy command" />)
+  const code = document.querySelector('code') as HTMLElement
+  expect(code.textContent).toBe(text)
+  const args = Array.from(code.querySelectorAll('.arg')).map((a) => a.textContent)
+  expect(args).toEqual(['java', '-jar', '"smoker-cli.jar"', 'run', '--session', '"C:\\work"'])
+})
+
+test('a quoted argument with spaces stays one unit', () => {
+  render(<CopyText text={'run --agent "C:\\Program Files\\a.jar" x'} label="Copy command" />)
+  const args = Array.from(document.querySelectorAll('.arg')).map((a) => a.textContent)
+  expect(args).toEqual(['run', '--agent', '"C:\\Program Files\\a.jar"', 'x'])
 })

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon.tsx'
 
 type ControlProps = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }
@@ -56,4 +56,16 @@ export function FormError({ error }: { error: { message: string } | null }) {
       <span>{error.message}</span>
     </div>
   )
+}
+
+/**
+ * A form ref, and a function to call with the new errors: after the errors show, the first invalid field takes the focus.
+ */
+export function useFocusFirstInvalid() {
+  const form = useRef<HTMLFormElement>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (attempt > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [attempt])
+  return [form, () => setAttempt((n) => n + 1)] as const
 }

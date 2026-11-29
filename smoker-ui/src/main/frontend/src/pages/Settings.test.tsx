@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { bodyOf, detail, json, mockApi, open, summary } from '../test-utils.tsx'
@@ -100,4 +100,51 @@ test('aSessionThatIsNotReadableShowsTheErrorAndOnlyRemove', async () => {
   expect(screen.getByRole('button', { name: 'Remove from the list' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   expect(screen.queryByLabelText('Name')).toBeNull()
+})
+
+test('aMoveToAnotherSessionShowsItsValuesAndSavesToIt', async () => {
+  const user = userEvent.setup()
+  const b = detail({ summary: summary({ id: 'b', name: 'other.app' }), session: { name: 'other.app', suite: 'suite.json', keepRuns: 3, lintBaseline: '' }, basic: { app: 'java -jar b.jar', workDir: 'C:\\b', log: [], failLevel: '' } })
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions/b': () => json(b),
+    'PUT /api/v1/sessions/b': () => json(b),
+    'PUT /api/v1/sessions/s': () => json(detail()),
+  })
+  const router = open('/sessions/s/settings')
+  const name = await screen.findByLabelText('Name')
+  await user.type(name, ' edited')
+  await act(async () => {
+    await router.navigate('/sessions/b/settings')
+  })
+  expect(await screen.findByDisplayValue('other.app')).toBeInTheDocument()
+  expect(screen.getByLabelText('Application command')).toHaveValue('java -jar b.jar')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.type(screen.getByLabelText('Keep runs'), '5')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(bodyOf(fetchMock, 'PUT', '/api/v1/sessions/b')).toEqual({ keepRuns: 35 })
+  expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'PUT' && c[0] === '/api/v1/sessions/s')).toBe(false)
+})
+
+test('aRemoveConfirmDoesNotCarryOverToAnotherSession', async () => {
+  const user = userEvent.setup()
+  const b = detail({ summary: summary({ id: 'b', name: 'other.app' }) })
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), '/api/v1/sessions/b': () => json(b) })
+  const router = open('/sessions/s/settings')
+  await user.click(await screen.findByRole('button', { name: 'Remove from the list' }))
+  await act(async () => {
+    await router.navigate('/sessions/b/settings')
+  })
+  expect(await screen.findByRole('button', { name: 'Remove from the list' })).toBeInTheDocument()
+  expect(screen.queryByText(/No file is deleted/)).toBeNull()
+})
+
+test('failedValidationMovesTheFocusToTheFirstInvalidField', async () => {
+  const user = userEvent.setup()
+  settings()
+  open('/sessions/s/settings')
+  const keep = await screen.findByLabelText('Keep runs')
+  await user.clear(keep)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(keep).toHaveFocus()
 })

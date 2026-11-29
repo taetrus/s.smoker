@@ -28,7 +28,7 @@ import { NewSessionPage } from './pages/NewSession.tsx'
 import { OverviewPage } from './pages/Overview.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 import { NotFoundPage, RouteError } from './pages/RouteError.tsx'
-import { SESSION_ROUTE, SessionLayout } from './pages/SessionLayout.tsx'
+import { SESSION_ROUTE, SessionLayout, SessionRoute } from './pages/SessionLayout.tsx'
 import { Shell } from './pages/Shell.tsx'
 
 // Router decodes the params, so a loader gets the exact key and api.ts encodes it once.
@@ -54,6 +54,7 @@ export const routes: RouteObject[] = [
       {
         path: 'sessions/:id',
         id: SESSION_ROUTE,
+        element: <SessionRoute />,
         loader: (a: Args) => getSession(p(a, 'id')),
         errorElement: <RouteError />,
         children: [

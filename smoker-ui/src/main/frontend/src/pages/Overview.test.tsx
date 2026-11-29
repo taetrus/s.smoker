@@ -49,7 +49,7 @@ test('runCommandHasACopyButton', async () => {
   overview(d)
   await screen.findByRole('heading', { name: 'Overview' })
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-  expect(screen.getByText(d.runCommand)).toBeInTheDocument()
+  expect(document.querySelector('code')?.textContent).toBe(d.runCommand)
   await user.click(screen.getByRole('button', { name: 'Copy command' }))
   expect(writeText).toHaveBeenCalledWith(d.runCommand)
 })

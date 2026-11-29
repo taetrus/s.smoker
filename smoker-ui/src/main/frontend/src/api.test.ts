@@ -78,3 +78,11 @@ test('a 2xx answer that is not JSON gives an ApiFailure', async () => {
   expect(error).toBeInstanceOf(ApiFailure)
   expect(error.message).toBe('The server did not send data.')
 })
+
+test('aNetworkFailureGivesAnApiFailureWithAPlainMessage', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+  const failure = await getSession('s').catch((e: unknown) => e)
+  expect(failure).toBeInstanceOf(ApiFailure)
+  expect((failure as ApiFailure).status).toBe(0)
+  expect((failure as ApiFailure).message).toBe('The server did not answer. Check that the ui command still runs.')
+})

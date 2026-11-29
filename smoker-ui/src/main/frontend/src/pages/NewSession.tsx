@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiFailure, createSession } from '../api.ts'
-import { Field, FormError } from '../components/Field.tsx'
+import { Field, FormError, useFocusFirstInvalid } from '../components/Field.tsx'
 import { Page } from '../components/Page.tsx'
 import { logLines, SessionFields, type SessionErrors, type SessionValues } from '../components/SessionFields.tsx'
 import { TabPanel, Tabs } from '../components/Tabs.tsx'
@@ -9,14 +9,30 @@ import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 
 const FOLDER_HINT = 'Type or paste the full path of the folder. A browser cannot pick a folder.'
-const empty: SessionValues = { name: '', app: '', workDir: '', log: '', failLevel: '' }
+
+/**
+ * The answer of the server to an add without a name, for a folder that has no session.json. The form compares the
+ * whole text. The Java test addWithoutANameOfAFolderWithOnlySuiteJsonGivesTheNameRequiredError (UiApiTest) pins it.
+ */
+const NAME_REQUIRED = "session: 'name' is required"
+
+/** The input of both forms. The folder is one text for both tabs. A tab switch keeps all of it. */
+type Draft = { path: string; create: SessionValues; addName: string; needsName: boolean }
+const emptyDraft: Draft = {
+  path: '',
+  create: { name: '', app: '', workDir: '', log: '', failLevel: '' },
+  addName: '',
+  needsName: false,
+}
+type Change = (next: Partial<Draft>) => void
 
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : 'Something went wrong.')
 
-function CreateForm() {
+function CreateForm({ draft, change }: { draft: Draft; change: Change }) {
   const navigate = useNavigate()
-  const [values, setValues] = useState(empty)
-  const [path, setPath] = useState('')
+  const values = draft.create
+  const path = draft.path
+  const [form, focusInvalid] = useFocusFirstInvalid()
   const [errors, setErrors] = useState<SessionErrors>({})
   const [error, setError] = useState<{ message: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -29,7 +45,10 @@ function CreateForm() {
     if (values.app.trim() === '') found.app = 'Enter the command that starts the application.'
     setErrors(found)
     setError(null)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      focusInvalid()
+      return
+    }
     setBusy(true)
     try {
       const created = await createSession({
@@ -49,16 +68,16 @@ function CreateForm() {
   }
 
   return (
-    <form className="form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate ref={form}>
       <SessionFields
         prefix="create"
         values={values}
         errors={errors}
-        onChange={setValues}
+        onChange={(create) => change({ create })}
         create
         afterName={
           <Field id="create-path" label="Folder" hint={FOLDER_HINT} error={errors.path}>
-            {(p) => <input {...p} type="text" className="mono" value={path} onChange={(e) => setPath(e.target.value)} />}
+            {(p) => <input {...p} type="text" className="mono" value={path} onChange={(e) => change({ path: e.target.value })} />}
           </Field>
         }
       />
@@ -72,11 +91,11 @@ function CreateForm() {
   )
 }
 
-function AddForm() {
+function AddForm({ draft, change }: { draft: Draft; change: Change }) {
   const navigate = useNavigate()
-  const [path, setPath] = useState('')
-  const [name, setName] = useState('')
-  const [needsName, setNeedsName] = useState(false)
+  const { path, needsName } = draft
+  const name = draft.addName
+  const [form, focusInvalid] = useFocusFirstInvalid()
   const [errors, setErrors] = useState<SessionErrors>({})
   const [error, setError] = useState<{ message: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -93,7 +112,10 @@ function AddForm() {
     if (path.trim() === '') found.path = 'Enter the path of the folder.'
     if (needsName && name.trim() === '') found.name = 'Enter a name.'
     setErrors(found)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      focusInvalid()
+      return
+    }
     setBusy(true)
     try {
       const added = await createSession(
@@ -101,8 +123,8 @@ function AddForm() {
       )
       void navigate(paths.session(added.id))
     } catch (failure) {
-      if (!needsName && failure instanceof ApiFailure && failure.message.includes("'name' is required")) {
-        setNeedsName(true)
+      if (!needsName && failure instanceof ApiFailure && failure.message === NAME_REQUIRED) {
+        change({ needsName: true })
       } else {
         setError({ message: messageOf(failure) })
       }
@@ -111,13 +133,13 @@ function AddForm() {
   }
 
   return (
-    <form className="form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate ref={form}>
       <Field id="add-path" label="Folder" hint={FOLDER_HINT} error={errors.path}>
-        {(p) => <input {...p} type="text" className="mono" value={path} onChange={(e) => setPath(e.target.value)} />}
+        {(p) => <input {...p} type="text" className="mono" value={path} onChange={(e) => change({ path: e.target.value })} />}
       </Field>
       {needsName ? (
         <Field id="add-name" label="Name" hint="This folder has no session.json. Enter a name for the session." error={errors.name}>
-          {(p) => <input {...p} type="text" ref={nameField} value={name} onChange={(e) => setName(e.target.value)} />}
+          {(p) => <input {...p} type="text" ref={nameField} value={name} onChange={(e) => change({ addName: e.target.value })} />}
         </Field>
       ) : null}
       <FormError error={error} />
@@ -137,12 +159,14 @@ const tabs = [
 
 export function NewSessionPage() {
   const [active, setActive] = useState('create')
+  const [draft, setDraft] = useState(emptyDraft)
+  const change: Change = (next) => setDraft((d) => ({ ...d, ...next }))
   return (
     <>
       <TopBar crumbs={[{ label: 'Sessions', to: paths.home }, { label: 'New session' }]} />
       <Page title="New session">
         <Tabs items={tabs} active={active} onChange={setActive} label="How to make the session" />
-        <TabPanel id={active}>{active === 'create' ? <CreateForm /> : <AddForm />}</TabPanel>
+        <TabPanel id={active}>{active === 'create' ? <CreateForm draft={draft} change={change} /> : <AddForm draft={draft} change={change} />}</TabPanel>
       </Page>
     </>
   )

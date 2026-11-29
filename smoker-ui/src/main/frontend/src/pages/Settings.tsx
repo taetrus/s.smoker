@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useNavigate, useRevalidator } from 'react-router'
 import { changeSession } from '../api.ts'
-import { Field, FormError } from '../components/Field.tsx'
+import { Field, FormError, useFocusFirstInvalid } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { RemoveFromList } from '../components/RemoveFromList.tsx'
@@ -46,6 +46,7 @@ function otherSuiteFields(suite: unknown): [string, unknown][] {
 
 function SettingsForm({ detail }: { detail: SessionDetail }) {
   const revalidator = useRevalidator()
+  const [form, focusInvalid] = useFocusFirstInvalid()
   const [saved, setSaved] = useState(valuesOf(detail))
   const [values, setValues] = useState(saved)
   const [errors, setErrors] = useState<SessionErrors>({})
@@ -71,7 +72,10 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
     setErrors(found)
     setError(null)
     setDone(false)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      focusInvalid()
+      return
+    }
     setBusy(true)
     try {
       const answer = await changeSession(detail.summary.id, body)
@@ -87,7 +91,7 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
   }
 
   return (
-    <form className="form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate ref={form}>
       <SessionFields
         prefix="settings"
         values={values}

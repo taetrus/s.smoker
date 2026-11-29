@@ -155,7 +155,7 @@ public class UiApiTest {
         UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
         assertEquals(201, r.status);
         JsonObject o = tree(r).getAsJsonObject();
-        assertEquals("new", o.get("id").getAsString());
+        assertEquals("new-2", o.get("id").getAsString()); // "new" is the route of the form (R10)
         assertEquals("New", o.get("name").getAsString());
         assertTrue(Files.isRegularFile(created.resolve("session.json")));
         assertEquals(2, list.entries().size());
@@ -169,6 +169,17 @@ public class UiApiTest {
         UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
         assertEquals(201, r.status);
         assertEquals("Other", tree(r).getAsJsonObject().get("name").getAsString());
+    }
+
+    /** NewSession.tsx (NAME_REQUIRED) compares this exact text to show the name field. Change both together. */
+    @Test
+    public void addWithoutANameOfAFolderWithOnlySuiteJsonGivesTheNameRequiredError() throws Exception {
+        Path other = root.resolve("only-suite");
+        text(other.resolve("suite.json"), "{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
+        String body = "{\"mode\":\"add\",\"path\":\"" + esc(other.toString()) + "\"}";
+        UiApi.Response r = api.handle("POST", BASE + "/sessions", bytes(body));
+        assertEquals(400, r.status);
+        assertEquals("session: 'name' is required", errorOf(r));
     }
 
     @Test

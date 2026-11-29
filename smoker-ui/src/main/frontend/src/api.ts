@@ -31,7 +31,12 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     body === undefined
       ? { method }
       : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-  const response = await fetch(base + path, init)
+  let response: Response
+  try {
+    response = await fetch(base + path, init)
+  } catch {
+    throw new ApiFailure(0, 'The server did not answer. Check that the ui command still runs.')
+  }
   if (!response.ok) {
     let message = `The server answered with status ${response.status}.`
     try {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { removeSession } from '../api.ts'
 import { Icon } from './Icon.tsx'
 
@@ -10,16 +10,25 @@ export function RemoveFromList({ id, name, onRemoved }: { id: string; name: stri
   const open = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
 
+  // After the question shows, Cancel has the focus. After Cancel, the first button has it again.
+  const moved = useRef(false)
+  useEffect(() => {
+    if (asking) {
+      moved.current = true
+      cancel.current?.focus()
+    } else if (moved.current) {
+      moved.current = false
+      open.current?.focus()
+    }
+  }, [asking])
+
   function ask() {
     setAsking(true)
     setError(null)
-    // The cancel button exists after this render.
-    window.setTimeout(() => cancel.current?.focus(), 0)
   }
 
   function leave() {
     setAsking(false)
-    window.setTimeout(() => open.current?.focus(), 0)
   }
 
   async function remove() {
