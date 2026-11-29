@@ -3,7 +3,6 @@ package smoker.agent;
 import smoker.core.model.Action;
 import smoker.core.model.Locator;
 
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -22,6 +21,8 @@ import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.KeyEventDispatcher;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
@@ -40,8 +41,6 @@ import java.util.function.Consumer;
  * All methods run on the EDT.
  */
 final class WaitForPicker {
-
-    private static final String CANCEL = "smoker.waitfor.cancel";
 
     private final RecorderToolbar toolbar;
     private final Recorder recorder;
@@ -70,11 +69,22 @@ final class WaitForPicker {
         }
     }
 
+    /**
+     * ESC cancels select mode. The application window has the focus: a dispatcher takes the key before the application
+     * gets it (a dialog could close) and before the recorder sees it.
+     */
+    private final KeyEventDispatcher escape = new KeyEventDispatcher() {
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent e) {
+            if (!on || e.getID() != KeyEvent.KEY_PRESSED || e.getKeyCode() != KeyEvent.VK_ESCAPE) return false;
+            cancel();
+            return true;
+        }
+    };
+
     WaitForPicker(RecorderToolbar toolbar, Recorder recorder) {
         this.toolbar = toolbar;
         this.recorder = recorder;
-        // After a click on the button the toolbar has the focus: ESC must cancel there too.
-        bindEscape(toolbar.getRootPane());
     }
 
     boolean selectModeOn() {
@@ -92,6 +102,7 @@ final class WaitForPicker {
         wasRecording = recorder.isRecording();
         if (wasRecording) recorder.pause();
         toolbar.setRecEnabled(false);
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(escape);
         for (Window w : Window.getWindows()) {
             if (!w.isShowing() || !(w instanceof RootPaneContainer) || Recorder.isSmokerUi(w)) continue;
             RootPaneContainer rpc = (RootPaneContainer) w;
@@ -109,6 +120,7 @@ final class WaitForPicker {
 
     private void stop() {
         on = false;
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(escape);
         for (Covered c : covered) {
             c.window.setGlassPane(c.oldGlass);
             c.oldGlass.setVisible(c.oldVisible);
@@ -138,23 +150,12 @@ final class WaitForPicker {
         };
         glass.addMouseListener(m);
         glass.addMouseMotionListener(m);
-        bindEscape(glass);
         return glass;
     }
 
     private static Component componentAt(RootPaneContainer rpc, Component glass, Point p) {
         Point q = SwingUtilities.convertPoint(glass, p, rpc.getContentPane());
         return SwingUtilities.getDeepestComponentAt(rpc.getContentPane(), q.x, q.y);
-    }
-
-    private void bindEscape(JComponent c) {
-        c.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CANCEL);
-        c.getActionMap().put(CANCEL, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                if (on) cancel();
-            }
-        });
     }
 
     private void select(Component c) {

@@ -4,6 +4,7 @@ import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
+import smoker.core.model.Action;
 import smoker.core.model.Scenario;
 import smoker.core.model.Snapshot;
 import smoker.core.model.Step;
@@ -27,6 +28,9 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /** A click on a table header: the replay must click the same column as the user. Needs a display. */
 public class RecorderHeaderTest {
@@ -79,12 +83,91 @@ public class RecorderHeaderTest {
 
     @Test
     public void replaySortsTheClickedMiddleColumn() throws Exception {
-        replaySorts(1);   // the centre of the header: passes without a place
+        replaySorts(1);
     }
 
     @Test
     public void replaySortsTheClickedLastColumn() throws Exception {
         replaySorts(2);
+    }
+
+    @Test
+    public void theStepNamesTheTableAndTheColumn() throws Exception {
+        clickHeader(2);
+        Action a = only();
+        assertEquals("t.table", a.locator.name);
+        assertEquals("Status", a.column);
+        assertNull(a.row);
+        assertNull(a.button);
+        assertEquals("CLICK #t.table [header Status]", a.toString());
+    }
+
+    @Test
+    public void rightClickOnAHeaderRecordsTheColumn() throws Exception {
+        mouse(0, MouseEvent.BUTTON3, 1, MouseEvent.MOUSE_PRESSED);
+        Action a = only();
+        assertEquals("Name", a.column);
+        assertEquals(Integer.valueOf(3), a.button);
+    }
+
+    @Test
+    public void doubleClickOnAHeaderIsOneStep() throws Exception {
+        clickHeader(2);
+        mouse(2, MouseEvent.BUTTON1, 2, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED);
+        Action a = only();
+        assertEquals("Status", a.column);
+        assertEquals(Integer.valueOf(2), a.count);
+    }
+
+    @Test
+    public void aFastClickOnAnotherHeaderIsASecondStep() throws Exception {
+        clickHeader(0);
+        mouse(1, MouseEvent.BUTTON1, 2, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED);
+        assertEquals(describe(recorder.scenario().steps), 2, recorder.scenario().steps.size());
+        assertEquals("Name", recorder.scenario().steps.get(0).action.column);
+        assertNull(recorder.scenario().steps.get(0).action.count);
+    }
+
+    @Test
+    public void replayFindsTheColumnAfterAReorder() throws Exception {
+        clickHeader(2);
+        final Action a = only();
+        recorder.pause();
+        onEdt(new Callable<Void>() {
+            public Void call() throws Exception {
+                table.getRowSorter().setSortKeys(null);
+                table.moveColumn(2, 0);
+                ActionExecutor.execute(a);
+                return null;
+            }
+        });
+        assertEquals(2, sortedColumn());   // the model column
+    }
+
+    @Test
+    public void replayWithoutAHeaderGivesAnError() throws Exception {
+        clickHeader(2);
+        final Action a = only();
+        recorder.pause();
+        try {
+            onEdt(new Callable<Void>() {
+                public Void call() throws Exception {
+                    table.setTableHeader(null);
+                    ActionExecutor.execute(a);
+                    return null;
+                }
+            });
+            fail("no error");
+        } catch (Exception e) {
+            assertTrue(String.valueOf(e), String.valueOf(e).contains("the table has no header")
+                    || String.valueOf(e.getCause()).contains("the table has no header"));
+        }
+    }
+
+    private Action only() {
+        List<Step> steps = recorder.scenario().steps;
+        assertEquals(describe(steps), 1, steps.size());
+        return steps.get(0).action;
     }
 
     private void replaySorts(final int column) throws Exception {
@@ -119,6 +202,10 @@ public class RecorderHeaderTest {
     }
 
     private void clickHeader(int column) throws Exception {
+        mouse(column, MouseEvent.BUTTON1, 1, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED);
+    }
+
+    private void mouse(int column, final int button, final int count, int... ids) throws Exception {
         final JTableHeader h = table.getTableHeader();
         final int c = column;
         final Rectangle r = onEdt(new Callable<Rectangle>() {
@@ -126,13 +213,13 @@ public class RecorderHeaderTest {
                 return h.getHeaderRect(c);
             }
         });
-        int[] ids = {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED};
         for (final int id : ids) {
             SwingUtilities.invokeAndWait(new Runnable() {
                 public void run() {
                     h.dispatchEvent(new MouseEvent(h, id, System.currentTimeMillis(),
-                            id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0,
-                            r.x + r.width / 2, r.y + r.height / 2, 1, false, MouseEvent.BUTTON1));
+                            id != MouseEvent.MOUSE_PRESSED ? 0
+                                    : button == MouseEvent.BUTTON3 ? InputEvent.BUTTON3_DOWN_MASK : InputEvent.BUTTON1_DOWN_MASK,
+                            r.x + r.width / 2, r.y + r.height / 2, count, false, button));
                 }
             });
         }

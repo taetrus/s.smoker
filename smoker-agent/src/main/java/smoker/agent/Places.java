@@ -88,6 +88,7 @@ final class Places {
 
     /** Makes the place of {@code a} visible and returns its bounds in the coordinates of {@code c}. */
     static Rectangle reveal(Component c, Action a) {
+        if (a.hasHeaderPlace()) return revealHeader(c, a);
         Rectangle whole = new Rectangle(0, 0, c.getWidth(), c.getHeight());
         if (c instanceof JTable && a.row != null) {
             JTable t = (JTable) c;
@@ -118,6 +119,17 @@ final class Places {
             return r;
         }
         return whole;
+    }
+
+    /** Makes the column of a header click visible and returns its bounds in the coordinates of the table header. */
+    private static Rectangle revealHeader(Component c, Action a) {
+        if (!(c instanceof JTable)) throw new IllegalStateException("column without row not supported on " + c.getClass().getSimpleName());
+        JTable t = (JTable) c;
+        int col = columnOf(t, a.column);
+        if (t.getTableHeader() == null) throw new IllegalStateException("the table has no header");
+        Rectangle r = t.getTableHeader().getHeaderRect(col);
+        t.scrollRectToVisible(new Rectangle(r.x, t.getVisibleRect().y, r.width, 1));
+        return r;
     }
 
     /** Recording side: sets the place of {@code a} from the point {@code p} in {@code c}. False when there is none. */

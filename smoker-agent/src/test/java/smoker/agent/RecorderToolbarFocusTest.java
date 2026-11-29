@@ -4,11 +4,15 @@ import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
+import smoker.core.model.Action;
 import smoker.core.model.Scenario;
 import smoker.core.model.Snapshot;
+import smoker.core.model.Step;
 
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
@@ -16,13 +20,20 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Robot;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 
 /**
  * The recorder toolbar must not take the focus from the application: a popup of the application can close when its
@@ -90,6 +101,129 @@ public class RecorderToolbarFocusTest {
             }
         }));
         assertEquals("t.field", focusOwner());
+    }
+
+    /** The field keeps the focus, so it gives no FOCUS_GAINED at Record and no FOCUS_LOST at Pause. */
+    @Test
+    public void textTypedBetweenRecordAndPauseIsRecorded() throws Exception {
+        showToolbar();
+        Robot r = new Robot();
+        click(r, field);
+        click(r, toolbar.recordToggle());
+        key(r, KeyEvent.VK_END);
+        key(r, KeyEvent.VK_1);
+        click(r, toolbar.recordToggle());
+        assertEquals("text1", field.getText());
+        assertFalse(recorder.isRecording());
+        List<Step> steps = recorder.scenario().steps;
+        assertEquals(steps.size() + " steps", 1, steps.size());
+        assertEquals(Action.Type.SET_TEXT, steps.get(0).action.type);
+        assertEquals("t.field", steps.get(0).action.locator.name);
+        assertEquals("text1", steps.get(0).action.value);
+    }
+
+    /** Text typed while the recorder is paused is not a step. */
+    @Test
+    public void textTypedWhilePausedIsNotRecorded() throws Exception {
+        showToolbar();
+        Robot r = new Robot();
+        click(r, field);
+        key(r, KeyEvent.VK_END);
+        key(r, KeyEvent.VK_1);
+        click(r, toolbar.recordToggle());
+        click(r, toolbar.recordToggle());
+        assertEquals("text1", field.getText());
+        assertEquals(0, recorder.scenario().steps.size());
+    }
+
+    @Test
+    public void aDialogOfTheToolbarTakesTheKeyboardAndGivesItBack() throws Exception {
+        final Step s = onEdt(new Callable<Step>() {
+            public Step call() {
+                return recorder.addForTest(Action.click(Locators.resolve(field)));
+            }
+        });
+        showToolbar();
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                toolbar.selectStep(0);
+                return null;
+            }
+        });
+        Robot r = new Robot();
+        click(r, field);
+        click(r, button("smoker.toolbar.group"));
+        assertEquals("owner=JTextField window=smoker.group", focusOwner());
+        key(r, KeyEvent.VK_1);
+        key(r, KeyEvent.VK_ENTER);
+        Thread.sleep(500);
+        assertEquals("1", s.group);
+        assertEquals("t.field", focusOwner());
+    }
+
+    @Test
+    public void escapeCancelsTheSelectModeAndDoesNotReachTheApplication() throws Exception {
+        final AtomicInteger reached = new AtomicInteger();
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                frame.getRootPane().registerKeyboardAction(new ActionListener() {
+                    public void actionPerformed(ActionEvent e) {
+                        reached.incrementAndGet();
+                    }
+                }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+                return null;
+            }
+        });
+        showToolbar();
+        Robot r = new Robot();
+        click(r, field);
+        click(r, toolbar.recordToggle());
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                toolbar.waitForPicker().toggle();
+                return null;
+            }
+        });
+        key(r, KeyEvent.VK_ESCAPE);
+        assertFalse("select mode is off", toolbar.waitForPicker().selectModeOn());
+        assertEquals("ESC did not reach the application", 0, reached.get());
+        assertEquals("ESC is no step", 0, recorder.scenario().steps.size());
+        key(r, KeyEvent.VK_ESCAPE);
+        assertEquals("the next ESC reaches the application", 1, reached.get());
+    }
+
+    /** A window that takes no focus must still move with its title bar. */
+    @Test
+    public void theTitleBarStillMovesTheToolbar() throws Exception {
+        Assume.assumeTrue("window decorations differ", System.getProperty("os.name", "").startsWith("Windows"));
+        showToolbar();
+        Point before = toolbar.getLocationOnScreen();
+        Robot r = new Robot();
+        int x = before.x + 400, y = before.y + 12;
+        r.mouseMove(x, y);
+        r.delay(100);
+        r.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        for (int i = 1; i <= 10; i++) {
+            r.mouseMove(x + i * 5, y + i * 4);
+            r.delay(30);
+        }
+        r.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(700);
+        Point after = toolbar.getLocationOnScreen();
+        assertNotEquals("the toolbar moved", before, after);
+        assertEquals("t.field", focusOwner());
+    }
+
+    private Component button(String name) throws Exception {
+        for (Component c : Locators.allComponents(toolbar)) if (name.equals(c.getName())) return c;
+        throw new AssertionError(name + " not found");
+    }
+
+    private static void key(Robot r, int code) throws Exception {
+        r.keyPress(code);
+        r.delay(30);
+        r.keyRelease(code);
+        Thread.sleep(400);
     }
 
     private void showToolbar() throws Exception {

@@ -44,7 +44,10 @@ public class Action {
     public Integer button;
     /** CLICK, SET_CELL: view row of a JTable or JList. */
     public Integer row;
-    /** CLICK, SET_CELL: column of a JTable (header text, or the view index as a decimal string). */
+    /**
+     * CLICK, SET_CELL: column of a JTable (header text, or the view index as a decimal string).
+     * A CLICK with a column and no row is a click on the table header.
+     */
     public String column;
     /** SELECT, CLICK: labels from the root to a node of a JTree. */
     public java.util.List<String> path;
@@ -113,6 +116,11 @@ public class Action {
         return row != null || path != null;
     }
 
+    /** True for a click on a column of a table header: a column and no row. */
+    public boolean hasHeaderPlace() {
+        return type == Type.CLICK && column != null && row == null;
+    }
+
     public long waitTimeoutMs() {
         return timeoutMs != null ? timeoutMs : DEFAULT_WAIT_TIMEOUT_MS;
     }
@@ -125,7 +133,9 @@ public class Action {
         StringBuilder sb = new StringBuilder();
         sb.append(type);
         if (locator != null) sb.append(' ').append(locator);
-        if (row != null) {
+        if (hasHeaderPlace()) {
+            sb.append(" [header ").append(column).append(']');
+        } else if (row != null) {
             sb.append(" [row ").append(row);
             if (column != null) sb.append(", ").append(column);
             sb.append(']');
