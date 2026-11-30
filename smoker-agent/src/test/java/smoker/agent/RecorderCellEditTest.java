@@ -351,6 +351,47 @@ public class RecorderCellEditTest {
     }
 
     /**
+     * F-28: an event directly before Enter, in the same EDT task. The check of that event runs after Enter ended the
+     * edit. The KEY ENTER step must not get lost.
+     */
+    @Test
+    public void anEventDirectlyBeforeEnterKeepsTheEnterStep() throws Exception {
+        eventDirectlyBeforeEnter(table);
+    }
+
+    @Test
+    public void anEventOfAnotherComponentDirectlyBeforeEnterKeepsTheEnterStep() throws Exception {
+        eventDirectlyBeforeEnter(label);
+    }
+
+    private void eventDirectlyBeforeEnter(final Component source) throws Exception {
+        clickCell(1, NAME, 1);
+        onEdt(new Runnable() {
+            public void run() {
+                table.editCellAt(1, NAME);
+            }
+        });
+        dispatch(key(table, KeyEvent.VK_A, 'A'));
+        onEdt(new Runnable() {
+            public void run() {
+                ((JTextComponent) table.getEditorComponent()).setText("Ana");
+                source.dispatchEvent(new FocusEvent(source, FocusEvent.FOCUS_GAINED));
+                table.dispatchEvent(key(table, KeyEvent.VK_ENTER, '\n'));
+            }
+        });
+        flush();
+        assertFalse("ENTER stopped the edit", isEditing());
+        assertEquals("Ana", valueAt(1, NAME));
+        assertEquals("JTable moved the selection down", 2, selectedRow());
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 3, steps.size());
+        assertEquals(describe(steps), Action.Type.SELECT, steps.get(0).action.type);
+        assertSetCell(steps.get(1).action, 1, "Name", "Ana");
+        assertEquals(describe(steps), Action.Type.KEY, steps.get(2).action.type);
+        assertEquals("ENTER", steps.get(2).action.value);
+    }
+
+    /**
      * Ruling 7: with the focus on the table, Enter ends the edit and JTable moves the selection down
      * (selectNextRowCell). The recorder adds KEY ENTER on the table after SET_CELL, so the replay moves it too.
      */

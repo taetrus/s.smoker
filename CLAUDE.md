@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-27, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-28, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -152,9 +152,12 @@ after every change to `smoker-agent` or `smoker-core`.
   GitHub-hosted runners (JDK 21 and JRE 8); a push to `hosted-check/**` runs it without a pull request.
   `pilot-check.yml` is removed: a hosted runner has no `p2.product`. Checks on `p2.product` run by hand on the Windows PC.
 - Tests on GitHub-hosted Windows with JRE 8 (default and `-Plocale-tr`): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
-- Open: on commit 7afbfa8 the hosted `locale-tr` build (JDK 21) failed once in `RecorderCellEditTest.enterEndsTheEditAndMovesDown`
-  and `RecorderStepsTest.closeEndsTheSnapshotThreadOfAPendingStep`, and passed when rerun. 18 repeats each on `master` 4f92553 and
-  on the branch passed (8 of the recorder tests, 10 of the agent suite). Cause not known. If it recurs, keep the reports of the job.
+- On commit 7afbfa8 the hosted `locale-tr` build (JDK 21) failed once in `RecorderCellEditTest.enterEndsTheEditAndMovesDown`
+  and `RecorderStepsTest.closeEndsTheSnapshotThreadOfAPendingStep`, and passed when rerun. The first test failed again on 2026-11-30
+  (JRE 8, run 46482313823). F-28 (branch `f-28-enter-key`): a check that an earlier event queued recorded the end of the edit without the Enter key.
+  Two new tests in `RecorderCellEditTest` reproduce the lost step; they fail on the old recorder. `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-agent` 423 (7 skipped), the other counts as before. Which event came before Enter on the runner is not known.
+  Open: the cause of the failure in `RecorderStepsTest`. If it recurs, keep the reports of the job.
+  Open: the same kind of race can put `SET_CELL` after the step of a fast click that ends the edit (from the code, not reproduced).
 - Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
 
 ## State on 2026-11-25 (WP-07)

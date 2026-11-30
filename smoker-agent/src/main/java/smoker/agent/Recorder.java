@@ -91,6 +91,8 @@ final class Recorder implements AWTEventListener {
     private boolean passwordWarned;
     /** Table cell edits (spec 6.4). EDT only. */
     private final CellEditTracker cells = new CellEditTracker();
+    /** The Enter or Tab key of the running edit, until its own check ran: an earlier check can find the end first (F-28). */
+    private EndKey pendingEndKey;
     /** Spinners with a custom editor that got the status text already (spec 6.5). EDT only. */
     private final Set<JSpinner> spinnersSaid = Collections.newSetFromMap(new WeakHashMap<JSpinner, Boolean>());
 
@@ -378,11 +380,14 @@ final class Recorder implements AWTEventListener {
             takePendingSnapshots(id == FocusEvent.FOCUS_GAINED);
         }
         if (cells.active()) {
+            if (endKey != null) pendingEndKey = endKey;
             // The table processes the event after this listener: read the end of the edit in a later EDT task.
             SwingUtilities.invokeLater(new Runnable() {
                 @Override
                 public void run() {
-                    endOfCellEdit(!cellEdit, stepsBefore, endKey);
+                    EndKey key = endKey != null ? endKey : pendingEndKey;
+                    if (pendingEndKey == endKey) pendingEndKey = null;
+                    endOfCellEdit(!cellEdit && key == null, stepsBefore, key);
                 }
             });
         }
