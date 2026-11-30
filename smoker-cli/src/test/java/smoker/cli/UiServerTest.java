@@ -393,12 +393,23 @@ public class UiServerTest {
         assertEquals(200, request("GET", "/api/v1/ok").status);
     }
 
+    /**
+     * The client aborts AFTER the handler was called and BEFORE the server sends. The order is fixed with two latches:
+     * a reset right after the request can drop a request that the server has not read yet (seen on Windows).
+     */
     @Test
     public void aClientThatDisconnectsPrintsNoStackTrace() throws Exception {
         final java.util.concurrent.CountDownLatch handled = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch aborted = new java.util.concurrent.CountDownLatch(1);
         restartWith(new UiServer.Handler() {
             public UiApi.Response handle(String m, String p, byte[] b) {
                 handled.countDown();
+                try {
+                    // Wait until the client has closed; the send then meets a closed connection.
+                    aborted.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 return new UiApi.Response(200, "text/plain", new byte[4 * 1024 * 1024], null);
             }
         });
@@ -407,12 +418,16 @@ public class UiServerTest {
         System.setErr(new java.io.PrintStream(err));
         try {
             Socket s = new Socket("127.0.0.1", port);
-            s.setSoLinger(true, 0);
-            s.getOutputStream().write(("GET /api/v1/big HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
-                    .getBytes(StandardCharsets.ISO_8859_1));
-            s.getOutputStream().flush();
-            s.close();
-            assertTrue(handled.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            try {
+                s.setSoLinger(true, 0);
+                s.getOutputStream().write(("GET /api/v1/big HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                s.getOutputStream().flush();
+                assertTrue("the handler was not called", handled.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                s.close();
+            } finally {
+                aborted.countDown();
+            }
             Thread.sleep(200); // the send of the aborted exchange follows the handler; a negative has no signal
             assertEquals(200, request("GET", "/api/v1/ok").status);
         } finally {

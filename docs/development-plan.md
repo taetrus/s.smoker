@@ -266,6 +266,7 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, after the final review and three fix rounds. Not merged. No pull request.
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
 `smoker-ui` 262, `smoker-it` 22. Not tested: Windows, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
+Windows run 46350569383 (commit ebfbcbe, GitHub-hosted): `smoker-core` 128, `smoker-agent` 417, `smoker-ui` 262 and the three junction tests passed. The run failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace` (the handler was never called; probable cause: a reset right after the request; the test now aborts after the handler is called). The integration tests did not run on Windows. Windows has not passed for WP-10 yet.
 WP-10 is "code complete", not complete.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.

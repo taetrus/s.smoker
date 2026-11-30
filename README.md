@@ -361,7 +361,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
   Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.
   A read error is each error except "no such file": for example a permission error on the file or on the folder, a symbolic link into an unreadable folder, a link loop,
-  a link whose target is missing, a home that is a file, or a file that another program holds. It is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
+  a link whose target is missing, or a file that another program holds. It is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
   the call fails with `The session list cannot be read: sessions.json (<kind of error>)`: the API gives status 500 with that text, the UI shows it, and `ui` at the start gives exit code 2 and a text that starts with `ui: `.
   The file is not moved, not changed and not shown as an empty list. The list is complete again when the error ends.
   A file whose text does not parse (also an empty file, a cut file, or bytes that are not valid UTF-8) is tried again in the same way, because an editor can be in the middle of a write.

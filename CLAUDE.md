@@ -124,6 +124,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
   Two processes that add at the same moment can lose an entry (no lock between processes).
   Third round: only a missing file (no link in its place) is an absent list; every other read error, also a dangling link, is a read error. Bytes that are not UTF-8 are a damaged file.
+- Windows run 46350569383 (commit ebfbcbe, GitHub-hosted): `smoker-core` 128, `smoker-agent` 417, `smoker-ui` 262 and the three junction tests passed. The run failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace` (the handler was never called; probable cause: a reset right after the request; the test now aborts after the handler is called). The integration tests did not run on Windows. Windows has not passed for WP-10 yet.
 - Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C, OneDrive folders), Linux, a build behind Nexus, a remote desktop.
 - Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
 - Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).

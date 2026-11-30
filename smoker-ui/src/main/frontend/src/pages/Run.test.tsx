@@ -144,8 +144,7 @@ test('aFirstFailedStepWithoutANameShowsTheIdAndNeverUndefined', async () => {
 test('runDetailsShowTheRunFolderName', async () => {
   const user = userEvent.setup()
   run(runDetail({}, [runScenarioRow('a')]))
-  await screen.findByRole('heading', { level: 1 })
-  await user.click(screen.getByText('Run details'))
+  await user.click(await screen.findByText('Run details'))
   const row = screen.getByText('Run folder').closest('div')
   expect(row).toHaveTextContent(RUN_ID)
 })
