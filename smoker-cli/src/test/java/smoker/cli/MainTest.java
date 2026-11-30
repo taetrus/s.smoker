@@ -761,6 +761,25 @@ public class MainTest {
     }
 
     @Test
+    public void uiWithAnUnreadableSessionListGivesExitCode2AndKeepsTheFile() throws Exception {
+        Path home = tmp.newFolder("unreadable-home").toPath();
+        Path f = home.resolve("sessions.json");
+        Files.write(f, "{\"version\":1,\"sessions\":[]}".getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(f.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(f, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(f));
+        try {
+            assertEquals(2, ui("no-open", "true", "home", home.toString()));
+            assertTrue(err(), err().startsWith("ui: The session list cannot be read: sessions.json ("));
+            assertFalse(err(), err().contains("\tat "));
+            assertEquals("", out());
+        } finally {
+            Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        }
+        assertFalse(Files.exists(home.resolve("sessions.json.damaged")));
+    }
+
+    @Test
     public void uiWithAPortInUseGivesExitCode2() throws Exception {
         java.net.ServerSocket taken = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
         try {

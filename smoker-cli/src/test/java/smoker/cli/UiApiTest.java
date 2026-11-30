@@ -223,7 +223,7 @@ public class UiApiTest {
     }
 
     @Test
-    public void deleteRemovesFromTheListOnly() {
+    public void deleteRemovesFromTheListOnly() throws Exception {
         UiApi.Response r = api.handle("DELETE", BASE + "/sessions/s1", null);
         assertEquals(204, r.status);
         assertEquals(0, r.body.length);
@@ -646,5 +646,36 @@ public class UiApiTest {
             pool.shutdownNow();
         }
         assertNotNull(list.find("s1"));
+    }
+
+    @Test
+    public void anUnreadableSessionListIs500WithTheTextAndChangesNothing() throws Exception {
+        Path f = home.resolve("sessions.json");
+        String before = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+        org.junit.Assume.assumeTrue(f.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(f, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(f));
+        try {
+            String body = "{\"mode\":\"create\",\"name\":\"N\",\"path\":\"" + esc(root.resolve("n").toString()) + "\",\"app\":\"x\"}";
+            UiApi.Response[] all = {
+                get("/sessions"), get("/sessions/s1"), get("/sessions/s1/scenarios"),
+                api.handle("POST", BASE + "/sessions", bytes(body)),
+                api.handle("PUT", BASE + "/sessions/s1", bytes("{\"keepRuns\":3}")),
+                api.handle("DELETE", BASE + "/sessions/s1", null),
+            };
+            for (UiApi.Response r : all) {
+                assertEquals(errorOf(r), 500, r.status);
+                String e = errorOf(r);
+                assertTrue(e, e.startsWith("The session list cannot be read: sessions.json ("));
+                assertFalse(e, e.contains(root.toString()));
+                assertFalse(e, e.contains("\tat "));
+            }
+        } finally {
+            Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        }
+        assertEquals(before, new String(Files.readAllBytes(f), StandardCharsets.UTF_8));
+        assertFalse(Files.exists(home.resolve("sessions.json.damaged")));
+        assertFalse(Files.exists(root.resolve("n")));
+        assertEquals(1, tree(ok(get("/sessions"))).getAsJsonArray().size());
     }
 }

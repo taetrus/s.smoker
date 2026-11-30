@@ -51,6 +51,7 @@ final class SessionEdit {
      * @throws IOException when a file or the session list cannot be written; files that were written stay
      */
     static SessionList.Entry create(SessionList list, JsonObject body) throws IOException {
+        list.entries(); // a list that cannot be read stops the request before a file is written
         String mode = optString(body, "mode");
         if ("create".equals(mode)) return createNew(list, body);
         if ("add".equals(mode)) return add(list, body);

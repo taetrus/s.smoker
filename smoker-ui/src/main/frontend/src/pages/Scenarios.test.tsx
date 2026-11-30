@@ -75,3 +75,23 @@ test('aFolderThatAShellCouldChangeHasNoRecordCommand', async () => {
   expect(screen.queryByText(/record --scenario/)).toBeNull()
   expect(screen.getByText(/Write the record command by hand/)).toBeInTheDocument()
 })
+
+test('theRecordHintQuotesThePath', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ scenariosDir: '/work/my sessions/p2/scenarios' })),
+    '/api/v1/sessions/s/scenarios': () => json([]),
+  })
+  open('/sessions/s/scenarios')
+  await screen.findByText('No scenario yet')
+  expect(document.querySelector('code')?.textContent).toBe('record --scenario "/work/my sessions/p2/scenarios/<name>.json"')
+})
+
+test.each(['a\u201cb', 'a!b'])('aFolderWithTheCharacter %j has no record command', async (name) => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ scenariosDir: `/work/${name}/scenarios` })),
+    '/api/v1/sessions/s/scenarios': () => json([]),
+  })
+  open('/sessions/s/scenarios')
+  await screen.findByText('No scenario yet')
+  expect(screen.queryByText(/record --scenario/)).toBeNull()
+})

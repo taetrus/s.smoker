@@ -6,8 +6,10 @@ import com.google.gson.JsonObject;
 import smoker.core.io.Json;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -36,31 +38,83 @@ final class SessionList {
         }
     }
 
+    /** The session list cannot be read (a read error that stayed). The text is for the user: the file name and the kind of error. */
+    static final class ReadError extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        ReadError(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** Tries after the first read: 3 more, with 50 ms before each (the limits of {@code Json.writeAtomic}). The wait is 150 ms at most. */
+    private static final int RETRIES = 3;
+    private static final long WAIT_MS = 50;
+
     private final Path file;
     /** The text for a damaged file, else null. Set when a read finds a damaged file. */
     private String message;
     /** True when a damaged file could not be moved away. A write would destroy it. */
     private boolean blocked;
+    /** True when this process read or wrote a list at {@link #file}. A file that then is absent is retried before the list is empty. */
+    private boolean known;
+    /** Called before each wait of a retry. A test uses it to change the file at that moment. */
+    Runnable beforeRetry;
 
     /**
      * The list is the file, not a copy in memory: each call reads the file again, so a second process or a hand edit
      * is seen. A damaged file does not throw: it is moved away and {@link #message()} says so.
+     *
+     * @throws ReadError when the file cannot be read; nothing is moved or written
      */
-    SessionList(Path home) {
+    SessionList(Path home) throws IOException {
         this.file = home.resolve(FILE);
         read(false);
     }
 
-    /** Reads the file. A missing file gives an empty list. A damaged file is moved away and gives an empty list. */
-    private List<Entry> read(boolean report) {
+    /**
+     * Reads the file in two steps: the bytes, then the parse. A read error (not "no such file") is retried, then it throws
+     * and nothing changes. Text that does not parse is retried too (an editor can be in the middle of a write); if it stays,
+     * the file is moved away and the list is empty. An absent file gives an empty list, but only when this process never
+     * read a list there, or when the file stays absent after the retries.
+     */
+    private List<Entry> read(boolean report) throws IOException {
         blocked = false;
-        if (!Files.exists(file)) return new ArrayList<Entry>();
+        for (int attempt = 0; ; attempt++) {
+            boolean last = attempt >= RETRIES;
+            byte[] bytes;
+            try {
+                bytes = Files.readAllBytes(file);
+            } catch (IOException e) {
+                if (e instanceof NoSuchFileException || !Files.exists(file)) {
+                    // absent (or below a file): an empty list when this process never saw a list here, else after the retries
+                    if (!known || last) return new ArrayList<Entry>();
+                    pause();
+                    continue;
+                }
+                if (last) {
+                    throw new ReadError("The session list cannot be read: " + file.getFileName() + " (" + e.getClass().getSimpleName() + ")", e);
+                }
+                pause();
+                continue;
+            }
+            try {
+                List<Entry> list = parse(Json.parse(new String(bytes, StandardCharsets.UTF_8)));
+                known = true;
+                return list;
+            } catch (RuntimeException e) {
+                if (last) return damaged(e.getMessage(), report);
+                pause();
+            }
+        }
+    }
+
+    private void pause() {
+        if (beforeRetry != null) beforeRetry.run();
         try {
-            return parse(Json.readTree(file));
-        } catch (IOException e) {
-            return damaged(e.toString(), report);
-        } catch (RuntimeException e) {
-            return damaged(e.getMessage(), report);
+            Thread.sleep(WAIT_MS);
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -120,11 +174,11 @@ final class SessionList {
     }
 
     /** The list as the file has it now. */
-    synchronized List<Entry> entries() {
+    synchronized List<Entry> entries() throws IOException {
         return read(true);
     }
 
-    synchronized Entry find(String id) {
+    synchronized Entry find(String id) throws IOException {
         for (Entry e : read(true)) if (e.id.equals(id)) return e;
         return null;
     }
@@ -166,6 +220,7 @@ final class SessionList {
         root.addProperty("version", 1);
         root.add("sessions", sessions);
         Json.writeAtomic(file, root);
+        known = true;
     }
 
     private static final String RESERVED = "new";
@@ -205,15 +260,15 @@ final class SessionList {
     }
 
     /**
-     * True when the text can stand inside double quotes without a change by a shell: no double quote, backtick,
-     * percent sign or control character; a dollar sign only before a backslash or at the end (a UNC share such as
+     * True when the text can stand inside double quotes without a change by a shell: no double quote (also U+201C to U+201E, which PowerShell
+     * takes as quotes), backtick, percent sign, exclamation mark (interactive bash) or control character; a dollar sign only before a backslash or at the end (a UNC share such as
      * {@code \\server\D$\x}); no backslash at the end.
      */
     static boolean shellSafe(String s) {
         if (s.endsWith("\\")) return false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '"' || c == '`' || c == '%' || c < 0x20 || c == 0x7f) return false;
+            if (c == '"' || c == '`' || c == '%' || c == '!' || c < 0x20 || c == 0x7f || (c >= 0x201C && c <= 0x201E)) return false;
             if (c == '$' && i + 1 < s.length() && s.charAt(i + 1) != '\\') return false;
         }
         return true;

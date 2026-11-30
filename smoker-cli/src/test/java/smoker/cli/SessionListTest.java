@@ -305,7 +305,7 @@ public class SessionListTest {
 
     @Test
     public void runCommandIsEmptyWhenAPathHasACharacterThatAShellChanges() {
-        String[] bad = {"a\"b", "a`b", "50%", "a\tb", "a\nb", "a$(x)", "a$HOME", "${x}", "a\u007fb"};
+        String[] bad = {"a\"b", "a`b", "50%", "a\tb", "a\nb", "a$(x)", "a$HOME", "${x}", "a\u201cb", "a\u201db", "a\u201eb", "a!b", "!", "a\u007fb"};
         Path cli = Paths.get("c.jar").toAbsolutePath();
         Path agent = Paths.get("a.jar").toAbsolutePath();
         for (String name : bad) {
@@ -330,10 +330,223 @@ public class SessionListTest {
         assertEquals(true, SessionList.shellSafe("\\\\server\\D$"));
         assertEquals(false, SessionList.shellSafe("C:\\x$y"));
         assertEquals(true, SessionList.shellSafe("/home/a b/c"));
+        // other characters stay: single quotes, other typographic marks, a tilde, a hash, an ampersand, a semicolon
+        for (String ok : new String[] {"/a'b", "/a\u2018b\u2019", "/a\u201fb", "/a\u00abb\u00bb", "/~/a#b&c;d", "/a(b)", "/\u015f"}) {
+            assertEquals(ok, true, SessionList.shellSafe(ok));
+        }
     }
 
     @Test
     public void runCommandAgentPlaceholderIsStillShown() {
         assertTrue(SessionList.runCommand(Paths.get("c.jar"), null, Paths.get("f")).endsWith("\"<path of smoker-agent.jar>\""));
+    }
+
+    // ---- a read error does not empty the list (final review, second round) ----
+
+    private static final String THREE = "{\"version\":1,\"sessions\":[{\"id\":\"one\",\"path\":\"/p/one\"},"
+            + "{\"id\":\"two\",\"path\":\"/p/two\"},{\"id\":\"three\",\"path\":\"/p/three\"}]}";
+
+    /** Makes the file unreadable. The test is skipped when the system ignores the permission (root, Windows). */
+    private static void unreadable(Path f) throws Exception {
+        org.junit.Assume.assumeTrue(f.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(f, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(f));
+    }
+
+    private static void readable(Path f) throws Exception {
+        Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+    }
+
+    private void readErrorGivesNoMoveNoWriteAndNoEmptyList(String call) throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        unreadable(f);
+        try {
+            try {
+                if (call.equals("entries")) list.entries();
+                if (call.equals("find")) list.find("one");
+                if (call.equals("add")) list.add(tmp.getRoot().toPath().resolve("x"), "x");
+                if (call.equals("remove")) list.remove("one");
+                fail(call + " must throw");
+            } catch (SessionList.ReadError e) {
+                assertTrue(call + ": " + e.getMessage(), e.getMessage().startsWith("The session list cannot be read: sessions.json ("));
+                assertTrue(call + ": " + e.getMessage(), !e.getMessage().contains(home().toString()));
+            }
+        } finally {
+            readable(f);
+        }
+        assertEquals(call, THREE, read(f));
+        assertTrue(call, !Files.exists(home().resolve("sessions.json.damaged")));
+        assertTrue(call, !Files.exists(home().resolve("sessions.json.tmp")));
+        assertNull(call, list.message());
+        assertEquals(call, 3, list.entries().size());
+    }
+
+    @Test
+    public void aReadErrorAtEntriesChangesNothing() throws Exception {
+        readErrorGivesNoMoveNoWriteAndNoEmptyList("entries");
+    }
+
+    @Test
+    public void aReadErrorAtFindChangesNothing() throws Exception {
+        readErrorGivesNoMoveNoWriteAndNoEmptyList("find");
+    }
+
+    @Test
+    public void aReadErrorAtAddChangesNothing() throws Exception {
+        readErrorGivesNoMoveNoWriteAndNoEmptyList("add");
+    }
+
+    @Test
+    public void aReadErrorAtRemoveChangesNothing() throws Exception {
+        readErrorGivesNoMoveNoWriteAndNoEmptyList("remove");
+    }
+
+    @Test
+    public void aReadErrorAtTheStartThrows() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        unreadable(f);
+        try {
+            new SessionList(home());
+            fail("expected ReadError");
+        } catch (SessionList.ReadError expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().startsWith("The session list cannot be read: "));
+        } finally {
+            readable(f);
+        }
+        assertEquals(THREE, read(f));
+        assertTrue(!Files.exists(home().resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void aReadErrorThatEndsDuringTheRetriesIsNotAnError() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        unreadable(f);
+        final int[] tries = new int[1];
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                tries[0]++;
+                try {
+                    readable(f);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        assertEquals(3, list.entries().size());
+        assertEquals(1, tries[0]);
+    }
+
+    @Test
+    public void aCutFileThatBecomesWholeDuringTheRetryIsRead() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        text(f, THREE.substring(0, 40));
+        final int[] tries = new int[1];
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                if (++tries[0] == 2) {
+                    try {
+                        text(f, THREE);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+        };
+        assertEquals(3, list.entries().size());
+        assertEquals(2, tries[0]);
+        assertNull(list.message());
+        assertTrue(!Files.exists(home().resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void aCutFileThatStaysIsKeptAndThreeRetriesWereMade() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        text(f, THREE.substring(0, 40));
+        final int[] tries = new int[1];
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                tries[0]++;
+            }
+        };
+        assertTrue(list.entries().isEmpty());
+        assertEquals(3, tries[0]);
+        assertEquals(THREE.substring(0, 40), read(home().resolve("sessions.json.damaged")));
+        assertNotNull(list.message());
+    }
+
+    @Test
+    public void anEmptyFileThatStaysIsDamaged() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        text(f, "");
+        assertTrue(list.entries().isEmpty());
+        assertTrue(Files.exists(home().resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void anAddThatFindsADamagedFileWritesOnlyAfterTheMove() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        text(f, THREE.substring(0, 40));
+        list.add(tmp.getRoot().toPath().resolve("x"), "x");
+        assertEquals(THREE.substring(0, 40), read(home().resolve("sessions.json.damaged")));
+        assertEquals(1, list.entries().size());
+    }
+
+    @Test
+    public void anAbsentFileIsEmptyAtOnceWhenThisProcessNeverReadOne() throws Exception {
+        SessionList list = new SessionList(home());
+        final int[] tries = new int[1];
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                tries[0]++;
+            }
+        };
+        assertTrue(list.entries().isEmpty());
+        assertEquals(0, tries[0]);
+    }
+
+    @Test
+    public void anAbsentFileAfterAReadIsRetriedAndThenEmpty() throws Exception {
+        SessionList list = new SessionList(home());
+        list.add(tmp.getRoot().toPath().resolve("x"), "x");
+        Files.delete(home().resolve("sessions.json"));
+        final int[] tries = new int[1];
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                tries[0]++;
+            }
+        };
+        assertTrue(list.entries().isEmpty());
+        assertEquals(3, tries[0]);
+    }
+
+    @Test
+    public void anAbsentFileThatComesBackDuringTheRetryIsRead() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        final SessionList list = new SessionList(home());
+        Files.delete(f);
+        list.beforeRetry = new Runnable() {
+            public void run() {
+                try {
+                    text(f, THREE);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        assertEquals(3, list.entries().size());
     }
 }

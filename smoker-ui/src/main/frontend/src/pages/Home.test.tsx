@@ -131,3 +131,10 @@ test.each([
   expect(within(card).getByText(error)).toHaveClass('tint-warn')
   expect(card).not.toHaveTextContent('No scenario yet')
 })
+
+test('aSessionListThatCannotBeReadShowsTheErrorText', async () => {
+  mockApi({ '/api/v1/sessions': () => json({ error: 'The session list cannot be read: sessions.json (AccessDeniedException)' }, 500) })
+  open('/')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The session list cannot be read: sessions.json (AccessDeniedException)')
+  expect(screen.queryByText('No session yet')).toBeNull()
+})

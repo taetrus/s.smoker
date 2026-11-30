@@ -96,7 +96,14 @@ final class UiCommand {
             Path beside = cliJar.resolveSibling("smoker-agent.jar");
             if (Files.isRegularFile(beside)) agent = beside;
         }
-        SessionList list = new SessionList(home);
+        SessionList list;
+        try {
+            list = new SessionList(home);
+        } catch (SessionList.ReadError e) {
+            return refuse("ui: " + e.getMessage());
+        } catch (IOException e) {
+            return refuse("ui: cannot read " + home.resolve("sessions.json") + ": " + e);
+        }
         if (list.message() != null) System.err.println(list.message());
         if (folder != null) {
             try {

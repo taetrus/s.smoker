@@ -67,6 +67,9 @@ final class UiApi {
             return error(404, e.getMessage(), "ui: not found");
         } catch (IllegalArgumentException e) {
             return error(400, e.getMessage(), "ui: bad request");
+        } catch (SessionList.ReadError e) {
+            System.err.println("ui: " + e.getMessage() + ": " + e.getCause());
+            return error(500, e.getMessage(), "ui: the session list cannot be read");
         } catch (IOException e) {
             return internal(e);
         } catch (RuntimeException e) {
@@ -172,7 +175,7 @@ final class UiApi {
         return null;
     }
 
-    private Response listSessions() {
+    private Response listSessions() throws IOException {
         List<SessionData.SessionSummary> out = new ArrayList<SessionData.SessionSummary>();
         for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e));
         return json(200, out);
@@ -182,14 +185,14 @@ final class UiApi {
         return error(405, "ui: the method is not allowed: " + method, "");
     }
 
-    private SessionList.Entry entry(String id) {
+    private SessionList.Entry entry(String id) throws IOException {
         SessionList.Entry e = list.find(id);
         if (e == null) throw new SessionData.NotFound("session: no session with the id " + id);
         return e;
     }
 
     /** The session file of a listed session. A missing or wrong folder or file gives NotFound. */
-    private SessionFile session(String id) {
+    private SessionFile session(String id) throws IOException {
         SessionList.Entry e = entry(id);
         try {
             return SessionFile.read(Paths.get(e.path));

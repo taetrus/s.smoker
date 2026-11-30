@@ -22,7 +22,7 @@ export function ScenariosPage() {
           This is the folder of the scenarios.{' '}
           {shellSafe(inFolder(scenariosDir, '<name>.json')) ? (
             <>
-              To record one, run <code className="mono">record --scenario {inFolder(scenariosDir, '<name>.json')}</code> in a terminal
+              To record one, run <code className="mono">record --scenario "{inFolder(scenariosDir, '<name>.json')}"</code> in a terminal
               on the PC of the application.
             </>
           ) : (
