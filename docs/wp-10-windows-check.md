@@ -20,6 +20,7 @@ Nothing in this procedure ran on Windows. The Windows workflow (a push to `hoste
 | U-7 | A missing folder, a damaged `session.json` and a stopped server show the states of the design. | step 9 |
 | U-8 | `lint --session` gives the same numbers as the page `Names`. | step 10 |
 | U-9 | Ctrl+C ends `ui`. A second `ui` on the same port gives exit code 2. | step 11 |
+| U-10 | With the session folder inside a OneDrive folder, the runs show on the page `Runs` (only if the PC has OneDrive). | step 9.6 |
 
 ## Windows and variables
 
@@ -27,9 +28,11 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
 
 | Window | Use | Steps |
 |---|---|---|
-| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 9, 11 |
-| B | commands while `ui` runs: look at files, `record`, `run --session`, `lint --session` | 5 to 11 |
-| C | stop of the application after the record session | 6 |
+| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 9.4, 9.5, 11.1, 11.2 and 11.4 |
+| B | commands while `ui` runs: look at files, `record`, `run --session`, `lint --session`, a second `ui` | 5.4 to 7, 9.2, 9.3, 9.6, 10 and 11.3 |
+| C | stop of the application after the record session | 6.7 |
+
+The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
 
 ## Rules
 
@@ -82,7 +85,9 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
       - Work folder: `D:\dev\p.osgi.ds\distribution\target\products\com.kk.pde.ds.product\win32\win32\x86_64`
       - Log files and Fail level: leave them empty.
    3. Click `Create session`. Expected: the Overview page shows. The session id in the address is `p2-product`.
-      The page shows a warning `suite: 'scenarios' has no scenario`. This is the expected hint: the session has no scenario yet.
+      The page shows the hint `This session has no scenario yet.` with the link `Open the Scenarios page`. It shows no alert and no red or orange box.
+      Click `Home` in the top bar. Expected: the card `p2.product` shows `No scenario yet` and no error text.
+      The text `suite: 'scenarios' has no scenario` must not show. (Behavior after the final review; not tested on Windows.)
    4. Open window B (a second PowerShell window). Define the variables that window B needs from step 5 to step 11:
       ```powershell
       $Repo = 'D:\dev\s.smoker'
@@ -162,11 +167,26 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
       Rename-Item C:\smoke\wp10\session-x session
       ```
    3. Open `$Session\session.json` in an editor. Add the line `"oops": 1,` directly after the first line `{`, and save.
-      Reload the Overview page. Expected: the Overview shows the text `session: unknown field 'oops'`.
-      The Home card shows no error text. This is a known open point (P2). Write what the card shows. Remove the line `"oops": 1,` again.
+      Reload the Overview page. Expected: the Overview shows an alert with the text `session: unknown field 'oops'`.
+      Click `Home`. Expected: the card shows the same text in the warn tint, not `No scenario yet`. (Behavior after the final review; not tested on Windows.)
+      Write what the card shows. Remove the line `"oops": 1,` again.
    4. In window A, press Ctrl+C. Click a link in the browser.
       Expected: the page `Problem` with the text `The server did not answer. Check that the ui command still runs.`
    5. In window A, start `ui` again with the command of step 4. Reload the page.
+   6. Only if the PC has OneDrive (U-10): put a session folder inside a OneDrive folder and run it.
+      If the PC has no OneDrive, write "not tested" for U-10 and go on to step 10.
+      1. In window B, copy the session without its runs, and run it once:
+         ```powershell
+         $OneDrive = "$env:OneDrive\smoke-wp10-session"
+         Copy-Item -Recurse $Session $OneDrive
+         Remove-Item -Recurse -Force "$OneDrive\runs" -ErrorAction SilentlyContinue
+         Set-Location $Repo
+         java -jar C:\tools\smoker-cli.jar run --session $OneDrive --agent C:\tools\smoker-agent.jar
+         Get-ChildItem $OneDrive\runs
+         ```
+      2. In the browser, click `+ New session`, then the tab `Add a present folder`. Enter the value of `$OneDrive` and click `Add session`.
+      3. Click `Runs` of the new session. Expected: one row for the run. Write what shows.
+         A OneDrive folder can be a placeholder that Windows loads on demand. If the row is missing, write that in the report.
 10. In window B, compare the numbers of the names (U-8):
     ```powershell
     java -jar C:\tools\smoker-cli.jar lint --session $Session --emit-patch C:\smoke\wp10\names.patch
@@ -174,7 +194,10 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
     Expected: the summary line has the same numbers as the facts on the page `Names`. Write both in the report.
 11. End the UI (U-9):
     1. In window A, press Ctrl+C. Write whether the command ended at once.
-    2. In window A, start `ui` again with `--port 8765`. Keep it running.
+    2. In window A, start `ui` again. Keep it running. Use the same options as in step 4, and add `--port 8765`:
+       ```powershell
+       java -jar C:\tools\smoker-cli.jar ui --home C:\smoke\wp10\home --agent C:\tools\smoker-agent.jar --port 8765
+       ```
     3. In window B, start a second `ui`:
        ```powershell
        java -jar C:\tools\smoker-cli.jar ui --no-open --port 8765 --home C:\smoke\wp10\home
@@ -185,14 +208,14 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
 12. Write `docs/wp-10-windows-report.md`. Use the structure of `docs/wp-05-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
-    - A table with the checks U-1 to U-9. Give the expected result, the actual result, and "Pass" or "Fail".
+    - A table with the checks U-1 to U-10. Give the expected result, the actual result, and "Pass" or "Fail".
     - For each page of step 8: what showed. Name the screenshot file if you saved one.
     - For each failed check: the first lines of the output, and the path `C:\smoke\wp10`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     - Junctions in `runs\`: the tests of `SessionRunsTest` for junctions run on Windows with `mvn -B verify`. Write their result.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", find this text:
-    `WP-10 is not complete. Two checks are open: the Windows workflow (...), and the owner's check on `p2.product` (...)`.
+13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", find the sentence that starts with "WP-10 is not complete".
+    It names two open checks: the Windows workflow, and the owner's check on `p2.product`.
     Replace the part about the owner's check with the result and a link to the report.
 14. In window A, commit the report on a new branch, push it, and open a pull request:
     ```powershell
@@ -201,16 +224,18 @@ You use three PowerShell windows (Windows PowerShell 5.1). A variable of one win
     git add docs/wp-10-windows-report.md CLAUDE.md
     git commit -m "WP-10: Windows check of the web UI on the pilot application"
     git push -u origin wp-10-windows-check
-    gh pr create --base master --title "WP-10: Windows check of the web UI on the pilot application" --body "U-1 to U-9: <Pass or Fail for each>. Report: docs/wp-10-windows-report.md."
+    gh pr create --base master --title "WP-10: Windows check of the web UI on the pilot application" --body "U-1 to U-10: <Pass or Fail for each>. Report: docs/wp-10-windows-report.md."
     ```
 15. Give the table of step 12 and the link to the pull request to the person who asked for the check.
 
 ## Clean up
 
-The check changes only `C:\smoke\wp10`, `C:\tools` and the build folders of the clone. To remove the check:
+The check changes only `C:\smoke\wp10`, `C:\tools`, the build folders of the clone, and (step 9.6) `smoke-wp10-session` in your OneDrive folder.
+To remove the check:
 
 ```powershell
 Remove-Item -Recurse -Force C:\smoke\wp10
+Remove-Item -Recurse -Force "$env:OneDrive\smoke-wp10-session" -ErrorAction SilentlyContinue
 ```
 
 The session list of this check is in `C:\smoke\wp10\home`. The list in `%USERPROFILE%\.smoker` does not change.

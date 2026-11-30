@@ -162,12 +162,14 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
 - **`run --session` (R-51).** It reads `session.json`, makes the run id, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain.
+  It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>` of this call exists.
   The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
   `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder, as the Names page does.
 - **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
-  The server starts no process. It keeps no state beside `<home>/sessions.json`. It reads the files on each request.
+  The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
+  so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
@@ -175,7 +177,12 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
 
-  There is no login. The server answers on the local address only. Details and tests: README section "Web UI".
+  There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
+  runs when the owner runs the session. A start token is planned before the server starts commands (WP-11, ruling R19). Details and tests: README section "Web UI".
+- **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
+  `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.
+- **Shown command (R16).** `SessionList.runCommand` gives an empty text when a path has a character that a shell can change inside double quotes (`SessionList.shellSafe`).
+  The UI keeps the same rule in `lib/shell.ts` for the record hint of the Scenarios page.
 - **UI (R-53).** One API module (`api.ts`) is the only place that calls the server. A later central page can then use another data source.
   Each route has a loader. The files of the session folder are the only source of data.
   The UI shows no password. The snapshot files hold `***` (F-19), and the Names page hides the text of a password entry.

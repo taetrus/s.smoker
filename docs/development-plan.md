@@ -127,7 +127,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-08 | Extensions | F-12, F-18 | 10 | Hints API. Logback fragment. Robot fallback. Region screenshot comparison. |
 | WP-09 | Naming assistant | Risk: components without a name | 6 | Lint with proposed names. Patch lines. Automatic names at run time. |
 | WP-10 | Web UI, part 1: sessions and data views | R-50 to R-53 | not estimated | Session folder, `run --session`, `lint --session`, `ui` command, UI with the 12 routes of spec section 8. No change to the agent. |
-| WP-11 | Web UI, part 2: start a run, live status | not designed | not estimated | Start a run from the UI. Progress events from the agent. |
+| WP-11 | Web UI, part 2: start a run, live status | not designed | not estimated | Start a run from the UI. Progress events from the agent. A start token: the server needs it before it starts a command, because WP-10 has no login and another user of the PC can reach the port (R19). |
 | WP-12 | Web UI, part 3: approve, editor, names | not designed | not estimated | Approve for each step. Scenario editor. Name and baseline handling. |
 | WP-13 | Web UI, part 4: record from the UI | not designed | not estimated | A control channel to the agent. It changes decision 3 of `docs/architecture.md`. |
 | WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |

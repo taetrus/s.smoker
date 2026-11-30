@@ -148,7 +148,7 @@ java -jar smoker-cli.jar run --session <folder> --agent <agent jar> [--label <la
    the id, so the name sequence of the run folders is their time sequence.
 3. Run as `run --suite <suite> --out <folder>/runs/<id>` with the same options. Output, verdicts and exit code are
    those of `run --suite`.
-4. Delete the oldest run folders until `keepRuns` remain. Only direct subfolders of `runs/` count, in name sequence.
+4. Delete the oldest run folders until `keepRuns` remain. Only direct subfolders of `runs/` count, in name sequence. Changed after the final review (R17): only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`) are deleted and counted, and only when `runs/<id>` of this call exists.
    Never delete the folder of the run that just ended. Do not follow a link. A delete error gives a `run:` warning
    and does not change the exit code.
 

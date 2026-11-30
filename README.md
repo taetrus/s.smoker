@@ -49,7 +49,10 @@ Open: one `install-node-and-npm` run failed once on JDK 27 during the work on WP
 Open: one `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed. The cause is not known.
 npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
 For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
-It proxies `/api` to `http://127.0.0.1:8765`.
+It proxies `/api` to `http://127.0.0.1:8765` (start `ui --port 8765` first). The proxy sets the `Host` and `Origin` headers of the target,
+because the server refuses the headers of the dev server (see "Protection").
+Tested (macOS): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
+through the proxy, each with the browser `Origin` `http://localhost:5199`. The same `PUT` sent to the jar directly got 403.
 
 The integration test runs `run`, `approve`, `run`, `run` on `smoker-demo/scenarios` and `run` on
 `smoker-demo/scenarios-failing`. It expects NO_GOLDEN, PASS, FAIL with `CHANGED …#demo.lang`, ERROR for `empty-name` and HANG.
@@ -299,18 +302,31 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 1. It reads `session.json`.
 2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
 3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
-4. It deletes the oldest folders in `runs/` until `keepRuns` folders remain. The folder of the run that just ended stays and counts as one of them.
-   Only direct subfolders of `runs/` count, in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
+4. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+   This step runs only when the folder `runs/<id>` of this call exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
+   The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
+   They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
+
+To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
+
+```
+java -jar smoker-cli.jar approve --run <session>/runs/20261130-002545/short --scenario <session>/scenarios/short.json
+```
+
+Tested (macOS, 2026-11-30): with a session of the demo application (`smoker-demo/suite/short.json`), `run --session` gave `NO_GOLDEN`, and the command above
+gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
 `runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
-`runs/` belongs to the tool. The tool deletes old folders in it. Put nothing there that you want to keep.
+`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 4). A folder with another name stays.
 `runs/` is not for Git. The web UI writes a `.gitignore` with the line `runs/` when it creates a session (tested in the unit tests).
 For a session that you made by hand, add the line `runs/` to `.gitignore` yourself.
 
 Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
 Tested (macOS): a full `run --session` with the demo application in `SelfTestIT` (`sessionKeepsRunsAndTheUiShowsThem`): two runs leave two folders, and with `keepRuns` 1 a third run leaves one folder.
+Tested (macOS, `SessionRunsTest`, `MainTest`): folders with foreign names stay and do not count; a broken suite file deletes no old run.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI
@@ -341,14 +357,23 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   - a `--home` where `sessions.json` cannot be written: this error comes only with `--session`, because only then does the command write the file at the start;
   - a port in use (`ui: port <n> is in use; give --port`);
   - a jar without the web UI (`ui: this jar has no web UI`).
-- The session list is `<home>/sessions.json`. A listed folder that is missing stays in the list.
+- The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
+  `--home` and a hand edit of the file take effect at the next request, and neither loses an entry. A listed folder that is missing stays in the list.
+  A damaged file is moved to `sessions.json.damaged` (`-2`, `-3` for a used name) and the list is empty; this also happens while the command runs, and the message goes to stderr.
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
 - The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
-  The UI starts no command.
+  The UI starts no command. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
+  double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
+  without a copy button. These characters are `"`, a backtick, `%`, a control character, a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
+  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
-Each user of the PC can reach it, because the port is open on the PC. The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
+Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
+The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
+On a PC that other people use, stop `ui` when you do not use it. A start token comes with the work package that starts commands from the UI
+(WP-11 in `docs/development-plan.md`): the server will then need the token before it starts a command. WP-10 has no token (not tested).
+The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
 Protection (the server reads and writes files, and starts no process; a later work package will start commands):
 
@@ -384,15 +409,15 @@ Pages (all data comes from the files of the session folder; the page shows new d
 
 | Route | Shows |
 |---|---|
-| `/` | one card for each session: name, status of the last run, one fact; `+ New session` |
+| `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint |
 | `/sessions/new` | the form to create a session and the form to add a present folder |
-| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button |
+| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error |
 | `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps |
 | `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | the runs |
-| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run |
+| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
 | `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
 | `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
