@@ -53,6 +53,7 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-24 | C | `approve` on a run without `run-result.json` stops with a `NoSuchFileException` stack trace and exit code 1. `lint` gives a message and exit code 2 in the same case. Found on 2026-11-16 on Windows: `crash.json` exits through `System.exit` before the agent writes `run-result.json` (F-22). | Give a message and exit code 2, as `lint` does. | WP-04 |
 | F-25 | B | The recorder toolbar takes the focus when it shows and at each click. A popup of the application that closes when its window loses the focus cannot be recorded. Field report of 2026-11-29; reproduced on Windows with JRE 8 (`RecorderToolbarFocusTest`). | Make the toolbar not focusable. Write the typed text at a press on the toolbar. | WP-06 |
 | F-26 | B | A click on a table header is recorded without the column. The replay clicks the centre of the header and sorts another column. Found on 2026-11-29 by code analysis; reproduced on Windows with JRE 8 (`RecorderHeaderTest`). | Record a `CLICK` on the table with `column` and no `row`. | WP-06 |
+| F-27 | B | A screenshot shows the windows in front of the application. `Screenshots.capture` copies the screen area with `Robot`. The picture can show private text of another program. Found on 2026-11-30 on `p2.product` (`docs/wp-10-windows-report.md`). | Paint the windows of the application into the picture. Do not copy the screen. | none (field finding) |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -110,7 +111,7 @@ The field phase comes after them. It contains the tasks that need people or the 
 Milestone 1, the usability test of WP-06 (tasks 1 and 8, and its completion criterion) and WP-07 task 4.
 A work package is "code complete" when its code tasks are done. It is complete only when its completion criterion passes.
 
-Decision 10 (2026-11-29) adds a web UI in six parts, WP-10 to WP-15. WP-10 is code complete and merged (PR #29, 2026-11-30).
+Decision 10 (2026-11-29) adds a web UI in six parts, WP-10 to WP-15. WP-10 is complete and merged (PR #29, 2026-11-30).
 The owner has not decided if WP-10 comes before Milestone 1. The field phase stays open as decision 8 sets it.
 
 ### 4.2 Work packages
@@ -261,13 +262,13 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 6. DONE: `SelfTestIT` checks `run --session`, `lint --session` and the server (`sessionKeepsRunsAndTheUiShowsThem`).
 7. DONE: the Impeccable audit of the built UI. It found no P0 and no P1 finding.
 8. Done: the three jobs of the Windows workflow pass (PR #29, run 46351612196).
-9. Open: the owner checks the UI on the Windows PC with `p2.product`: `docs/wp-10-windows-check.md`. The report is `docs/wp-10-windows-report.md`.
+9. DONE: the check on the Windows PC with `p2.product` (2026-11-30): `docs/wp-10-windows-report.md`. Claude Code did the steps through Rex. The owner made a third run and looked at the pages.
 
-State (2026-11-30): code complete, after the final review and three fix rounds. Merged to `master` in PR #29 (commit 61160c5).
+State (2026-11-30): complete. Merged to `master` in PR #29 (commit 61160c5).
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
-`smoker-ui` 262, `smoker-it` 22. Not tested: the check on `p2.product`, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
+`smoker-ui` 262, `smoker-it` 22. Not tested: Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
 Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `CLAUDE.md` has the counts.
-WP-10 is "code complete", not complete.
+The completion criterion passed. Follow-ups: F-27, the card of a session whose `session.json` cannot be read, and two runs of the same minute on the page `Runs`.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
 On the Windows PC with `p2.product`, the owner makes a session in the UI and runs `run --session` two times, and each page shows the data of these runs.

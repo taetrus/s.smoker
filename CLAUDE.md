@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-27, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -13,7 +13,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-05-windows-report.md` — WP-05 test report (Windows, pilot application).
    `docs/wp-09-windows-report.md` — WP-09 follow-up test report (Windows, pilot application).
    `docs/wp-07-windows-report.md` — WP-07 test report (Windows, pilot application, code tasks).
-   `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-10-windows-report.md` does not exist yet.
+   `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`).
+   `docs/wp-10-windows-report.md` — WP-10 test report (Windows, pilot application).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
@@ -97,7 +98,10 @@ after every change to `smoker-agent` or `smoker-core`.
 
 - WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete. The final review and three fix rounds are done.
   Merged to `master` in PR #29 (commit 61160c5, 2026-11-30).
-  WP-10 is not complete. One check is open: the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
+  WP-10 is complete. The check on `p2.product` is done (2026-11-30, commit 61160c5, JRE 8): `docs/wp-10-windows-report.md`.
+  U-1 to U-5, U-8 and U-9 pass. U-6 passes with finding F-27, U-7 with a difference. U-10 (OneDrive) is not tested. The owner looked at the pages: they look right.
+  Follow-ups: F-27 (a screenshot shows the windows in front of the application); a card shows the id and `No run` when `session.json` cannot be read;
+  two runs of the same minute look the same on the page `Runs`.
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
   README sections: "Session folder", "Web UI", "Lint of a session".
   `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
@@ -128,7 +132,7 @@ after every change to `smoker-agent` or `smoker-core`.
   The skipped CLI tests need POSIX permissions, so a locked `sessions.json` on Windows is not tested. The junction tests of `runs/` passed.
   The first run (46350569383, commit ebfbcbe) failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace`.
   The test aborted before the server read the request. Now it aborts after that, and the test passes.
-- Not tested: on Windows a real use with `p2.product`, the browser start, Ctrl+C, OneDrive folders and file locks. Linux, a build behind Nexus, a remote desktop.
+- Not tested: on Windows OneDrive folders and file locks. Linux, a build behind Nexus, a remote desktop.
 - Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
 - Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).
 - Not tested: TypeScript 7 against earlier versions, and the layout of the Nexus proxy for Node.js and for `npm ci`.
