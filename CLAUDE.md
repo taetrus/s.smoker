@@ -100,7 +100,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Merged to `master` in PR #29 (commit 61160c5, 2026-11-30).
   WP-10 is complete. The check on `p2.product` is done (2026-11-30, commit 61160c5, JRE 8): `docs/wp-10-windows-report.md`.
   U-1 to U-5, U-8 and U-9 pass. U-6 passes with finding F-27, U-7 with a difference. U-10 (OneDrive) is not tested. The owner looked at the pages: they look right.
-  Follow-ups: F-27 (a screenshot shows the windows in front of the application); a card shows the id and `No run` when `session.json` cannot be read;
+  Follow-ups: F-27 (a screenshot showed the windows in front of the application; corrected on branch `f-27-screenshot`, see below); a card shows the id and `No run` when `session.json` cannot be read;
   two runs of the same minute look the same on the page `Runs`.
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
   README sections: "Session folder", "Web UI", "Lint of a session".
@@ -118,8 +118,11 @@ after every change to `smoker-agent` or `smoker-core`.
   Open: `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed.
   The cause of both failures is not known.
   After `mvn clean`, a build unpacked Node.js from `~/.m2` and downloaded nothing. Whether `npm ci` asked the registry is not known.
-- Open: the screenshot of a real run on this Mac is a black picture. The file on disk is black.
-  `screencapture -x` of the whole screen is black too. The cause is not known.
+- F-27 (branch `f-27-screenshot`, 2026-11-30): the windows of the application paint into the screenshot, on the EDT with a limit of 2 s. The screen is not copied.
+  `ScreenshotsTest` (4 tests) fails on the old code. The pictures of the demo in the IT on this Mac show the application; before, they were black.
+  `mvn -B verify` and `-Plocale-tr` on macOS (Maven on JDK 27): `smoker-core` 128, `smoker-agent` 421 (7 skipped), `smoker-cli` 428 (3 skipped), `smoker-ui` 262, IT 22.
+  Not tested: Windows, Linux, JRE 8, `p2.product`, two overlapping main windows, heavyweight AWT components.
+- `screencapture -x` of the whole screen of this Mac gave a black picture. The cause is not known.
 - Final review fix wave (2026-11-30): a new empty session is a hint, not an alert. `sessions.json` is read at each call.
   A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
   The README says that another user of the PC can change a session (no login). A start token comes with WP-11 (R19).

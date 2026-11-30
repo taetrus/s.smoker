@@ -550,8 +550,11 @@ than 10 s, prints `[smoker] the CLI stopped; stopping the application`, and stop
 in work. The tool cannot stop the simulator in this case. The `before` script must tolerate, or stop, a simulator
 that an earlier job left.
 
-Screenshots. Set `"screenshots": "off"` in `agentConfig` when a suite does not need them. On macOS, a screenshot takes
-about 1 s while the display sleeps, and much longer in a JVM that made many windows.
+Screenshots. Set `"screenshots": "off"` in `agentConfig` when a suite does not need them. The windows of the application paint
+into the picture; the screen is not copied. A window of another program is not in the picture, also when it covers the application (F-27).
+Each picture is one more paint of the windows on the EDT. A title bar shows its text only. Heavyweight AWT components are not in the picture.
+Java gives no order of the windows on the screen: an owner is below its windows, and the windows of the active window are in front.
+A blocked EDT gives no picture after 2 s.
 
 ### Log rules
 
@@ -1080,8 +1083,8 @@ The next scenario starts a fresh JVM.
 
 ## CI
 
-See `.gitlab-ci.yml`. It builds on a JDK 21 image (`maven:3.9-eclipse-temurin-21`; the image name in the Nexus Docker proxy is not tested) and passes the two Nexus properties of the build. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
-logged-in-user process (not a service in Session 0) for screenshots; semantic replay itself works without focus.
+See `.gitlab-ci.yml`. It builds on a JDK 21 image (`maven:3.9-eclipse-temurin-21`; the image name in the Nexus Docker proxy is not tested) and passes the two Nexus properties of the build. Linux runners: `xvfb-run -a`. Windows runners: run the GitLab runner as a
+logged-in-user process. A service in Session 0 is not tested. Semantic replay works without focus.
 
 For development, `.github/workflows/windows.yml` runs three Windows builds on GitHub-hosted runners: default and
 `-Plocale-tr` on JDK 21, and tr_TR with JRE 8. They run on each pull request, each push to `master` and each push to a

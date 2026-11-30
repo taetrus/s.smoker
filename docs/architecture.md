@@ -44,7 +44,7 @@ Three decisions carry the design:
 2. **Semantic oracle, semantic replay.** State = component tree (type, name, text, enabled, selection, row counts),
    not pixels. Replay = `doClick()`, `setText()`, `setSelectedIndex()` and synthesized AWT events on the EDT.
    No OS focus, no mouse, no DPI/LAF dependency → a Windows-recorded scenario replays on a Linux Xvfb runner.
-   Screenshots are evidence only.
+   Screenshots are evidence only. The windows paint into the picture on the EDT, with a limit of 2 s; the screen is not copied (F-27).
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
    WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only. WP-13 changes it (a control channel).
@@ -250,7 +250,7 @@ list row) for the recorder and for replay. `CellEditTracker` watches the cell ed
 | Dimension | Note |
 |---|---|
 | JRE 8 vs 9+ | `--release 8`; no `sun.*` except the legacy EDT handler property; `Process.waitFor(timeout)` is Java 8 |
-| Windows runner | runner process must be in an interactive session: `Robot` (screenshots) fails in Session 0; replay/snapshots do not need it |
+| Windows runner | the documented setup is an interactive session. Screenshots use no `Robot` (F-27). Session 0 is not tested |
 | Linux runner | `xvfb-run -a`; Metal LAF; no window manager → OS focus is absent, `KEY` actions target the front window's last focus owner or root pane (default button / ESC bindings still fire) |
 | macOS | works; `com.apple.laf.*` internals excluded from snapshots |
 | HiDPI | irrelevant to the oracle; screenshots differ, by design not compared |
