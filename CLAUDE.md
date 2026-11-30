@@ -121,7 +121,9 @@ after every change to `smoker-agent` or `smoker-core`.
 - F-27 (branch `f-27-screenshot`, 2026-11-30): the windows of the application paint into the screenshot, on the EDT with a limit of 2 s. The screen is not copied.
   `ScreenshotsTest` (4 tests) fails on the old code. The pictures of the demo in the IT on this Mac show the application; before, they were black.
   `mvn -B verify` and `-Plocale-tr` on macOS (Maven on JDK 27): `smoker-core` 128, `smoker-agent` 421 (7 skipped), `smoker-cli` 428 (3 skipped), `smoker-ui` 262, IT 22.
-  Not tested: Windows, Linux, JRE 8, `p2.product`, two overlapping main windows, heavyweight AWT components.
+  Windows check on `p2.product` (2026-11-30, JRE 8, full-screen window of another process on top): PASS, the three pictures show the application only.
+  The chat window hides the clock window in these pictures (Java gives no window order).
+  Not tested: Linux, heavyweight AWT components, Session 0.
 - `screencapture -x` of the whole screen of this Mac gave a black picture. The cause is not known.
 - Final review fix wave (2026-11-30): a new empty session is a hint, not an alert. `sessions.json` is read at each call.
   A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
