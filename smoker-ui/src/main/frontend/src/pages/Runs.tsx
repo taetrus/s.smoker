@@ -5,7 +5,7 @@ import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
-import { formatTime } from '../lib/time.ts'
+import { formatTimes } from '../lib/time.ts'
 import type { RunSummary } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
 
@@ -20,7 +20,7 @@ function factOf(run: RunSummary): string {
 export function RunsPage() {
   const runs = useLoaderData() as RunSummary[]
   const { summary, runCommand } = useSession()
-  const now = Date.now()
+  const times = formatTimes(runs.map((r) => r.startedAt), Date.now())
   return (
     <Page title="Runs">
       {runs.length === 0 ? (
@@ -29,12 +29,12 @@ export function RunsPage() {
         </PageState.Empty>
       ) : (
         <Rows boxed>
-          {runs.map((run) => (
+          {runs.map((run, i) => (
             <RowLink
               key={run.id}
               to={paths.run(summary.id, run.id)}
               status={run.status}
-              name={formatTime(run.startedAt, now)}
+              name={times[i]}
               sub={run.label}
               fact={factOf(run)}
             />

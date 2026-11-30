@@ -34,6 +34,14 @@ test('eachRowHasTheTimeTheStatusAndOneFact', async () => {
   expect(rows[2]).not.toHaveTextContent('nightly')
 })
 
+test('twoRunsOfTheSameMinuteShowSeconds', async () => {
+  runs([run({ id: 'r2', startedAt: longAgo + 8_000 }), run({ id: 'r1' })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
+  expect(rows[0]).toHaveTextContent('09:30:08')
+  expect(rows[1]).toHaveTextContent('09:30:00')
+})
+
 test('theSessionTabsShowOnTheRunsPage', async () => {
   runs([run({})])
   await screen.findByRole('heading', { name: 'Runs' })

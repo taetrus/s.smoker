@@ -6,7 +6,7 @@ import { TabPanel, Tabs, useTabParam, type TabItem } from '../components/Tabs.ts
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf } from '../lib/text.ts'
-import { formatTime } from '../lib/time.ts'
+import { formatTimes } from '../lib/time.ts'
 import type { ScenarioStep } from '../types.ts'
 import { sessionCrumbs, useSession } from './SessionLayout.tsx'
 
@@ -22,16 +22,16 @@ function Changes({ lines }: { lines: string[] }) {
 
 function History({ step, id, scenario }: { step: ScenarioStep; id: string; scenario: string }) {
   if (step.history.length === 0) return <p className="hint">No run has kept this step yet.</p>
-  const now = Date.now()
+  const times = formatTimes(step.history.map((h) => h.startedAt), Date.now())
   return (
     <Rows boxed wide={step.history.some((h) => h.status === 'NONE')}>
-      {step.history.map((h) => (
+      {step.history.map((h, i) => (
         <RowLink
           key={h.runId}
           // A step that was not in the run has no page in it: the link goes to the run.
           to={h.status === 'NONE' ? paths.run(id, h.runId) : paths.runStep(id, h.runId, scenario, step.id)}
           status={h.status}
-          name={formatTime(h.startedAt, now)}
+          name={times[i]}
         />
       ))}
     </Rows>

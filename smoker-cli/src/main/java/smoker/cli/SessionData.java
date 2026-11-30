@@ -412,9 +412,9 @@ final class SessionData {
         try {
             s = SessionFile.read(folder);
         } catch (IOException ex) {
-            return invalid(r, "session: " + ex);
+            return invalidSession(r, folder, "session: " + ex);
         } catch (RuntimeException ex) {
-            return invalid(r, ex.getMessage() == null ? "session: " + ex : ex.getMessage());
+            return invalidSession(r, folder, ex.getMessage() == null ? "session: " + ex : ex.getMessage());
         }
         r.name = s.name;
         r.state = "ok";
@@ -429,12 +429,23 @@ final class SessionData {
             invalid(r, ex.getMessage() == null ? "suite: " + ex : ex.getMessage());
         }
         r.scenarioCount = s.scenarioFiles().size();
-        List<Path> runs = SessionRuns.list(s.runs());
-        if (!runs.isEmpty()) {
-            Path last = runs.get(runs.size() - 1);
-            r.lastRun = summary(last, readJob(last));
-        }
+        r.lastRun = lastRun(s.runs());
         return r;
+    }
+
+    /** The name and the last run do not need a right session file. */
+    private static SessionSummary invalidSession(SessionSummary r, Path folder, String error) {
+        String name = SessionFile.nameOfInvalid(folder);
+        if (name != null) r.name = name;
+        r.lastRun = lastRun(SessionFile.runs(folder));
+        return invalid(r, error);
+    }
+
+    private static RunSummary lastRun(Path runsFolder) {
+        List<Path> runs = SessionRuns.list(runsFolder);
+        if (runs.isEmpty()) return null;
+        Path last = runs.get(runs.size() - 1);
+        return summary(last, readJob(last));
     }
 
     private static SessionSummary invalid(SessionSummary r, String error) {

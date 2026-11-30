@@ -420,14 +420,14 @@ Pages (all data comes from the files of the session folder; the page shows new d
 
 | Route | Shows |
 |---|---|
-| `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint |
+| `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint. A card of a damaged `session.json` keeps the name (when the text parses) and the last run. A card of a missing folder shows the id |
 | `/sessions/new` | the form to create a session and the form to add a present folder |
 | `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error |
 | `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps |
 | `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
-| `/sessions/<id>/runs` | the runs |
+| `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds |
 | `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
 | `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
 | `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |

@@ -90,7 +90,24 @@ final class SessionFile {
 
     /** The folder of the runs of this session. */
     Path runs() {
+        return runs(folder);
+    }
+
+    /** The run folder does not depend on the content of the session file. */
+    static Path runs(Path folder) {
         return folder.resolve("runs");
+    }
+
+    /** The name in a session file that {@link #read} refuses, or null. This method throws no exception. */
+    static String nameOfInvalid(Path folder) {
+        try {
+            String name = string(Json.readTree(folder.resolve(FILE)).getAsJsonObject(), "name");
+            return name == null || name.trim().isEmpty() ? null : name;
+        } catch (IOException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**

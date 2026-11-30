@@ -53,7 +53,7 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-24 | C | `approve` on a run without `run-result.json` stops with a `NoSuchFileException` stack trace and exit code 1. `lint` gives a message and exit code 2 in the same case. Found on 2026-11-16 on Windows: `crash.json` exits through `System.exit` before the agent writes `run-result.json` (F-22). | Give a message and exit code 2, as `lint` does. | WP-04 |
 | F-25 | B | The recorder toolbar takes the focus when it shows and at each click. A popup of the application that closes when its window loses the focus cannot be recorded. Field report of 2026-11-29; reproduced on Windows with JRE 8 (`RecorderToolbarFocusTest`). | Make the toolbar not focusable. Write the typed text at a press on the toolbar. | WP-06 |
 | F-26 | B | A click on a table header is recorded without the column. The replay clicks the centre of the header and sorts another column. Found on 2026-11-29 by code analysis; reproduced on Windows with JRE 8 (`RecorderHeaderTest`). | Record a `CLICK` on the table with `column` and no `row`. | WP-06 |
-| F-27 | B | A screenshot shows the windows in front of the application. `Screenshots.capture` copies the screen area with `Robot`. The picture can show private text of another program. Found on 2026-11-30 on `p2.product` (`docs/wp-10-windows-report.md`). | Paint the windows of the application into the picture. Do not copy the screen. Corrected on branch `f-27-screenshot`; checked on `p2.product` (`docs/wp-10-windows-report.md`). | none (field finding) |
+| F-27 | B | A screenshot shows the windows in front of the application. `Screenshots.capture` copies the screen area with `Robot`. The picture can show private text of another program. Found on 2026-11-30 on `p2.product` (`docs/wp-10-windows-report.md`). | Paint the windows of the application into the picture. Do not copy the screen. Corrected in PR #32 (commit e197944); checked on `p2.product` (`docs/wp-10-windows-report.md`). | none (field finding) |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -268,7 +268,7 @@ State (2026-11-30): complete. Merged to `master` in PR #29 (commit 61160c5).
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
 `smoker-ui` 262, `smoker-it` 22. Not tested: Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
 Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `CLAUDE.md` has the counts.
-The completion criterion passed. Follow-ups: F-27, the card of a session whose `session.json` cannot be read, and two runs of the same minute on the page `Runs`.
+The completion criterion passed. Follow-ups, done: F-27 (PR #32), the card of a session whose `session.json` cannot be read, and two runs of the same minute on the page `Runs`.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
 On the Windows PC with `p2.product`, the owner makes a session in the UI and runs `run --session` two times, and each page shows the data of these runs.
