@@ -111,6 +111,40 @@ public class RecorderStepsTest {
         assertFalse(r.hasSnapshot(s));
     }
 
+    /** close() comes while the quiet wait waits for its ping: the EDT is busy, so the ping is not answered. */
+    @Test
+    public void closeEndsTheSnapshotThreadThatWaitsForTheEdt() throws Exception {
+        final Scenario sc = new Scenario();
+        sc.quietMs = 60_000;
+        final Recorder r = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
+        java.lang.reflect.Field f = Recorder.class.getDeclaredField("snapshotThread");
+        f.setAccessible(true);
+        Thread t = (Thread) f.get(r);
+        onEdt(new Callable<Step>() {
+            public Step call() {
+                return r.addForTest(Action.click(textLocator("pending")));
+            }
+        });
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                try {
+                    release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        try {
+            Thread.sleep(300);   // the ping waits 1000 ms
+            r.close();
+            t.join(2000);
+            assertFalse("the snapshot thread ends", t.isAlive());
+        } finally {
+            release.countDown();
+        }
+    }
+
     @Test
     public void moveAtTheBorderDoesNothing() throws Exception {
         Step a = addWithSnapshot("a");

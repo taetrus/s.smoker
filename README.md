@@ -422,8 +422,8 @@ Pages (all data comes from the files of the session folder; the page shows new d
 |---|---|
 | `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint. A card of a damaged `session.json` keeps the name (when the text parses) and the last run. A card of a missing folder shows the id |
 | `/sessions/new` | the form to create a session and the form to add a present folder |
-| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error |
-| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps |
+| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error. When the scenario list then gives no file, Scenarios and Names show `Not known: the session files are damaged.` |
+| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps. When a damaged suite gives no scenario, the page shows an alert with the error |
 | `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
@@ -744,7 +744,8 @@ Do not put a real password in a scenario file.
   directly before the `CLICK`.
 - Enter or Tab that ends a cell edit and moves the selection of the table gives a `KEY` step after `SET_CELL`
   (`ENTER` or `TAB`, on the table when it has a name). The replay then moves the selection too. This `KEY` step gets
-  its golden at record time. Escape cancels the edit and gives no step.
+  its golden at record time, unless a fast click follows before the recorder sees the end of the edit. Then `SET_CELL` and
+  the `KEY` step come before the step of the click, and the `KEY` step has no golden. Escape cancels the edit and gives no step.
 - The step ids can be out of order after a move or after such an insert. The ids stay as they are.
 - The toolbar writes its status line, the Record toggle and the step list to the record log.
 
