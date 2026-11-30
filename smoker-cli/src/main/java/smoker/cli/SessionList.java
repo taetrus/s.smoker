@@ -6,6 +6,9 @@ import com.google.gson.JsonObject;
 import smoker.core.io.Json;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -85,28 +88,41 @@ final class SessionList {
             byte[] bytes;
             try {
                 bytes = Files.readAllBytes(file);
-            } catch (IOException e) {
-                if (e instanceof NoSuchFileException || !Files.exists(file)) {
-                    // absent (or below a file): an empty list when this process never saw a list here, else after the retries
+            } catch (NoSuchFileException e) {
+                // Absent. A link whose target is missing is not absent: the entry exists, and a write would replace the link.
+                if (!Files.isSymbolicLink(file)) {
                     if (!known || last) return new ArrayList<Entry>();
                     pause();
                     continue;
                 }
-                if (last) {
-                    throw new ReadError("The session list cannot be read: " + file.getFileName() + " (" + e.getClass().getSimpleName() + ")", e);
-                }
+                if (last) throw readError(e);
+                pause();
+                continue;
+            } catch (IOException e) {
+                // Every other error (no permission, a loop, a file below a file, a lock) is a read error, not an absent file.
+                if (last) throw readError(e);
                 pause();
                 continue;
             }
             try {
-                List<Entry> list = parse(Json.parse(new String(bytes, StandardCharsets.UTF_8)));
+                List<Entry> list = parse(Json.parse(decode(bytes)));
                 known = true;
                 return list;
-            } catch (RuntimeException e) {
-                if (last) return damaged(e.getMessage(), report);
+            } catch (RuntimeException | CharacterCodingException e) {
+                if (last) return damaged(e.getMessage() == null ? e.toString() : e.getMessage(), report);
                 pause();
             }
         }
+    }
+
+    private ReadError readError(IOException e) {
+        return new ReadError("The session list cannot be read: " + file.getFileName() + " (" + e.getClass().getSimpleName() + ")", e);
+    }
+
+    /** Strict UTF-8: a byte that is not UTF-8 is an error. A byte order mark stays; the JSON parser skips it. */
+    private static String decode(byte[] bytes) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private void pause() {
@@ -162,7 +178,7 @@ final class SessionList {
         } catch (IOException e) {
             blocked = true;
             message = "ui: sessions.json was not readable (" + reason + ") and could not be moved away ("
-                    + e + "). The list is empty. Fix or delete the file, then start again.";
+                    + e + "). The list is empty. Fix or delete the file.";
         }
         if (report) System.err.println(message);
         return new ArrayList<Entry>();

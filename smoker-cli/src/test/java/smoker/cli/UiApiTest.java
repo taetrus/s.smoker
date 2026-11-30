@@ -678,4 +678,56 @@ public class UiApiTest {
         assertFalse(Files.exists(root.resolve("n")));
         assertEquals(1, tree(ok(get("/sessions"))).getAsJsonArray().size());
     }
+
+    @Test
+    public void aHomeFolderWithoutPermissionIs500ForEachMethod() throws Exception {
+        org.junit.Assume.assumeTrue(home.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        String before = new String(Files.readAllBytes(home.resolve("sessions.json")), StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(home, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(home) || Files.isExecutable(home));
+        try {
+            String body = "{\"mode\":\"create\",\"name\":\"N\",\"path\":\"" + esc(root.resolve("n").toString()) + "\",\"app\":\"x\"}";
+            UiApi.Response[] all = {
+                get("/sessions"), get("/sessions/s1"),
+                api.handle("POST", BASE + "/sessions", bytes(body)),
+                api.handle("PUT", BASE + "/sessions/s1", bytes("{\"keepRuns\":3}")),
+                api.handle("DELETE", BASE + "/sessions/s1", null),
+            };
+            for (UiApi.Response r : all) {
+                assertEquals(errorOf(r), 500, r.status);
+                assertTrue(errorOf(r), errorOf(r).startsWith("The session list cannot be read: sessions.json ("));
+            }
+        } finally {
+            Files.setPosixFilePermissions(home, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+        assertEquals(before, new String(Files.readAllBytes(home.resolve("sessions.json")), StandardCharsets.UTF_8));
+        assertFalse(Files.exists(root.resolve("n")));
+    }
+
+    @Test
+    public void aListFileThatIsALinkIntoAnUnreadableFolderIs500AndTheLinkStays() throws Exception {
+        org.junit.Assume.assumeTrue(home.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Path real = Files.createDirectories(root.resolve("real"));
+        Path target = real.resolve("sessions.json");
+        Files.move(home.resolve("sessions.json"), target);
+        try {
+            Files.createSymbolicLink(home.resolve("sessions.json"), target);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            org.junit.Assume.assumeNoException(e);
+        }
+        String before = new String(Files.readAllBytes(target), StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(real, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(real) || Files.isExecutable(real));
+        try {
+            String body = "{\"mode\":\"create\",\"name\":\"N\",\"path\":\"" + esc(root.resolve("n").toString()) + "\",\"app\":\"x\"}";
+            UiApi.Response post = api.handle("POST", BASE + "/sessions", bytes(body));
+            assertEquals(errorOf(post), 500, post.status);
+            assertEquals(500, get("/sessions").status);
+        } finally {
+            Files.setPosixFilePermissions(real, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+        assertTrue(Files.isSymbolicLink(home.resolve("sessions.json")));
+        assertEquals(before, new String(Files.readAllBytes(target), StandardCharsets.UTF_8));
+        assertFalse(Files.exists(root.resolve("n")));
+    }
 }

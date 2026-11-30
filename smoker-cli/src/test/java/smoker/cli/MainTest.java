@@ -756,7 +756,9 @@ public class MainTest {
         SessionFile.write(s, "demo", null, 5, null);
         Path home = file("home-is-a-file", "x");
         assertEquals(2, ui("no-open", "true", "home", home.toString(), "session", s.toString()));
-        assertTrue(err(), err().contains("ui: cannot write"));
+        // The text depends on the system: a read error below a file, or a failed write.
+        assertTrue(err(), err().startsWith("ui: "));
+        assertFalse(err(), err().contains("\tat "));
         assertEquals("", out());
     }
 
@@ -777,6 +779,22 @@ public class MainTest {
             Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
         }
         assertFalse(Files.exists(home.resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void uiWithAHomeFolderWithoutPermissionGivesExitCode2() throws Exception {
+        Path home = tmp.newFolder("noaccess-home").toPath();
+        Files.write(home.resolve("sessions.json"), "{\"version\":1,\"sessions\":[]}".getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(home.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(home, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(home) || Files.isExecutable(home));
+        try {
+            assertEquals(2, ui("no-open", "true", "home", home.toString()));
+            assertTrue(err(), err().startsWith("ui: The session list cannot be read: sessions.json ("));
+            assertEquals("", out());
+        } finally {
+            Files.setPosixFilePermissions(home, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
     }
 
     @Test

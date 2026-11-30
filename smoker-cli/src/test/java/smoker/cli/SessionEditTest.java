@@ -203,7 +203,8 @@ public class SessionEditTest {
 
     @Test
     public void failedListWriteKeepsTheFiles() throws Exception {
-        write(root.resolve("home"), "i am a file, not a folder");
+        // a folder named like the temporary file makes the write of the list fail
+        Files.createDirectories(root.resolve("home").resolve("sessions.json.tmp").resolve("sub"));
         list = new SessionList(root.resolve("home"));
         Path folder = root.resolve("p2");
         try {

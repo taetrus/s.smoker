@@ -203,17 +203,17 @@ public class SessionListTest {
     }
 
     @Test
-    public void homeThatIsAFileGivesAnIOExceptionOnAdd() throws Exception {
+    public void homeThatIsAFileGivesAnIOExceptionAtTheStartOrOnAdd() throws Exception {
+        // Below a file, a read gives a FileSystemException on POSIX (a read error) and NoSuchFileException on Windows (absent).
         Path h = tmp.newFile("homefile").toPath();
-        SessionList list = new SessionList(h);
-        assertTrue(list.entries().isEmpty());
         try {
+            SessionList list = new SessionList(h);
+            assertTrue(list.entries().isEmpty());
             list.add(tmp.getRoot().toPath().resolve("x"), "x");
             fail("expected IOException");
         } catch (IOException expected) {
             // expected
         }
-        assertTrue(list.entries().isEmpty());
     }
 
     @Test
@@ -548,5 +548,164 @@ public class SessionListTest {
             }
         };
         assertEquals(3, list.entries().size());
+    }
+
+    // ---- only NoSuchFileException is "absent" (third round) ----
+
+    private static boolean posix(Path p) {
+        return p.getFileSystem().supportedFileAttributeViews().contains("posix");
+    }
+
+    private static void noAccess(Path p) throws Exception {
+        org.junit.Assume.assumeTrue(posix(p));
+        Files.setPosixFilePermissions(p, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(p) || Files.isExecutable(p));
+    }
+
+    private static void restore(Path p) throws Exception {
+        Files.setPosixFilePermissions(p, java.nio.file.attribute.PosixFilePermissions.fromString(Files.isDirectory(p) ? "rwxr-xr-x" : "rw-r--r--"));
+    }
+
+    private static void symlink(Path link, Path target) throws Exception {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | IOException e) {
+            org.junit.Assume.assumeNoException(e);
+        }
+    }
+
+    private void readErrorOn(SessionList list, String call) throws Exception {
+        try {
+            if (call.equals("entries")) list.entries();
+            if (call.equals("find")) list.find("one");
+            if (call.equals("add")) list.add(tmp.getRoot().toPath().resolve("x"), "x");
+            if (call.equals("remove")) list.remove("one");
+            fail(call + " must throw ReadError");
+        } catch (SessionList.ReadError e) {
+            assertTrue(call + ": " + e.getMessage(), e.getMessage().startsWith("The session list cannot be read: sessions.json ("));
+        }
+    }
+
+    @Test
+    public void aHomeFolderWithoutPermissionIsAReadErrorAtEachCall() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        noAccess(home());
+        try {
+            for (String call : new String[] {"entries", "find", "add", "remove"}) readErrorOn(list, call);
+            try {
+                new SessionList(home());
+                fail("the start must throw");
+            } catch (SessionList.ReadError expected) {
+                // expected
+            }
+        } finally {
+            restore(home());
+        }
+        assertEquals(THREE, read(f));
+        assertEquals(3, list.entries().size());
+    }
+
+    @Test
+    public void aLinkIntoAnUnreadableFolderIsAReadErrorAndTheLinkStays() throws Exception {
+        Path dir = tmp.newFolder("real").toPath();
+        Path target = dir.resolve("sessions.json");
+        text(target, THREE);
+        Files.createDirectories(home());
+        Path link = home().resolve("sessions.json");
+        symlink(link, target);
+        SessionList list = new SessionList(home());
+        noAccess(dir);
+        try {
+            for (String call : new String[] {"entries", "find", "add", "remove"}) readErrorOn(list, call);
+        } finally {
+            restore(dir);
+        }
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals(THREE, read(target));
+        assertTrue(!Files.exists(home().resolve("sessions.json.damaged")));
+        assertEquals(3, list.entries().size());
+    }
+
+    @Test
+    public void aSymlinkLoopIsAReadErrorAndTheLinkStays() throws Exception {
+        Files.createDirectories(home());
+        Path link = home().resolve("sessions.json");
+        symlink(link, link.getFileName());
+        try {
+            new SessionList(home());
+            fail("a loop must be a read error");
+        } catch (SessionList.ReadError expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().startsWith("The session list cannot be read: "));
+        }
+        assertTrue(Files.isSymbolicLink(link));
+    }
+
+    @Test
+    public void aDanglingLinkIsAReadErrorNotAnAbsentFileAndAnAddDoesNotReplaceIt() throws Exception {
+        Files.createDirectories(home());
+        Path link = home().resolve("sessions.json");
+        symlink(link, tmp.getRoot().toPath().resolve("nowhere.json"));
+        try {
+            new SessionList(home());
+            fail("a dangling link must be a read error");
+        } catch (SessionList.ReadError expected) {
+            // expected
+        }
+        // a list that was read before and whose file becomes a dangling link
+        Files.delete(link);
+        SessionList list = new SessionList(home());
+        list.add(tmp.getRoot().toPath().resolve("x"), "x");
+        Files.delete(link);
+        symlink(link, tmp.getRoot().toPath().resolve("nowhere.json"));
+        readErrorOn(list, "entries");
+        try {
+            list.add(tmp.getRoot().toPath().resolve("y"), "y");
+            fail("add must not replace the link");
+        } catch (SessionList.ReadError expected) {
+            // expected
+        }
+        assertTrue(Files.isSymbolicLink(link));
+        assertTrue(!Files.exists(tmp.getRoot().toPath().resolve("nowhere.json")));
+    }
+
+    // ---- strict UTF-8, and a BOM ----
+
+    @Test
+    public void bytesThatAreNotUtf8AreDamagedAndKeptWithTheirExactBytes() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        byte[] bad = ("{\"version\":1,\"sessions\":[{\"id\":\"a\",\"path\":\"/p/").getBytes(StandardCharsets.UTF_8);
+        byte[] all = java.util.Arrays.copyOf(bad, bad.length + 6);
+        all[bad.length] = (byte) 0xFE;
+        all[bad.length + 1] = (byte) 0xFD;
+        all[bad.length + 2] = '"';
+        all[bad.length + 3] = '}';
+        all[bad.length + 4] = ']';
+        all[bad.length + 5] = '}';
+        Files.write(f, all);
+        assertTrue(list.entries().isEmpty());
+        assertNotNull(list.message());
+        assertTrue(java.util.Arrays.equals(all, Files.readAllBytes(home().resolve("sessions.json.damaged"))));
+    }
+
+    @Test
+    public void aFileWithABomThatWasReadableStaysReadable() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, THREE);
+        SessionList list = new SessionList(home());
+        Files.write(f, ("\uFEFF" + THREE).getBytes(StandardCharsets.UTF_8));
+        assertEquals(3, list.entries().size());
+        assertNull(list.message());
+        assertTrue(!Files.exists(home().resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void aValidNonAsciiPathIsStillRead() throws Exception {
+        Path f = home().resolve("sessions.json");
+        text(f, "{\"version\":1,\"sessions\":[{\"id\":\"a\",\"path\":\"/p/\u015f\u00fc\"}]}");
+        assertEquals("/p/\u015f\u00fc", new SessionList(home()).find("a").path);
     }
 }
