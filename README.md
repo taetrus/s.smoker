@@ -333,10 +333,14 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
 - The command runs until you stop it (Ctrl+C). It starts no other process.
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
-- Exit code 2 and a text that starts with `ui: ` or `session: `: an unknown option, a `--port` that is not a number from 0 to 65535,
-  a missing value of `--home`, `--session` or `--agent`, a path of one of them that is not valid (`ui: --<option> is not a valid path`), an `--agent` that is not a file, a `--session` folder that is not valid,
-  a `--home` where `sessions.json` cannot be written, a port in use (`ui: port <n> is in use; give --port`),
-  and a jar without the web UI (`ui: this jar has no web UI`).
+- Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
+  - an unknown option, or a `--port` that is not a number from 0 to 65535;
+  - a missing value of `--home`, `--session` or `--agent`;
+  - a path of one of them that is not valid (`ui: --<option> is not a valid path`);
+  - an `--agent` that is not a file, or a `--session` folder that is not valid;
+  - a `--home` where `sessions.json` cannot be written: this error comes only with `--session`, because only then does the command write the file at the start;
+  - a port in use (`ui: port <n> is in use; give --port`);
+  - a jar without the web UI (`ui: this jar has no web UI`).
 - The session list is `<home>/sessions.json`. A listed folder that is missing stays in the list.
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
@@ -346,17 +350,19 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the PC can reach it, because the port is open on the PC. The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
-Protection (the server reads files, and a later work package will start commands):
+Protection (the server reads and writes files, and starts no process; a later work package will start commands):
 
 1. The server binds `127.0.0.1` only.
 2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
-3. A request that is not `GET` needs `Content-Type: application/json` and an `Origin` header that is the address of the server.
+3. A request that is not `GET` needs `Content-Type: application/json`. Its `Origin` header must be `http://127.0.0.1:<port>` or `http://localhost:<port>`.
    Without them the status is 403, also for `HEAD`. A method other than `GET`, `POST`, `PUT` and `DELETE` gives 405.
    The server sends no CORS header.
-4. A request body larger than 1 MB gives 413. The server reads at most 1 MB and one byte of it. The JDK server may drain up to 64 KB more
-   of an unread body when it closes the exchange, and a client that is still sending can get a connection reset instead of the 413.
+4. A request body larger than 1 MB gives 413. The server reads at most 1 MB and one byte of it.
+   The JDK server may read up to 64 KB more of an unread body when it closes the exchange.
+   A client that is still sending can then get a connection reset instead of the 413.
 5. Each response of the tool has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
-   The JDK server makes some answers itself, for example 400 for a bad request line or a second `Host` header and 404 for `OPTIONS *`. They have no such header.
+   The JDK server makes some answers itself. Examples: 400 for a bad request line or a second `Host` header, and 404 for `OPTIONS *`.
+   These answers have no such header.
    Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.

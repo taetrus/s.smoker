@@ -47,7 +47,7 @@ Three decisions carry the design:
    Screenshots are evidence only.
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
-   WP-10 keeps this decision: the `ui` server reads files only and starts no process. WP-13 changes it (a control channel).
+   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only. WP-13 changes it (a control channel).
 
 ## 2. Module map
 
@@ -164,15 +164,21 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **`run --session` (R-51).** It reads `session.json`, makes the run id, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain.
   The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
   `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder, as the Names page does.
-- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`RunHistory` in memory).
-- **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads. `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path,
-  or `index.html` (the UI has client-side routes). The server starts no process and keeps no state beside `<home>/sessions.json`; it reads the files on each request.
-- **Protection.** (1) `Host` is `127.0.0.1:<port>` or `localhost:<port>`. (2) A request that is not `GET` has `Content-Type: application/json` and an `Origin` that is the address of the server.
-  (3) Only `.png` files below `runs/` of a listed session come out as files. (4) `POST /sessions` writes into an empty or a missing folder, or adds a folder that has `session.json` or `suite.json`; it overwrites no file.
-  (5) `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` on the API. There is no login. The server answers on the local address only.
-  Details and tests: README section "Web UI".
-- **UI (R-53).** One API module (`api.ts`) is the only place that calls the server, so a later central page can use another data source. Each route has a loader.
-  The files in the session folder are the only source of data. The UI shows no password: the snapshot files hold `***` (F-19), and the Names page hides the text of a password entry.
+- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
+- **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
+  `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
+  The server starts no process. It keeps no state beside `<home>/sessions.json`. It reads the files on each request.
+- **Protection.**
+  1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
+  2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+  3. Only `.png` files below `runs/` of a listed session come out as files.
+  4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
+  5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+
+  There is no login. The server answers on the local address only. Details and tests: README section "Web UI".
+- **UI (R-53).** One API module (`api.ts`) is the only place that calls the server. A later central page can then use another data source.
+  Each route has a loader. The files of the session folder are the only source of data.
+  The UI shows no password. The snapshot files hold `***` (F-19), and the Names page hides the text of a password entry.
 - **Build.** The module `smoker-ui` runs `frontend-maven-plugin` 2.0.2 (Node.js v26.13.1, `npm ci`, `npm run build`). It needs JDK 17 or later for Maven. README section "Build".
 
 ## 4. Observing logs inside OSGi (R-10, R-15)

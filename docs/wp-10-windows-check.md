@@ -1,62 +1,78 @@
 # WP-10 Windows check (procedure for the owner)
 
-This procedure is for the owner on the Windows PC. It checks WP-10 on the pilot application `p2.product`: a session in the web UI, a recorded scenario, two runs, and each page of the UI.
-Then it writes the test report `docs/wp-10-windows-report.md`.
+This procedure is for you, the owner, on the Windows PC. It checks WP-10 on the pilot application `p2.product`.
+You make a session in the web UI, record one scenario, run the session two times, and look at each page.
+Then you write the test report `docs/wp-10-windows-report.md`.
 
 WP-10 is code complete on branch `wp-10-web-ui-sessions`. This check is completion criterion 2 of the design (`docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`, section 11).
-Nothing in this procedure ran on Windows. The Windows workflow (a push to `hosted-check/**`) is a second, separate check that the owner approves.
+Nothing in this procedure ran on Windows. The Windows workflow (a push to `hosted-check/**`) is a separate check.
 
 ## What the check proves
 
 | Check | What | Where |
 |---|---|---|
-| U-1 | The build passes on Windows with Maven on JDK 21. The jar `smoker-cli.jar` has the UI. | step 2 |
-| U-2 | `ui` prints `ui: http://127.0.0.1:<port>/`, and the browser opens or the address is given | step 4 |
-| U-3 | The form `Create` makes a session folder with `session.json`, `suite.json`, `scenarios` and `.gitignore` | step 5 |
-| U-4 | `record` saves a scenario into the scenario folder of the session | step 6 |
-| U-5 | `run --session` two times gives two folders in `runs\`, and the exit code of each run is as the verdict says | step 7 |
-| U-6 | Each page of the UI shows the data of these two runs | step 8 |
-| U-7 | A session with a missing folder, a damaged `session.json` and a stopped server show the states of the design | step 9 |
-| U-8 | `lint --session` gives the same numbers as the page `Names` | step 10 |
-| U-9 | Ctrl+C ends `ui`. A second `ui` on the same port gives `ui: port <n> is in use; give --port` and exit code 2 | step 11 |
+| U-1 | The build passes on Windows with Maven on JDK 17 or later. `smoker-cli.jar` has the UI. | step 2 |
+| U-2 | `ui` prints `ui: http://127.0.0.1:<port>/`. The browser opens, or you open the address. | step 4 |
+| U-3 | The form `Create` makes a session folder with `session.json`, `suite.json`, `scenarios` and `.gitignore`. | step 5 |
+| U-4 | `record` saves a scenario into the scenario folder of the session. | step 6 |
+| U-5 | `run --session` two times gives two folders in `runs\`. | step 7 |
+| U-6 | Each page of the UI shows the data of these two runs. | step 8 |
+| U-7 | A missing folder, a damaged `session.json` and a stopped server show the states of the design. | step 9 |
+| U-8 | `lint --session` gives the same numbers as the page `Names`. | step 10 |
+| U-9 | Ctrl+C ends `ui`. A second `ui` on the same port gives exit code 2. | step 11 |
+
+## Windows and variables
+
+You use three PowerShell windows (Windows PowerShell 5.1). A variable of one window does not exist in another window.
+
+| Window | Use | Steps |
+|---|---|---|
+| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 9, 11 |
+| B | commands while `ui` runs: look at files, `record`, `run --session`, `lint --session` | 5 to 11 |
+| C | stop of the application after the record session | 6 |
 
 ## Rules
 
 - Do the steps in the given order.
-- Use the desktop session of the owner, in Windows PowerShell 5.1. Do not run the steps as a service.
-- Recording needs a person at the mouse. The application windows take the focus: do not type while a run is in progress (step 7).
+- Use your desktop session. Do not run the steps as a service.
+- The application windows take the focus. Do not type or use the mouse during a run (step 7).
 - Do not change files in `D:\dev\p.osgi.ds`. Do not change files in `C:\smoke` other than `C:\smoke\wp10`.
-- Use the JRE 8 of the product for the application. Maven runs on JDK 17 or later.
+- Maven runs on JDK 17 or later. The application runs on the JRE 8 of the product.
+- In a command of the CLI, write each inner quote of `--app` as `\"` (`docs/wp-01-handoff.md` 4.2). In the UI, type the application command with plain quotes.
 - If a result differs from the expected result, do not change code. Write the result in the report. Keep `C:\smoke\wp10`.
-- Write each inner quote of `--app` as `\"` in a command of the CLI (`docs/wp-01-handoff.md` 4.2). Type the application command in the UI with plain quotes.
 
 ## Procedure
 
-1. Get the branch and look at the commit:
+1. In window A, set the variables, go to your clone, and get the branch. Change `$Repo` to the folder of your clone:
    ```powershell
+   $Repo = 'D:\dev\s.smoker'
+   Set-Location $Repo
    git fetch origin
    git checkout wp-10-web-ui-sessions
    git pull
    git log --oneline -3
    ```
-2. Build the jars and copy them to `C:\tools`. The first build needs the network for Node.js and npm (or the Nexus mirror):
+2. In window A, build the jars and copy them to `C:\tools`. The first build needs the network for Node.js and npm, or a Nexus mirror:
    ```powershell
-   mvn -B package -DskipTests "-Dsmoker.node.downloadRoot=https://nodejs.org/dist/" "-Dsmoker.npm.registry=https://registry.npmjs.org/"
+   mvn -B package -DskipTests
+   New-Item -ItemType Directory -Force C:\tools | Out-Null
    Copy-Item smoker-agent\target\smoker-agent.jar, smoker-cli\target\smoker-cli.jar C:\tools\
    ```
    Expected: `BUILD SUCCESS` (U-1). Write the JDK version of Maven in the report.
-   A build behind Nexus uses the two Nexus addresses in place of the public ones. That case is not tested.
-3. Make the work folder:
+   A build behind Nexus sets `"-Dsmoker.node.downloadRoot=<address>"` and `"-Dsmoker.npm.registry=<address>"`. That case is not tested.
+3. In window A, make the work folder:
    ```powershell
    Remove-Item -Recurse -Force C:\smoke\wp10 -ErrorAction SilentlyContinue
    New-Item -ItemType Directory -Force C:\smoke\wp10\home | Out-Null
    ```
-4. Start the UI. The window stays open until you press Ctrl+C. `--home` keeps the session list of this check apart from `%USERPROFILE%\.smoker`:
+4. In window A, start the UI. The window stays busy until you press Ctrl+C.
+   `--home` keeps the session list of this check apart from `%USERPROFILE%\.smoker`:
    ```powershell
    java -jar C:\tools\smoker-cli.jar ui --home C:\smoke\wp10\home --agent C:\tools\smoker-agent.jar
    ```
-   Expected: the first line is `ui: http://127.0.0.1:8765/`, and the browser opens (U-2). If the browser does not open, copy the address into a browser.
-   If the port 8765 is in use, add `--port 0` and use the address that is printed.
+   Expected: the first line is `ui: http://127.0.0.1:8765/`. The browser opens (U-2).
+   If the browser does not open, copy the address into a browser.
+   If the port 8765 is in use, add `--port 0` and use the address that the command prints.
 5. In the browser, make the session (U-3):
    1. Click `+ New session`.
    2. In the form `Create`, enter these values:
@@ -65,74 +81,129 @@ Nothing in this procedure ran on Windows. The Windows workflow (a push to `hoste
       - Application command: `"C:\Program Files\Java\jdk1.8.0_341\bin\java.exe" {agent} -jar plugins\org.eclipse.osgi_3.23.0.v20250228-0640.jar -configuration configuration -consoleLog`
       - Work folder: `D:\dev\p.osgi.ds\distribution\target\products\com.kk.pde.ds.product\win32\win32\x86_64`
       - Log files and Fail level: leave them empty.
-   3. Click `Create session`. Expected: the Overview page of the session shows. The session id is `p2-product`.
-   4. In a second PowerShell window, look at the folder:
+   3. Click `Create session`. Expected: the Overview page shows. The session id in the address is `p2-product`.
+      The page shows a warning `suite: 'scenarios' has no scenario`. This is the expected hint: the session has no scenario yet.
+   4. Open window B (a second PowerShell window). Define the variables that window B needs from step 5 to step 11:
       ```powershell
-      Get-ChildItem -Force C:\smoke\wp10\session
-      Get-Content C:\smoke\wp10\session\session.json, C:\smoke\wp10\session\suite.json, C:\smoke\wp10\session\.gitignore
+      $Repo = 'D:\dev\s.smoker'
+      $Session = 'C:\smoke\wp10\session'
+      $P2 = 'D:\dev\p.osgi.ds\distribution\target\products\com.kk.pde.ds.product\win32\win32\x86_64'
+      ```
+      Then look at the folder:
+      ```powershell
+      Get-ChildItem -Force $Session
+      Get-Content $Session\session.json, $Session\suite.json, $Session\.gitignore
       ```
       Expected: `session.json`, `suite.json`, `scenarios` and `.gitignore` with the line `runs/`.
-   5. Click `Scenarios`. Expected: `No scenario yet`, the path of the scenario folder with `Copy path`, and the command `record --scenario ...`.
-6. Record one scenario (U-4). Ask the owner for the clicks. The `record` command ends when the application stops:
+   5. In the browser, click `Scenarios`. Expected: `No scenario yet`, the path of the scenario folder with `Copy path`, and the hint to run `record --scenario ...`.
+6. Record one scenario (U-4). Use window B for the record command and window C for the stop:
+   1. In window B, start the record session. The command ends when the application stops:
+      ```powershell
+      Set-Location $P2
+      $app = '\"C:\Program Files\Java\jdk1.8.0_341\bin\java.exe\" {agent} -jar plugins\org.eclipse.osgi_3.23.0.v20250228-0640.jar -configuration configuration -consoleLog'
+      java -jar C:\tools\smoker-cli.jar record --agent C:\tools\smoker-agent.jar --scenario $Session\scenarios\walk.json --app $app
+      ```
+   2. Wait until the chat window `OSGi Chatbot` and the toolbar of the recorder show.
+   3. Click `Record` in the toolbar.
+   4. Click `Settings` in the chat window. Wait until the `Settings` dialog shows.
+   5. Click `Cancel` in the dialog.
+   6. Click `Save` in the toolbar.
+   7. Open window C (a third PowerShell window). Stop the application: p2.product does not stop when its windows close.
+      Change `$Repo` to the folder of your clone:
+      ```powershell
+      $Repo = 'D:\dev\s.smoker'
+      powershell -NoProfile -ExecutionPolicy Bypass -File "$Repo\docs\wp-09-windows-check.ps1" -Mode Stop
+      ```
+      The script stops only the JVM that has `-javaagent:...smoker-agent.jar=config=` in its command line.
+   8. In window B, wait until the record command ends. Close window C.
+   Expected: `walk.json`, `walk.golden.json` and `walk.lint.json` in `$Session\scenarios` (U-4).
+7. In window B, run the session two times (U-5). Each run takes about 1 minute. Do not use the keyboard or the mouse during a run:
    ```powershell
-   Set-Location D:\dev\p.osgi.ds\distribution\target\products\com.kk.pde.ds.product\win32\win32\x86_64
-   $app = '\"C:\Program Files\Java\jdk1.8.0_341\bin\java.exe\" {agent} -jar plugins\org.eclipse.osgi_3.23.0.v20250228-0640.jar -configuration configuration -consoleLog'
-   java -jar C:\tools\smoker-cli.jar record --agent C:\tools\smoker-agent.jar --scenario C:\smoke\wp10\session\scenarios\walk.json --app $app
-   ```
-   The clicks, as in `docs/wp-09-windows-check.md` step 5: click `Record`, click `Settings` in the chat window, click `Cancel` in the dialog, click `Save` in the toolbar.
-   Then stop the application: p2.product does not stop when its windows close. Stop the JVM that has `-javaagent:...smoker-agent.jar=config=` in its command line (`docs/wp-09-windows-check.ps1 -Mode Stop` does this).
-   Expected: `walk.json`, `walk.golden.json` and `walk.lint.json` in `C:\smoke\wp10\session\scenarios`.
-7. Run the session two times (U-5). Wait about 1 minute for each run. Do not touch the keyboard or the mouse:
-   ```powershell
-   java -jar C:\tools\smoker-cli.jar run --session C:\smoke\wp10\session --agent C:\tools\smoker-agent.jar
+   Set-Location $Repo
+   java -jar C:\tools\smoker-cli.jar run --session $Session --agent C:\tools\smoker-agent.jar
    $first = $LASTEXITCODE
    Start-Sleep -Seconds 2
-   java -jar C:\tools\smoker-cli.jar run --session C:\smoke\wp10\session --agent C:\tools\smoker-agent.jar
+   java -jar C:\tools\smoker-cli.jar run --session $Session --agent C:\tools\smoker-agent.jar
    "exit codes: $first, $LASTEXITCODE"
-   Get-ChildItem C:\smoke\wp10\session\runs
+   Get-ChildItem $Session\runs
    ```
-   Expected: two folders in `runs\` with names like `20261130-141500` and exit code 0 for a result PASS or NO_GOLDEN.
-   Write the status of `walk` in each run (the line `1 scenario(s), 0 failed. Report: ...`) and the two exit codes in the report.
-8. Look at each page (U-6). Reload the browser page first: the UI shows new data after a reload. For each page, write in the report what shows, and whether it is correct:
+   Expected: two folders in `runs\` with names like `20261130-141500`.
+   Each exit code is 0 for the status PASS or NO_GOLDEN.
+   Write in the report the status of `walk` in each run and the two exit codes.
+   Each run prints the line `1 scenario(s), 0 failed. Report: ...`.
+8. In the browser, look at each page (U-6). Reload the page first: the UI shows new data after a reload.
+   For each page, write in the report what shows and whether it is correct.
    1. `/` (Home): one card `p2.product` with the status of the second run and `1 scenario`.
-   2. `/sessions/p2-product` (Overview): last run, scenarios, names, and the command to run the session. Click `Copy command` and paste it in a text editor. The paths are absolute and in double quotes.
-   3. `Scenarios`: row `walk`. Click it: the steps `s001` (click `Settings`) and `s002` (click `Cancel`), the fold `Settings and file`. Click a step: the tabs `Golden changes` and `History`. `History` has two runs.
-   4. `Names`: the components without a name and their proposals. The numbers are the same as in `lint --session` (step 10). Click `Download names.patch`: a file `names.patch` comes.
-   5. `Runs`: two rows. Click the newer run. Click `walk`. Click a step. The tabs `Differences`, `Log hits` and `Screenshot` show.
-      Write what the `Screenshot` tab shows. A screenshot needs a user session: the picture can be black or empty on a remote desktop (set `J2D_D3D=false`, README section "Remote desktop").
-   6. `Settings`: the name, `keepRuns` and the basic fields have the values of step 5. Do not click `Remove from the list` yet.
-   7. Look at the pages in a window 480 px wide (a window beside the application), and with the dark setting of Windows. Write what is wrong, if anything.
-   8. Use the keyboard on one page: Tab to each link, and the arrow keys, Home and End in the tabs of a run step. Write the result.
+   2. `/sessions/p2-product` (Overview): last run, scenarios and names.
+      Click `Copy command` and paste the text into an editor. The paths are absolute and in double quotes.
+   3. Click `Scenarios`. Expected: the row `walk`.
+   4. Click `walk`. Expected: step `s001` (click `Settings`) and step `s002` (click `Cancel`), and the fold `Settings and file`.
+   5. Click a step. Expected: the tabs `Golden changes` and `History`. `History` has two runs.
+   6. Click `Names`. Expected: the components without a name and their proposals.
+      Click `Download names.patch`. Expected: a file `names.patch`.
+   7. Click `Runs`. Expected: two rows.
+   8. Click the newer run, then `walk`, then a step. Expected: the tabs `Differences`, `Log hits` and `Screenshot`.
+      Write what the `Screenshot` tab shows. A screenshot needs a user session.
+      Through a remote desktop the picture can be black or empty. Set `J2D_D3D=false` (README, section "Remote desktop").
+   9. Click `Settings`. Expected: the name, `keepRuns` and the basic fields have the values of step 5.
+      Do not click `Remove from the list`.
+   10. Make the browser window 480 px wide, and set the dark mode of Windows. Look at two pages. Write what is wrong, if anything.
+   11. Use the keyboard on one page. Press Tab to reach each link. In the tabs of a run step, press the arrow keys, Home and End. Write the result.
 9. Check the states (U-7):
-   1. Click `+ New session`, then the tab `Add a present folder`, and add the folder `C:\smoke\wp10\gone` that does not exist. Click `Add session`. Expected: the form refuses it with a text.
-   2. Rename the folder `C:\smoke\wp10\session` to `session-x`. Reload `/`. Expected: the card `p2.product` shows `Folder not found` with the path and `Remove from the list`. Rename the folder back.
-   3. Open `C:\smoke\wp10\session\session.json` in an editor, add the line `"oops": 1` and save. Reload the Overview. Expected: a warning `session: unknown field 'oops'`. Remove the line again.
-   4. Press Ctrl+C in the window of `ui`. Click a link in the browser. Expected: the page `Problem` with the text `The server did not answer. Check that the ui command still runs.`
-   5. Start `ui` again (step 4) and reload.
-10. Compare the numbers of the names (U-8):
+   1. In the browser, click `+ New session`, then the tab `Add a present folder`.
+      Enter the folder `C:\smoke\wp10\gone`, which does not exist, and click `Add session`. Expected: the form refuses it and shows a text.
+   2. In window B, rename the folder:
+      ```powershell
+      Rename-Item $Session session-x
+      ```
+      Reload `/`. Expected: the card `p2.product` shows `Folder not found`, the path, and `Remove from the list`.
+      Then rename the folder back:
+      ```powershell
+      Rename-Item C:\smoke\wp10\session-x session
+      ```
+   3. Open `$Session\session.json` in an editor. Add the line `"oops": 1,` directly after the first line `{`, and save.
+      Reload the Overview page. Expected: the Overview shows the text `session: unknown field 'oops'`.
+      The Home card shows no error text. This is a known open point (P2). Write what the card shows. Remove the line `"oops": 1,` again.
+   4. In window A, press Ctrl+C. Click a link in the browser.
+      Expected: the page `Problem` with the text `The server did not answer. Check that the ui command still runs.`
+   5. In window A, start `ui` again with the command of step 4. Reload the page.
+10. In window B, compare the numbers of the names (U-8):
     ```powershell
-    java -jar C:\tools\smoker-cli.jar lint --session C:\smoke\wp10\session --emit-patch C:\smoke\wp10\names.patch
+    java -jar C:\tools\smoker-cli.jar lint --session $Session --emit-patch C:\smoke\wp10\names.patch
     ```
-    Expected: the summary line has the same numbers as the facts of the page `Names`. Write both in the report.
-11. End the UI (U-9). Press Ctrl+C in the window of `ui`. Then start two `ui` commands with `--port 8765` in two windows:
-    Expected for the second: `ui: port 8765 is in use; give --port` and exit code 2. Write whether Ctrl+C ended the first command at once.
-12. Write `docs/wp-10-windows-report.md`. Use the structure of `docs/wp-05-windows-report.md`:
-    - Date, environment (Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version), and the commit (`git rev-parse --short HEAD`).
-    - A table with the checks U-1 to U-9: the expected result, the actual result, and "Pass" or "Fail".
-    - For each page of step 8: what showed, and the screenshot file name if you saved one.
-    - For each failed check: the first lines of the relevant output, and the path `C:\smoke\wp10`.
-    - "Not tested": Linux, a browser other than the one you used, a remote desktop (if not used), a build behind Nexus, junctions in `runs\` (the junction tests of `SessionRunsTest` run on Windows with `mvn -B verify`; write their result).
-    - Write in Simplified Technical English: short sentences, active voice, one term for one thing.
-13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", replace the line "the owner's check on `p2.product` is open" with the result and the link to the report.
-14. Commit the report on a new branch, push it, and open a pull request:
+    Expected: the summary line has the same numbers as the facts on the page `Names`. Write both in the report.
+11. End the UI (U-9):
+    1. In window A, press Ctrl+C. Write whether the command ended at once.
+    2. In window A, start `ui` again with `--port 8765`. Keep it running.
+    3. In window B, start a second `ui`:
+       ```powershell
+       java -jar C:\tools\smoker-cli.jar ui --no-open --port 8765 --home C:\smoke\wp10\home
+       "exit code: $LASTEXITCODE"
+       ```
+       Expected: the text `ui: port 8765 is in use; give --port` and `exit code: 2`.
+    4. In window A, press Ctrl+C.
+12. Write `docs/wp-10-windows-report.md`. Use the structure of `docs/wp-05-windows-report.md`. It has these parts:
+    - Date, and the commit (`git rev-parse --short HEAD`).
+    - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
+    - A table with the checks U-1 to U-9. Give the expected result, the actual result, and "Pass" or "Fail".
+    - For each page of step 8: what showed. Name the screenshot file if you saved one.
+    - For each failed check: the first lines of the output, and the path `C:\smoke\wp10`.
+    - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
+    - Junctions in `runs\`: the tests of `SessionRunsTest` for junctions run on Windows with `mvn -B verify`. Write their result.
+    Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
+13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", find this text:
+    `WP-10 is not complete. Two checks are open: the Windows workflow (...), and the owner's check on `p2.product` (...)`.
+    Replace the part about the owner's check with the result and a link to the report.
+14. In window A, commit the report on a new branch, push it, and open a pull request:
     ```powershell
+    Set-Location $Repo
     git checkout -b wp-10-windows-check
     git add docs/wp-10-windows-report.md CLAUDE.md
     git commit -m "WP-10: Windows check of the web UI on the pilot application"
     git push -u origin wp-10-windows-check
     gh pr create --base master --title "WP-10: Windows check of the web UI on the pilot application" --body "U-1 to U-9: <Pass or Fail for each>. Report: docs/wp-10-windows-report.md."
     ```
-15. Give the owner the table of step 12 with the actual results, and the link to the pull request.
+15. Give the table of step 12 and the link to the pull request to the person who asked for the check.
 
 ## Clean up
 
@@ -142,4 +213,4 @@ The check changes only `C:\smoke\wp10`, `C:\tools` and the build folders of the 
 Remove-Item -Recurse -Force C:\smoke\wp10
 ```
 
-The session list of this check is in `C:\smoke\wp10\home`. The list in `%USERPROFILE%\.smoker` is not changed.
+The session list of this check is in `C:\smoke\wp10\home`. The list in `%USERPROFILE%\.smoker` does not change.

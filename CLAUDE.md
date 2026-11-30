@@ -85,28 +85,39 @@ It checks R-41 (lint baseline) with `lintBaselineFailsOnlyForANewResult` on `not
 with the same results gives exit code 0 and `0 new, 0 baseline entries not found`; with one entry removed it gives exit code 1 and `1 new`.
 It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShowsThem` (session folder `session-demo` from `suite/short.json`): `run --session` gives NO_GOLDEN,
 `approve` and a second `run --session` give PASS, `runs/` has two folders and each `job-result.json` has `"dir": "short"`, `lint --session` gives exit code 0.
-`ui --port 0 --no-open` prints the port; `GET /api/v1/sessions` shows the session `demo` with the last status PASS, the step `s001` has two history entries,
-`GET /` and `GET /sessions/x/runs` give the same page with `id="root"`, `Host: example.org` gives 403, a `DELETE` with a wrong `Origin` gives 403,
-and a `DELETE` with the own `Origin` gives 204 and keeps the folder. With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
+`ui --port 0 --no-open` prints the port. `GET /api/v1/sessions` shows the session `demo` with the last status PASS.
+The step `s001` has two history entries. `GET /` and `GET /sessions/x/runs` give the same page with `id="root"`.
+`Host: example.org` gives 403. A `DELETE` with a wrong `Origin` gives 403. A `DELETE` with the own `Origin` gives 204 and keeps the folder.
+With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-11-30 (WP-10)
 
-- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`, after the Tasks 1 to 16 and before the final review.
-  It is not merged and has no pull request. WP-10 is not complete: the Windows workflow (a push to `hosted-check/**`, which the owner approves) and the owner's check on `p2.product`
-  (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`) are open.
-  Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, the module `smoker-ui` (12 routes). README sections "Session folder", "Web UI", "Lint of a session".
+- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review is open.
+  It is not merged and has no pull request.
+  WP-10 is not complete. Two checks are open: the Windows workflow (a push to `hosted-check/**`, which the owner approves),
+  and the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
+- Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
+  README sections: "Session folder", "Web UI", "Lint of a session".
   `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
-- Tests (`mvn -B verify` on macOS, JDK 27 for Maven, default locale, log 2026-11-30): 128 in `smoker-core`, 417 in `smoker-agent` (7 skipped), 390 in `smoker-cli` (3 skipped), 217 in `smoker-ui` (Vitest), 22 IT.
+- Tests: `mvn -B verify` on macOS, with Maven on JDK 27, default locale, log of 2026-11-30.
+  `smoker-core` 128. `smoker-agent` 417 (7 skipped). `smoker-cli` 390 (3 skipped). `smoker-ui` 217 (Vitest). IT 22.
   The same counts pass with `-Plocale-tr`.
-- Audit (Impeccable, Chromium, macOS): no P0 and no P1 finding. Open P2: three folds show the native triangle (`plain-fold`), and the Home card of a session with a damaged `session.json` shows no error.
-  Open P3: error page wording, a narrow path box on the empty Scenarios page, 16 px overflow of Home at 240 px width. The detector (`impeccable detect`) gives `[]`.
-- Open: one failure of `install-node-and-npm` on JDK 27 during Task 8 (later builds passed), and one failure of `mvn clean` on macOS (`Failed to delete .../smoker-ui/target/node/node_modules/npm`; the second run passed). Cause of both not known.
-  After `mvn clean`, a build unpacked Node.js from `~/.m2` and downloaded nothing; whether `npm ci` asked the registry is not known.
-- Open: the screenshot of a real run on this Mac is a black picture. The file on disk is black, and `screencapture -x` of the whole screen is black too. The cause is not known.
-- Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C), Linux, a build behind Nexus, the GitLab image `maven:3.9-eclipse-temurin-21`, a remote desktop,
-  the application of a product with the simulator, the links in browsers other than Chromium, a screen reader, touch, keyboard use beyond the audit (Tab, arrow keys, Home, End).
+- Audit (Impeccable, Chromium, macOS): no P0 and no P1 finding.
+  Open P2: three folds show the native triangle (`plain-fold`). The Home card of a session with a damaged `session.json` shows no error.
+  Open P3: the wording of the error page, a narrow path box on the empty Scenarios page, and a 16 px overflow of Home at 240 px width.
+  The detector (`impeccable detect`) gives `[]`.
+- Open: `install-node-and-npm` failed once on JDK 27 during Task 8. The later builds passed.
+  Open: `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed.
+  The cause of both failures is not known.
+  After `mvn clean`, a build unpacked Node.js from `~/.m2` and downloaded nothing. Whether `npm ci` asked the registry is not known.
+- Open: the screenshot of a real run on this Mac is a black picture. The file on disk is black.
+  `screencapture -x` of the whole screen is black too. The cause is not known.
+- Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C), Linux, a build behind Nexus, a remote desktop,
+  the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, the links in browsers other than Chromium,
+  a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).
+  Also not tested: TypeScript 7 against earlier versions, and the layout of the Nexus proxy for Node.js and for `npm ci`.
 
 ## State on 2026-11-29 (field findings F-25, F-26)
 
