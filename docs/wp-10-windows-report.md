@@ -53,7 +53,14 @@ The Rex window covers their lower right part. The text of the API key field was 
 A run with no window in front was not tested.
 `Screenshots.capture` (`smoker-agent`) copies the screen area of the application windows with `Robot.createScreenCapture`.
 A window in front of the application is in the picture. The agent did not change in WP-10.
-A picture can contain private text of another window. The README does not say this.
+A picture can contain private text of another window. The README did not say this.
+
+### Check of the correction
+
+Date: 2026-11-30. Agent jar built from branch `f-27-screenshot`, commit `fae7e19`. JRE 8. `cli` jar of commit `61160c5`.
+A blue full-screen window of another process was on top during the run (`20261130-180339`). Result: PASS, exit code 0.
+The three pictures (900x600) show the chat window and the complete `Settings` dialog. A sample of each 4th pixel found no blue pixel.
+The title bars show the text only. The chat window hides the clock window.
 
 ## States (step 9)
 
