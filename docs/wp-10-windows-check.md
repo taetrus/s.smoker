@@ -86,7 +86,7 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
       - Log files and Fail level: leave them empty.
    3. Click `Create session`. Expected: the Overview page shows. The session id in the address is `p2-product`.
       The page shows the hint `This session has no scenario yet.` with the link `Open the Scenarios page`. It shows no alert and no red or orange box.
-      Click `Home` in the top bar. Expected: the card `p2.product` shows `No scenario yet` and no error text.
+      Click `Sessions` in the breadcrumb at the top. Expected: the card `p2.product` shows `No scenario yet` and no error text.
       The text `suite: 'scenarios' has no scenario` must not show. (Behavior after the final review; not tested on Windows.)
    4. Open window B (a second PowerShell window). Define the variables that window B needs from step 5 to step 11:
       ```powershell
@@ -168,7 +168,7 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
       ```
    3. Open `$Session\session.json` in an editor. Add the line `"oops": 1,` directly after the first line `{`, and save.
       Reload the Overview page. Expected: the Overview shows an alert with the text `session: unknown field 'oops'`.
-      Click `Home`. Expected: the card shows the same text in the warn tint, not `No scenario yet`. (Behavior after the final review; not tested on Windows.)
+      Click `Sessions` in the breadcrumb. Expected: the card shows the same text in the warn tint, not `No scenario yet`. (Behavior after the final review; not tested on Windows.)
       Write what the card shows. Remove the line `"oops": 1,` again.
    4. In window A, press Ctrl+C. Click a link in the browser.
       Expected: the page `Problem` with the text `The server did not answer. Check that the ui command still runs.`

@@ -170,6 +170,10 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
   The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
   so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
+  The read has two steps. The bytes: a read error that is not "no such file" is tried again 3 times with 50 ms before each try (the limits of `Json.writeAtomic`),
+  then `SessionList.ReadError` is thrown; nothing is moved or written, and the API gives 500 with `The session list cannot be read: ...` (no file path, no stack trace).
+  The parse: text that does not parse is tried again in the same way; if it stays, the damaged-file rule applies (move aside, message, empty list), and a write follows only after the move.
+  An absent file gives an empty list at once only when the process never read a list there. Two processes that add at the same moment can lose one entry: there is no lock between processes.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.

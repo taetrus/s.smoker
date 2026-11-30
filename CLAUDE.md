@@ -95,7 +95,7 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-11-30 (WP-10)
 
-- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review fix wave is done; no second review ran.
+- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review and two fix rounds are done.
   It is not merged and has no pull request.
   WP-10 is not complete. Two checks are open: the Windows workflow (a push to `hosted-check/**`, which the owner approves),
   and the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
@@ -103,7 +103,7 @@ after every change to `smoker-agent` or `smoker-core`.
   README sections: "Session folder", "Web UI", "Lint of a session".
   `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
 - Tests: `mvn -B verify` on macOS, with Maven on JDK 27, default locale, after the final review fix wave (2026-11-30).
-  `smoker-core` 128. `smoker-agent` 417 (7 skipped). `smoker-cli` 403 (3 skipped). `smoker-ui` 247 (Vitest). IT 22.
+  `smoker-core` 128. `smoker-agent` 417 (7 skipped). `smoker-cli` 418 (3 skipped). `smoker-ui` 262 (Vitest). IT 22.
   The same counts pass with `-Plocale-tr`.
 - Audit (Impeccable, Chromium, macOS): no P0 and no P1 finding.
   Open P2: three folds show the native triangle (`plain-fold`).
@@ -121,6 +121,8 @@ after every change to `smoker-agent` or `smoker-core`.
   A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
   The README says that another user of the PC can change a session (no login). A start token comes with WP-11 (R19).
   The Vite dev proxy sets `Host` and `Origin` for the target (tested with `curl`).
+  Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
+  Two processes that add at the same moment can lose an entry (no lock between processes).
 - Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C, OneDrive folders), Linux, a build behind Nexus, a remote desktop.
 - Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
 - Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).

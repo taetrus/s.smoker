@@ -311,7 +311,7 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 
 ```
-java -jar smoker-cli.jar approve --run <session>/runs/20261130-002545/short --scenario <session>/scenarios/short.json
+java -jar smoker-cli.jar approve --run "<session>/runs/20261130-002545/short" --scenario "<session>/scenarios/short.json"
 ```
 
 Tested (macOS, 2026-11-30): with a session of the demo application (`smoker-demo/suite/short.json`), `run --session` gave `NO_GOLDEN`, and the command above
@@ -358,15 +358,23 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   - a port in use (`ui: port <n> is in use; give --port`);
   - a jar without the web UI (`ui: this jar has no web UI`).
 - The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
-  `--home` and a hand edit of the file take effect at the next request, and neither loses an entry. A listed folder that is missing stays in the list.
-  A damaged file is moved to `sessions.json.damaged` (`-2`, `-3` for a used name) and the list is empty; this also happens while the command runs, and the message goes to stderr.
+  `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
+  Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.
+  A read error (for example a permission error or a file that another program holds) is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
+  the call fails with `The session list cannot be read: sessions.json (<kind of error>)`: the API gives status 500 with that text, the UI shows it, and `ui` at the start gives exit code 2 and a text that starts with `ui: `.
+  The file is not moved, not changed and not shown as an empty list. The list is complete again when the error ends.
+  A file whose text does not parse (also an empty or a cut file) is tried again in the same way, because an editor can be in the middle of a write.
+  If it stays, it is moved to `sessions.json.damaged` (`-2`, `-3` for a used name) and the list is empty; this also happens while the command runs, and the message goes to stderr.
+  An add or a remove writes a new file only after the move. A file that is absent gives an empty list at once when the process never read a list there, else after the same retries.
+  Tested (macOS, `SessionListTest`, `UiApiTest`, `MainTest`; the permission tests are skipped on Windows and for root): read errors at `entries`, `find`, `add` and `remove`, the 500 text, a cut file that becomes whole during the retries and a cut file that stays. Not tested: a sharing violation on Windows.
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
 - The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
   The UI starts no command. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
   double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
-  without a copy button. These characters are `"`, a backtick, `%`, a control character, a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
-  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page follows the same rule for the scenario folder.
+  without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
+  a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
+  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.

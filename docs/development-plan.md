@@ -263,9 +263,9 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 8. Open: the three jobs of the Windows workflow (a push to `hosted-check/**`). The owner approves the push.
 9. Open: the owner checks the UI on the Windows PC with `p2.product`: `docs/wp-10-windows-check.md`. The report is `docs/wp-10-windows-report.md`.
 
-State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, before the final review. Not merged. No pull request.
-On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build of 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 390 (3 skipped),
-`smoker-ui` 217, `smoker-it` 22. Not tested: Windows, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
+State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, after the final review and two fix rounds. Not merged. No pull request.
+On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the second fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 418 (3 skipped),
+`smoker-ui` 262, `smoker-it` 22. Not tested: Windows, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
 WP-10 is "code complete", not complete.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
