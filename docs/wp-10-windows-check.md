@@ -5,7 +5,7 @@ You make a session in the web UI, record one scenario, run the session two times
 Then you write the test report `docs/wp-10-windows-report.md`.
 
 WP-10 is code complete on branch `wp-10-web-ui-sessions`. This check is completion criterion 2 of the design (`docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`, section 11).
-Nothing in this procedure ran on Windows. The Windows workflow (a push to `hosted-check/**`) is a separate check.
+Nothing in this procedure ran on Windows. The Windows workflow is a separate check; it passes (PR #29).
 
 ## What the check proves
 
@@ -215,8 +215,8 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
     - Junctions in `runs\`: the tests of `SessionRunsTest` for junctions run on Windows with `mvn -B verify`. Write their result.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
 13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", find the sentence that starts with "WP-10 is not complete".
-    It names two open checks: the Windows workflow, and the owner's check on `p2.product`.
-    Replace the part about the owner's check with the result and a link to the report.
+    The next sentence names one open check: the owner's check on `p2.product`.
+    Replace these two sentences with the result and a link to the report.
 14. In window A, commit the report on a new branch, push it, and open a pull request:
     ```powershell
     Set-Location $Repo

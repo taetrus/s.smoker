@@ -96,9 +96,8 @@ after every change to `smoker-agent` or `smoker-core`.
 ## State on 2026-11-30 (WP-10)
 
 - WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review and three fix rounds are done.
-  It is not merged and has no pull request.
-  WP-10 is not complete. Two checks are open: the Windows workflow (a push to `hosted-check/**`, which the owner approves),
-  and the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
+  It is in pull request #29 and not merged.
+  WP-10 is not complete. One check is open: the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
   README sections: "Session folder", "Web UI", "Lint of a session".
   `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
@@ -124,8 +123,12 @@ after every change to `smoker-agent` or `smoker-core`.
   Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
   Two processes that add at the same moment can lose an entry (no lock between processes).
   Third round: only a missing file (no link in its place) is an absent list; every other read error, also a dangling link, is a read error. Bytes that are not UTF-8 are a damaged file.
-- Windows run 46350569383 (commit ebfbcbe, GitHub-hosted): `smoker-core` 128, `smoker-agent` 417, `smoker-ui` 262 and the three junction tests passed. The run failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace` (the handler was never called; probable cause: a reset right after the request; the test now aborts after the handler is called). The integration tests did not run on Windows. Windows has not passed for WP-10 yet.
-- Not tested: Windows (build, server, junctions in `runs/`, browser start, Ctrl+C, OneDrive folders), Linux, a build behind Nexus, a remote desktop.
+- Windows CI on PR #29 (commit 951dc9b, run 46351612196, GitHub-hosted): `default`, `locale-tr` and `locale-tr-jre8` pass.
+  Counts: `smoker-core` 128 (1 skipped on JRE 8), `smoker-agent` 417, `smoker-cli` 428 (15 skipped), `smoker-ui` 262, 22 IT.
+  The skipped CLI tests need POSIX permissions, so a locked `sessions.json` on Windows is not tested. The junction tests of `runs/` passed.
+  The first run (46350569383, commit ebfbcbe) failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace`.
+  The test aborted before the server read the request. Now it aborts after that, and the test passes.
+- Not tested: on Windows a real use with `p2.product`, the browser start, Ctrl+C, OneDrive folders and file locks. Linux, a build behind Nexus, a remote desktop.
 - Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
 - Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).
 - Not tested: TypeScript 7 against earlier versions, and the layout of the Nexus proxy for Node.js and for `npm ci`.

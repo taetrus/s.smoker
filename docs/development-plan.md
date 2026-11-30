@@ -260,13 +260,13 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 5. DONE: the module `smoker-ui` (React, TypeScript, Vite) with the 12 routes of spec section 8 (R-53). The built files are in `smoker-cli.jar`.
 6. DONE: `SelfTestIT` checks `run --session`, `lint --session` and the server (`sessionKeepsRunsAndTheUiShowsThem`).
 7. DONE: the Impeccable audit of the built UI. It found no P0 and no P1 finding.
-8. Open: the three jobs of the Windows workflow (a push to `hosted-check/**`). The owner approves the push.
+8. Done: the three jobs of the Windows workflow pass (PR #29, run 46351612196).
 9. Open: the owner checks the UI on the Windows PC with `p2.product`: `docs/wp-10-windows-check.md`. The report is `docs/wp-10-windows-report.md`.
 
-State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, after the final review and three fix rounds. Not merged. No pull request.
+State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, after the final review and three fix rounds. Pull request #29, not merged.
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
-`smoker-ui` 262, `smoker-it` 22. Not tested: Windows, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
-Windows run 46350569383 (commit ebfbcbe, GitHub-hosted): `smoker-core` 128, `smoker-agent` 417, `smoker-ui` 262 and the three junction tests passed. The run failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace` (the handler was never called; probable cause: a reset right after the request; the test now aborts after the handler is called). The integration tests did not run on Windows. Windows has not passed for WP-10 yet.
+`smoker-ui` 262, `smoker-it` 22. Not tested: the check on `p2.product`, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
+Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `CLAUDE.md` has the counts.
 WP-10 is "code complete", not complete.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
