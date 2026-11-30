@@ -360,12 +360,15 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 - The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
   `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
   Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.
-  A read error (for example a permission error or a file that another program holds) is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
+  A read error is each error except "no such file": for example a permission error on the file or on the folder, a symbolic link into an unreadable folder, a link loop,
+  a link whose target is missing, a home that is a file, or a file that another program holds. It is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
   the call fails with `The session list cannot be read: sessions.json (<kind of error>)`: the API gives status 500 with that text, the UI shows it, and `ui` at the start gives exit code 2 and a text that starts with `ui: `.
   The file is not moved, not changed and not shown as an empty list. The list is complete again when the error ends.
-  A file whose text does not parse (also an empty or a cut file) is tried again in the same way, because an editor can be in the middle of a write.
+  A file whose text does not parse (also an empty file, a cut file, or bytes that are not valid UTF-8) is tried again in the same way, because an editor can be in the middle of a write.
+  A byte order mark at the start is allowed.
   If it stays, it is moved to `sessions.json.damaged` (`-2`, `-3` for a used name) and the list is empty; this also happens while the command runs, and the message goes to stderr.
-  An add or a remove writes a new file only after the move. A file that is absent gives an empty list at once when the process never read a list there, else after the same retries.
+  An add or a remove writes a new file only after the move. Only a file that is absent (no such file, and no link in its place) gives an empty list: at once when the process never read a list there, else after the same retries.
+  A link whose target is missing is a read error, because a write would replace the link.
   Tested (macOS, `SessionListTest`, `UiApiTest`, `MainTest`; the permission tests are skipped on Windows and for root): read errors at `entries`, `find`, `add` and `remove`, the 500 text, a cut file that becomes whole during the retries and a cut file that stays. Not tested: a sharing violation on Windows.
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
