@@ -4,6 +4,7 @@ import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
 import { paths } from '../lib/paths.ts'
+import { shellSafe } from '../lib/shell.ts'
 import { plural } from '../lib/text.ts'
 import type { ScenarioSummary } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
@@ -18,9 +19,15 @@ export function ScenariosPage() {
     <Page title="Scenarios">
       {scenarios.length === 0 ? (
         <PageState.Empty title="No scenario yet" action={<CopyText text={scenariosDir} label="Copy path" />}>
-          This is the folder of the scenarios. To record one, run{' '}
-          <code className="mono">record --scenario {inFolder(scenariosDir, '<name>.json')}</code> in a terminal on the PC of the
-          application.
+          This is the folder of the scenarios.{' '}
+          {shellSafe(inFolder(scenariosDir, '<name>.json')) ? (
+            <>
+              To record one, run <code className="mono">record --scenario {inFolder(scenariosDir, '<name>.json')}</code> in a terminal
+              on the PC of the application.
+            </>
+          ) : (
+            'The path has a character that a shell can change. Write the record command by hand on the PC of the application.'
+          )}
         </PageState.Empty>
       ) : (
         <Rows boxed>

@@ -97,3 +97,16 @@ test('aFailedLoadOfTheRunDoesNotHideTheScenario', async () => {
   expect(within(nav).getAllByRole('link', { name: RUN_ID })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
   expect(within(nav).getByText('Orders')).toHaveAttribute('aria-current', 'page')
 })
+
+test('aStepWithoutANameShowsItsIdAndNeverUndefined', async () => {
+  scenario({ steps: [step('s001', { name: undefined }), step('s002')] })
+  await screen.findByRole('heading', { level: 1, name: /orders-create/ })
+  expect(screen.getByRole('link', { name: /s001/ })).not.toHaveTextContent('·')
+  expect(document.body).not.toHaveTextContent('undefined')
+})
+
+test('aScenarioWithoutANameShowsItsKey', async () => {
+  scenario({ name: undefined, steps: [step('s001')] })
+  expect(await screen.findByRole('heading', { level: 1, name: /orders-create/ })).toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent('undefined')
+})

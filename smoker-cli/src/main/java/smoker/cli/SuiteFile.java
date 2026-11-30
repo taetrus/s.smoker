@@ -58,6 +58,15 @@ final class SuiteFile {
 
     private SuiteFile() {}
 
+    /** The suite file is right but names no scenario. The text and the base type are as before; the UI tells this case apart. */
+    static final class NoScenario extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        NoScenario() {
+            super("suite: 'scenarios' has no scenario");
+        }
+    }
+
     /** @throws IllegalArgumentException with a text that starts with {@code suite: } for each wrong file */
     static SuiteFile read(Path file) throws IOException {
         JsonElement tree;
@@ -156,7 +165,7 @@ final class SuiteFile {
             if (Files.isDirectory(p)) files.addAll(Main.scenariosIn(p));
             else files.add(p);
         }
-        if (files.isEmpty()) throw new IllegalArgumentException("suite: 'scenarios' has no scenario");
+        if (files.isEmpty()) throw new NoScenario();
         Map<String, Path> names = new HashMap<String, Path>();
         for (Path p : files) {
             String name = Main.stripExt(p.getFileName().toString());

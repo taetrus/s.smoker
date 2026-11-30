@@ -148,3 +148,14 @@ test('failedValidationMovesTheFocusToTheFirstInvalidField', async () => {
   await user.click(screen.getByRole('button', { name: 'Save' }))
   expect(keep).toHaveFocus()
 })
+
+test('aNewEmptySessionShowsTheFormAndNoAlert', async () => {
+  settings({
+    '/api/v1/sessions/s': () =>
+      json(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }) })),
+  })
+  open('/sessions/s/settings')
+  expect(await screen.findByLabelText('Name')).toHaveValue('p2.product')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+})

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CopyText } from '../components/CopyText.tsx'
+import { RunCommand } from '../components/RunCommand.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { Status } from '../components/Status.tsx'
@@ -46,7 +46,11 @@ export function OverviewPage() {
 
   return (
     <Page title="Overview" meta={<span className="mono">{summary.path}</span>}>
-      {summary.state === 'invalid' ? (
+      {summary.noScenario ? (
+        <p className="hint">
+          This session has no scenario yet. {to(paths.scenarios(summary.id), 'Open the Scenarios page')} to see how to record one.
+        </p>
+      ) : summary.state === 'invalid' ? (
         <div className="alert" role="alert">
           <Icon name="alert" />
           <span>{summary.error ?? 'The session files are not valid.'}</span>
@@ -93,7 +97,7 @@ export function OverviewPage() {
       <section className="runcommand" aria-labelledby="run-command">
         <h2 id="run-command">Run this session</h2>
         <p className="muted">Start this command in a terminal on the PC of the application.</p>
-        <CopyText text={runCommand} label="Copy command" />
+        <RunCommand text={runCommand} />
       </section>
     </Page>
   )

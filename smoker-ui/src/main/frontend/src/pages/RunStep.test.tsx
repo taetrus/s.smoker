@@ -205,3 +205,9 @@ test.each([['a b#c%', 's 1'], ['(application start)', 's001']])('the key %s and 
   const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
   expect(within(nav).getAllByRole('link', { name: key })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/${k}`)
 })
+
+test('aStepWithoutANameHasTheIdAsTitle', async () => {
+  step({ name: undefined })
+  expect(await screen.findByRole('heading', { level: 1, name: /s004/ })).toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent('undefined')
+})

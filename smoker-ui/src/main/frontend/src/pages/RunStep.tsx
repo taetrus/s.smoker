@@ -6,7 +6,7 @@ import { Page } from '../components/Page.tsx'
 import { Status } from '../components/Status.tsx'
 import { TabPanel, Tabs, useTabParam, type TabItem } from '../components/Tabs.tsx'
 import { TopBar } from '../components/TopBar.tsx'
-import { firstLine } from '../lib/text.ts'
+import { firstLine, nameOf } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { paths } from '../lib/paths.ts'
 import type { RunStep } from '../types.ts'
@@ -112,18 +112,18 @@ export function RunStepPage() {
       <TopBar
         crumbs={[
           ...crumbs,
-          { label: scenario?.name ?? key, to: paths.runScenario(summary.id, runId, key) },
+          { label: nameOf(scenario?.name, key), to: paths.runScenario(summary.id, runId, key) },
           { label: step.id },
         ]}
       />
       <Page
         title={
           <>
-            {step.name}
+            {nameOf(step.name, step.id)}
             <Status value={step.status} />
           </>
         }
-        documentTitle={step.name}
+        documentTitle={nameOf(step.name, step.id)}
         meta={step.action ? <span className="mono">{step.action}</span> : undefined}
       >
         <StepBody key={`${key}/${step.id}`} step={step} />

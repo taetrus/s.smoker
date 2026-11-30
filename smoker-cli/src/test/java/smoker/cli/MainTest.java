@@ -641,6 +641,19 @@ public class MainTest {
         assertTrue(err(), err().contains("run: --log is not permitted with --session"));
     }
 
+    @Test
+    public void sessionRunWithABrokenSuiteDeletesNoOldRun() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("broken-session");
+        Files.createDirectories(s.resolve("runs").resolve("20260101-000000"));
+        Files.createDirectories(s.resolve("runs").resolve("20260102-000000"));
+        SessionFile.write(s, "app", null, 1, null);
+        Files.write(s.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("suite:"));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260101-000000")));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260102-000000")));
+    }
+
     // ---- WP-10: lint --session (R-51) ------------------------------------------------------------
 
     private Path lintSession() throws Exception {

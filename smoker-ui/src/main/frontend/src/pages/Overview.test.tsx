@@ -61,3 +61,36 @@ test('aSessionWhoseFolderIsMissingShowsTheProblemAndALinkToSettings', async () =
   expect(screen.getByRole('alert')).toHaveTextContent('session: folder not found')
   expect(screen.getByRole('link', { name: 'Open settings' })).toBeInTheDocument()
 })
+
+const noScenario = () =>
+  detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }), withoutGolden: 0, names: { unnamed: 0, newCount: 0 } })
+
+test('aNewEmptySessionShowsAHintWithALinkAndNoAlert', async () => {
+  overview(noScenario())
+  await screen.findByRole('heading', { name: 'Overview' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  const hint = document.querySelector('.hint')
+  expect(hint).toHaveTextContent('This session has no scenario yet.')
+  expect(hint).not.toHaveTextContent('has no scenario\'')
+  expect(within(hint as HTMLElement).getByRole('link', { name: 'Open the Scenarios page' })).toHaveAttribute('href', '/sessions/s/scenarios')
+  expect(document.querySelector('.alert, .tint-warn, .alert--fail')).toBeNull()
+})
+
+test.each([
+  'session: unknown field \'extra\'',
+  'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF',
+  'suite: scenario file not found: C:\\work\\p2\\gone.json',
+])('other damage (%s) shows the alert with the error', async (error) => {
+  overview(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error }), withoutGolden: 0 }))
+  await screen.findByRole('heading', { name: 'Overview' })
+  expect(screen.getByRole('alert')).toHaveTextContent(error)
+  expect(document.querySelector('.hint')).toBeNull()
+})
+
+test('aCommandThatAShellCouldChangeIsNotShownAndHasNoCopyButton', async () => {
+  overview(detail({ runCommand: '' }))
+  await screen.findByRole('heading', { name: 'Overview' })
+  expect(screen.getByText('The path of this session has a character that a shell can change. Write the command by hand.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull()
+  expect(document.querySelector('code')).toBeNull()
+})

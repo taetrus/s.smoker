@@ -40,13 +40,13 @@ function fact(s: SessionSummary): string | null {
 
 /** The one line below the fact: the error, the first failed scenario with the time, the time, or a hint. */
 function Why({ s }: { s: SessionSummary }) {
-  if (s.state === 'invalid' && s.scenarioCount > 0 && s.error) return <p className="why tint-warn">{s.error}</p>
+  if (s.state === 'invalid' && !s.noScenario && s.error) return <p className="why tint-warn">{s.error}</p>
   const run = s.lastRun
   if (run) {
     const time = formatTime(run.startedAt, Date.now())
     return <p className="why">{run.failed > 0 && run.firstFailed ? `${run.firstFailed} · ${time}` : time}</p>
   }
-  return <p className="why">{s.scenarioCount === 0 ? 'No scenario yet' : 'Run it from the command line'}</p>
+  return <p className="why">{s.noScenario ? 'No scenario yet' : 'Run it from the command line'}</p>
 }
 
 function Card({ s }: { s: SessionSummary }) {

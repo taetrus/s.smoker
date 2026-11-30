@@ -1,5 +1,5 @@
 import { useLoaderData } from 'react-router'
-import { CopyText } from '../components/CopyText.tsx'
+import { RunCommand } from '../components/RunCommand.tsx'
 import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
@@ -24,7 +24,7 @@ export function RunsPage() {
   return (
     <Page title="Runs">
       {runs.length === 0 ? (
-        <PageState.Empty title="No run yet" action={<CopyText text={runCommand} label="Copy command" />}>
+        <PageState.Empty title="No run yet" action={<RunCommand text={runCommand} />}>
           Start this command in a terminal on the PC of the application.
         </PageState.Empty>
       ) : (

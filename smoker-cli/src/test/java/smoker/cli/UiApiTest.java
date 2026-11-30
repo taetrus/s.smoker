@@ -611,13 +611,12 @@ public class UiApiTest {
 
     @Test
     public void anUnreadableHomeIs500WithoutAStackTrace() throws Exception {
-        Files.delete(home.resolve("sessions.json"));
-        Files.delete(home);
-        text(home, "a file, not a folder");
+        // a folder named like the temporary file makes the write fail
+        Files.createDirectories(home.resolve("sessions.json.tmp").resolve("sub"));
         UiApi.Response r = api.handle("DELETE", BASE + "/sessions/s1", null);
         assertEquals(500, r.status);
         String e = errorOf(r);
-        assertTrue(e, e.startsWith("java.nio.file.") && e.contains(home.toString()));
+        assertTrue(e, e.startsWith("java.nio.file.") && e.contains("sessions.json.tmp"));
         assertFalse(e.contains("\tat "));
         assertTrue(list.find("s1") != null);
     }

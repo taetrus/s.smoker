@@ -5,6 +5,7 @@ import { RowLink, Rows } from '../components/Rows.tsx'
 import { TabPanel, Tabs, useTabParam, type TabItem } from '../components/Tabs.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
+import { nameOf } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import type { ScenarioStep } from '../types.ts'
 import { sessionCrumbs, useSession } from './SessionLayout.tsx'
@@ -65,7 +66,7 @@ export function ScenarioStepPage() {
           { label: step.id },
         ]}
       />
-      <Page title={step.name} meta={<span className="mono">{step.action}</span>}>
+      <Page title={nameOf(step.name, step.id)} meta={<span className="mono">{step.action}</span>}>
         <StepBody key={`${key}/${step.id}`} step={step} id={id} scenario={key} />
       </Page>
     </>

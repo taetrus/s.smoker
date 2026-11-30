@@ -146,7 +146,10 @@ public final class Main {
         suiteOptions.put("suite", session.suite.toString());
         suiteOptions.put("out", session.runs().resolve(id).toString());
         int code = runSuite(suiteOptions);
-        for (String e : SessionRuns.prune(session.runs(), session.keepRuns, id)) System.err.println("run: " + e);
+        // No run folder means that the run did not start (a broken suite file): old runs stay.
+        if (Files.isDirectory(session.runs().resolve(id), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            for (String e : SessionRuns.prune(session.runs(), session.keepRuns, id)) System.err.println("run: " + e);
+        }
         return code;
     }
 

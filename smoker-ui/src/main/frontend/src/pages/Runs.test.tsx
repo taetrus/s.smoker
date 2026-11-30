@@ -52,3 +52,11 @@ test('noRunShowsTheCommandWithACopyButton', async () => {
   expect(screen.getByText(/--session/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
 })
+
+test('noRunAndAnEmptyCommandShowsTheTextAndNoCopyButton', async () => {
+  mockApi({ '/api/v1/sessions/s': () => json(detail({ runCommand: '' })), '/api/v1/sessions/s/runs': () => json([]) })
+  open('/sessions/s/runs')
+  await screen.findByText('No run yet')
+  expect(screen.getByText('The path of this session has a character that a shell can change. Write the command by hand.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull()
+})

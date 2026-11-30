@@ -5,7 +5,7 @@ import { RowLink } from '../components/Rows.tsx'
 import { StepGroups } from '../components/StepGroups.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
-import { plural } from '../lib/text.ts'
+import { plural, stepLabel } from '../lib/text.ts'
 import { formatLimit } from '../lib/time.ts'
 import type { ScenarioDetail } from '../types.ts'
 import { sessionCrumbs, useSession } from './SessionLayout.tsx'
@@ -76,7 +76,7 @@ export function ScenarioPage() {
             <RowLink
               key={step.id}
               to={paths.scenarioStep(id, scenario.key, step.id)}
-              name={`${step.id} · ${step.name}`}
+              name={stepLabel(step)}
               sub={<span className="mono">{step.action}</span>}
             />
           )}

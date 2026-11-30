@@ -10,3 +10,9 @@ export function counts(differences: number, logHits: number): string {
     .filter((part) => part !== '')
     .join(', ')
 }
+
+/** A name that the file may not have: the text, or the fallback (the id or the key) when it is absent or blank. */
+export const nameOf = (name: string | undefined, fallback: string) => (name !== undefined && name.trim() !== '' ? name : fallback)
+
+/** `s001 · Click Save`; only `s001` when the step has no name. */
+export const stepLabel = (step: { id: string; name?: string }) => (nameOf(step.name, '') === '' ? step.id : `${step.id} · ${step.name}`)

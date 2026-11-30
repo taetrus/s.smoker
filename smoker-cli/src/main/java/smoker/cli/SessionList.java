@@ -37,21 +37,30 @@ final class SessionList {
     }
 
     private final Path file;
-    private final List<Entry> entries = new ArrayList<Entry>();
+    /** The text for a damaged file, else null. Set when a read finds a damaged file. */
     private String message;
     /** True when a damaged file could not be moved away. A write would destroy it. */
     private boolean blocked;
 
-    /** Reads the list. A damaged file does not throw: it is moved away and {@link #message()} says so. */
+    /**
+     * The list is the file, not a copy in memory: each call reads the file again, so a second process or a hand edit
+     * is seen. A damaged file does not throw: it is moved away and {@link #message()} says so.
+     */
     SessionList(Path home) {
         this.file = home.resolve(FILE);
-        if (!Files.exists(file)) return;
+        read(false);
+    }
+
+    /** Reads the file. A missing file gives an empty list. A damaged file is moved away and gives an empty list. */
+    private List<Entry> read(boolean report) {
+        blocked = false;
+        if (!Files.exists(file)) return new ArrayList<Entry>();
         try {
-            entries.addAll(parse(Json.readTree(file)));
+            return parse(Json.readTree(file));
         } catch (IOException e) {
-            damaged(e.toString());
+            return damaged(e.toString(), report);
         } catch (RuntimeException e) {
-            damaged(e.getMessage());
+            return damaged(e.getMessage(), report);
         }
     }
 
@@ -85,9 +94,8 @@ final class SessionList {
         return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
     }
 
-    /** Moves the damaged file to a name that is free. The list stays empty. */
-    private void damaged(String reason) {
-        entries.clear();
+    /** Moves the damaged file to a name that is free. The list is empty. A later read says it on stderr when {@code report}. */
+    private List<Entry> damaged(String reason, boolean report) {
         Path target = null;
         for (int n = 1; target == null; n++) {
             Path candidate = file.resolveSibling(FILE + ".damaged" + (n == 1 ? "" : "-" + n));
@@ -102,48 +110,46 @@ final class SessionList {
             message = "ui: sessions.json was not readable (" + reason + ") and could not be moved away ("
                     + e + "). The list is empty. Fix or delete the file, then start again.";
         }
+        if (report) System.err.println(message);
+        return new ArrayList<Entry>();
     }
 
-    /** The text for a damaged file, else null. */
+    /** The text for a damaged file that a read found, else null. */
     synchronized String message() {
         return message;
     }
 
-    /** A copy of the list. */
+    /** The list as the file has it now. */
     synchronized List<Entry> entries() {
-        return new ArrayList<Entry>(entries);
+        return read(true);
     }
 
     synchronized Entry find(String id) {
-        for (Entry e : entries) if (e.id.equals(id)) return e;
+        for (Entry e : read(true)) if (e.id.equals(id)) return e;
         return null;
     }
 
-    /**
-     * Adds the folder with an id from the name. The same normalized path gives the present entry.
-     * The list in memory changes only after the write succeeded.
-     */
+    /** Adds the folder with an id from the name. The same normalized path gives the present entry. */
     synchronized Entry add(Path folder, String name) throws IOException {
         String path = folder.toAbsolutePath().normalize().toString();
-        for (Entry e : entries) if (e.path.equals(path)) return e;
-        List<Entry> next = new ArrayList<Entry>(entries);
+        List<Entry> now = read(true);
+        for (Entry e : now) if (e.path.equals(path)) return e;
         List<String> used = new ArrayList<String>();
-        for (Entry e : entries) used.add(e.id);
+        for (Entry e : now) used.add(e.id);
         Entry added = new Entry(idOf(name, used), path);
-        next.add(added);
-        write(next);
-        entries.add(added);
+        now.add(added);
+        write(now);
         return added;
     }
 
     /** Removes the entry, not the files of the session. Gives false when the id is not in the list. */
     synchronized boolean remove(String id) throws IOException {
-        Entry hit = find(id);
+        List<Entry> now = read(true);
+        Entry hit = null;
+        for (Entry e : now) if (e.id.equals(id)) hit = e;
         if (hit == null) return false;
-        List<Entry> next = new ArrayList<Entry>(entries);
-        next.remove(hit);
-        write(next);
-        entries.remove(hit);
+        now.remove(hit);
+        write(now);
         return true;
     }
 
@@ -185,13 +191,35 @@ final class SessionList {
         return id;
     }
 
-    /** The command that the UI shows. All paths are absolute and in double quotes. */
+    /**
+     * The command that the UI shows. All paths are absolute and in double quotes. When a path has a character that a
+     * shell can change inside double quotes, the result is an empty text (R16): the UI says to write the command by hand.
+     */
     static String runCommand(Path cliJar, Path agentJar, Path folder) {
-        return "java -jar " + quoted(cliJar) + " run --session " + quoted(folder) + " --agent "
-                + (agentJar == null ? "\"" + PLACEHOLDER + "\"" : quoted(agentJar));
+        String cli = text(cliJar);
+        String agent = agentJar == null ? null : text(agentJar);
+        String session = text(folder);
+        if (!shellSafe(cli) || !shellSafe(session) || (agent != null && !shellSafe(agent))) return "";
+        return "java -jar \"" + cli + "\" run --session \"" + session + "\" --agent \""
+                + (agent == null ? PLACEHOLDER : agent) + "\"";
     }
 
-    private static String quoted(Path p) {
-        return "\"" + p.toAbsolutePath().normalize() + "\"";
+    /**
+     * True when the text can stand inside double quotes without a change by a shell: no double quote, backtick,
+     * percent sign or control character; a dollar sign only before a backslash or at the end (a UNC share such as
+     * {@code \\server\D$\x}); no backslash at the end.
+     */
+    static boolean shellSafe(String s) {
+        if (s.endsWith("\\")) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '`' || c == '%' || c < 0x20 || c == 0x7f) return false;
+            if (c == '$' && i + 1 < s.length() && s.charAt(i + 1) != '\\') return false;
+        }
+        return true;
+    }
+
+    private static String text(Path p) {
+        return p.toAbsolutePath().normalize().toString();
     }
 }

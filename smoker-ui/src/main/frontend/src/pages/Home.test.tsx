@@ -95,10 +95,11 @@ test('missingFolderShowsThePathAndRemove', async () => {
 })
 
 test('invalidSessionWithoutScenarioShowsAHint', async () => {
-  home([summary({ state: 'invalid', scenarioCount: 0, error: 'session: suite.json is not readable' })])
+  home([summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" })])
   open('/')
   const card = await screen.findByRole('link', { name: /p2\.product/ })
   expect(card).toHaveTextContent('No scenario yet')
+  expect(card).not.toHaveTextContent('has no scenario')
   expect(card).not.toHaveTextContent('not readable')
   expect(card.querySelector('.status--fail, .status--warn, .tint-warn')).toBeNull()
 })
@@ -117,4 +118,16 @@ test('noSessionShowsTheEmptyState', async () => {
   const links = screen.getAllByRole('link', { name: 'New session' })
   expect(links).toHaveLength(1)
   expect(links[0]).toHaveAttribute('href', '/sessions/new')
+})
+
+test.each([
+  ['an unknown field in session.json', 'session: unknown field \'extra\''],
+  ['a suite file that is not JSON', 'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF'],
+  ['a suite that names a missing file', 'suite: scenario file not found: C:\\work\\p2\\gone.json'],
+])('%s shows its error in the warn tint also with no scenario counted', async (_name, error) => {
+  home([summary({ state: 'invalid', scenarioCount: 0, error })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(within(card).getByText(error)).toHaveClass('tint-warn')
+  expect(card).not.toHaveTextContent('No scenario yet')
 })

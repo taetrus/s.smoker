@@ -20,6 +20,7 @@ export type SessionSummary = {
   state: 'ok' | 'missing' | 'invalid'
   error?: string
   scenarioCount: number
+  noScenario?: boolean // true only when the suite file is right and names no scenario (a new session)
   lastRun?: RunSummary
 }
 
@@ -52,12 +53,12 @@ export type ScenarioDetail = {
   quietMs: number
   stepTimeoutMs: number
   ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
-  steps: { id: string; name: string; group?: string; action: string }[]
+  steps: { id: string; name?: string; group?: string; action: string }[]
 }
 
 export type ScenarioStep = {
   id: string
-  name: string
+  name?: string
   action: string
   changes: string[]
   history: { runId: string; startedAt: number; status: Status | 'NONE' }[] // newest first, 20 maximum
@@ -103,20 +104,20 @@ export type RunDetail = {
   commandErrors: string[]
   scenarios: {
     key: string
-    name: string
+    name?: string
     status: Status
     note?: string
     error?: string
     warnings: string[]
     dir?: string
     steps: number
-    firstFailedStep?: { id: string; name: string; differences: number; logHits: number }
+    firstFailedStep?: { id: string; name?: string; differences: number; logHits: number }
   }[]
 }
 
 export type RunScenario = {
   key: string
-  name: string
+  name?: string
   status: Status
   note?: string
   error?: string
@@ -124,7 +125,7 @@ export type RunScenario = {
   hasDetails: boolean
   steps: {
     id: string
-    name: string
+    name?: string
     group?: string
     status: Status
     durationMs: number
@@ -135,7 +136,7 @@ export type RunScenario = {
 
 export type RunStep = {
   id: string
-  name: string
+  name?: string
   group?: string
   action?: string // absent when the present scenario file has no step with this id
   status: Status

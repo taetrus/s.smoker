@@ -3,7 +3,7 @@ import { Page } from '../components/Page.tsx'
 import { isFailing } from '../components/Status.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
-import { firstLine, plural } from '../lib/text.ts'
+import { firstLine, nameOf, plural } from '../lib/text.ts'
 import { formatDuration, formatTime } from '../lib/time.ts'
 import type { RunDetail } from '../types.ts'
 import { useRunCrumbs, useRunData } from './RunRoute.tsx'
@@ -34,12 +34,13 @@ function whyOf(s: Scenario): string | undefined {
     : undefined
   const error = s.error ? firstLine(s.error) : undefined
   const why = reason ?? error
-  const where = step ? `${step.id} ${step.name}` : undefined
+  const where = step ? (nameOf(step.name, '') === '' ? step.id : `${step.id} ${step.name}`) : undefined
   return [where, why].filter(Boolean).join(' · ') || undefined
 }
 
 function Details({ run }: { run: RunDetail }) {
   const facts: [string, string | undefined][] = [
+    ['Run folder', run.summary.id],
     ['Java', run.javaVersion],
     ['Operating system', run.os],
     ['Locale', run.locale],
@@ -103,15 +104,15 @@ export function RunPage() {
         {failed.length + noGolden.length + passed.length > 0 ? (
           <Rows boxed>
             {failed.map((s) => (
-              <RowLink key={s.key} to={link(s)} status={s.status} name={s.name} sub={whyOf(s)} />
+              <RowLink key={s.key} to={link(s)} status={s.status} name={nameOf(s.name, s.key)} sub={whyOf(s)} />
             ))}
             {noGolden.map((s) => (
-              <RowLink key={s.key} to={link(s)} status={s.status} name={s.name} fact={plural(s.steps, 'step')} />
+              <RowLink key={s.key} to={link(s)} status={s.status} name={nameOf(s.name, s.key)} fact={plural(s.steps, 'step')} />
             ))}
             {passed.length > 0 ? (
               <Fold status="PASS" label={`${passed.length} passed`} fact="Show" openFact="Hide">
                 {passed.map((s) => (
-                  <RowLink key={s.key} to={link(s)} name={s.name} fact={plural(s.steps, 'step')} />
+                  <RowLink key={s.key} to={link(s)} name={nameOf(s.name, s.key)} fact={plural(s.steps, 'step')} />
                 ))}
               </Fold>
             ) : null}

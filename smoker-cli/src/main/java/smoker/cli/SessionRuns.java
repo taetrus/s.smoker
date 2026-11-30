@@ -15,6 +15,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 /** The run folders of a session: names and deletion of old folders (WP-10, R-51). */
 final class SessionRuns {
@@ -60,8 +61,16 @@ final class SessionRuns {
         return out;
     }
 
+    private static final Pattern RUN_ID = Pattern.compile("[0-9]{8}-[0-9]{6}(-[0-9]+)?");
+
+    /** True when the name has the form of a run id: {@code yyyyMMdd-HHmmss} with an optional {@code -n}. */
+    static boolean isRunId(String name) {
+        return RUN_ID.matcher(name).matches();
+    }
+
     /**
-     * Deletes the oldest folders until {@code keepRuns} remain. The folder {@code keepId} stays and counts as one of them.
+     * Deletes the oldest run folders until {@code keepRuns} remain. The folder {@code keepId} stays and counts as one of them.
+     * Only a plain folder whose name has the form of a run id is deleted and counted; other folders stay (R17).
      * {@code keepRuns} 0 deletes nothing. A link or a junction inside a folder is removed as an entry; its target stays.
      *
      * @return one text for each delete error
@@ -69,7 +78,8 @@ final class SessionRuns {
     static List<String> prune(Path runs, int keepRuns, String keepId) {
         List<String> errors = new ArrayList<String>();
         if (keepRuns <= 0) return errors;
-        List<Path> all = list(runs);
+        List<Path> all = new ArrayList<Path>();
+        for (Path p : list(runs)) if (isRunId(p.getFileName().toString())) all.add(p);
         int remaining = all.size();
         for (Path p : all) {
             if (remaining <= keepRuns) break;

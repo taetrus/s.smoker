@@ -141,6 +141,8 @@ final class SessionData {
         String state;
         String error;
         int scenarioCount;
+        /** True only when the suite file is right and names no scenario (a new session). Null, so absent, otherwise. */
+        Boolean noScenario;
         RunSummary lastRun;
     }
 
@@ -420,6 +422,9 @@ final class SessionData {
             SuiteFile.read(s.suite);
         } catch (IOException ex) {
             invalid(r, "suite: " + ex);
+        } catch (SuiteFile.NoScenario ex) {
+            invalid(r, ex.getMessage());
+            r.noScenario = Boolean.TRUE;
         } catch (RuntimeException ex) {
             invalid(r, ex.getMessage() == null ? "suite: " + ex : ex.getMessage());
         }

@@ -16,7 +16,6 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -85,7 +84,7 @@ public class SessionListTest {
         SessionList list = new SessionList(home());
         Path folder = tmp.getRoot().toPath().resolve("x");
         SessionList.Entry first = list.add(folder, "x");
-        assertSame(first, list.add(folder.resolve("..").resolve("x"), "other"));
+        assertEquals(first.id, list.add(folder.resolve("..").resolve("x"), "other").id);
         assertEquals(1, list.entries().size());
     }
 
@@ -163,7 +162,6 @@ public class SessionListTest {
             SessionList list = new SessionList(dir);
             assertTrue(list.entries().isEmpty());
             assertTrue(list.message(), list.message().contains("could not be moved away"));
-            dir.toFile().setWritable(true);
             try {
                 list.add(tmp.getRoot().toPath().resolve("x"), "x");
                 fail("add must not overwrite the unreadable file");
@@ -171,6 +169,11 @@ public class SessionListTest {
                 assertEquals("bad", read(f));
             }
             assertTrue(list.entries().isEmpty());
+            // the file is read again at each call: when the folder is writable, it is moved away and kept
+            dir.toFile().setWritable(true);
+            list.add(tmp.getRoot().toPath().resolve("x"), "x");
+            assertEquals("bad", read(home().resolve("sessions.json.damaged")));
+            assertEquals(1, list.entries().size());
         } finally {
             dir.toFile().setWritable(true);
         }
@@ -234,5 +237,103 @@ public class SessionListTest {
     public void runCommandWithoutAgentHasThePlaceholder() {
         String cmd = SessionList.runCommand(Paths.get("c.jar"), null, Paths.get("f"));
         assertTrue(cmd, cmd.endsWith(" --agent \"<path of smoker-agent.jar>\""));
+    }
+
+    // ---- the file is the only state: it is read at each call ----
+
+    @Test
+    public void twoInstancesOnOneHomeLoseNoEntry() throws Exception {
+        Path h = home();
+        SessionList a = new SessionList(h);
+        SessionList b = new SessionList(h);
+        a.add(tmp.getRoot().toPath().resolve("x"), "same");
+        SessionList.Entry second = b.add(tmp.getRoot().toPath().resolve("y"), "same");
+        assertEquals("same-2", second.id);
+        assertEquals(2, a.entries().size());
+        assertEquals(2, b.entries().size());
+        assertEquals(2, new SessionList(h).entries().size());
+        assertNotNull(a.find("same-2"));
+        assertTrue(a.remove("same-2"));
+        assertNull(b.find("same-2"));
+        assertEquals(1, b.entries().size());
+    }
+
+    @Test
+    public void aHandEditBetweenTwoCallsIsSeenAndKept() throws Exception {
+        Path h = home();
+        SessionList list = new SessionList(h);
+        list.add(tmp.getRoot().toPath().resolve("x"), "one");
+        text(h.resolve("sessions.json"), "{\"version\":1,\"sessions\":[{\"id\":\"one\",\"path\":\"/p/one\"},"
+                + "{\"id\":\"hand\",\"path\":\"/p/hand\"}]}");
+        assertEquals("/p/hand", list.find("hand").path);
+        assertEquals(2, list.entries().size());
+        list.add(tmp.getRoot().toPath().resolve("z"), "three");
+        assertEquals(3, new SessionList(h).entries().size());
+        text(h.resolve("sessions.json"), "{\"version\":1,\"sessions\":[{\"id\":\"hand\",\"path\":\"/p/hand\"}]}");
+        assertNull(list.find("one"));
+        assertTrue(list.remove("hand"));
+        assertTrue(list.entries().isEmpty());
+    }
+
+    @Test
+    public void aFileThatBecomesDamagedWhileTheServerRunsIsKeptAndTheListIsEmpty() throws Exception {
+        Path h = home();
+        SessionList list = new SessionList(h);
+        list.add(tmp.getRoot().toPath().resolve("x"), "one");
+        assertNull(list.message());
+        text(h.resolve("sessions.json"), "damaged {");
+        assertTrue(list.entries().isEmpty());
+        assertTrue(list.message(), list.message().startsWith("ui: sessions.json was not readable"));
+        assertEquals("damaged {", read(h.resolve("sessions.json.damaged")));
+        assertTrue(!Files.exists(h.resolve("sessions.json")));
+        list.add(tmp.getRoot().toPath().resolve("y"), "two");
+        assertEquals(1, list.entries().size());
+        assertEquals("damaged {", read(h.resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void aFileThatIsDeletedWhileTheServerRunsGivesAnEmptyList() throws Exception {
+        Path h = home();
+        SessionList list = new SessionList(h);
+        list.add(tmp.getRoot().toPath().resolve("x"), "one");
+        Files.delete(h.resolve("sessions.json"));
+        assertTrue(list.entries().isEmpty());
+        assertNull(list.find("one"));
+    }
+
+    // ---- a command that a shell could change is not shown (R16) ----
+
+    @Test
+    public void runCommandIsEmptyWhenAPathHasACharacterThatAShellChanges() {
+        String[] bad = {"a\"b", "a`b", "50%", "a\tb", "a\nb", "a$(x)", "a$HOME", "${x}", "a\u007fb"};
+        Path cli = Paths.get("c.jar").toAbsolutePath();
+        Path agent = Paths.get("a.jar").toAbsolutePath();
+        for (String name : bad) {
+            try {
+                Path folder = Paths.get("work", name).toAbsolutePath();
+                assertEquals(name, "", SessionList.runCommand(cli, agent, folder));
+                assertEquals(name, "", SessionList.runCommand(Paths.get(name + ".jar").toAbsolutePath(), agent, cli));
+                assertEquals(name, "", SessionList.runCommand(cli, Paths.get(name).toAbsolutePath(), cli));
+            } catch (java.nio.file.InvalidPathException e) {
+                // this file system cannot hold the name; shellSafe is tested with the text
+            }
+        }
+        for (String name : bad) assertEquals(name, false, SessionList.shellSafe("/work/" + name));
+    }
+
+    @Test
+    public void runCommandStaysWhenADollarIsFollowedByABackslashOrIsAtTheEnd() {
+        // \\server\D$\x : the dollar is followed by a backslash
+        assertEquals(true, SessionList.shellSafe("\\\\server\\D$\\x"));
+        assertEquals(true, SessionList.shellSafe("C:\\Users\\a b\\\u015f"));
+        assertEquals(false, SessionList.shellSafe("C:\\x\\"));
+        assertEquals(true, SessionList.shellSafe("\\\\server\\D$"));
+        assertEquals(false, SessionList.shellSafe("C:\\x$y"));
+        assertEquals(true, SessionList.shellSafe("/home/a b/c"));
+    }
+
+    @Test
+    public void runCommandAgentPlaceholderIsStillShown() {
+        assertTrue(SessionList.runCommand(Paths.get("c.jar"), null, Paths.get("f")).endsWith("\"<path of smoker-agent.jar>\""));
     }
 }

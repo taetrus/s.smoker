@@ -132,3 +132,20 @@ test('twoScenariosWithTheSameNameOpenTheirOwnKey', async () => {
   const rows = await screen.findAllByRole('link', { name: /Login/ })
   expect(rows.map((r) => r.getAttribute('href'))).toEqual([`/sessions/s/runs/${RUN_ID}/login`, `/sessions/s/runs/${RUN_ID}/login%232`])
 })
+
+test('aFirstFailedStepWithoutANameShowsTheIdAndNeverUndefined', async () => {
+  run(runDetail({}, [runScenarioRow('a', { status: 'FAIL', name: undefined, firstFailedStep: { id: 's004', differences: 3, logHits: 0 } })]))
+  const link = await screen.findByRole('link', { name: /s004/ })
+  expect(link).toHaveTextContent('s004 · 3 differences')
+  expect(link).toHaveTextContent(/^Faileda/)
+  expect(document.body).not.toHaveTextContent('undefined')
+})
+
+test('runDetailsShowTheRunFolderName', async () => {
+  const user = userEvent.setup()
+  run(runDetail({}, [runScenarioRow('a')]))
+  await screen.findByRole('heading', { level: 1 })
+  await user.click(screen.getByText('Run details'))
+  const row = screen.getByText('Run folder').closest('div')
+  expect(row).toHaveTextContent(RUN_ID)
+})

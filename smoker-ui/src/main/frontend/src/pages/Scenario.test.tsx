@@ -104,3 +104,11 @@ test('theKeyApplicationStartWorksOnTheScenarioPage', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
   expect(screen.getByRole('link', { name: /startup/ })).toHaveAttribute('href', '/sessions/s/scenarios/(application%20start)/startup')
 })
+
+test('aStepWithoutANameShowsItsIdAndNeverUndefined', async () => {
+  scenario({ steps: [st('s001', { name: undefined }), st('s002')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const row = screen.getByRole('link', { name: /s001/ })
+  expect(row).toHaveTextContent('s001')
+  expect(document.body).not.toHaveTextContent('undefined')
+})

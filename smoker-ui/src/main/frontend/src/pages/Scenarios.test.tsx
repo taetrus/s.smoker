@@ -64,3 +64,14 @@ test('theKeyApplicationStartIsEncodedInTheLink', async () => {
   scenarios([scenario({ key: '(application start)', name: 'start' })])
   expect(await screen.findByRole('link', { name: /start/ })).toHaveAttribute('href', '/sessions/s/scenarios/(application%20start)')
 })
+
+test('aFolderThatAShellCouldChangeHasNoRecordCommand', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ scenariosDir: '/work/$(x)/scenarios' })),
+    '/api/v1/sessions/s/scenarios': () => json([]),
+  })
+  open('/sessions/s/scenarios')
+  expect(await screen.findByText('No scenario yet')).toBeInTheDocument()
+  expect(screen.queryByText(/record --scenario/)).toBeNull()
+  expect(screen.getByText(/Write the record command by hand/)).toBeInTheDocument()
+})

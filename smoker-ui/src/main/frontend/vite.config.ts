@@ -10,7 +10,10 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    proxy: { '/api': 'http://127.0.0.1:8765' },
+    // The server accepts only its own Host and Origin (README, "Protection"). The proxy sets both for the target.
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8765', changeOrigin: true, headers: { Origin: 'http://127.0.0.1:8765' } },
+    },
   },
   test: {
     environment: 'jsdom',

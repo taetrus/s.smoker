@@ -161,12 +161,39 @@ public class SessionDataTest {
     }
 
     @Test
-    public void newSessionIsInvalidWithTheSuiteText() throws Exception {
+    public void newSessionIsInvalidWithTheSuiteTextAndTheNoScenarioFlag() throws Exception {
         SessionData.SessionSummary s = SessionData.summary(entry);
         assertEquals("invalid", s.state);
         assertEquals("S1", s.name);
         assertEquals("suite: 'scenarios' has no scenario", s.error);
         assertEquals(0, s.scenarioCount);
+        assertEquals(Boolean.TRUE, s.noScenario);
+        assertTrue(Json.toString(s).contains("\"noScenario\": true"));
+    }
+
+    @Test
+    public void otherDamageGivesNoNoScenarioFlag() throws Exception {
+        suite("{\"app\":\"x\",\"scenarios\":[\"gone.json\"]}");
+        SessionData.SessionSummary missingFile = SessionData.summary(entry);
+        assertEquals("invalid", missingFile.state);
+        assertNull(missingFile.noScenario);
+        assertEquals(0, missingFile.scenarioCount);
+        assertFalse(Json.toString(missingFile).contains("noScenario"));
+        suite("{");
+        assertNull(SessionData.summary(entry).noScenario);
+        suite("{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
+        text(folder.resolve("session.json"), "{\"schemaVersion\":1,\"name\":\"S1\",\"extra\":1}");
+        SessionData.SessionSummary unknownField = SessionData.summary(entry);
+        assertEquals("invalid", unknownField.state);
+        assertNull(unknownField.noScenario);
+    }
+
+    @Test
+    public void aSessionWithAScenarioIsNotFlagged() throws Exception {
+        scenario(scenarios, "a", "s001");
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("ok", s.state);
+        assertNull(s.noScenario);
     }
 
     @Test

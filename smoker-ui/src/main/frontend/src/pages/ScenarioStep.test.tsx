@@ -153,3 +153,9 @@ test('aHistoryWithoutANotInThisRunRowKeepsTheNormalColumn', async () => {
   await screen.findAllByRole('link', { name: /Jan 2024/ })
   expect(document.querySelector('ul.rows')).not.toHaveClass('rows--wide')
 })
+
+test('aStepWithoutANameHasTheIdAsTitle', async () => {
+  step({ name: undefined })
+  expect(await screen.findByRole('heading', { level: 1, name: 's004' })).toBeInTheDocument()
+  expect(document.body).not.toHaveTextContent('undefined')
+})
