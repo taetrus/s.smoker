@@ -4,7 +4,7 @@ This procedure is for you, the owner, on the Windows PC. It checks WP-10 on the 
 You make a session in the web UI, record one scenario, run the session two times, and look at each page.
 Then you write the test report `docs/wp-10-windows-report.md`.
 
-WP-10 is code complete on branch `wp-10-web-ui-sessions`. This check is completion criterion 2 of the design (`docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`, section 11).
+WP-10 is code complete and merged to `master` (PR #29). This check is completion criterion 2 of the design (`docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`, section 11).
 Nothing in this procedure ran on Windows. The Windows workflow is a separate check; it passes (PR #29).
 
 ## What the check proves
@@ -46,12 +46,12 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
 
 ## Procedure
 
-1. In window A, set the variables, go to your clone, and get the branch. Change `$Repo` to the folder of your clone:
+1. In window A, set the variables, go to your clone, and get `master`. Change `$Repo` to the folder of your clone:
    ```powershell
    $Repo = 'D:\dev\s.smoker'
    Set-Location $Repo
    git fetch origin
-   git checkout wp-10-web-ui-sessions
+   git checkout master
    git pull
    git log --oneline -3
    ```

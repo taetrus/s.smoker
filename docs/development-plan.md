@@ -110,7 +110,7 @@ The field phase comes after them. It contains the tasks that need people or the 
 Milestone 1, the usability test of WP-06 (tasks 1 and 8, and its completion criterion) and WP-07 task 4.
 A work package is "code complete" when its code tasks are done. It is complete only when its completion criterion passes.
 
-Decision 10 (2026-11-29) adds a web UI in six parts, WP-10 to WP-15. WP-10 is code complete on branch `wp-10-web-ui-sessions`.
+Decision 10 (2026-11-29) adds a web UI in six parts, WP-10 to WP-15. WP-10 is code complete and merged (PR #29, 2026-11-30).
 The owner has not decided if WP-10 comes before Milestone 1. The field phase stays open as decision 8 sets it.
 
 ### 4.2 Work packages
@@ -263,7 +263,7 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 8. Done: the three jobs of the Windows workflow pass (PR #29, run 46351612196).
 9. Open: the owner checks the UI on the Windows PC with `p2.product`: `docs/wp-10-windows-check.md`. The report is `docs/wp-10-windows-report.md`.
 
-State (2026-11-30): code complete on branch `wp-10-web-ui-sessions`, after the final review and three fix rounds. Pull request #29, not merged.
+State (2026-11-30): code complete, after the final review and three fix rounds. Merged to `master` in PR #29 (commit 61160c5).
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
 `smoker-ui` 262, `smoker-it` 22. Not tested: the check on `p2.product`, Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
 Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `CLAUDE.md` has the counts.

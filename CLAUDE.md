@@ -95,8 +95,8 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-11-30 (WP-10)
 
-- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review and three fix rounds are done.
-  It is in pull request #29 and not merged.
+- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete. The final review and three fix rounds are done.
+  Merged to `master` in PR #29 (commit 61160c5, 2026-11-30).
   WP-10 is not complete. One check is open: the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
   README sections: "Session folder", "Web UI", "Lint of a session".
