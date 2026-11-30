@@ -161,6 +161,28 @@ public class SessionDataTest {
     }
 
     @Test
+    public void invalidSessionJsonKeepsTheNameAndTheLastRun() throws Exception {
+        text(folder.resolve("session.json"), "{\"oops\":1,\"schemaVersion\":1,\"name\":\"S1\"}");
+        text(folder.resolve("runs/20261130-170707/job-result.json"), "{");
+        SessionData.SessionSummary s = SessionData.summary(entry);
+        assertEquals("invalid", s.state);
+        assertEquals("session: unknown field 'oops'", s.error);
+        assertEquals("S1", s.name);
+        assertEquals("20261130-170707", s.lastRun.id);
+    }
+
+    @Test
+    public void aNameThatIsNoTextGivesTheIdAsName() throws Exception {
+        for (String json : new String[] {"{", "[]", "{\"name\":1}", "{\"name\":\" \"}", "{\"name\":null}"}) {
+            text(folder.resolve("session.json"), json);
+            SessionData.SessionSummary s = SessionData.summary(entry);
+            assertEquals(json, "invalid", s.state);
+            assertEquals(json, "s1", s.name);
+            assertNull(json, s.lastRun);
+        }
+    }
+
+    @Test
     public void newSessionIsInvalidWithTheSuiteTextAndTheNoScenarioFlag() throws Exception {
         SessionData.SessionSummary s = SessionData.summary(entry);
         assertEquals("invalid", s.state);

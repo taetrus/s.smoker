@@ -16,6 +16,14 @@ export function formatTime(ms: number, now: number): string {
   return `${date.getDate()} ${months[date.getMonth()]}${year} ${clock}`
 }
 
+/** The times of a list. Times of the same minute get seconds, so that the rows differ: `today 20:07:15`. */
+export function formatTimes(list: number[], now: number): string[] {
+  const texts = list.map((ms) => formatTime(ms, now))
+  return texts.map((text, i) =>
+    texts.indexOf(text) === texts.lastIndexOf(text) ? text : `${text}:${two(new Date(list[i]).getSeconds())}`,
+  )
+}
+
 /** `<1 s`, `41 s`, `3 min`, `1 h 5 min`. */
 export function formatDuration(ms: number): string {
   if (!(ms >= 500)) return '<1 s'

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatDuration, formatLimit, formatTime } from './time.ts'
+import { formatDuration, formatLimit, formatTime, formatTimes } from './time.ts'
 
 // Local dates, so the tests do not depend on the time zone of the PC.
 const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).getTime()
@@ -22,6 +22,16 @@ test('another year adds the year', () => {
 
 test('yesterday is a calendar day, not 24 hours', () => {
   expect(formatTime(at(2026, 11, 29, 23, 59), at(2026, 11, 30, 0, 1))).toBe('yesterday 23:59')
+})
+
+test('times of the same minute get seconds, the others do not', () => {
+  const minute = at(2026, 11, 30, 20, 7)
+  expect(formatTimes([minute + 15_000, minute + 7_000, at(2026, 11, 30, 20, 6)], now)).toEqual([
+    'today 20:07:15',
+    'today 20:07:07',
+    'today 20:06',
+  ])
+  expect(formatTimes([], now)).toEqual([])
 })
 
 test('a duration under 60 s has whole seconds', () => {
