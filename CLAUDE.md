@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-09. **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-26, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -13,6 +13,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-05-windows-report.md` — WP-05 test report (Windows, pilot application).
    `docs/wp-09-windows-report.md` — WP-09 follow-up test report (Windows, pilot application).
    `docs/wp-07-windows-report.md` — WP-07 test report (Windows, pilot application, code tasks).
+   `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-10-windows-report.md` does not exist yet.
+   `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -29,6 +31,10 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - `Locators.resolve` and `Locators.find` must use the same class rule, `Locators.classNameOf` (F-23).
 - Target applications: Swing in Equinox/OSGi, SLF4J + Logback in bundles, hardware simulator behind the UI.
 - Corporate build is air-gapped behind Nexus: add no dependency without a clear need.
+- Maven needs JDK 17 or later for the module `smoker-ui` (the plugin `frontend-maven-plugin` 2.0.2 needs it; from its documentation, a build on JDK 17 is not tested).
+  The Java code stays at source level 8. The tests can use a JRE 8 with `-Djvm`.
+- The web UI is static files in `smoker-cli.jar`. It starts no process in WP-10, binds `127.0.0.1` only, has no login, and shows no password (F-19).
+  The agent does not change for WP-10 to WP-12. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
 
 ## Commands
 
@@ -37,6 +43,8 @@ mvn -B package                         # build all modules, run the unit tests
 mvn -B verify                          # also the integration test smoker-it (macOS / Windows / Linux with a display)
 xvfb-run -a mvn -B verify              # Linux, no display
 mvn -B verify -Plocale-tr              # all tests in tr_TR (F-16)
+(cd smoker-ui/src/main/frontend && npm run build)   # UI only: type check, Vitest, Vite build (needs Node.js on the PATH; the Maven build has its own copy in smoker-ui/target/node)
+java -jar smoker-cli/target/smoker-cli.jar ui --no-open --port 0 --home <folder> [--session <folder>]   # the UI server; Ctrl+C ends it
 ```
 
 Windows (PowerShell 5.1): put each `-D` argument in quotes, for example `"-Djvm=C:\Program Files\Java\jdk1.8.0_341\bin\java.exe"`.
@@ -75,8 +83,55 @@ It checks R-40a with `checkReleaseFindsTheAgentOption`: an `eclipse.ini` with `-
 `eclipse.ini:3: -javaagent:`; the same file without the line gives exit code 0 and `1 file(s) checked, no agent option`.
 It checks R-41 (lint baseline) with `lintBaselineFailsOnlyForANewResult` on `notes.json`: `lint --write-baseline` gives exit code 0; `lint --baseline`
 with the same results gives exit code 0 and `0 new, 0 baseline entries not found`; with one entry removed it gives exit code 1 and `1 new`.
+It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShowsThem` (session folder `session-demo` from `suite/short.json`).
+`run --session` gives NO_GOLDEN. `approve` and a second `run --session` give PASS.
+`runs/` has two folders, and each `job-result.json` has `"dir": "short"`. `lint --session` gives exit code 0.
+`ui --port 0 --no-open` prints the port. `GET /api/v1/sessions` shows the session `demo` with the last status PASS.
+The step `s001` has two history entries. `GET /` and `GET /sessions/x/runs` give the same page with `id="root"`.
+`Host: example.org` gives 403. A `DELETE` with a wrong `Origin` gives 403. A `DELETE` with the own `Origin` gives 204 and keeps the folder.
+With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-11-30 (WP-10)
+
+- WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete on branch `wp-10-web-ui-sessions`. The final review and three fix rounds are done.
+  It is in pull request #29 and not merged.
+  WP-10 is not complete. One check is open: the owner's check on `p2.product` (`docs/wp-10-windows-check.md`, report `docs/wp-10-windows-report.md`).
+- Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
+  README sections: "Session folder", "Web UI", "Lint of a session".
+  `docs/architecture.md` section 3c describes the server. `docs/development-plan.md` has decision 10, WP-10 to WP-15 and R-50 to R-53.
+- Tests: `mvn -B verify` on macOS, with Maven on JDK 27, default locale, after the final review fix wave (2026-11-30).
+  `smoker-core` 128. `smoker-agent` 417 (7 skipped). `smoker-cli` 428 (3 skipped). `smoker-ui` 262 (Vitest). IT 22.
+  The same counts pass with `-Plocale-tr`.
+- Audit (Impeccable, Chromium, macOS): no P0 and no P1 finding.
+  Open P2: three folds show the native triangle (`plain-fold`).
+  The earlier P2 about the Home card is closed by the final review fix wave: a card shows the error of each damage in the warn tint,
+  and a new empty session shows `No scenario yet` (the field `noScenario` of the session summary).
+  Open P3: the wording of the error page, a narrow path box on the empty Scenarios page, and a 16 px overflow of Home at 240 px width.
+  The detector (`impeccable detect`) gives `[]`.
+- Open: `install-node-and-npm` failed once on JDK 27 during Task 8. The later builds passed.
+  Open: `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed.
+  The cause of both failures is not known.
+  After `mvn clean`, a build unpacked Node.js from `~/.m2` and downloaded nothing. Whether `npm ci` asked the registry is not known.
+- Open: the screenshot of a real run on this Mac is a black picture. The file on disk is black.
+  `screencapture -x` of the whole screen is black too. The cause is not known.
+- Final review fix wave (2026-11-30): a new empty session is a hint, not an alert. `sessions.json` is read at each call.
+  A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
+  The README says that another user of the PC can change a session (no login). A start token comes with WP-11 (R19).
+  The Vite dev proxy sets `Host` and `Origin` for the target (tested with `curl`).
+  Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
+  Two processes that add at the same moment can lose an entry (no lock between processes).
+  Third round: only a missing file (no link in its place) is an absent list; every other read error, also a dangling link, is a read error. Bytes that are not UTF-8 are a damaged file.
+- Windows CI on PR #29 (commit 951dc9b, run 46351612196, GitHub-hosted): `default`, `locale-tr` and `locale-tr-jre8` pass.
+  Counts: `smoker-core` 128 (1 skipped on JRE 8), `smoker-agent` 417, `smoker-cli` 428 (15 skipped), `smoker-ui` 262, 22 IT.
+  The skipped CLI tests need POSIX permissions, so a locked `sessions.json` on Windows is not tested. The junction tests of `runs/` passed.
+  The first run (46350569383, commit ebfbcbe) failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace`.
+  The test aborted before the server read the request. Now it aborts after that, and the test passes.
+- Not tested: on Windows a real use with `p2.product`, the browser start, Ctrl+C, OneDrive folders and file locks. Linux, a build behind Nexus, a remote desktop.
+- Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
+- Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).
+- Not tested: TypeScript 7 against earlier versions, and the layout of the Nexus proxy for Node.js and for `npm ci`.
 
 ## State on 2026-11-29 (field findings F-25, F-26)
 

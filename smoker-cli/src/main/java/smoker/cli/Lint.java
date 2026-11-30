@@ -43,10 +43,28 @@ final class Lint {
     }
 
     static Loaded load(Path outDir) throws IOException {
-        List<Path> files;
-        Stream<Path> walk = Files.walk(outDir);
+        return join(runResultAndLintFiles(outDir));
+    }
+
+    /**
+     * The entries of a session (WP-10): first the {@code *.lint.json} files beside the scenario files of the suite,
+     * then the files of the newest run folder. One entry for each {@link #joinKey}; the first wins.
+     */
+    static Loaded loadSession(SessionFile session) throws IOException {
+        List<Path> files = new ArrayList<Path>();
+        for (Path scenario : session.scenarioFiles()) {
+            Path lint = ScenarioFiles.lintPath(scenario);
+            if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
+        }
+        List<Path> runs = SessionRuns.list(session.runs());
+        if (!runs.isEmpty()) files.addAll(runResultAndLintFiles(runs.get(runs.size() - 1)));
+        return join(files);
+    }
+
+    private static List<Path> runResultAndLintFiles(Path dir) throws IOException {
+        Stream<Path> walk = Files.walk(dir);
         try {
-            files = walk.filter(new java.util.function.Predicate<Path>() {
+            return walk.filter(new java.util.function.Predicate<Path>() {
                 public boolean test(Path p) {
                     return Files.isRegularFile(p)
                             && ("run-result.json".equals(p.getFileName().toString()) || ScenarioFiles.isLintFile(p));
@@ -55,6 +73,9 @@ final class Lint {
         } finally {
             walk.close();
         }
+    }
+
+    private static Loaded join(List<Path> files) {
         Set<String> seen = new HashSet<String>();
         Loaded loaded = new Loaded();
         List<LintEntry> out = loaded.entries;
@@ -136,25 +157,37 @@ final class Lint {
         return sb.toString();
     }
 
-    static String summary(List<LintEntry> entries) {
-        int n = entries.size();
-        int fields = 0;
-        int texts = 0;
-        int labels = 0;
-        int auto = 0;
+    /** The numbers of the summary line. */
+    static final class Counts {
+        int unnamed;
+        int proposed;
+        int fromFields;
+        int fromText;
+        int fromLabels;
+        int autoNames;
+    }
+
+    static Counts counts(List<LintEntry> entries) {
+        Counts c = new Counts();
+        c.unnamed = entries.size();
         for (LintEntry e : entries) {
             if (e.proposedName != null) {
-                if ("field".equals(e.source)) fields++;
-                else if ("text".equals(e.source)) texts++;
-                else if ("label".equals(e.source)) labels++;
+                if ("field".equals(e.source)) c.fromFields++;
+                else if ("text".equals(e.source)) c.fromText++;
+                else if ("label".equals(e.source)) c.fromLabels++;
             }
-            if (e.autoName != null) auto++;
+            if (e.autoName != null) c.autoNames++;
         }
-        int p = fields + texts + labels;
-        int percent = n == 0 ? 0 : 100 * p / n;
-        return n + " unnamed interactive component(s), " + p + " with a proposed name (" + percent + " %: "
-                + fields + " from fields, " + texts + " from text, " + labels + " from labels), " + auto
-                + " with an automatic name";
+        c.proposed = c.fromFields + c.fromText + c.fromLabels;
+        return c;
+    }
+
+    static String summary(List<LintEntry> entries) {
+        Counts c = counts(entries);
+        int percent = c.unnamed == 0 ? 0 : 100 * c.proposed / c.unnamed;
+        return c.unnamed + " unnamed interactive component(s), " + c.proposed + " with a proposed name (" + percent + " %: "
+                + c.fromFields + " from fields, " + c.fromText + " from text, " + c.fromLabels + " from labels), "
+                + c.autoNames + " with an automatic name";
     }
 
     static String patch(List<LintEntry> entries) {

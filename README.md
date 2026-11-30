@@ -6,6 +6,7 @@ application log, or the EDT misbehaves. Attaches with `-javaagent`, no app code 
 ```
 smoker-core   model (Scenario/Step/Action/Locator/Snapshot), diff, JSON, JUnit-XML + HTML reports — no Swing
 smoker-agent  -javaagent: recorder toolbar, semantic player, snapshot taker, log tailer, EDT watchdog   → smoker-agent.jar (shaded)
+smoker-ui     web UI (React, Vite): the built files are in smoker-cli.jar below smoker/ui/static   → smoker-ui.jar
 smoker-cli    launches the app with the agent, approves goldens, writes reports                           → smoker-cli.jar   (shaded)
 smoker-demo   tiny Swing app + scenarios for the self-test
 smoker-it     integration test: CLI + agent + demo app, full record-free cycle
@@ -14,11 +15,44 @@ smoker-it     integration test: CLI + agent + demo app, full record-free cycle
 ## Build
 
 ```bash
-mvn -B package                 # JDK 8–21; on JDK 9+ compiles with --release 8; runs the unit tests
+mvn -B package                 # Maven on JDK 17 or later; compiles with --release 8; runs the unit tests
 mvn -B verify                  # also runs the integration test in smoker-it (needs a display)
 mvn -B verify -Plocale-tr      # all tests in the Turkish locale (tr_TR)
 xvfb-run -a mvn -B verify      # Linux without a display
 ```
+
+Maven needs JDK 17 or later: `frontend-maven-plugin` 2.0.2 needs it.
+The Java code keeps source level 8, and the applications run on Java 8.
+The tests can use a JRE 8 with `-Djvm`, for example `-Djvm=/path/to/jre8/bin/java`.
+Build result: the build ran on JDK 27 (Homebrew) and on JDK 21 (Temurin) on macOS.
+On JDK 21 the build ran with `package -DskipTests`; the Java tests did not run there.
+
+The module `smoker-ui` builds the web UI.
+The build downloads Node.js v26.13.1 into `smoker-ui/target/node`, runs `npm ci`, and runs `npm run build`.
+`npm run build` runs the type check, the Vitest tests and the Vite build.
+The Vitest tests need no network.
+Vite writes the files to `smoker-ui/target/classes/smoker/ui/static`.
+The shade step copies them to `smoker-cli.jar`. `smoker-agent.jar` has none.
+The first build needs the network for Node.js, for npm and for the Maven plugin.
+The Maven plugin keeps the Node.js archive in `~/.m2`. After `mvn clean`, a build on macOS unpacked Node.js from `~/.m2` and downloaded nothing (no download line in the log).
+`npm ci` then took 1 s and added 102 packages, so npm probably used its own cache. Whether it asked the registry: not known. A first build on a PC without these caches needs the network (not tested).
+Two properties set the addresses for a build behind Nexus:
+
+```bash
+mvn -B package -Dsmoker.node.downloadRoot=https://nexus.example/repository/nodejs-dist/ \
+               -Dsmoker.npm.registry=https://nexus.example/repository/npm-group/
+```
+
+The defaults are `https://nodejs.org/dist/` and `https://registry.npmjs.org/`.
+Not tested: a build behind Nexus, a build on Windows, a build on Linux, a build on JDK 17 (the JDK 17 claim comes from the documentation of the plugin).
+Open: one `install-node-and-npm` run failed once on JDK 27 during the work on WP-10. The later builds passed. The cause is not known.
+Open: one `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/target/node/node_modules/npm`. The second run passed. The cause is not known.
+npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
+For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
+It proxies `/api` to `http://127.0.0.1:8765` (start `ui --port 8765` first). The proxy sets the `Host` and `Origin` headers of the target,
+because the server refuses the headers of the dev server (see "Protection").
+Tested (macOS): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
+through the proxy, each with the browser `Origin` `http://localhost:5199`. The same `PUT` sent to the jar directly got 403.
 
 The integration test runs `run`, `approve`, `run`, `run` on `smoker-demo/scenarios` and `run` on
 `smoker-demo/scenarios-failing`. It expects NO_GOLDEN, PASS, FAIL with `CHANGED …#demo.lang`, ERROR for `empty-name` and HANG.
@@ -70,7 +104,10 @@ java -jar smoker-cli.jar approve --run out/orders-create --scenario scenarios/or
 # 5. many scenarios in one application start, with a simulator and a reset (see "Suite file")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out out/
 
-# 6. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
+# 6. the same, with the files and the runs of one application in a session folder (see "Session folder")
+java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
+
+# 7. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
 ```
 
@@ -230,6 +267,173 @@ After stages 1 and 2, the agent waits at most `stopTimeoutMs`.
 
 The agent writes one line `[smoker] stop: ...` for each stage to the console. The stop does not change the result file:
 the agent writes it before stage 1. When the application exits itself in stage 1, the exit code is the code of the application.
+
+### Session folder
+
+A session folder holds all data of one application under test (WP-10, R-50). `run --session <folder>` keeps each run in its own folder (R-51).
+
+```
+<session>/
+  session.json         name of the session and the settings of the UI
+  suite.json           the suite file (see "Suite file")
+  scenarios/           scenario files with their golden and lint files (the suite file decides)
+  lint-baseline.json   optional
+  runs/<run-id>/       the result folder of one run
+```
+
+`session.json`:
+
+```json
+{ "schemaVersion": 1, "name": "p2.product", "suite": "suite.json", "keepRuns": 20, "lintBaseline": "lint-baseline.json" }
+```
+
+| field | meaning | default |
+|---|---|---|
+| `schemaVersion` | must be 1 | required |
+| `name` | the name of the session | required |
+| `suite` | path of the suite file, relative to the session folder | `suite.json` |
+| `keepRuns` | number of run folders to keep; 0 keeps all | 20 |
+| `lintBaseline` | path of the baseline file, relative to the session folder | `lint-baseline.json` |
+
+An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
+
+`run --session <folder> --agent <agent jar> [--strict] [--timeout <s>] [--label <text>]` works in four steps:
+
+1. It reads `session.json`.
+2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
+3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+4. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+   This step runs only when the folder `runs/<id>` of this call exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
+   The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
+   They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
+
+To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
+
+```
+java -jar smoker-cli.jar approve --run "<session>/runs/20261130-002545/short" --scenario "<session>/scenarios/short.json"
+```
+
+Tested (macOS, 2026-11-30): with a session of the demo application (`smoker-demo/suite/short.json`), `run --session` gave `NO_GOLDEN`, and the command above
+gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
+
+`--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
+
+`runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
+`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 4). A folder with another name stays.
+`runs/` is not for Git. The web UI writes a `.gitignore` with the line `runs/` when it creates a session (tested in the unit tests).
+For a session that you made by hand, add the line `runs/` to `.gitignore` yourself.
+
+Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
+Tested (macOS): a full `run --session` with the demo application in `SelfTestIT` (`sessionKeepsRunsAndTheUiShowsThem`): two runs leave two folders, and with `keepRuns` 1 a third run leaves one folder.
+Tested (macOS, `SessionRunsTest`, `MainTest`): folders with foreign names stay and do not count; a broken suite file deletes no old run.
+Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
+
+### Web UI
+
+`ui` starts a local web server for the session folders (WP-10, R-52). It serves the API and the pages of the UI.
+
+```
+java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--session <folder>] [--agent <agent jar>]
+```
+
+| option | meaning | default |
+|---|---|---|
+| `--port` | TCP port from 0 to 65535; 0 selects a free port | 8765 |
+| `--no-open` | do not open the browser | the browser opens |
+| `--home` | folder of the session list | `<user.home>/.smoker` |
+| `--session` | add this session folder to the list before the start | none |
+| `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
+
+- The first line on stdout is `ui: http://127.0.0.1:<port>/`. The command prints and flushes it after the server is bound.
+  A message on stderr, for example about a damaged `sessions.json`, comes before it.
+- The command runs until you stop it (Ctrl+C). It starts no other process.
+- The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
+- Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
+  - an unknown option, or a `--port` that is not a number from 0 to 65535;
+  - a missing value of `--home`, `--session` or `--agent`;
+  - a path of one of them that is not valid (`ui: --<option> is not a valid path`);
+  - an `--agent` that is not a file, or a `--session` folder that is not valid;
+  - a `--home` where `sessions.json` cannot be written: this error comes only with `--session`, because only then does the command write the file at the start;
+  - a port in use (`ui: port <n> is in use; give --port`);
+  - a jar without the web UI (`ui: this jar has no web UI`).
+- The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
+  `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
+  Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.
+  A read error is each error except "no such file": for example a permission error on the file or on the folder, a symbolic link into an unreadable folder, a link loop,
+  a link whose target is missing, or a file that another program holds. It is tried again 3 times with 50 ms before each try, 150 ms at most. If it stays,
+  the call fails with `The session list cannot be read: sessions.json (<kind of error>)`: the API gives status 500 with that text, the UI shows it, and `ui` at the start gives exit code 2 and a text that starts with `ui: `.
+  The file is not moved, not changed and not shown as an empty list. The list is complete again when the error ends.
+  A file whose text does not parse (also an empty file, a cut file, or bytes that are not valid UTF-8) is tried again in the same way, because an editor can be in the middle of a write.
+  A byte order mark at the start is allowed.
+  If it stays, it is moved to `sessions.json.damaged` (`-2`, `-3` for a used name) and the list is empty; this also happens while the command runs, and the message goes to stderr.
+  An add or a remove writes a new file only after the move. Only a file that is absent (no such file, and no link in its place) gives an empty list: at once when the process never read a list there, else after the same retries.
+  A link whose target is missing is a read error, because a write would replace the link.
+  Tested (macOS, `SessionListTest`, `UiApiTest`, `MainTest`; the permission tests are skipped on Windows and for root): read errors at `entries`, `find`, `add` and `remove`, the 500 text, a cut file that becomes whole during the retries and a cut file that stays. Not tested: a sharing violation on Windows.
+  The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
+  A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
+- The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
+  The UI starts no command. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
+  double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
+  without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
+  a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
+  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
+
+The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
+Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
+The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
+On a PC that other people use, stop `ui` when you do not use it. A start token comes with the work package that starts commands from the UI
+(WP-11 in `docs/development-plan.md`): the server will then need the token before it starts a command. WP-10 has no token (not tested).
+The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
+
+Protection (the server reads and writes files, and starts no process; a later work package will start commands):
+
+1. The server binds `127.0.0.1` only.
+2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
+3. A request that is not `GET` needs `Content-Type: application/json`. Its `Origin` header must be `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+   Without them the status is 403, also for `HEAD`. A method other than `GET`, `POST`, `PUT` and `DELETE` gives 405.
+   The server sends no CORS header.
+4. A request body larger than 1 MB gives 413. The server reads at most 1 MB and one byte of it.
+   The JDK server may read up to 64 KB more of an unread body when it closes the exchange.
+   A client that is still sending can then get a connection reset instead of the 413.
+5. Each response of the tool has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+   The JDK server makes some answers itself. Examples: 400 for a bad request line or a second `Host` header, and 404 for `OPTIONS *`.
+   These answers have no such header.
+   Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
+
+Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
+A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
+A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
+
+The JDK server has a pool of 4 threads and sets no time limit for a request. A slow request, or a refused request whose body is not sent,
+can hold one of the 4 threads (seen on Temurin 8 and on JDK 21 in a review; the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
+
+Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
+with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
+`kill` (SIGTERM) ends the command.
+Tested (macOS, 2026-11-30): the pages in Chromium 1243 (playwright-core) at 1280 px and 480 px, light and dark, with a real session of the demo application.
+The check covered all routes below, the states (no scenario, damaged `session.json`, missing folder, not found, server stopped), the keyboard
+(Tab, arrow keys, Home and End in the tabs), reduced motion and the width of 200 % zoom.
+Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
+
+Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
+
+| Route | Shows |
+|---|---|
+| `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint |
+| `/sessions/new` | the form to create a session and the form to add a present folder |
+| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error |
+| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps |
+| `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
+| `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
+| `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
+| `/sessions/<id>/runs` | the runs |
+| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
+| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
+| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
+| `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
+
+The UI does not start the application and no command. It shows the command to copy.
 
 ### Suite file
 
@@ -661,6 +865,21 @@ In one window, the second equal proposal gets the suffix `2`, the third `3` (`or
 Interactive components are buttons, menu items, text components, combo boxes, lists, tables, trees, tabbed panes,
 spinners and sliders. The text field inside a spinner is part of the spinner: it gives no entry of its own.
 
+#### Lint of a session
+
+```bash
+java -jar smoker-cli.jar lint --session session/ [--emit-patch names.patch] [--baseline [<file>] | --write-baseline [<file>]]
+```
+
+`--session` takes the place of `--run`. Use only one of them: both together exit with 2.
+`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/`.
+It uses the same table, summary, patch and exit codes as `lint --run`.
+One result stays for each key. The lint files come first, so they win over the run.
+`--baseline` and `--write-baseline` without a file use `lintBaseline` of `session.json`.
+With a file, they use that file.
+With `--run`, `--baseline` and `--write-baseline` need a file. `lint --run <folder> --baseline` with no file gives exit code 2 and the text `lint: --baseline needs a file`.
+An error in `session.json` exits with 2. Tested (macOS): unit tests (`LintTest`, `MainTest`), `SelfTestIT` (exit code 0 on a session with two runs), and by hand on a session with a baseline (`--baseline` without a file gave `0 new`).
+
 #### Lint baseline
 
 ```bash
@@ -725,6 +944,8 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar
 - `run` writes `<out>/job-result.json` when it writes `report.html`. The file has the label, the times, the Java
   version, the operating system and, for each scenario, the key, the name, the status and the steps.
   The `key` of a scenario is its file name without the extension (in suite mode: the name in the suite).
+  The optional field `dir` of a scenario names its result folder in `<out>`, for example `orders` or `orders.shared`
+  (suite mode, second attempt). It is absent when the folder does not exist, for example for `(application start)`.
   The matrix report reads this file.
 
 `report --merge` joins the `job-result.json` files of several jobs into one page:
@@ -859,7 +1080,7 @@ The next scenario starts a fresh JVM.
 
 ## CI
 
-See `.gitlab-ci.yml`. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
+See `.gitlab-ci.yml`. It builds on a JDK 21 image (`maven:3.9-eclipse-temurin-21`; the image name in the Nexus Docker proxy is not tested) and passes the two Nexus properties of the build. Linux runners: `xvfb-run -a`. Windows runners: the GitLab runner must run as a
 logged-in-user process (not a service in Session 0) for screenshots; semantic replay itself works without focus.
 
 For development, `.github/workflows/windows.yml` runs three Windows builds on GitHub-hosted runners: default and

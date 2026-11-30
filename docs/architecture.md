@@ -26,6 +26,14 @@ flowchart LR
   CLI --> REP
   SC[("scenarios/*.json<br/>in Git")] --> CLI
   CLI -- "approve" --> SC
+  subgraph PC["PC of the user (WP-10)"]
+    BR["Browser<br/>React UI"]
+    UI["smoker-cli.jar ui<br/>HTTP server on 127.0.0.1<br/>API /api/v1 + static files"]
+    SE[("session folders<br/>session.json, suite.json,<br/>scenarios/, runs/")]
+    BR -- "GET, POST, PUT, DELETE" --> UI
+    UI -- "reads and writes files" --> SE
+  end
+  CLI -- "run --session writes runs/&lt;id&gt;" --> SE
 ```
 
 Three decisions carry the design:
@@ -39,6 +47,7 @@ Three decisions carry the design:
    Screenshots are evidence only.
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
+   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only. WP-13 changes it (a control channel).
 
 ## 2. Module map
 
@@ -63,17 +72,25 @@ Three decisions carry the design:
 | smoker-agent | `smoker.agent` | `Session` — runs the scenarios of one launch list in one JVM: result file per scenario, `reset` step between two scenarios, stop after FAIL/HANG/ERROR |
 | | `smoker.agent` | `AppStopper` — the stop in three stages (`WINDOW_CLOSING`, OSGi system bundle, `System.exit` with the `smoker-halt` thread as safety) |
 | | `smoker.agent` | `DialogCloser` — closes the dialogs that do not belong to the tool, for the reset step |
-| smoker-cli | `smoker.cli` | `Main` — `run` / `run --suite` / `record` / `approve` / `lint` / `report --merge` / `check-release` |
+| smoker-cli | `smoker.cli` | `Main` — `run` / `run --suite` / `run --session` / `record` / `approve` / `lint` / `lint --session` / `report --merge` / `check-release` / `ui` |
 | | `smoker.cli` | `Report` — `report --merge`: reads the `job-result.json` files, loads and stores the history, writes the matrix page. Exit code 0 or 2 |
 | | `smoker.cli` | `ReleaseCheck` — `check-release`: finds `-javaagent:...smoker...` in `.ini` files of a folder or a `.zip` file (ISO-8859-1). Exit code 1 for a hit, 2 for an unreadable path |
 | | `smoker.cli` | `LintBaseline` — the baseline file of `lint --baseline` and `lint --write-baseline`: entries with a `key`, written atomically |
 | | `smoker.cli` | `SuiteFile` — reads and checks the suite file (fields, commands, scenarios, golden files) |
 | | `smoker.cli` | `SuitePlan` — pure logic: launch lists, verdicts, the retry rule and its notes, the count of failed starts |
 | | `smoker.cli` | `SuiteRunner` — `before` / `reset` / `after` commands, application starts, the watch of the result files, time limits, `cli-alive`, the one-time cleanup, `suite-result.json` |
+| | `smoker.cli` | `SessionFile` — `session.json`: fields, defaults, errors (`session: ...`), atomic write |
+| | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed) |
+| | `smoker.cli` | `SessionList` — `<home>/sessions.json`: ids, add, remove; the command text that the UI shows |
+| | `smoker.cli` | `SessionData` — the data of the pages, read from the files: summaries, scenarios, golden changes, history of a step, names, runs, run steps |
+| | `smoker.cli` | `SessionEdit` — create, add and change a session (the files that the UI writes) |
+| | `smoker.cli` | `ActionText` — the readable line of an action |
+| | `smoker.cli` | `UiCommand` — the `ui` command: options, start, browser, wait. `UiServer` — the JDK `HttpServer` on `127.0.0.1`: guard, API, static files. `UiGuard` — protection rules 1 and 2 (`Host`, `Origin`, JSON type). `UiApi` — method, path and body give a response; no HTTP types |
+| smoker-ui | none (no Java) | The web UI: React 19, TypeScript, Vite, React Router in Data mode, plain CSS, Vitest. Source in `smoker-ui/src/main/frontend`. The jar has the built files below `smoker/ui/static/`; the shade step of `smoker-cli` copies them into `smoker-cli.jar` |
 | smoker-demo | `smoker.demo` | `DemoApp` + `scenarios/` (`greet.json`, `wait.json`, ...) + `scenarios-failing/` |
 | | `smoker.demo` | `DemoSimulator` — TCP simulator for the suite checks (`PING`, `INC`, `GET`, `RESET`, `QUIT`); `sim/start-sim.*` start it; `suite/` has the suite example and its scenarios |
 
-Gson is relocated to `smoker.shaded.gson` in both shaded jars (R-03). The agent jar has no other dependency.
+Gson is relocated to `smoker.shaded.gson` in both shaded jars (R-03). The agent jar has no other dependency. The web UI is static files in `smoker-cli.jar`, not a dependency.
 
 ## 3. Play-mode step lifecycle
 
@@ -139,6 +156,42 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   `lint --write-baseline <file>` writes the baseline file (`LintBaseline`); `lint --baseline <file>` reads it.
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
+
+## 3c. Sessions and the UI server (WP-10)
+
+- **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
+  because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
+- **`run --session` (R-51).** It reads `session.json`, makes the run id, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain.
+  It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>` of this call exists.
+  The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
+  `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder, as the Names page does.
+- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
+- **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
+  `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
+  The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
+  so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
+  The read has two steps. The bytes: each read error except `NoSuchFileException` (no permission on the file or the folder, a link into an unreadable folder, a loop, a lock) is tried again 3 times with 50 ms before each try (the limits of `Json.writeAtomic`),
+  then `SessionList.ReadError` is thrown; nothing is moved or written, and the API gives 500 with `The session list cannot be read: ...` (no file path, no stack trace).
+  A `NoSuchFileException` for a symbolic link (a link with a missing target) is a read error too, because a write would replace the link.
+  The parse: strict UTF-8 (a byte order mark is allowed), then JSON; text that does not parse or decode is tried again in the same way; if it stays, the damaged-file rule applies (move aside, message, empty list), and a write follows only after the move.
+  A file that is really absent gives an empty list at once only when the process never read a list there, else after the retries. Two processes that add at the same moment can lose one entry: there is no lock between processes.
+- **Protection.**
+  1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
+  2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
+  3. Only `.png` files below `runs/` of a listed session come out as files.
+  4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
+  5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+
+  There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
+  runs when the owner runs the session. A start token is planned before the server starts commands (WP-11, ruling R19). Details and tests: README section "Web UI".
+- **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
+  `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.
+- **Shown command (R16).** `SessionList.runCommand` gives an empty text when a path has a character that a shell can change inside double quotes (`SessionList.shellSafe`).
+  The UI keeps the same rule in `lib/shell.ts` for the record hint of the Scenarios page.
+- **UI (R-53).** One API module (`api.ts`) is the only place that calls the server. A later central page can then use another data source.
+  Each route has a loader. The files of the session folder are the only source of data.
+  The UI shows no password. The snapshot files hold `***` (F-19), and the Names page hides the text of a password entry.
+- **Build.** The module `smoker-ui` runs `frontend-maven-plugin` 2.0.2 (Node.js v26.13.1, `npm ci`, `npm run build`). It needs JDK 17 or later for Maven. README section "Build".
 
 ## 4. Observing logs inside OSGi (R-10, R-15)
 

@@ -56,6 +56,19 @@ public class JsonTest {
     }
 
     @Test
+    public void parseGivesTheTreeAndRefusesWrongText() {
+        assertEquals("v", Json.parse("{\"k\":\"v\"}").getAsJsonObject().get("k").getAsString());
+        for (String bad : new String[] {"{", "{} x", "{\"a\":}"}) {
+            try {
+                Json.parse(bad);
+                org.junit.Assert.fail("expected an exception for " + bad);
+            } catch (RuntimeException expected) {
+                // ok
+            }
+        }
+    }
+
+    @Test
     public void waitForRoundTrips() throws Exception {
         Scenario sc = new Scenario();
         sc.name = "w";

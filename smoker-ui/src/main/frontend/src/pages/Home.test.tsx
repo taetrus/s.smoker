@@ -1,0 +1,140 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, test, vi } from 'vitest'
+import { json, longAgo, mockApi, open, summary } from '../test-utils.tsx'
+import type { RunSummary, SessionSummary } from '../types.ts'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const run = (extra: Partial<RunSummary>): RunSummary => ({
+  id: '1', startedAt: longAgo, finishedAt: longAgo + 1000, status: 'PASS', total: 4, failed: 0, ...extra,
+})
+
+function home(list: SessionSummary[]) {
+  return mockApi({ '/api/v1/sessions': () => json(list) })
+}
+
+test('failedSessionsComeFirst', async () => {
+  home([
+    summary({ id: 'a', name: 'alpha', lastRun: run({ startedAt: longAgo + 5000 }) }),
+    summary({ id: 'b', name: 'bravo', lastRun: run({ status: 'FAIL', failed: 1, total: 12, firstFailed: 'orders-create' }) }),
+    summary({ id: 'c', name: 'charlie', lastRun: run({ status: 'NO_GOLDEN' }) }),
+    summary({ id: 'd', name: 'delta' }),
+    summary({ id: 'e', name: 'echo', state: 'missing', scenarioCount: 0 }),
+    summary({ id: 'f', name: 'foxtrot', lastRun: run({ status: 'HANG', failed: 1, firstFailed: 'x' }) }),
+  ])
+  open('/')
+  await screen.findByRole('heading', { name: 'Sessions' })
+  const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+  expect(names).toEqual(['bravo', 'foxtrot', 'charlie', 'alpha', 'delta', 'echo'])
+})
+
+test('sameRankSortsByTheNewestRunThenByName', async () => {
+  home([
+    summary({ id: 'a', name: 'old', lastRun: run({}) }),
+    summary({ id: 'c', name: 'zeta', lastRun: run({ startedAt: longAgo + 9000 }) }),
+    summary({ id: 'b', name: 'beta', lastRun: run({ startedAt: longAgo + 9000 }) }),
+  ])
+  open('/')
+  await screen.findByRole('heading', { name: 'Sessions' })
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['beta', 'zeta', 'old'])
+})
+
+test('failedCardHasTheFirstFailedScenarioAndTheTime', async () => {
+  home([summary({ lastRun: run({ status: 'FAIL', failed: 1, total: 12, firstFailed: 'orders-create' }) })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(card).toHaveAttribute('href', '/sessions/s')
+  expect(within(card).getByText('Failed')).toBeInTheDocument()
+  expect(within(card).getByText('1 of 12 scenarios')).toBeInTheDocument()
+  expect(card).toHaveTextContent('orders-create')
+  expect(card).toHaveTextContent('15 Jan 2024 09:30')
+})
+
+test('aPassedCardShowsOnlyTheTime', async () => {
+  home([summary({ lastRun: run({}) })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(card).toHaveTextContent('4 scenarios')
+  expect(card).toHaveTextContent('15 Jan 2024 09:30')
+  expect(card).not.toHaveTextContent('orders-create')
+})
+
+test('aSessionWithoutARunSaysNoRun', async () => {
+  home([summary()])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(within(card).getByText('No run')).toBeInTheDocument()
+  expect(card).toHaveTextContent('12 scenarios')
+})
+
+test('noLineAboveTheCards', async () => {
+  home([summary({ lastRun: run({ status: 'FAIL', failed: 1 }) })])
+  open('/')
+  const title = await screen.findByRole('heading', { name: 'Sessions' })
+  const main = title.closest('main') as HTMLElement
+  expect(Array.from(main.children).map((c) => c.tagName)).toEqual(['H1', 'UL'])
+  expect(screen.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/sessions/new')
+})
+
+test('missingFolderShowsThePathAndRemove', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi({
+    '/api/v1/sessions': () => json([summary({ state: 'missing', scenarioCount: 0 })]),
+    'DELETE /api/v1/sessions/s': () => new Response(null, { status: 204 }),
+  })
+  open('/')
+  const heading = await screen.findByRole('heading', { name: 'p2.product' })
+  const card = heading.closest('li') as HTMLElement
+  expect(within(card).queryByRole('link')).toBeNull()
+  expect(card).toHaveTextContent('C:\\work\\p2')
+  await user.click(within(card).getByRole('button', { name: 'Remove from the list' }))
+  expect(card).toHaveTextContent('No file is deleted')
+  await user.click(within(card).getByRole('button', { name: 'Remove' }))
+  expect(fetchMock).toHaveBeenCalledWith('/api/v1/sessions/s', expect.objectContaining({ method: 'DELETE' }))
+})
+
+test('invalidSessionWithoutScenarioShowsAHint', async () => {
+  home([summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(card).toHaveTextContent('No scenario yet')
+  expect(card).not.toHaveTextContent('has no scenario')
+  expect(card).not.toHaveTextContent('not readable')
+  expect(card.querySelector('.status--fail, .status--warn, .tint-warn')).toBeNull()
+})
+
+test('invalidSessionWithScenariosShowsTheErrorInTheWarnTint', async () => {
+  home([summary({ state: 'invalid', scenarioCount: 2, error: 'session: session.json is not readable' })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(within(card).getByText('session: session.json is not readable')).toHaveClass('tint-warn')
+})
+
+test('noSessionShowsTheEmptyState', async () => {
+  home([])
+  open('/')
+  expect(await screen.findByText('No session yet')).toBeInTheDocument()
+  const links = screen.getAllByRole('link', { name: 'New session' })
+  expect(links).toHaveLength(1)
+  expect(links[0]).toHaveAttribute('href', '/sessions/new')
+})
+
+test.each([
+  ['an unknown field in session.json', 'session: unknown field \'extra\''],
+  ['a suite file that is not JSON', 'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF'],
+  ['a suite that names a missing file', 'suite: scenario file not found: C:\\work\\p2\\gone.json'],
+])('%s shows its error in the warn tint also with no scenario counted', async (_name, error) => {
+  home([summary({ state: 'invalid', scenarioCount: 0, error })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(within(card).getByText(error)).toHaveClass('tint-warn')
+  expect(card).not.toHaveTextContent('No scenario yet')
+})
+
+test('aSessionListThatCannotBeReadShowsTheErrorText', async () => {
+  mockApi({ '/api/v1/sessions': () => json({ error: 'The session list cannot be read: sessions.json (AccessDeniedException)' }, 500) })
+  open('/')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The session list cannot be read: sessions.json (AccessDeniedException)')
+  expect(screen.queryByText('No session yet')).toBeNull()
+})

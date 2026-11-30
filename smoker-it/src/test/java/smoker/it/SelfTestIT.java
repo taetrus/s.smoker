@@ -29,10 +29,12 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -825,6 +827,210 @@ public class SelfTestIT {
         java.util.regex.Matcher row = Pattern.compile("<td class='step'>s001[^<]*</td><td class='PASS'>.*?</td><td>((?:<span[^>]*>P</span>){3})</td>")
                 .matcher(html);
         assertTrue(html, row.find());
+    }
+
+    /**
+     * WP-10 (R-50 to R-53): a session keeps its runs, the ui command shows them and keeps its protection,
+     * and a third run with keepRuns 1 leaves one run folder.
+     */
+    @Test
+    public void sessionKeepsRunsAndTheUiShowsThem() throws Exception {
+        Path session = Files.createDirectories(work.resolve("session-demo"));
+        Path scenario = Files.createDirectories(session.resolve("scenarios")).resolve("short.json");
+        Files.copy(demoDir.resolve("suite/short.json"), scenario);
+        Map<String, Object> suite = suiteBase(session, suiteApp(session), "screenshots", "off");
+        suite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(session.resolve("suite.json"), suite);
+        writeSession(session, 20);
+        Path runs = session.resolve("runs");
+
+        Set<String> none = new HashSet<String>();
+        Cli run1 = runSession(session);
+        assertEquals(run1.output, 0, run1.exit);
+        Path first = newRunFolder(runs, none);
+        assertEquals(run1.output, "NO_GOLDEN", Json.readTree(first.resolve("short").resolve("run-result.json"))
+                .getAsJsonObject().get("status").getAsString());
+        Cli approve = cli("approve", "--run", first.resolve("short").toString(), "--scenario", scenario.toString());
+        assertEquals(approve.output, 0, approve.exit);
+
+        Set<String> afterFirst = folderNames(runs);
+        Cli run2 = runSession(session);
+        assertEquals(run2.output, 0, run2.exit);
+        Path second = newRunFolder(runs, afterFirst);
+        assertEquals(run2.output, "PASS", Json.readTree(second.resolve("short").resolve("run-result.json"))
+                .getAsJsonObject().get("status").getAsString());
+        assertEquals(2, folderNames(runs).size());
+        for (Path r : Arrays.asList(first, second)) {
+            JsonArray scenarios = Json.readTree(r.resolve("job-result.json")).getAsJsonObject().getAsJsonArray("scenarios");
+            boolean found = false;
+            for (JsonElement e : scenarios) {
+                if ("short".equals(e.getAsJsonObject().get("name").getAsString())) {
+                    assertEquals("short", e.getAsJsonObject().get("dir").getAsString());
+                    found = true;
+                }
+            }
+            assertTrue("scenario short in " + r, found);
+        }
+        Cli lint = cli("lint", "--session", session.toString());
+        assertEquals(lint.output, 0, lint.exit);
+
+        Path home = Files.createDirectories(work.resolve("ui-home"));
+        int[] port = new int[1];
+        Process ui = startUi(home, session, port);
+        try {
+            String[] list = http(port[0], "GET", "/api/v1/sessions", null);
+            assertEquals(list[1], "200", list[0]);
+            JsonArray sessions = new com.google.gson.JsonParser().parse(list[1]).getAsJsonArray();
+            assertEquals(list[1], 1, sessions.size());
+            JsonObject entry = sessions.get(0).getAsJsonObject();
+            assertEquals(list[1], "demo", entry.get("name").getAsString());
+            assertEquals(list[1], "PASS", entry.getAsJsonObject("lastRun").get("status").getAsString());
+
+            String[] step = http(port[0], "GET", "/api/v1/sessions/demo/scenarios/short/steps/s001", null);
+            assertEquals(step[1], "200", step[0]);
+            assertEquals(step[1], 2, new com.google.gson.JsonParser().parse(step[1]).getAsJsonObject()
+                    .getAsJsonArray("history").size());
+
+            String[] root = http(port[0], "GET", "/", null);
+            String[] route = http(port[0], "GET", "/sessions/x/runs", null);
+            assertEquals(root[1], "200", root[0]);
+            assertEquals(route[1], "200", route[0]);
+            assertTrue(root[1], root[1].contains("id=\"root\""));
+            assertEquals(root[1], route[1]);
+
+            String[] foreign = http(port[0], "GET", "/api/v1/sessions", null, "Host: example.org");
+            assertEquals(foreign[1], "403", foreign[0]);
+
+            String json = "Content-Type: application/json";
+            String[] wrongOrigin = http(port[0], "DELETE", "/api/v1/sessions/demo", null, json, "Origin: http://example.org");
+            assertEquals(wrongOrigin[1], "403", wrongOrigin[0]);
+            String[] deleted = http(port[0], "DELETE", "/api/v1/sessions/demo", null, json, "Origin: http://127.0.0.1:" + port[0]);
+            assertEquals(deleted[1], "204", deleted[0]);
+            assertTrue("the folder stays", Files.isRegularFile(session.resolve("session.json")));
+            assertTrue("the folder stays", Files.isDirectory(runs));
+        } finally {
+            ui.destroy();
+            if (!ui.waitFor(30, TimeUnit.SECONDS)) {
+                ui.destroyForcibly();
+                ui.waitFor(30, TimeUnit.SECONDS);
+            }
+        }
+
+        writeSession(session, 1);
+        Set<String> before = folderNames(runs);
+        Cli run3 = runSession(session);
+        assertEquals(run3.output, 0, run3.exit);
+        Path third = newRunFolder(runs, before);
+        assertEquals(Arrays.asList(third.getFileName().toString()), new ArrayList<String>(folderNames(runs)));
+    }
+
+    private static void writeSession(Path session, int keepRuns) throws IOException {
+        Map<String, Object> o = new LinkedHashMap<String, Object>();
+        o.put("schemaVersion", 1);
+        o.put("name", "demo");
+        o.put("keepRuns", keepRuns);
+        Json.write(session.resolve("session.json"), o);
+    }
+
+    private static Cli runSession(Path session) throws Exception {
+        return cli("run", "--agent", agentJar.toString(), "--session", session.toString());
+    }
+
+    private static Set<String> folderNames(Path dir) throws IOException {
+        Set<String> names = new java.util.TreeSet<String>();
+        if (!Files.isDirectory(dir)) return names;
+        Stream<Path> s = Files.list(dir);
+        try {
+            for (Object o : s.toArray()) {
+                Path p = (Path) o;
+                if (Files.isDirectory(p)) names.add(p.getFileName().toString());
+            }
+        } finally {
+            s.close();
+        }
+        return names;
+    }
+
+    /** The one folder of {@code runs} that is not in {@code before}. The test does not depend on the time between runs. */
+    private static Path newRunFolder(Path runs, Set<String> before) throws IOException {
+        List<String> added = new ArrayList<String>();
+        for (String n : folderNames(runs)) if (!before.contains(n)) added.add(n);
+        assertEquals("new run folders: " + added, 1, added.size());
+        return runs.resolve(added.get(0));
+    }
+
+    /**
+     * Starts {@code ui --port 0}, reads the first line {@code ui: http://127.0.0.1:<port>/} and puts the port into
+     * {@code port[0]}. A thread reads the output, so a full pipe cannot block the process.
+     */
+    private static Process startUi(Path home, Path session, int[] port) throws Exception {
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(java);
+        cmd.addAll(Arrays.asList(localeArgs().split(" ")));
+        cmd.addAll(Arrays.asList("-jar", cliJar.toString(), "ui", "--port", "0", "--no-open",
+                "--home", home.toString(), "--session", session.toString()));
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+        pb.environment().remove("JAVA_TOOL_OPTIONS");
+        final Process p = pb.start();
+        final java.util.concurrent.BlockingQueue<String> lines = new java.util.concurrent.LinkedBlockingQueue<String>();
+        Thread reader = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    java.io.BufferedReader in = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+                    String line;
+                    while ((line = in.readLine()) != null) lines.add(line);
+                } catch (IOException ignored) {
+                    // the process ended
+                }
+            }
+        }, "ui-output");
+        reader.setDaemon(true);
+        reader.start();
+        try {
+            String first = lines.poll(60, TimeUnit.SECONDS);
+            assertNotNull("no output line of the ui command: " + cmd, first);
+            java.util.regex.Matcher m = Pattern.compile("ui: http://127\\.0\\.0\\.1:(\\d+)/").matcher(first);
+            assertTrue(first, m.matches());
+            port[0] = Integer.parseInt(m.group(1));
+            return p;
+        } catch (Throwable t) {
+            p.destroyForcibly();
+            p.waitFor(30, TimeUnit.SECONDS);
+            throw t;
+        }
+    }
+
+    /** One HTTP/1.1 request over a socket. {@code headers} replace the default {@code Host}. @return status and body */
+    private static String[] http(int port, String method, String path, String body, String... headers) throws IOException {
+        StringBuilder req = new StringBuilder(method).append(' ').append(path).append(" HTTP/1.1\r\n");
+        boolean host = false;
+        for (String h : headers) if (h.toLowerCase(Locale.ROOT).startsWith("host:")) host = true;
+        if (!host) req.append("Host: 127.0.0.1:").append(port).append("\r\n");
+        for (String h : headers) req.append(h).append("\r\n");
+        byte[] content = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
+        req.append("Content-Length: ").append(content.length).append("\r\nConnection: close\r\n\r\n");
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 10000);
+            socket.setSoTimeout(30000);
+            java.io.OutputStream out = socket.getOutputStream();
+            out.write(req.toString().getBytes(StandardCharsets.ISO_8859_1));
+            out.write(content);
+            out.flush();
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            java.io.InputStream in = socket.getInputStream();
+            int n;
+            while ((n = in.read(buf)) > 0) all.write(buf, 0, n);
+            String text = new String(all.toByteArray(), StandardCharsets.UTF_8);
+            int end = text.indexOf("\r\n\r\n");
+            assertTrue("no HTTP response: " + text, text.startsWith("HTTP/1.1 ") && end > 0);
+            return new String[] {text.substring(9, 12), text.substring(end + 4)};
+        } finally {
+            socket.close();
+        }
     }
 
     // ---- helpers for the suite checks ---------------------------------------------------------

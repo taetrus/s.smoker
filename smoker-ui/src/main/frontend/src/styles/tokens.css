@@ -1,0 +1,30 @@
+/* Colors: the two sets of the mockup (docs/superpowers/specs/2026-11-29-wp-10-web-ui-mockup.html), values unchanged; --field-border is new (3:1 against the surface). */
+:root {
+  color-scheme: light dark;
+  --bg:#fafafa; --surface:#ffffff; --sunken:#f2f2f2; --border:#e4e4e4; --border-strong:#c9c9c9;
+  --text:#171717; --muted:#5f5f5f; --accent:#1d4ed8; --on-accent:#ffffff; --accent-tint:#dbe6ff;
+  --fail-bg:#fdeceb; --fail-fg:#a3210f; --fail-border:#efb3ab;
+  --warn-bg:#fdf1dc; --warn-fg:#7d4508; --warn-border:#e6c58a;
+  --idle-bg:#efefef; --idle-fg:#525252; --idle-border:#d6d6d6;
+  --pass-fg:#17703a; --field-border:#8a8a8a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#141414; --surface:#1c1c1c; --sunken:#242424; --border:#2e2e2e; --border-strong:#4a4a4a;
+    --text:#ededed; --muted:#a6a6a6; --accent:#8fb6ff; --on-accent:#0b1b3a; --accent-tint:#1f3566;
+    --fail-bg:#3a1613; --fail-fg:#ffb3a7; --fail-border:#7d3027;
+    --warn-bg:#382a0e; --warn-fg:#f3c57c; --warn-border:#6e5320;
+    --idle-bg:#262626; --idle-fg:#b8b8b8; --idle-border:#3d3d3d;
+    --pass-fg:#7fd69c; --field-border:#808080;
+  }
+}
+
+/* Scale (quality rule 8): type 12, 13, 14, 16, 20 px; space in steps of 4 px; radii 8, 6, 4 px. */
+:root {
+  --fs-12: 0.75rem; --fs-13: 0.8125rem; --fs-14: 0.875rem; --fs-16: 1rem; --fs-20: 1.25rem;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+  --radius-box: 8px; --radius-control: 6px; --radius-label: 4px;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --ease: 150ms ease-out;
+}

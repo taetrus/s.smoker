@@ -441,15 +441,18 @@ final class SuiteRunner {
     private int report() throws IOException {
         List<RunResult> verdicts = new ArrayList<RunResult>();
         List<String> keys = new ArrayList<String>();
+        List<String> dirs = new ArrayList<String>();
         SuiteResult sr = new SuiteResult();
         sr.applicationStarts = plan.applicationStarts();
         for (String n : names) {
             RunResult r = plan.verdict(n);
-            String dir = shared.containsKey(r) ? n + ".shared/" : n + "/";
+            String folder = shared.containsKey(r) ? n + ".shared" : n;
+            String dir = folder + "/";
             for (RunResult.StepResult s : r.steps) if (s.screenshot != null) s.screenshot = dir + s.screenshot;
             r.label = label;
             verdicts.add(r);
             keys.add(n);
+            dirs.add(Files.isDirectory(out.resolve(folder)) ? folder : null);
             sr.scenarios.add(entry(n, r, plan.attempts(n)));
         }
         if (plan.startupFailuresInSequence() >= 3 && plan.applicationStartEntry() != null) {
@@ -457,13 +460,14 @@ final class SuiteRunner {
             e.label = label;
             verdicts.add(e);
             keys.add(e.scenarioName);
+            dirs.add(null);
             sr.scenarios.add(entry(e.scenarioName, e, plan.startupFailuresInSequence()));
         }
         sr.commandErrors.addAll(commandErrors);
         JUnitXmlWriter.write(out.resolve("junit.xml"), verdicts);
         HtmlReportWriter.write(out.resolve("report.html"), verdicts);
         Json.write(out.resolve("suite-result.json"), sr);
-        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, verdicts));
+        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, dirs, verdicts));
         int failures = 0;
         for (RunResult r : verdicts) {
             System.out.println("== " + r.scenarioName);

@@ -1,0 +1,151 @@
+// The JSON shapes of the API (docs: .superpowers/sdd/.../api-shapes.md). The server omits null fields.
+
+export type Status = 'PASS' | 'FAIL' | 'HANG' | 'ERROR' | 'NO_GOLDEN'
+
+export type RunSummary = {
+  id: string
+  label?: string
+  startedAt: number
+  finishedAt: number
+  status: Status | 'NO_RESULT'
+  total: number
+  failed: number
+  firstFailed?: string // scenario key
+}
+
+export type SessionSummary = {
+  id: string
+  name: string
+  path: string
+  state: 'ok' | 'missing' | 'invalid'
+  error?: string
+  scenarioCount: number
+  noScenario?: boolean // true only when the suite file is right and names no scenario (a new session)
+  lastRun?: RunSummary
+}
+
+export type SessionDetail = {
+  summary: SessionSummary
+  session?: { name: string; suite: string; keepRuns: number; lintBaseline: string } // absent when not readable
+  suite?: unknown // the suite file as it is
+  basic: { app: string; workDir: string; log: string[]; failLevel: string }
+  runCommand: string
+  scenariosDir: string
+  withoutGolden: number
+  names: { unnamed: number; newCount: number }
+}
+
+export type ScenarioSummary = {
+  key: string
+  name: string
+  description?: string
+  steps: number
+  golden: boolean
+  lastStatus?: Status
+}
+
+export type ScenarioDetail = {
+  key: string
+  name: string
+  description?: string
+  file: string
+  startupTimeoutMs: number
+  quietMs: number
+  stepTimeoutMs: number
+  ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
+  steps: { id: string; name?: string; group?: string; action: string }[]
+}
+
+export type ScenarioStep = {
+  id: string
+  name?: string
+  action: string
+  changes: string[]
+  history: { runId: string; startedAt: number; status: Status | 'NONE' }[] // newest first, 20 maximum
+}
+
+// The fields of smoker.core.model.LintEntry.
+export type LintEntry = {
+  window?: string
+  runtimeClass?: string
+  declaringClass?: string
+  field?: string
+  type?: string
+  text?: string
+  label?: string
+  autoName?: string
+  proposedName?: string
+  source?: string
+}
+
+export type LintRow = LintEntry & { state: 'new' | 'baseline' | 'none' }
+
+export type Names = {
+  counts: {
+    unnamed: number
+    proposed: number
+    fromFields: number
+    fromText: number
+    fromLabels: number
+    autoNames: number
+  }
+  baseline: { present: boolean; results: number; inBaseline: number; newCount: number; notFound: number }
+  entries: LintRow[]
+}
+
+export type RunDetail = {
+  summary: RunSummary
+  javaVersion?: string
+  os?: string
+  locale?: string
+  timeZone?: string
+  lookAndFeel?: string
+  applicationStarts?: number
+  commandErrors: string[]
+  scenarios: {
+    key: string
+    name?: string
+    status: Status
+    note?: string
+    error?: string
+    warnings: string[]
+    dir?: string
+    steps: number
+    firstFailedStep?: { id: string; name?: string; differences: number; logHits: number }
+  }[]
+}
+
+export type RunScenario = {
+  key: string
+  name?: string
+  status: Status
+  note?: string
+  error?: string
+  warnings: string[]
+  hasDetails: boolean
+  steps: {
+    id: string
+    name?: string
+    group?: string
+    status: Status
+    durationMs: number
+    differences: number
+    logHits: number
+  }[]
+}
+
+export type RunStep = {
+  id: string
+  name?: string
+  group?: string
+  action?: string // absent when the present scenario file has no step with this id
+  status: Status
+  durationMs: number
+  differences: string[]
+  logHits: { timestamp: number; source: string; line?: string; text?: string }[]
+  error?: string
+  threadDump?: string
+  screenshot?: string // URL path of the file endpoint
+}
+
+export type ApiError = { error: string }

@@ -29,6 +29,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -617,5 +618,254 @@ public class MainTest {
         assertEquals(2, lint("--run", run.toString(), "--write-baseline"));
         assertTrue(err(), err().contains("--write-baseline needs a file"));
         assertFalse(Files.exists(Paths.get("true")));
+    }
+
+    @Test
+    public void sessionWithSuiteIsRefused() throws Exception {
+        for (String k : new String[] {"suite", "out", "scenarios"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("session", "x", "agent", "a.jar", k, "y")));
+            assertTrue(err(), err().contains("run: --session cannot be used with --" + k));
+        }
+    }
+
+    @Test
+    public void sessionWithoutFileGivesExitCode2() throws Exception {
+        assertEquals(2, Main.run(options("session", tmp.getRoot().toPath().toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("session: no session.json in "));
+    }
+
+    @Test
+    public void sessionWithUnknownOptionGivesExitCode2() throws Exception {
+        assertEquals(2, Main.run(options("session", "x", "agent", "a.jar", "log", "a.log")));
+        assertTrue(err(), err().contains("run: --log is not permitted with --session"));
+    }
+
+    @Test
+    public void sessionRunWithABrokenSuiteDeletesNoOldRun() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("broken-session");
+        Files.createDirectories(s.resolve("runs").resolve("20260101-000000"));
+        Files.createDirectories(s.resolve("runs").resolve("20260102-000000"));
+        SessionFile.write(s, "app", null, 1, null);
+        Files.write(s.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("suite:"));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260101-000000")));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260102-000000")));
+    }
+
+    // ---- WP-10: lint --session (R-51) ------------------------------------------------------------
+
+    private Path lintSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        Files.createDirectories(s.resolve("scenarios"));
+        SessionFile.write(s, "app", null, 20, null);
+        Files.write(s.resolve("suite.json"), "{\"scenarios\": [\"scenarios/walk.json\"]}".getBytes(StandardCharsets.UTF_8));
+        Json.write(s.resolve("scenarios/walk.json"), new RunResult());
+        LintFile f = new LintFile();
+        LintEntry e = new LintEntry();
+        e.window = "Orders";
+        e.runtimeClass = "p.OrdersPanel";
+        e.field = "saveButton";
+        e.type = "JButton";
+        e.proposedName = "orders.save";
+        e.source = "field";
+        f.lint.add(e);
+        Json.write(s.resolve("scenarios/walk.lint.json"), f);
+        return s;
+    }
+
+    @Test
+    public void lintSessionUsesTheBaselineOfTheSession() throws Exception {
+        Path s = lintSession();
+        assertEquals(0, lint("--session", s.toString(), "--write-baseline"));
+        assertTrue(Files.isRegularFile(s.resolve("lint-baseline.json")));
+        out.reset();
+        assertEquals(0, lint("--session", s.toString(), "--baseline"));
+        assertTrue(out(), out().contains("lint: 1 result(s), 1 in the baseline, 0 new, 0 baseline entries not found"));
+    }
+
+    @Test
+    public void lintSessionWithRunIsRefused() throws Exception {
+        Path s = lintSession();
+        assertEquals(2, lint("--session", s.toString(), "--run", s.toString()));
+        assertTrue(err(), err().contains("lint:"));
+    }
+
+    // ---- WP-10: ui (R-52) ------------------------------------------------------------------------
+
+    /** A refusal returns at once. A timeout makes a broken refusal fail: the real run would wait for ever. */
+    private int ui(String... kv) throws Exception {
+        final Map<String, String> o = options(kv);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            return pool.submit(new java.util.concurrent.Callable<Integer>() {
+                public Integer call() throws Exception {
+                    return UiCommand.run(o);
+                }
+            }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void uiWithUnknownOptionGivesExitCode2() throws Exception {
+        assertEquals(2, ui("no-open", "true", "log", "a.log"));
+        assertTrue(err(), err().contains("ui: unknown option --log"));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAPortThatIsNotANumberGivesExitCode2() throws Exception {
+        for (String p : new String[] {"abc", "-1", "65536", "true", "", "1.5", "99999999999"}) {
+            err.reset();
+            assertEquals(p, 2, ui("no-open", "true", "port", p));
+            assertTrue(p + err(), err().contains("ui: --port must be a number from 0 to 65535"));
+        }
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAMissingValueGivesExitCode2() throws Exception {
+        for (String k : new String[] {"home", "session", "agent"}) {
+            err.reset();
+            assertEquals(k, 2, ui("no-open", "true", k, "true"));
+            assertTrue(k + err(), err().contains("ui: --" + k + " needs a value"));
+        }
+    }
+
+    @Test
+    public void uiWithAnAgentThatIsNotAFileGivesExitCode2() throws Exception {
+        Path missing = tmp.getRoot().toPath().resolve("no-agent.jar");
+        assertEquals(2, ui("no-open", "true", "home", tmp.getRoot().toPath().toString(), "agent", missing.toString()));
+        assertTrue(err(), err().contains("ui: --agent is not a file: " + missing));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithASessionFolderWithoutSessionJsonGivesExitCode2() throws Exception {
+        assertEquals(2, ui("no-open", "true", "home", tmp.newFolder("h").toString(), "session", tmp.newFolder("s").toString()));
+        assertTrue(err(), err().contains("session: no session.json in "));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAHomeThatCannotBeWrittenGivesExitCode2() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        SessionFile.write(s, "demo", null, 5, null);
+        Path home = file("home-is-a-file", "x");
+        assertEquals(2, ui("no-open", "true", "home", home.toString(), "session", s.toString()));
+        // The text depends on the system: a read error below a file, or a failed write.
+        assertTrue(err(), err().startsWith("ui: "));
+        assertFalse(err(), err().contains("\tat "));
+        assertEquals("", out());
+    }
+
+    @Test
+    public void uiWithAnUnreadableSessionListGivesExitCode2AndKeepsTheFile() throws Exception {
+        Path home = tmp.newFolder("unreadable-home").toPath();
+        Path f = home.resolve("sessions.json");
+        Files.write(f, "{\"version\":1,\"sessions\":[]}".getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(f.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(f, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(f));
+        try {
+            assertEquals(2, ui("no-open", "true", "home", home.toString()));
+            assertTrue(err(), err().startsWith("ui: The session list cannot be read: sessions.json ("));
+            assertFalse(err(), err().contains("\tat "));
+            assertEquals("", out());
+        } finally {
+            Files.setPosixFilePermissions(f, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        }
+        assertFalse(Files.exists(home.resolve("sessions.json.damaged")));
+    }
+
+    @Test
+    public void uiWithAHomeFolderWithoutPermissionGivesExitCode2() throws Exception {
+        Path home = tmp.newFolder("noaccess-home").toPath();
+        Files.write(home.resolve("sessions.json"), "{\"version\":1,\"sessions\":[]}".getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(home.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Files.setPosixFilePermissions(home, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        org.junit.Assume.assumeFalse("permissions are ignored", Files.isReadable(home) || Files.isExecutable(home));
+        try {
+            assertEquals(2, ui("no-open", "true", "home", home.toString()));
+            assertTrue(err(), err().startsWith("ui: The session list cannot be read: sessions.json ("));
+            assertEquals("", out());
+        } finally {
+            Files.setPosixFilePermissions(home, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+    }
+
+    @Test
+    public void uiWithAPortInUseGivesExitCode2() throws Exception {
+        java.net.ServerSocket taken = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
+        try {
+            int port = taken.getLocalPort();
+            assertEquals(2, ui("no-open", "true", "home", tmp.newFolder("h").toString(), "port", String.valueOf(port)));
+            assertTrue(err(), err().contains("ui: port " + port + " is in use; give --port"));
+            assertEquals("", out());
+        } finally {
+            taken.close();
+        }
+    }
+
+    @Test
+    public void uiPrintsTheAddressLineFirstAndServesTheListWithTheSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session");
+        SessionFile.write(s, "P2 Product", null, 5, null);
+        Path home = tmp.newFolder("h").toPath();
+        UiCommand.Started st = UiCommand.start(options("no-open", "true", "home", home.toString(), "port", "0",
+                "session", s.toString()));
+        try {
+            assertNotNull(st);
+            assertEquals("ui: http://127.0.0.1:" + st.port + "/\n", out().replace("\r\n", "\n"));
+            assertEquals(err(), "", err());
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL("http://127.0.0.1:" + st.port + "/api/v1/sessions").openConnection();
+            assertEquals(200, c.getResponseCode());
+            java.io.InputStream in = c.getInputStream();
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+            assertTrue(body.toString("UTF-8"), body.toString("UTF-8").contains("p2-product"));
+        } finally {
+            if (st != null) st.server.stop();
+        }
+    }
+
+    @Test
+    public void uiWithADamagedSessionListPrintsTheMessageOnStderrBeforeTheAddress() throws Exception {
+        Path home = tmp.newFolder("h").toPath();
+        Files.write(home.resolve("sessions.json"), "not json".getBytes(StandardCharsets.UTF_8));
+        UiCommand.Started st = UiCommand.start(options("no-open", "true", "home", home.toString(), "port", "0"));
+        try {
+            assertNotNull(st);
+            assertTrue(err(), err().contains("ui: sessions.json was not readable"));
+            assertTrue(out(), out().startsWith("ui: http://127.0.0.1:"));
+        } finally {
+            if (st != null) st.server.stop();
+        }
+    }
+
+    @Test
+    public void uiTellsThatADamagedListWasMovedAlsoWhenTheSessionIsWrong() throws Exception {
+        Path home = tmp.newFolder("h").toPath();
+        Files.write(home.resolve("sessions.json"), "not json".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, ui("no-open", "true", "home", home.toString(), "session", tmp.newFolder("s").toString()));
+        assertTrue(err(), err().contains("ui: sessions.json was not readable"));
+        assertTrue(err(), err().contains("session: no session.json in "));
+        assertTrue(err(), err().indexOf("sessions.json was not readable") < err().indexOf("session: no session.json"));
+    }
+
+    @Test
+    public void uiWithAPathThatIsNotValidGivesExitCode2() throws Exception {
+        Path ok = tmp.newFolder("h").toPath();
+        for (String k : new String[] {"agent", "home", "session"}) {
+            err.reset();
+            assertEquals(k, 2, ui("no-open", "true", "home", ok.toString(), k, "a\u0000b"));
+            assertTrue(k + err(), err().contains("ui: --" + k + " is not a valid path"));
+            assertFalse(err(), err().contains("Exception"));
+        }
     }
 }
