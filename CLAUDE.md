@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-28, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-29, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -99,10 +99,11 @@ after every change to `smoker-agent` or `smoker-core`.
 - WP-10 (web UI, part 1: sessions and data views, R-50 to R-53) is code complete. The final review and three fix rounds are done.
   Merged to `master` in PR #29 (commit 61160c5, 2026-11-30).
   WP-10 is complete. The check on `p2.product` is done (2026-11-30, commit 61160c5, JRE 8): `docs/wp-10-windows-report.md`.
-  U-1 to U-5, U-8 and U-9 pass. U-6 passes with finding F-27, U-7 with a difference. U-10 (OneDrive) is not tested. The owner looked at the pages: they look right.
+  U-1 to U-5, U-8 and U-9 pass. U-6 passes with finding F-27, U-7 with a difference. U-10 (OneDrive) is out of scope: the owner does not use OneDrive (2026-11-30). The owner looked at the pages: they look right.
   Follow-ups, done: F-27 (a screenshot showed the windows in front of the application; PR #32, commit e197944, see below);
   a card of a damaged `session.json` keeps the name and the last run; runs of the same minute show seconds on `Runs` and `History` (both PR #33, merged 2026-11-30, commit 1fcf6d1).
-  A card of a missing folder still shows the id: `sessions.json` has no name. The Overview of a damaged session still shows `No scenario yet`.
+  A card of a missing folder still shows the id: `sessions.json` has no name. The Overview of a damaged session says `Not known: the session files are damaged.` (Scenarios and Names) when the scenario list gives no file.
+  The page `Scenarios` of a session with a damaged suite shows the error, not `No scenario yet`. A damaged `session.json` gave an alert there before too (from the code).
   Tests after the follow-ups, macOS, default and `-Plocale-tr`: `smoker-core` 128, `smoker-agent` 421 (7 skipped), `smoker-cli` 430 (3 skipped), `smoker-ui` 264, IT 22.
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
   README sections: "Session folder", "Web UI", "Lint of a session".
@@ -139,7 +140,7 @@ after every change to `smoker-agent` or `smoker-core`.
   The skipped CLI tests need POSIX permissions, so a locked `sessions.json` on Windows is not tested. The junction tests of `runs/` passed.
   The first run (46350569383, commit ebfbcbe) failed in one test, `UiServerTest.aClientThatDisconnectsPrintsNoStackTrace`.
   The test aborted before the server read the request. Now it aborts after that, and the test passes.
-- Not tested: on Windows OneDrive folders and file locks. Linux, a build behind Nexus, a remote desktop.
+- Not tested: on Windows file locks. Linux, a build behind Nexus, a remote desktop.
 - Not tested: the GitLab image `maven:3.9-eclipse-temurin-21`, the application of a product with the simulator, and the links in browsers other than Chromium.
 - Not tested: a screen reader, touch, and keyboard use beyond the audit (Tab, arrow keys, Home, End).
 - Not tested: TypeScript 7 against earlier versions, and the layout of the Nexus proxy for Node.js and for `npm ci`.
@@ -157,8 +158,12 @@ after every change to `smoker-agent` or `smoker-core`.
   (JRE 8, run 46482313823). F-28 (PR #34, merged 2026-11-30, commit f4cbacb): a check that an earlier event queued recorded the end of the edit without the Enter key.
   Two new tests in `RecorderCellEditTest` reproduce the lost step; they fail on the old recorder. `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-agent` 423 (7 skipped), the other counts as before.
   Windows CI on PR #34 (run 46489967667): three jobs pass, `smoker-agent` 423, `smoker-cli` 430 (15 skipped), 22 IT. Which event came before Enter on the runner is not known.
-  Open: the cause of the failure in `RecorderStepsTest`. If it recurs, keep the reports of the job.
-  Open: the same kind of race can put `SET_CELL` after the step of a fast click that ends the edit (from the code, not reproduced).
+  `RecorderStepsTest`: the ping in `Quiescence.edtResponds` caught the interrupt of `close()` and did not keep it, so the snapshot thread
+  waited until `stepTimeoutMs`. Now it keeps the interrupt. A new test with a busy EDT reproduces the fault. That this was the event on the runner is
+  probable, not known.
+  F-29: an event of the edit, or Enter, directly before a fast click put `SET_CELL` after the step of the click. Now `SET_CELL` (and the `KEY` step) comes
+  before it. Two new tests in `RecorderCellEditTest` fail on the old recorder.
+  `mvn -B verify` and `-Plocale-tr` on macOS after these fixes: `smoker-core` 128, `smoker-agent` 426 (7 skipped), `smoker-cli` 430 (3 skipped), `smoker-ui` 268, IT 22.
 - Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
 
 ## State on 2026-11-25 (WP-07)

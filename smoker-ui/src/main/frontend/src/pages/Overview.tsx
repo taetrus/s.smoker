@@ -29,6 +29,8 @@ export function OverviewPage() {
   const { summary, runCommand, withoutGolden, names } = useSession()
   const run = summary.lastRun
   const count = summary.scenarioCount
+  // The server counts 0 when it cannot read the scenario list of a damaged session.
+  const unknown = summary.state === 'invalid' && !summary.noScenario && count === 0
 
   if (summary.state === 'missing') {
     return (
@@ -76,7 +78,9 @@ export function OverviewPage() {
           )}
         </Block>
         <Block id="block-scenarios" title="Scenarios" link={to(paths.scenarios(summary.id), 'Open scenarios')}>
-          {count === 0 ? (
+          {unknown ? (
+            <p>Not known: the session files are damaged.</p>
+          ) : count === 0 ? (
             <p>No scenario yet</p>
           ) : (
             <p>
@@ -88,7 +92,9 @@ export function OverviewPage() {
         </Block>
         <Block id="block-names" title="Names" link={to(paths.names(summary.id), 'Open names')}>
           <p>
-            {names.unnamed > 0
+            {unknown
+              ? 'Not known: the session files are damaged.'
+              : names.unnamed > 0
               ? `${names.unnamed} without a name${names.newCount > 0 ? `, ${names.newCount} new since the baseline` : ''}`
               : 'No component without a name found.'}
           </p>

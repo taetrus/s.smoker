@@ -56,6 +56,7 @@ final class Quiescence {
                 try {
                     lock.wait(Math.max(1, end - System.currentTimeMillis()));
                 } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();   // await() ends at its next sleep, not at its time limit
                     return false;
                 }
             }

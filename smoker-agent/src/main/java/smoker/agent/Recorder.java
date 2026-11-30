@@ -93,6 +93,8 @@ final class Recorder implements AWTEventListener {
     private final CellEditTracker cells = new CellEditTracker();
     /** The Enter or Tab key of the running edit, until its own check ran: an earlier check can find the end first (F-28). */
     private EndKey pendingEndKey;
+    /** The first step of an input that came after or with the end of an edit, until its own check ran (F-29). */
+    private Step stepOfEndInput;
     /** Spinners with a custom editor that got the status text already (spec 6.5). EDT only. */
     private final Set<JSpinner> spinnersSaid = Collections.newSetFromMap(new WeakHashMap<JSpinner, Boolean>());
 
@@ -368,7 +370,8 @@ final class Recorder implements AWTEventListener {
 
         // An event of a cell edit records no other step; the edit gives one SET_CELL at its end (spec 6.4).
         final boolean cellEdit = cells.event(event, src);
-        final int stepsBefore = scenario.steps.size();
+        int stepsBefore = scenario.steps.size();
+        final Step[] own = new Step[1];   // the first step that this event adds
         final EndKey endKey = cellEdit ? EndKey.of(event, src) : null;
         if (id == MouseEvent.MOUSE_PRESSED && editing != null && !SwingUtilities.isDescendingFrom(src, editing)) {
             // A target that takes no focus (menu item, toolbar button) gives the field no FOCUS_LOST.
@@ -379,7 +382,8 @@ final class Recorder implements AWTEventListener {
             // First input of the next step: the component has not processed it yet (F-21).
             takePendingSnapshots(id == FocusEvent.FOCUS_GAINED);
         }
-        if (cells.active()) {
+        boolean watched = cells.active();
+        if (watched) {
             if (endKey != null) pendingEndKey = endKey;
             // The table processes the event after this listener: read the end of the edit in a later EDT task.
             SwingUtilities.invokeLater(new Runnable() {
@@ -387,7 +391,8 @@ final class Recorder implements AWTEventListener {
                 public void run() {
                     EndKey key = endKey != null ? endKey : pendingEndKey;
                     if (pendingEndKey == endKey) pendingEndKey = null;
-                    endOfCellEdit(!cellEdit && key == null, stepsBefore, key);
+                    endOfCellEdit(key);
+                    if (stepOfEndInput == own[0]) stepOfEndInput = null;
                 }
             });
         }
@@ -398,6 +403,10 @@ final class Recorder implements AWTEventListener {
             onKey((KeyEvent) event, src);
         } else if (event instanceof MouseEvent) {
             onMouse((MouseEvent) event, src);
+        }
+        if (watched && scenario.steps.size() > stepsBefore) {
+            own[0] = scenario.steps.get(stepsBefore);
+            if (stepOfEndInput == null) stepOfEndInput = own[0];
         }
     }
 
@@ -434,11 +443,12 @@ final class Recorder implements AWTEventListener {
      * <p>Enter or Tab of the edit that moved the selection of the table comes after SET_CELL as a KEY step with the
      * normal snapshot, so that the replay moves the selection too.
      *
-     * @param byOtherInput the event that ended the edit is not part of the edit, for example the press on a button
-     * @param stepsBefore  the number of steps before that event
-     * @param endKey       the Enter or Tab key of the edit, or null
+     * <p>An earlier event of the same EDT task can find the end first (F-28, F-29), so the place comes from
+     * {@link #stepOfEndInput} and not from the event of this check.
+     *
+     * @param endKey the Enter or Tab key of the edit, or null
      */
-    private void endOfCellEdit(boolean byOtherInput, int stepsBefore, EndKey endKey) {
+    private void endOfCellEdit(EndKey endKey) {
         if (!recording) return;   // start() drops an edit that ended during the pause
         CellEditTracker.Edit e = cells.check();
         if (e == null) return;
@@ -447,13 +457,21 @@ final class Recorder implements AWTEventListener {
             return;
         }
         Step s = newStep(Action.setCell(Locators.resolve(e.table), e.row, e.column, e.value));
-        int at = byOtherInput && stepsBefore < scenario.steps.size() ? stepsBefore : scenario.steps.size();
+        int at = stepOfEndInput == null ? -1 : scenario.steps.indexOf(stepOfEndInput);
+        boolean last = at < 0;
+        if (last) at = scenario.steps.size();
+        addWithoutGolden(at, s);
+        if (endKey == null || endKey.table != e.table || !endKey.moved()) return;
+        if (last) add(endKey.key);
+        else addWithoutGolden(at + 1, newStep(endKey.key));   // a later input acted already: its state is gone
+    }
+
+    private void addWithoutGolden(int at, Step s) {
         scenario.steps.add(at, s);
         synchronized (snapshots) {
             goldenRemoved.add(s.id);
         }
         if (listener != null) listener.stepAdded(s);
-        if (endKey != null && endKey.table == e.table && endKey.moved()) add(endKey.key);
     }
 
     /** An Enter or Tab key of a cell edit, and the lead cell of its table before the table processed the key. */

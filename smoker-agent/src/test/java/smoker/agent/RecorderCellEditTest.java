@@ -274,6 +274,78 @@ public class RecorderCellEditTest {
     }
 
     /**
+     * F-29: a key of the edit and the release on a button whose action stops the edit, in one EDT task. The check of
+     * the key runs after the CLICK step came. SET_CELL goes directly before the CLICK.
+     */
+    @Test
+    public void aKeyDirectlyBeforeAFastClickKeepsSetCellBeforeTheClick() throws Exception {
+        stopTheEditInTheButtonAction();
+        clickCell(0, QTY, 1);
+        startEdit(0, QTY);
+        type("5");
+        dispatch(mouse(ok, MouseEvent.MOUSE_PRESSED, new Point(5, 5), 1));
+        flush();
+        assertTrue("the press did not end the edit", isEditing());
+        final Component ed = editor();
+        onEdt(new Runnable() {
+            public void run() {
+                ed.dispatchEvent(key(ed, KeyEvent.VK_SHIFT, KeyEvent.CHAR_UNDEFINED));
+                ok.dispatchEvent(mouse(ok, MouseEvent.MOUSE_RELEASED, new Point(5, 5), 1));
+            }
+        });
+        flush();
+        assertFalse("the action stopped the edit", isEditing());
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 3, steps.size());
+        assertSetCell(steps.get(1).action, 0, "Qty", "5");
+        assertEquals(describe(steps), Action.Type.CLICK, steps.get(2).action.type);
+        assertNoGolden(steps.get(1));
+    }
+
+    /** F-29: Enter ends the edit, and a fast click follows in the same EDT task: SET_CELL, KEY, CLICK. */
+    @Test
+    public void enterDirectlyBeforeAFastClickKeepsTheOrder() throws Exception {
+        clickCell(1, NAME, 1);
+        onEdt(new Runnable() {
+            public void run() {
+                table.editCellAt(1, NAME);
+            }
+        });
+        dispatch(key(table, KeyEvent.VK_A, 'A'));
+        dispatch(mouse(ok, MouseEvent.MOUSE_PRESSED, new Point(5, 5), 1));
+        flush();
+        assertTrue("the press did not end the edit", isEditing());
+        onEdt(new Runnable() {
+            public void run() {
+                ((JTextComponent) table.getEditorComponent()).setText("Ana");
+                table.dispatchEvent(key(table, KeyEvent.VK_ENTER, '\n'));
+                ok.dispatchEvent(mouse(ok, MouseEvent.MOUSE_RELEASED, new Point(5, 5), 1));
+            }
+        });
+        flush();
+        assertFalse("ENTER stopped the edit", isEditing());
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 4, steps.size());
+        assertSetCell(steps.get(1).action, 1, "Name", "Ana");
+        assertEquals(describe(steps), Action.Type.KEY, steps.get(2).action.type);
+        assertEquals(describe(steps), Action.Type.CLICK, steps.get(3).action.type);
+        assertNoGolden(steps.get(1));
+        assertNoGolden(steps.get(2));   // the click came before the recorder could take it
+    }
+
+    private void stopTheEditInTheButtonAction() throws Exception {
+        onEdt(new Runnable() {
+            public void run() {
+                ok.addActionListener(new ActionListener() {
+                    public void actionPerformed(ActionEvent e) {
+                        if (table.isEditing()) table.getCellEditor().stopCellEditing();
+                    }
+                });
+            }
+        });
+    }
+
+    /**
      * Fix round 1, Important 1: with terminateEditOnFocusLost, the focus change of the press stops the edit. The
      * FOCUS_LOST of the editor and the FOCUS_GAINED of the button come one after the other; the stop is in the
      * FOCUS_GAINED handling. Ruling 7: SET_CELL has no golden and the mark "golden removed"; the CLICK golden shows

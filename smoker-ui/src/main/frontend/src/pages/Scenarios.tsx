@@ -1,5 +1,6 @@
-import { useLoaderData } from 'react-router'
+import { Link, useLoaderData } from 'react-router'
 import { CopyText } from '../components/CopyText.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
@@ -17,7 +18,15 @@ export function ScenariosPage() {
   const { summary, scenariosDir } = useSession()
   return (
     <Page title="Scenarios">
-      {scenarios.length === 0 ? (
+      {scenarios.length === 0 && summary.state === 'invalid' && !summary.noScenario ? (
+        <div className="alert" role="alert">
+          <Icon name="alert" />
+          <span>{summary.error ?? 'The session files are not valid.'}</span>
+          <Link className="btn btn--plain" to={paths.settings(summary.id)}>
+            Open settings
+          </Link>
+        </div>
+      ) : scenarios.length === 0 ? (
         <PageState.Empty title="No scenario yet" action={<CopyText text={scenariosDir} label="Copy path" />}>
           This is the folder of the scenarios.{' '}
           {shellSafe(inFolder(scenariosDir, '<name>.json')) ? (

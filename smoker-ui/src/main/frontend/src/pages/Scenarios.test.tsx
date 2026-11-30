@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { detail, json, mockApi, open } from '../test-utils.tsx'
+import { detail, json, mockApi, open, summary } from '../test-utils.tsx'
 import type { ScenarioSummary } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -94,4 +94,19 @@ test.each(['a\u201cb', 'a!b'])('aFolderWithTheCharacter %j has no record command
   open('/sessions/s/scenarios')
   await screen.findByText('No scenario yet')
   expect(screen.queryByText(/record --scenario/)).toBeNull()
+})
+
+test('aDamagedSuiteShowsTheErrorAndNoRecordHint', async () => {
+  const error = 'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF'
+  scenarios([], detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error }) }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  expect(screen.getByRole('link', { name: 'Open settings' })).toHaveAttribute('href', '/sessions/s/settings')
+  expect(screen.queryByText('No scenario yet')).toBeNull()
+  expect(screen.queryByText(/record --scenario/)).toBeNull()
+})
+
+test('aNewEmptySessionStillShowsTheRecordHint', async () => {
+  scenarios([], detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }) }))
+  expect(await screen.findByText('No scenario yet')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
 })

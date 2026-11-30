@@ -87,6 +87,25 @@ test.each([
   expect(document.querySelector('.hint')).toBeNull()
 })
 
+test('aDamagedSessionSaysThatScenariosAndNamesAreNotKnown', async () => {
+  const error = "session: unknown field 'extra'"
+  overview(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error, lastRun: failedRun }), session: undefined, suite: undefined, withoutGolden: 0, names: { unnamed: 0, newCount: 0 } }))
+  await screen.findByRole('heading', { name: 'Overview' })
+  const blocks = Array.from(document.querySelectorAll<HTMLElement>('section.block'))
+  expect(blocks[0]).toHaveTextContent('1 of 12 scenarios failed')
+  expect(blocks[1]).toHaveTextContent('Not known: the session files are damaged.')
+  expect(blocks[2]).toHaveTextContent('Not known: the session files are damaged.')
+  expect(screen.queryByText('No scenario yet')).toBeNull()
+  expect(screen.queryByText('No component without a name found.')).toBeNull()
+})
+
+test('aDamagedSessionWithAReadableListShowsTheCount', async () => {
+  overview(detail({ summary: summary({ state: 'invalid', scenarioCount: 2, error: 'suite: scenario file not found: gone.json' }), withoutGolden: 0 }))
+  await screen.findByRole('heading', { name: 'Overview' })
+  expect(screen.getByText('2 scenarios. Each has a golden.')).toBeInTheDocument()
+  expect(screen.queryByText(/Not known/)).toBeNull()
+})
+
 test('aCommandThatAShellCouldChangeIsNotShownAndHasNoCopyButton', async () => {
   overview(detail({ runCommand: '' }))
   await screen.findByRole('heading', { name: 'Overview' })
