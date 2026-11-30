@@ -101,7 +101,7 @@ after every change to `smoker-agent` or `smoker-core`.
   WP-10 is complete. The check on `p2.product` is done (2026-11-30, commit 61160c5, JRE 8): `docs/wp-10-windows-report.md`.
   U-1 to U-5, U-8 and U-9 pass. U-6 passes with finding F-27, U-7 with a difference. U-10 (OneDrive) is not tested. The owner looked at the pages: they look right.
   Follow-ups, done: F-27 (a screenshot showed the windows in front of the application; PR #32, commit e197944, see below);
-  a card of a damaged `session.json` keeps the name and the last run; runs of the same minute show seconds on `Runs` and `History`.
+  a card of a damaged `session.json` keeps the name and the last run; runs of the same minute show seconds on `Runs` and `History` (both PR #33, merged 2026-11-30, commit 1fcf6d1).
   A card of a missing folder still shows the id: `sessions.json` has no name. The Overview of a damaged session still shows `No scenario yet`.
   Tests after the follow-ups, macOS, default and `-Plocale-tr`: `smoker-core` 128, `smoker-agent` 421 (7 skipped), `smoker-cli` 430 (3 skipped), `smoker-ui` 264, IT 22.
 - Built: `session.json`, `run --session`, `lint --session`, the `dir` field of `job-result.json`, the `ui` command, and the module `smoker-ui` (12 routes).
@@ -154,8 +154,9 @@ after every change to `smoker-agent` or `smoker-core`.
 - Tests on GitHub-hosted Windows with JRE 8 (default and `-Plocale-tr`): 124 in `smoker-core`, 417 in `smoker-agent`, 152 in `smoker-cli`, 21 IT. `RecorderToolbarFocusTest` runs on Windows only.
 - On commit 7afbfa8 the hosted `locale-tr` build (JDK 21) failed once in `RecorderCellEditTest.enterEndsTheEditAndMovesDown`
   and `RecorderStepsTest.closeEndsTheSnapshotThreadOfAPendingStep`, and passed when rerun. The first test failed again on 2026-11-30
-  (JRE 8, run 46482313823). F-28 (branch `f-28-enter-key`): a check that an earlier event queued recorded the end of the edit without the Enter key.
-  Two new tests in `RecorderCellEditTest` reproduce the lost step; they fail on the old recorder. `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-agent` 423 (7 skipped), the other counts as before. Which event came before Enter on the runner is not known.
+  (JRE 8, run 46482313823). F-28 (PR #34, merged 2026-11-30, commit f4cbacb): a check that an earlier event queued recorded the end of the edit without the Enter key.
+  Two new tests in `RecorderCellEditTest` reproduce the lost step; they fail on the old recorder. `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-agent` 423 (7 skipped), the other counts as before.
+  Windows CI on PR #34 (run 46489967667): three jobs pass, `smoker-agent` 423, `smoker-cli` 430 (15 skipped), 22 IT. Which event came before Enter on the runner is not known.
   Open: the cause of the failure in `RecorderStepsTest`. If it recurs, keep the reports of the job.
   Open: the same kind of race can put `SET_CELL` after the step of a fast click that ends the edit (from the code, not reproduced).
 - Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
