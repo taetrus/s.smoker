@@ -129,7 +129,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so).
   Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
-- F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected on the branch `fix-f30-junit-scenario-error`.
+- F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected (PR #38).
   Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
 - Not tested: the web UI in a browser on Windows, Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
 

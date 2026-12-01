@@ -299,7 +299,7 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 State (2026-12-01): items 1 to 7 are done and merged to `master` (PR #37, commit e1b7c95). WP-11 is code complete. WP-11 is not complete: the owner has not done the check.
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
 Known and accepted: the live page counts the steps of the scenario, and the finished run counts also the startup entry (so `wait1` shows 2 steps live and 3 steps after the end).
-A scenario that did not run shows its key in the result, not its name. F-30 is corrected on the branch `fix-f30-junit-scenario-error`.
+A scenario that did not run shows its key in the result, not its name. F-30 is corrected (PR #38).
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass. An Impeccable audit of the changed pages gives no P0 and no P1 finding.
 On the Windows PC with `p2.product`, the owner clicks `Run`, sees the progress on the second screen, and stops a run (`docs/wp-11-windows-check.md`).
