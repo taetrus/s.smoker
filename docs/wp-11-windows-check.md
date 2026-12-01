@@ -5,7 +5,7 @@ You start a run from the web UI, watch it on the second screen, stop it, and sta
 Then you write the test report `docs/wp-11-windows-report.md`.
 
 WP-11 is code complete only after the three jobs of the Windows workflow pass. WP-11 is complete only after this check passes.
-The commits of WP-11 are local on the branch `wp-11-run-from-ui` until someone pushes it. Push the branch before you do step 1.
+The branch `wp-11-run-from-ui` is pushed (PR #37).
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
 Not tested before this check: Windows (the child process, the lock, the stream, the stop), Ctrl+C in a terminal with a run in progress.
 
@@ -24,7 +24,7 @@ Not tested before this check: Windows (the child process, the lock, the stream, 
 | V-9 | After a new start of `ui` with `--no-open`, a tab with the old token shows the token state when you reload it before you open the new link. | step 11 |
 | V-10 | At the end, no application JVM stays and no process has a `run.lock` open. | step 12 |
 | V-11 | No `app-output*.log` of the runs has a line `cannot write result` or `cannot write progress`. | step 12 |
-| V-12 | Optional, with a JDK 21: the log tail of a run without a result shows a path or a text with a Turkish letter without damage. | step 13 |
+| V-12 | Optional, with a JDK 21: the log tail of a run without a result shows a letter outside ASCII (`ü`) without damage. | step 13 |
 
 ## Windows and variables
 
@@ -189,16 +189,39 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
        ```
        Expected: no line. Write each line that shows, with the file name.
 13. Optional (V-12). Do this step only when the PC has a JDK 21. Write "not done" in the report when it has none.
-    1. In window B, set the path of the JDK 21 `java.exe`, for example `$Java21 = 'C:\Program Files\Java\jdk-21\bin\java.exe'`, and check `& $Java21 -version`.
-    2. In window A, start `ui` with it, with the port of step 4:
+    The log tail shows only for a run without `job-result.json`. `Stop run` and a wrong `app` both write that file. So this step ends the child process of `ui` by force.
+    1. In window B, set the path of the JDK 21 `java.exe`, for example `$Java21 = 'C:\Program Files\Java\jdk-21\bin\java.exe'`. Write the output of these commands:
+       ```powershell
+       & $Java21 -version
+       & $Java21 -XshowSettings:properties -version 2>&1 | Select-String 'native.encoding', 'file.encoding'
+       ```
+    2. In window B, make a copy of the suite file and open the file. Put `-Dwp11=ü` and a space after `{agent} ` in the value of `app`. Save the file as UTF-8 without a BOM:
+       ```powershell
+       Copy-Item $Session\suite.json C:\smoke\wp11\suite.json.bak
+       notepad $Session\suite.json
+       ```
+       If `app` has no `{agent}`, put the argument directly after the path of `java.exe`. If `native.encoding` is `Cp1254`, use `-Dwp11=üş`. Cp1252 has no `ş` and no `ı`.
+    3. In window A, start `ui` with the JDK 21, with the port of step 4:
        ```powershell
        & '<path of the JDK 21 java.exe>' -jar C:\tools\smoker-cli.jar ui --no-open --port <port of step 4> --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
        ```
-    3. In the browser, open the new link. Click `Overview`, then `Run`, and click `Stop run` at once, so that a run ends without a result when you can.
-       Otherwise start a run whose child fails with a text that has a Turkish letter in a path or a message. For example, set `app` of the session to a file name with the letters `ş` or `ı` that does not exist, and click `Run`.
-    4. Open the run in `Runs`. Expected: the log tail shows the letters of the path or the text without the replacement sign. Write what shows.
-       Expected from the design (not tested): the server decodes the log in `native.encoding`, which is Cp1254 or Cp1252 on a Windows PC, so the letters show right.
-    5. In window A, press Ctrl+C. Put `app` of the session back if you changed it.
+    4. In the browser, open the new link. Click `Overview`, then `Run`. Wait until the row `walk` shows `Running`.
+    5. In window B, end the child process of `ui` by force:
+       ```powershell
+       $child = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*smoker.cli.Main run --session*' })
+       $child | Select-Object ProcessId, CommandLine
+       $child | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+       ```
+       Expected: one line. The application ends by itself. Write how long it took.
+    6. In the browser, look at the page of the run. Expected: the title `No result`, and a log tail with a line that starts with `$` and has `-Dwp11=ü` (or `-Dwp11=üş`), without a replacement sign (`�`) and without `?` in its place.
+    7. In window A, press Ctrl+C. In window B, put the suite file back:
+       ```powershell
+       Copy-Item C:\smoke\wp11\suite.json.bak $Session\suite.json -Force
+       ```
+    8. Do steps 12.2 to 12.4 again.
+
+    Tested on macOS (2026-12-01, JDK 21, the demo, `native.encoding` `ISO8859-9`): after a kill of the child, the server gave the run `NO_RESULT` and the log tail with `wp11=üş`. The log file had the letters in ISO 8859-9, not in UTF-8. The demo ended within about 5 s of the kill.
+    Not tested: this step on Windows, and the text in the browser.
 14. Write `docs/wp-11-windows-report.md`. Use the structure of `docs/wp-10-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
