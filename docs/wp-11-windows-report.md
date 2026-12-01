@@ -50,7 +50,7 @@ Not tested: a `Stop run` from a new `ui` on a run that `ui` left behind, the sam
 
 ## Runs of the owner
 
-Date: 2026-12-01, 18:38 to 18:41. Session `C:\smoke\wp11\session`, `ui` on the JDK 25, a visible browser in dark mode. The owner said that `Run` and `Stop run` worked.
+Date: 2026-12-01, 18:38 to 18:41. Session `C:\smoke\wp11\session`, `ui` on the JDK 25, a visible browser in dark mode. The owner said that `Run` and `Stop run` worked, and that the row of the live page changed by itself.
 The run folders show these results:
 
 | Run | Result |
