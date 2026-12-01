@@ -373,7 +373,7 @@ The last status of a scenario and the history of a step in the UI do not count a
 Tested (macOS): `SuiteRunnerTest`, `SuitePlanTest` and `MainTest` with a child process in place of the application (all rows, the limits, the exit codes, the progress file);
 `SessionDataTest` and `SessionDataRunsTest`; and by hand `run --session` with the demo application and the agent: a stop in a `WAIT_FOR` step and a stop during the application start
 (exit code 1, the application ended after less than 1 s), and a stop of an application without the agent (force after 40 s).
-Not tested: a stop on Windows, and a stop of a product application.
+The stop through the server and the CLI also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8, `SelfTestIT` with the demo). Not tested: a stop of a product application.
 
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
@@ -390,7 +390,7 @@ a check in the same JVM does not release the lock (a test with a child process; 
 `--run-id` checks.
 Tested (macOS, `MainTest`): the lock is held while `prune` runs (a child process sees it) and is free after the call; an interrupted run (`InterruptedException`) releases the lock,
 keeps old runs and keeps a folder that has more than the lock file; a run without `job-result.json` deletes no old run; the reset scenario name is reserved too.
-Not tested: the lock on Windows (the Windows CI has not run it yet), and a lock on a network drive.
+The lock tests also pass on GitHub-hosted Windows (2026-12-01). Not tested: a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI
@@ -512,7 +512,7 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   a start gives 201 and the folder `runs/<id>/`; a second start at once gives 409 `run: a run is in progress`; the result has the statuses that `run --session` gives for the same session (NO_GOLDEN);
   `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
-  Not tested: Windows, Ctrl+C in a terminal with a run in progress.
+  The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Not tested: a product application on Windows, Ctrl+C in a terminal with a run in progress.
 
 #### Live state of a run
 
@@ -536,7 +536,7 @@ A run folder that does not exist gives 404. The protection rules apply before th
 - Tested (macOS, `UiStreamsTest`, `UiServerTest` on JDK 8, 21 and 27): the events, the limit of 16, a source that throws, a client that went away, a client that does not read (with a shorter limit),
   a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
   `SelfTestIT` (`uiStartsARunShowsItLiveAndStopsIt`) read the stream of a run that the server started, of a stopped run, and of a `run --session` from the command line, with the demo application: `state` with a scenario `running` and its `currentStep`, then `end`; `GET .../runs` gave `running` for the run of the command line.
-  Chromium read the stream in the check of the live page (section "Live page of a run"). Not tested: Windows, Linux, a browser other than Chromium.
+  Chromium read the stream in the check of the live page (section "Live page of a run"). The integration test reads the stream on GitHub-hosted Windows too (2026-12-01). Not tested: Linux, a browser on Windows, a browser other than Chromium.
 
 #### Live page of a run
 

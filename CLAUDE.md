@@ -109,13 +109,15 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-01 (WP-11)
 
-- WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is built on the local branch `wp-11-run-from-ui`.
-  PR #37 is open. The first Windows CI run (46611581310, commit 256f861) failed in three tests, before the integration test: two tests of the live page looked at the stream before React closed it, and `SessionDataRunsTest` assumed the default charset. The tests are corrected; the product code did not change. WP-11 is not code complete (the three Windows jobs must pass) and not complete (the owner's check on `p2.product` is open).
+- WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is code complete on the branch `wp-11-run-from-ui` (PR #37, not merged).
+  The first Windows CI run (46611581310, commit 256f861) failed in three tests, before the integration test: two tests of the live page looked at the stream before React closed it, and `SessionDataRunsTest` assumed the default charset. The tests are corrected; the product code did not change. The second run (46612996721, commit da019d5) passes in `default`, `locale-tr` and `locale-tr-jre8`:
+  `smoker-core` 129 (1 skipped on JRE 8), `smoker-agent` 432, `smoker-cli` 596 (17 skipped), `smoker-ui` 332, IT 23.
+  WP-11 is not complete: the owner's check on `p2.product` is open.
   Procedure: `docs/wp-11-windows-check.md` (V-1 to V-12; V-12 is optional). The report `docs/wp-11-windows-report.md` does not exist yet.
 - Built: the token (header `X-Smoker-Token`, rule 6); `run --session --run-id`, `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`; the key `stopFile` of the agent;
   `SessionLive` and the event stream (`UiStreams`, 16 streams, a guard thread for a write over 5 s); `UiRuns` (start, stop, one run at a time); `Run` on the Overview; the live page with `Stop run`;
   the statuses `Running`, `Waiting` and `Stopped`. README sections "Run from the UI", "Live state of a run", "Live page of a run". `docs/architecture.md` section 3c.
-- Tests: `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (Maven on JDK 27, last commit; the documents changed after the builds only in the counts): both pass.
+- Tests: `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (Maven on JDK 27, commit 256f861; after it only tests and documents changed): both pass.
   `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
   `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 3 runs of 22.4 to 23.0 s each, all passed (also after the final-review fixes, 2026-12-01).
 - Audit (2026-12-01), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark: no P0 and no P1 finding. The scores (18 of 20 in the report file of the task) are the judgment of the auditor; no scored report of the tool was saved.
@@ -128,7 +130,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
 - Open: F-30 (`junit.xml` shows the error of a scenario only when the scenario has no steps; from before WP-11).
-- Not tested: Windows (the IT, the child process, the stream, the lock), Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
+- Not tested: the web UI in a browser on Windows, Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
 
 ## State on 2026-11-30 (WP-10)
 

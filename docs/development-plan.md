@@ -293,10 +293,10 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 4. DONE: start and stop from the server (`UiRuns`), `Run` on the Overview, the live page with `Stop run` (R-54, R-55, R-56).
 5. DONE: `SelfTestIT` checks the chain with the demo application (`uiStartsARunShowsItLiveAndStopsIt`).
 6. DONE, in part: the audit of the Overview and of the run page by the author (Playwright, measured contrast, `impeccable detect` `[]` on the changed source and on two pages): no P0 and no P1 finding. The scores are the judgment of the auditor; no scored report of the tool was saved. `CLAUDE.md` lists the open P2 and P3 findings and what was not done.
-7. OPEN: the three jobs of the Windows workflow (PR #37; the first run failed in three tests that are corrected since).
+7. DONE: the three jobs of the Windows workflow pass (PR #37, run 46612996721, commit da019d5; the first run failed in three tests that are corrected since).
 8. OPEN: the check on the Windows PC with `p2.product`: `docs/wp-11-windows-check.md`, then the report `docs/wp-11-windows-report.md`.
 
-State (2026-12-01): items 1 to 6 are done on branch `wp-11-run-from-ui`. WP-11 is not code complete: the Windows CI has not run. WP-11 is not complete: the owner has not done the check.
+State (2026-12-01): items 1 to 7 are done on branch `wp-11-run-from-ui` (not merged). WP-11 is code complete. WP-11 is not complete: the owner has not done the check.
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
 Known and accepted: the live page counts the steps of the scenario, and the finished run counts also the startup entry (so `wait1` shows 2 steps live and 3 steps after the end).
 A scenario that did not run shows its key in the result, not its name. F-30 is open.

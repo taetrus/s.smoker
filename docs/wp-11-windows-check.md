@@ -4,10 +4,10 @@ This procedure is for you, the owner, on the Windows PC. It checks WP-11 on the 
 You start a run from the web UI, watch it on the second screen, stop it, and start a run from the command line that the UI shows live.
 Then you write the test report `docs/wp-11-windows-report.md`.
 
-WP-11 is code complete only after the three jobs of the Windows workflow pass. WP-11 is complete only after this check passes.
+WP-11 is code complete: the three jobs of the Windows workflow pass (run 46612996721). WP-11 is complete only after this check passes.
 The branch `wp-11-run-from-ui` is pushed (PR #37).
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
-Not tested before this check: Windows (the child process, the lock, the stream, the stop), Ctrl+C in a terminal with a run in progress.
+Not tested before this check: the web UI in a browser on Windows, a product application, Ctrl+C in a terminal with a run in progress.
 
 ## What the check proves
 
