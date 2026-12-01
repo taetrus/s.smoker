@@ -122,6 +122,25 @@ public class SessionDataRunsTest {
     }
 
     @Test
+    public void aStoppedRunHasStoppedInItsSummary() throws Exception {
+        job("r1", null, 1, scenario("x", null, RunResult.Status.PASS));
+        Path r2 = job("r2", null, 2, scenario("x", null, RunResult.Status.ERROR));
+        JobResult j = Json.read(r2.resolve(JobResult.FILE), JobResult.class);
+        j.stopped = Boolean.TRUE;
+        Json.write(r2.resolve(JobResult.FILE), j);
+        runFolder("r3");
+        Path r4 = runFolder("r4");
+        text(r4.resolve(JobResult.FILE), "{\"stopped\": false, \"scenarios\": []}");
+        List<SessionData.RunSummary> runs = SessionData.runs(session);
+        assertNull(runs.get(0).stopped);
+        assertNull(runs.get(1).stopped);
+        assertEquals(Boolean.TRUE, runs.get(2).stopped);
+        assertNull(runs.get(3).stopped);
+        assertEquals(Boolean.TRUE, SessionData.run(session, "r2").summary.stopped);
+        assertFalse(Json.toString(runs.get(3)).contains("stopped"));
+    }
+
+    @Test
     public void statusOfARunIsTheWorstScenarioStatus() throws Exception {
         job("r1", null, 1, scenario("a", null, RunResult.Status.PASS), scenario("b", null, RunResult.Status.FAIL),
                 scenario("c", null, RunResult.Status.HANG), scenario("d", null, RunResult.Status.NO_GOLDEN));

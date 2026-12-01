@@ -143,6 +143,10 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   exception and on Ctrl+C. For a hard stop of the CLI, the agent reads `aliveFile` before each scenario and each reset step.
   The key `stopFile` (WP-11) is a gentle stop: the agent looks for the file before each scenario, before each step and at each poll of a `WAIT_FOR` step.
   When it exists, the scenario ends with status ERROR and the error `run stopped by the user`, no other scenario runs, and `AppStopper` stops the application.
+- **Stop and progress of a session run (R-55, R-56).** `SuiteRunner.sessionRun` gives the runner `stop-request` and `job-progress.json` of the run folder; without the call nothing changes.
+  The runner looks for the stop file between commands, before a start and in the watch, waits at most `stopLimitMs`, and then uses the force. `SuitePlan.recordStopped` takes the results of a launch
+  that the stop ended: no retry and no failed start. `giveUp` then gives the other names `not run: the run was stopped`. `JobResult.stopped` marks the run and the entries.
+  The progress file is `JobResult.of` with the verdicts so far, a copy: `report()` changes the screenshot paths of the verdicts later.
 
 ## 3b. Stable conditions, job results and report (WP-07)
 
@@ -169,7 +173,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>/job-result.json` exists.
   The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
   `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder that has a `job-result.json`, as the Names page does.
-- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
+- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). An entry with `"stopped": true` gives no last status and no history value. `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
   The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),

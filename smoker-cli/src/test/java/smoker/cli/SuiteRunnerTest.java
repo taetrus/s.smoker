@@ -3,6 +3,8 @@ package smoker.cli;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import smoker.core.io.Json;
+import smoker.core.model.JobResult;
 import smoker.core.model.RunResult;
 import smoker.core.model.Scenario;
 import smoker.core.proc.Processes;
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -387,5 +390,526 @@ public class SuiteRunnerTest {
         SuiteResult sr = resultOf(out);
         assertEquals(1, sr.commandErrors.size()); // only the before command; no "cannot stop child processes"
         assertTrue(sr.commandErrors.get(0), sr.commandErrors.get(0).startsWith("before[2]"));
+    }
+
+    // ---- WP-11: stop request and progress file of a session run (R-55, R-56) --------------------
+
+    private static final String BY_USER = "run stopped by the user";
+    private static final String BY_FORCE = "run stopped by the user; the application did not end and was stopped with force";
+    private static final String NOT_RUN = "not run: the run was stopped";
+    private static final String NO_RETRY = "failed in a shared JVM; not run again: the run was stopped";
+
+    private Path out() throws Exception {
+        Path out = tmp.getRoot().toPath().resolve("out");
+        Files.createDirectories(out);
+        return out;
+    }
+
+    private Path stopFile() throws Exception {
+        return out().resolve(SessionRuns.STOP);
+    }
+
+    private Path progressFile() throws Exception {
+        return out().resolve(SessionRuns.PROGRESS);
+    }
+
+    private Path marker(String name) {
+        return tmp.getRoot().toPath().resolve(name + ".marker");
+    }
+
+    private static void touch(Path f) throws Exception {
+        Files.write(f, new byte[0]);
+    }
+
+    /** A command list of a suite file. */
+    private static String commands(String field, String... lines) {
+        StringBuilder sb = new StringBuilder("\"" + field + "\": [");
+        for (int i = 0; i < lines.length; i++) sb.append(i == 0 ? "" : ", ").append("{\"command\": ").append(q(lines[i])).append("}");
+        return sb.append("],").toString();
+    }
+
+    /** A runner of scenarios with {@code stepTimeoutMs} 200, or a minute when {@code timeoutS} is given. {@code app}: tokens of FakeCommand. */
+    private SuiteRunner runner(String app, String extra, Long timeoutS, String... names) throws Exception {
+        StringBuilder list = new StringBuilder();
+        for (String n : names) {
+            file(n + ".json", "{\"schemaVersion\": 2, \"name\": \"" + n + "\", \"stepTimeoutMs\": " + (timeoutS == null ? 200 : 60000)
+                    + ", \"steps\": []}");
+            list.append(list.length() == 0 ? "" : ", ").append(q(n + ".json"));
+        }
+        List<String> args = new ArrayList<String>();
+        args.add("play");
+        args.addAll(Arrays.asList(app.split(" ")));
+        Path suite = file("suite.json", "{\"app\": " + q(FakeCommand.line(args.toArray(new String[0])) + " {agent}") + ", " + extra
+                + " \"scenarios\": [" + list + "]}");
+        return new SuiteRunner(SuiteFile.read(suite), tmp.getRoot().toPath().resolve("agent.jar"), out(), false, timeoutS, null);
+    }
+
+    /** As {@link #runner}, for a session run. The stopper of the test counts its calls in {@link #stops}. */
+    private SuiteRunner sessionRunner(String app, String extra, Long timeoutS, String... names) throws Exception {
+        SuiteRunner r = runner(app, extra, timeoutS, names);
+        r.sessionRun(stopFile(), progressFile());
+        r.stopper = new SuiteRunner.Stopper() {
+            @Override
+            public boolean stopTree(Process p) {
+                stops.incrementAndGet();
+                stoppedAt = System.currentTimeMillis();
+                aliveAtStop = p.isAlive();
+                return Processes.stopTree(p);
+            }
+        };
+        return r;
+    }
+
+    private final AtomicInteger stops = new AtomicInteger();
+    private volatile long stoppedAt;
+    private volatile boolean aliveAtStop;
+
+    private static void requestBetweenLaunches(SuiteRunner r, final Path stop) {
+        r.betweenLaunches = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    touch(stop);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+    }
+
+    private JobResult job() throws Exception {
+        return Json.read(out().resolve(JobResult.FILE), JobResult.class);
+    }
+
+    private static void assertEntry(JobResult.Scenario s, String key, RunResult.Status status, String error, Boolean stopped) {
+        assertEquals(key, s.key);
+        assertEquals(status, s.status);
+        assertEquals(error, s.error);
+        assertEquals(stopped, s.stopped);
+    }
+
+    @Test
+    public void theAgentConfigurationOfASessionRunHasTheStopFile() throws Exception {
+        SuiteRunner r = runner("pass:a", "", null, "a");
+        assertFalse(r.agentConfig(Arrays.asList("a")).containsKey("stopFile"));
+        r.sessionRun(stopFile(), progressFile());
+        assertEquals(stopFile().toAbsolutePath().toString(), r.agentConfig(Arrays.asList("a")).get("stopFile"));
+    }
+
+    @Test
+    public void aStopRequestWaitsForTheApplicationToEnd() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a begin:b request await stopped:b exit:1",
+                commands("after", FakeCommand.line("touch", marker("after").toString())), null, "a", "b", "c");
+        assertEquals(1, r.run());
+        assertEquals(0, stops.get());
+        JobResult j = job();
+        assertEquals(Boolean.TRUE, j.stopped);
+        assertEquals(3, j.scenarios.size());
+        assertEntry(j.scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+        assertEntry(j.scenarios.get(1), "b", RunResult.Status.ERROR, BY_USER, Boolean.TRUE);
+        assertEquals(2, j.scenarios.get(1).steps.size());
+        assertEquals("s001", j.scenarios.get(1).steps.get(1).id);
+        assertEquals("b", j.scenarios.get(1).dir);
+        assertNull(j.scenarios.get(1).note);
+        assertEntry(j.scenarios.get(2), "c", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+        assertNull(j.scenarios.get(2).dir);
+        assertTrue(Files.exists(marker("after")));
+        SuiteResult sr = resultOf(out());
+        assertEquals(1, sr.applicationStarts);
+        assertEquals(1, sr.scenarios.get(1).attempts);
+        assertEquals(0, sr.scenarios.get(2).attempts);
+        assertFalse(Files.exists(out().resolve("b.shared")));
+        String json = new String(Files.readAllBytes(out().resolve(JobResult.FILE)), StandardCharsets.UTF_8);
+        assertEquals(json, 3, json.split("\"stopped\": true", -1).length - 1);
+        assertEquals(json, 3, json.split("\"stopped\"", -1).length - 1);
+        String junit = new String(Files.readAllBytes(out().resolve("junit.xml")), StandardCharsets.UTF_8);
+        assertTrue(junit, junit.contains(NOT_RUN));
+        String report = new String(Files.readAllBytes(out().resolve("report.html")), StandardCharsets.UTF_8);
+        assertTrue(report, report.contains(BY_USER));
+    }
+
+    @Test
+    public void stopLimitOfFirstAndLaterScenario() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
+        file("reset.json", "{\"schemaVersion\": 2, \"name\": \"reset\", \"stepTimeoutMs\": 4000, \"steps\": []}");
+        SuiteFile suite = SuiteFile.read(file("suite.json", "{\"app\": \"x\", \"resetScenario\": \"reset.json\","
+                + " \"reset\": [{\"command\": \"x\", \"timeoutS\": 30}, {\"command\": \"y\", \"timeoutS\": 5}],"
+                + " \"scenarios\": [\"a.json\"]}"));
+        Scenario s = scenario(1000, 2000, 3);
+        assertEquals(2000 + 3 * 7000, SuiteRunner.stopLimitMs(s, true, suite, 7000));
+        assertEquals(2000 + 3 * 7000 + 35_000 + 4000, SuiteRunner.stopLimitMs(s, false, suite, 7000));
+    }
+
+    @Test
+    public void anApplicationThatDoesNotEndAfterAStopGetsTheForce() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(1, stops.get());
+        assertTrue(aliveAtStop);
+        long waited = stoppedAt - Files.getLastModifiedTime(stopFile()).toMillis();
+        assertTrue("force after " + waited + " ms", waited >= 500 && waited < 20_000);
+        JobResult j = job();
+        assertEquals(Boolean.TRUE, j.stopped);
+        assertEntry(j.scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
+        assertEquals(2, j.scenarios.get(0).steps.size());
+        assertEntry(j.scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+        assertEquals(1, resultOf(out()).applicationStarts);
+    }
+
+    /** The agent ended the scenario, but the application stays alive. */
+    @Test
+    public void anApplicationThatStaysAfterTheStopOfItsScenarioGetsTheForce() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request stopped:a hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(1, stops.get());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void anApplicationThatStillStartsGetsTheForce() throws Exception {
+        SuiteRunner r = sessionRunner("startup:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(1, stops.get());
+        assertEquals(2, job().scenarios.size()); // no entry "(application start)"
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopBeforeTheFirstResultGivesNotRun() throws Exception {
+        SuiteRunner r = sessionRunner("request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(1, stops.get());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+        assertEquals(1, resultOf(out()).applicationStarts);
+    }
+
+    /** The application ends after the request, but its scenario has no final result. */
+    @Test
+    public void aScenarioWithoutAFinalResultAfterAStopIsStopped() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request exit:3", "", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(0, stops.get());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_USER, Boolean.TRUE);
+        assertEquals(2, job().scenarios.get(0).steps.size());
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    /** {@code --timeout} 5 gives the limit of 5.3 s; the limit of the stop is more than a minute. */
+    @Test
+    public void theTimeLimitOfTheScenarioStillAppliesAfterAStop() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 5L, "a", "b");
+        long t0 = System.currentTimeMillis();
+        assertEquals(1, r.run());
+        assertTrue(System.currentTimeMillis() - t0 < 45_000);
+        assertEquals(1, stops.get());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopRequestBeforeTheRunStartsNothing() throws Exception {
+        touch(stopFile());
+        SuiteRunner r = sessionRunner("pass:a", commands("before", FakeCommand.line("touch", marker("before").toString()))
+                + commands("after", FakeCommand.line("touch", marker("after").toString())), null, "a");
+        assertEquals(1, r.run());
+        assertFalse(Files.exists(marker("before")));
+        assertTrue(Files.exists(marker("after")));
+        assertFalse(Files.exists(out().resolve("agent-1.cfg")));
+        assertEquals(0, resultOf(out()).applicationStarts);
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+        assertFalse(Files.exists(progressFile()));
+    }
+
+    @Test
+    public void aStopRequestBeforeAStartStartsNoApplication() throws Exception {
+        SuiteRunner r = sessionRunner("fail:a exit:1 next pass:b exit:0", "", null, "a", "b");
+        requestBetweenLaunches(r, stopFile());
+        assertEquals(1, r.run());
+        assertEquals(1, resultOf(out()).applicationStarts);
+        assertFalse(Files.exists(out().resolve("agent-2.cfg")));
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.FAIL, null, null);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopRequestBetweenBeforeCommandsRunsNoMoreBeforeCommand() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a", commands("before", FakeCommand.line("touch", stopFile().toString()),
+                FakeCommand.line("touch", marker("second").toString())), null, "a");
+        assertEquals(1, r.run());
+        assertTrue(Files.exists(out().resolve("before-1.log")));
+        assertFalse(Files.exists(marker("second")));
+        assertFalse(Files.exists(out().resolve("agent-1.cfg")));
+        assertTrue(resultOf(out()).commandErrors.isEmpty());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aBeforeCommandThatFailsInAStoppedRunGivesExitCode2() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a", commands("before", FakeCommand.line("touchexit", stopFile().toString(), "4")), null, "a");
+        assertEquals(2, r.run());
+        assertEquals(1, resultOf(out()).commandErrors.size());
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopRequestBetweenResetCommandsRunsNoMoreResetCommandAndNoApplication() throws Exception {
+        SuiteRunner r = sessionRunner("fail:a exit:1 next pass:b exit:0", commands("reset", FakeCommand.line("touch", stopFile().toString()),
+                FakeCommand.line("touch", marker("second").toString())), null, "a", "b");
+        assertEquals(1, r.run());
+        assertTrue(Files.exists(out().resolve("reset-1-1.log")));
+        assertFalse(Files.exists(marker("second")));
+        assertFalse(Files.exists(out().resolve("agent-2.cfg")));
+        assertEquals(1, resultOf(out()).applicationStarts);
+        assertTrue(resultOf(out()).commandErrors.isEmpty());
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopRequestGivesNoRetryInANewJvm() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next pass:b exit:0", "", null, "a", "b", "c");
+        requestBetweenLaunches(r, stopFile());
+        assertEquals(1, r.run());
+        assertNoRetryOfB();
+        assertEntry(job().scenarios.get(2), "c", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    /** The request comes while the application runs; b ends with a difference. Only the retry of b is left. */
+    @Test
+    public void aStopRequestInAFailedSharedScenarioGivesNoRetry() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a begin:b request fail:b exit:1 next pass:b exit:0", "", null, "a", "b");
+        assertEquals(1, r.run());
+        assertNoRetryOfB();
+    }
+
+    private void assertNoRetryOfB() throws Exception {
+        assertEquals(1, resultOf(out()).applicationStarts);
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.FAIL, null, null);
+        assertEquals(NO_RETRY, job().scenarios.get(1).note);
+        assertEquals("b.shared", job().scenarios.get(1).dir);
+    }
+
+    @Test
+    public void aStopRequestInARetryStopsTheRetry() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next begin:b request await stopped:b exit:1", "", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(2, resultOf(out()).applicationStarts);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, BY_USER, Boolean.TRUE);
+        assertEquals("failed in a shared JVM; the run was stopped during the retry", job().scenarios.get(1).note);
+        assertEquals("b", job().scenarios.get(1).dir);
+    }
+
+    @Test
+    public void aRetryThatDidNotBeginKeepsTheSharedResult() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next request exit:1", "", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(2, resultOf(out()).applicationStarts);
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.FAIL, null, null);
+        assertEquals(NO_RETRY, job().scenarios.get(1).note);
+        assertEquals("b.shared", job().scenarios.get(1).dir);
+    }
+
+    @Test
+    public void aScenarioThatFinishesAfterTheRequestKeepsItsResult() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request pass:a exit:1", "", null, "a", "b");
+        assertEquals(1, r.run());
+        assertEquals(Boolean.TRUE, job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
+    @Test
+    public void aStopInTheLastStepOfTheLastScenarioStopsNothing() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a request pass:a exit:0", "", null, "a");
+        assertEquals(0, r.run());
+        assertNull(job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+    }
+
+    @Test
+    public void aStopAfterTheLastApplicationEndStopsNothing() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
+        requestBetweenLaunches(r, stopFile());
+        assertEquals(0, r.run());
+        assertTrue(Files.exists(stopFile()));
+        assertNull(job().stopped);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+    }
+
+    @Test
+    public void theProgressFileHoldsTheVerdictsAfterEachStart() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next pass:b pass:c exit:0", "", null, "a", "b", "c");
+        final List<JobResult> progress = readProgressBetweenLaunches(r);
+        assertEquals(0, r.run());
+        assertEquals(2, progress.size());
+        JobResult first = progress.get(0);
+        assertEquals(1, first.version);
+        assertTrue(first.startedAt > 0);
+        assertNull(first.stopped);
+        assertEquals(1, first.scenarios.size()); // b waits for its retry, c did not run
+        assertEntry(first.scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+        assertEquals("a", first.scenarios.get(0).dir);
+        assertEquals("Scenario a", first.scenarios.get(0).name);
+        assertEquals(2, first.scenarios.get(0).steps.size());
+        assertEquals(3, progress.get(1).scenarios.size());
+        assertEquals("failed in a shared JVM, passed in a new JVM", progress.get(1).scenarios.get(1).note);
+    }
+
+    private List<JobResult> readProgressBetweenLaunches(SuiteRunner r) throws Exception {
+        final List<JobResult> progress = new ArrayList<JobResult>();
+        final Path f = progressFile();
+        r.betweenLaunches = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    progress.add(Json.read(f, JobResult.class));
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        return progress;
+    }
+
+    @Test
+    public void theProgressFileHoldsTheVerdictOfAKilledApplication() throws Exception {
+        SuiteRunner r = sessionRunner("begin:a hang next pass:b exit:0", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 5L, "a", "b");
+        List<JobResult> progress = readProgressBetweenLaunches(r);
+        assertEquals(1, r.run());
+        assertEquals(1, stops.get());
+        JobResult.Scenario a = progress.get(0).scenarios.get(0);
+        assertEquals("a", a.key);
+        assertEquals(RunResult.Status.HANG, a.status);
+        assertTrue(a.error, a.error.startsWith("the application stopped during step s002; killed after "));
+        assertNull(a.stopped);
+    }
+
+    @Test
+    public void theProgressFileHoldsTheVerdictsOfAGiveUp() throws Exception {
+        Path f = progressFile();
+        SuiteRunner r = sessionRunner("fail:a exit:1", commands("reset", FakeCommand.line("exit", "1"))
+                + commands("after", FakeCommand.line("waitfile", marker("started").toString(), marker("end").toString(), marker("ended").toString())),
+                null, "a", "b");
+        ProgressReader reader = new ProgressReader(marker("started"), f, marker("end"));
+        reader.start();
+        try {
+            assertEquals(2, r.run());
+        } finally {
+            touch(marker("end"));
+            reader.join(30_000);
+        }
+        assertFalse(reader.isAlive());
+        assertNotNull(reader.progress);
+        assertEquals(2, reader.progress.scenarios.size());
+        assertEntry(reader.progress.scenarios.get(1), "b", RunResult.Status.ERROR, "not run: reset command failed", null);
+    }
+
+    /** Reads the progress file while an {@code after} command waits for {@code end}. */
+    private static final class ProgressReader extends Thread {
+        private final Path started;
+        private final Path file;
+        private final Path end;
+        volatile JobResult progress;
+
+        ProgressReader(Path started, Path file, Path end) {
+            this.started = started;
+            this.file = file;
+            this.end = end;
+        }
+
+        @Override
+        public void run() {
+            try {
+                long limit = System.currentTimeMillis() + 20_000;
+                while (Files.notExists(started) && System.currentTimeMillis() < limit) Thread.sleep(20);
+                progress = Json.read(file, JobResult.class);
+                touch(end);
+            } catch (Exception e) {
+                // the field stays null: the test fails
+            }
+        }
+    }
+
+    @Test
+    public void theProgressFileIsGoneAtTheEnd() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
+        List<JobResult> progress = readProgressBetweenLaunches(r);
+        assertEquals(0, r.run());
+        assertEquals(1, progress.size());
+        assertTrue(Files.exists(out().resolve(JobResult.FILE)));
+        assertFalse(Files.exists(progressFile()));
+        assertFalse(Files.exists(out().resolve(SessionRuns.PROGRESS + ".tmp")));
+    }
+
+    @Test
+    public void aProgressFileThatCannotBeWrittenDoesNotChangeTheRun() throws Exception {
+        Files.createDirectories(progressFile().resolve("blocker")); // a folder that is not empty: no move can replace it
+        SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true, "UTF-8"));
+        int code;
+        try {
+            code = r.run();
+        } finally {
+            System.setErr(old);
+        }
+        assertEquals(0, code);
+        assertTrue(buf.toString("UTF-8"), buf.toString("UTF-8").contains("suite: cannot write the progress file: "));
+        assertTrue(resultOf(out()).commandErrors.isEmpty());
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.PASS, null, null);
+    }
+
+    private String text(String name) throws Exception {
+        return new String(Files.readAllBytes(out().resolve(name)), StandardCharsets.UTF_8).replaceAll("[0-9]{13}", "0");
+    }
+
+    @Test
+    public void progressWritesDoNotChangeTheResult() throws Exception {
+        String app = "pass:a fail:b exit:1 next pass:b pass:c exit:0";
+        assertEquals(0, runner(app, "", null, "a", "b", "c").run());
+        String job = text(JobResult.FILE);
+        String suite = text("suite-result.json");
+        String report = text("report.html");
+        assertEquals(0, sessionRunner(app, "", null, "a", "b", "c").run());
+        assertEquals(job, text(JobResult.FILE));
+        assertEquals(suite, text("suite-result.json"));
+        for (String n : new String[] {"a", "b", "c"}) {
+            assertTrue(report, report.contains("'" + n + "/s001.png") || report.contains("\"" + n + "/s001.png"));
+            assertEquals(count(report, n + "/s001.png"), count(text("report.html"), n + "/s001.png"));
+            assertFalse(text("report.html").contains(n + "/" + n + "/"));
+        }
+    }
+
+    private static int count(String text, String part) {
+        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+    }
+
+    @Test
+    public void withoutSessionRunNoNewFileIsWritten() throws Exception {
+        touch(stopFile()); // only a session run looks for it
+        SuiteRunner r = runner("pass:a exit:0", "", null, "a");
+        final Path f = progressFile();
+        final AtomicInteger seen = new AtomicInteger();
+        r.betweenLaunches = new Runnable() {
+            @Override
+            public void run() {
+                if (Files.exists(f)) seen.incrementAndGet();
+            }
+        };
+        assertEquals(0, r.run());
+        assertEquals(0, seen.get());
+        assertFalse(Files.exists(f));
+        String cfg = text("agent-1.cfg");
+        assertFalse(cfg, cfg.contains("stopFile"));
+        assertFalse(text(JobResult.FILE), text(JobResult.FILE).contains("stopped"));
     }
 }

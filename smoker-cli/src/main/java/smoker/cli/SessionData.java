@@ -62,6 +62,8 @@ final class SessionData {
         int failed;
         /** Key of the first scenario with the status FAIL, HANG or ERROR. */
         String firstFailed;
+        /** True when a stop request ended the run (WP-11). Null in all other cases. */
+        Boolean stopped;
     }
 
     static final class RunDetail {
@@ -615,7 +617,7 @@ final class SessionData {
         return out;
     }
 
-    /** The status of each scenario in the newest run that has a result for it. */
+    /** The status of each scenario in the newest run that has a result for it. An entry that a stop request ended does not count. */
     private static Map<String, RunResult.Status> lastStatuses(SessionFile s) {
         Map<String, RunResult.Status> out = new LinkedHashMap<String, RunResult.Status>();
         List<Path> folders = SessionRuns.list(s.runs());
@@ -623,7 +625,7 @@ final class SessionData {
             JobResult job = readJob(folders.get(i));
             if (job == null) continue;
             for (JobResult.Scenario js : job.scenarios) {
-                if (usable(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
+                if (usable(js) && !stopped(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
             }
         }
         return out;
@@ -728,11 +730,12 @@ final class SessionData {
         }
     }
 
-    /** The status of a step in a run, or {@code NONE} when the run has no result for the scenario or the step. */
+    /** The status of a step in a run, or {@code NONE} when the run has no result for the scenario or the step, or a stop request ended it. */
     private static String historyStatus(JobResult job, String key, String stepId) {
         if (job == null) return "NONE";
         for (JobResult.Scenario js : job.scenarios) {
             if (!usable(js) || !js.key.equals(key)) continue;
+            if (stopped(js)) return "NONE";
             for (JobResult.Step st : jobSteps(js)) {
                 if (stepId.equals(st.id)) return (st.status == null ? RunResult.Status.ERROR : st.status).name();
             }
@@ -901,6 +904,10 @@ final class SessionData {
         return js != null && js.key != null;
     }
 
+    private static boolean stopped(JobResult.Scenario js) {
+        return Boolean.TRUE.equals(js.stopped);
+    }
+
     private static RunResult.Status statusOf(JobResult.Scenario js) {
         return js.status == null ? RunResult.Status.ERROR : js.status;
     }
@@ -993,6 +1000,7 @@ final class SessionData {
         r.label = job.label;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
+        if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;
         List<RunResult.Status> all = new ArrayList<RunResult.Status>();
         for (JobResult.Scenario js : job.scenarios) {
             if (!usable(js)) continue;

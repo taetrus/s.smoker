@@ -970,6 +970,22 @@ public class MainTest {
         assertTrue(Files.isDirectory(run));
     }
 
+    /** R-55, R-56: the runner of a session run gets the stop file and the progress file of the run folder. */
+    @Test
+    public void aSessionRunLooksForItsStopFileAndGivesItToTheAgent() throws Exception {
+        Path s = validSession("s-stop", "a");
+        Files.write(s.resolve("suite.json"), ("{\"app\": " + q(FakeCommand.line("play", "begin:a", "request", "await", "stopped:a", "exit:1")
+                + " {agent}") + ", \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        assertEquals(1, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+        Path run = s.resolve("runs").resolve("20260101-000001");
+        assertEquals(run.resolve("stop-request").toAbsolutePath().toString(),
+                smoker.core.io.ConfigFile.read(run.resolve("agent-1.cfg")).get("stopFile"));
+        smoker.core.model.JobResult j = smoker.core.io.Json.read(run.resolve("job-result.json"), smoker.core.model.JobResult.class);
+        assertEquals(Boolean.TRUE, j.stopped);
+        assertEquals("run stopped by the user", j.scenarios.get(0).error);
+        assertFalse(Files.exists(run.resolve("job-progress.json")));
+    }
+
     @Test
     public void theResetScenarioNameIsReservedToo() throws Exception {
         Path s = validSession("s-reset", "a", "run.lock");

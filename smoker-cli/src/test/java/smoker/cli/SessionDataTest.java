@@ -269,6 +269,24 @@ public class SessionDataTest {
         assertNull(list.get(2).lastStatus);
     }
 
+    private static JobResult.Scenario stopped(JobResult.Scenario s) {
+        s.stopped = Boolean.TRUE;
+        return s;
+    }
+
+    @Test
+    public void theLastStatusIgnoresAStoppedEntry() throws Exception {
+        scenario(scenarios, "a", "s001");
+        scenario(scenarios, "b", "s001");
+        scenario(scenarios, "c", "s001");
+        run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.FAIL));
+        run("r2", job("a", RunResult.Status.PASS), stopped(job("b", RunResult.Status.ERROR)), stopped(job("c", RunResult.Status.ERROR)));
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertEquals(RunResult.Status.PASS, list.get(0).lastStatus);
+        assertEquals(RunResult.Status.FAIL, list.get(1).lastStatus);
+        assertNull(list.get(2).lastStatus);
+    }
+
     @Test
     public void firstOfTwoScenariosWithTheSameKeyWins() throws Exception {
         scenario(folder.resolve("one"), "a", "s001");
@@ -412,6 +430,19 @@ public class SessionDataTest {
         assertEquals("r1", h.get(2).runId);
         assertEquals("PASS", h.get(2).status);
         assertEquals(1000L, h.get(2).startedAt);
+    }
+
+    /** The entry of the run stays, as for a run without a result of the scenario. */
+    @Test
+    public void theStepHistoryIgnoresAStoppedEntry() throws Exception {
+        scenario(scenarios, "a", "s001");
+        run("r1", job("a", RunResult.Status.PASS, "s001", "PASS"));
+        run("r2", stopped(job("a", RunResult.Status.ERROR, "s001", "FAIL")));
+        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s001").history;
+        assertEquals(2, h.size());
+        assertEquals("r2", h.get(0).runId);
+        assertEquals("NONE", h.get(0).status);
+        assertEquals("PASS", h.get(1).status);
     }
 
     @Test

@@ -129,4 +129,22 @@ public class JobResultTest {
         JobResult j = JobResult.of("a", Arrays.asList("orders"), Arrays.asList(orders()));
         assertNull(j.scenarios.get(0).dir);
     }
+
+    @Test
+    public void stoppedIsWrittenOnlyWhenSet() throws Exception {
+        JobResult j = JobResult.of("a", Arrays.asList("x", "y"), Arrays.asList(orders(), hang()));
+        assertNull(j.stopped);
+        assertNull(j.scenarios.get(0).stopped);
+        Path f = tmp.getRoot().toPath().resolve(JobResult.FILE);
+        Json.write(f, j);
+        assertTrue(!new String(Files.readAllBytes(f), StandardCharsets.UTF_8).contains("stopped"));
+        j.stopped = Boolean.TRUE;
+        j.scenarios.get(1).stopped = Boolean.TRUE;
+        Json.write(f, j);
+        JobResult back = Json.read(f, JobResult.class);
+        assertEquals(Boolean.TRUE, back.stopped);
+        assertNull(back.scenarios.get(0).stopped);
+        assertEquals(Boolean.TRUE, back.scenarios.get(1).stopped);
+        assertEquals(1, back.version);
+    }
 }

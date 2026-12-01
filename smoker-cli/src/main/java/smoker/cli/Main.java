@@ -109,6 +109,11 @@ public final class Main {
 
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
     static int runSuite(Map<String, String> o) throws Exception {
+        return runSuite(o, false);
+    }
+
+    /** @param session true for a session run: the {@code out} folder can get a stop request and has a progress file (WP-11) */
+    private static int runSuite(Map<String, String> o, boolean session) throws Exception {
         String error = suiteOptionError(o);
         if (error != null) {
             System.err.println(error);
@@ -124,7 +129,9 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
-        return new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label")).run();
+        SuiteRunner runner = new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label"));
+        if (session) runner.sessionRun(out.resolve(SessionRuns.STOP), out.resolve(SessionRuns.PROGRESS));
+        return runner.run();
     }
 
     private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id");
@@ -217,7 +224,7 @@ public final class Main {
                 return 2;
             }
             suiteOptions.put("out", folder.toString());
-            code = runSuite(suiteOptions);
+            code = runSuite(suiteOptions, true);
             // No result means that the run did not start: old runs stay.
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);

@@ -196,7 +196,7 @@ Format rules:
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot (see "Suite file") | — |
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see "Stop of the application") | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see "Suite file") | — |
-| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. Tested in the unit tests; not tested with a CLI run | — |
+| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see "Stop of a session run"). Tested in the unit tests, and on macOS in a `run --session` with the demo application | — |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see "Matrix report") | — |
 | `locale` | default locale of the application: a language tag, `en-US` or `en_US` (see "Stable conditions") | the locale of the PC |
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |
@@ -316,6 +316,7 @@ An unknown field is an error. An error text starts with `session: `, and the exi
    The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
    It first tries this while it holds the lock. If that delete fails (on Windows it can fail while the file is open; not tested), it tries again after the release.
 4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+   Two points are different: a stop request can end the run, and the tool writes a progress file (see below).
 5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
    This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
    A run in progress (a held `run.lock`) is not deleted. The tool releases the lock after this step, also when the run fails with an exception.
@@ -331,6 +332,46 @@ java -jar smoker-cli.jar approve --run "<session>/runs/20261130-002545/short" --
 
 Tested (macOS, 2026-11-30): with a session of the demo application (`smoker-demo/suite/short.json`), `run --session` gave `NO_GOLDEN`, and the command above
 gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
+
+Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-progress.json` holds the verdicts so far.
+The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
+It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
+The tool deletes the file after it wrote `job-result.json`. A file that cannot be written gives a `suite:` warning and does not change the run.
+
+#### Stop of a session run
+
+The file `runs/<id>/stop-request` stops a session run (WP-11, R-56). Its content has no meaning. The tool does not delete it.
+The tool looks for it before each `before` and `reset` command, before each application start, and two times each second while an application runs.
+The agent looks for it too (the key `stopFile`). The agent jar and the CLI jar must be from the same build: an older agent refuses the key.
+When the file exists:
+
+1. The tool starts no application and no other `before` or `reset` command. A command in work runs to its end.
+2. The agent ends the scenario after the step in work and stops the application (see "Stop of the application"). The tool waits for the end.
+3. The tool waits at most `stepTimeoutMs` of the scenario in work plus 3 times `stopTimeoutMs`, from the time that it saw the file.
+   When that scenario is not the first of its launch, the limits of the `reset` commands and `stepTimeoutMs` of the reset scenario come on top.
+   The time limit of the scenario (see "Suite file") applies too. At the first of these limits, the tool stops the application with force.
+   The limits also apply while the application starts.
+4. No scenario runs again in a new JVM. The `after` commands run, and the tool writes the reports.
+
+| scenario | result |
+|---|---|
+| the scenario in work | ERROR `run stopped by the user`; its finished steps stay |
+| the scenario in work, and the application did not end | ERROR `run stopped by the user; the application did not end and was stopped with force` |
+| a scenario without a result | ERROR `not run: the run was stopped` |
+| a scenario that finished, also after the request | its result; it can be PASS |
+| a scenario that waits for its retry | its result of the shared JVM, with the note `failed in a shared JVM; not run again: the run was stopped` |
+| a retry in work | as the scenario in work, with the note `failed in a shared JVM; the run was stopped during the retry` |
+
+`job-result.json` then has `"stopped": true`. The entries of the first three rows and of a retry in work have `"stopped": true` too.
+A run that was not stopped has no such field. A request that comes when no scenario is left changes nothing.
+The exit code of a stopped run is 1, or 2 when a command failed.
+The last status of a scenario and the history of a step in the UI do not count an entry with `"stopped": true`.
+`junit.xml` shows the error of a scenario that has no steps. It does not show the error of a stopped scenario that has finished steps, as for each other error of a scenario.
+
+Tested (macOS): `SuiteRunnerTest`, `SuitePlanTest` and `MainTest` with a child process in place of the application (all rows, the limits, the exit codes, the progress file);
+`SessionDataTest` and `SessionDataRunsTest`; and by hand `run --session` with the demo application and the agent: a stop in a `WAIT_FOR` step and a stop during the application start
+(exit code 1, the application ended after less than 1 s), and a stop of an application without the agent (force after 40 s).
+Not tested: a stop on Windows, and a stop of a product application.
 
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 

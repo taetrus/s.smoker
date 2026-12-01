@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Verdicts and the retry rule of a suite (WP-05, F-03, design section 6.3). Pure logic: no file or process access.
@@ -17,6 +18,7 @@ final class SuitePlan {
     static final String NOTE_PASSED_IN_NEW_JVM = "failed in a shared JVM, passed in a new JVM";
     static final String NOTE_FAILED_IN_NEW_JVM = "failed in a shared JVM and in a new JVM";
     static final String NOTE_NO_START_FOR_RETRY = "failed in a shared JVM; the application did not start for the retry";
+    static final String NOTE_STOPPED_IN_RETRY = "failed in a shared JVM; the run was stopped during the retry";
     static final String ERROR_NO_START = "not run: the application did not start 3 times";
     static final String START_ENTRY_NAME = "(application start)";
     private static final int MAX_STARTUP_FAILURES = 3;
@@ -63,8 +65,7 @@ final class SuitePlan {
         }
         startupFailures = 0;
         if (first.equals(retryName)) {
-            boolean ok = r.status == RunResult.Status.PASS || r.status == RunResult.Status.NO_GOLDEN;
-            r.note = ok ? NOTE_PASSED_IN_NEW_JVM : NOTE_FAILED_IN_NEW_JVM;
+            r.note = retryNote(r);
             retryName = null;
             retryShared = null;
         }
@@ -73,7 +74,7 @@ final class SuitePlan {
             String n = launched.get(i);
             RunResult s = results.get(n);
             if (s == null) continue; // did not run
-            if (s.status == RunResult.Status.PASS || s.status == RunResult.Status.NO_GOLDEN) {
+            if (ok(s)) {
                 verdicts.put(n, s);
             } else {
                 retryName = n;
@@ -85,8 +86,41 @@ final class SuitePlan {
         return toMove;
     }
 
-    /** Stops the suite: names without a verdict get ERROR; the name that waits for its retry keeps its shared result. */
-    void giveUp(String error, String retryNote) {
+    /**
+     * As {@link #record}, for a launch that a stop request ended (WP-11): a missing result or a stop during the start is
+     * no start failure, and the first scenario with a result gets its verdict. The caller gives up after it.
+     *
+     * @param stopped the names whose scenario the stop ended: they get their verdict, also in a shared JVM
+     */
+    List<String> recordStopped(List<String> launched, Map<String, RunResult> results, Set<String> stopped) {
+        List<String> toMove = new ArrayList<String>();
+        for (int i = 0; i < launched.size(); i++) {
+            String n = launched.get(i);
+            RunResult r = results.get(n);
+            if (r == null) continue; // did not run
+            attempts.put(n, attempts(n) + 1);
+            if (n.equals(retryName)) {
+                r.note = stopped.contains(n) ? NOTE_STOPPED_IN_RETRY : retryNote(r);
+                retryName = null;
+                retryShared = null;
+            } else if (i > 0 && !ok(r) && !stopped.contains(n)) {
+                retryName = n;
+                retryShared = r;
+                toMove.add(n);
+                break;
+            }
+            verdicts.put(n, r);
+        }
+        return toMove;
+    }
+
+    /**
+     * Stops the suite: names without a verdict get ERROR; the name that waits for its retry keeps its shared result.
+     *
+     * @return the names that got the error
+     */
+    List<String> giveUp(String error, String retryNote) {
+        List<String> notRun = new ArrayList<String>();
         for (String n : names) {
             if (verdicts.containsKey(n)) continue;
             if (n.equals(retryName)) {
@@ -98,11 +132,13 @@ final class SuitePlan {
                 e.status = RunResult.Status.ERROR;
                 e.error = error;
                 verdicts.put(n, e);
+                notRun.add(n);
             }
         }
         retryName = null;
         retryShared = null;
         gaveUp = true;
+        return notRun;
     }
 
     boolean done() {
@@ -129,6 +165,14 @@ final class SuitePlan {
     /** The {@code (application start)} entry of the last failed startup, or null. */
     RunResult applicationStartEntry() {
         return startEntry;
+    }
+
+    private static boolean ok(RunResult r) {
+        return r.status == RunResult.Status.PASS || r.status == RunResult.Status.NO_GOLDEN;
+    }
+
+    private static String retryNote(RunResult r) {
+        return ok(r) ? NOTE_PASSED_IN_NEW_JVM : NOTE_FAILED_IN_NEW_JVM;
     }
 
     private static RunResult.StepResult startupStep(RunResult r) {
