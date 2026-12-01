@@ -130,7 +130,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - `screencapture -x` of the whole screen of this Mac gave a black picture. The cause is not known.
 - Final review fix wave (2026-11-30): a new empty session is a hint, not an alert. `sessions.json` is read at each call.
   A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
-  The README says that another user of the PC can change a session (no login). A start token comes with WP-11 (R19).
+  The README says that another user of the PC can change a session (no login). A start token came later with WP-11 (R-57).
   The Vite dev proxy sets `Host` and `Origin` for the target (tested with `curl`).
   Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
   Two processes that add at the same moment can lose an entry (no lock between processes).

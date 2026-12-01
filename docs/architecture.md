@@ -183,7 +183,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
 
   There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
-  runs when the owner runs the session. A start token is planned before the server starts commands (WP-11, ruling R19). Details and tests: README section "Web UI".
+  runs when the owner runs the session. Each API request needs a start token (WP-11, R-57; header `X-Smoker-Token`). Details and tests: README section "Web UI".
 - **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
   `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.
 - **Shown command (R16).** `SessionList.runCommand` gives an empty text when a path has a character that a shell can change inside double quotes (`SessionList.shellSafe`).

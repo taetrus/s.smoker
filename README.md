@@ -51,7 +51,7 @@ npm prints a warning about the install script of `fsevents`; the plugin shows it
 For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
 It proxies `/api` to `http://127.0.0.1:8765` (start `ui --port 8765` first). The proxy sets the `Host` and `Origin` headers of the target,
 because the server refuses the headers of the dev server (see "Protection").
-Tested (macOS): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
+Tested before the token (macOS, WP-10; not repeated with the token): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
 through the proxy, each with the browser `Origin` `http://localhost:5199`. The same `PUT` sent to the jar directly got 403.
 
 The integration test runs `run`, `approve`, `run`, `run` on `smoker-demo/scenarios` and `run` on
@@ -347,8 +347,8 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 
 - The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
-  A bookmark of the page needs the new link after each start of `ui`.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
+  A bookmark of the page needs the new link after each start of `ui`.
 - The command runs until you stop it (Ctrl+C). It starts no other process.
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
 - Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
@@ -415,7 +415,7 @@ The JDK server has a pool of 4 threads and sets no time limit for a request. A s
 can hold one of the 4 threads (seen on Temurin 8 and on JDK 21 in a review; the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
 
 Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
-with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
+with `curl`, before the token (WP-10; not repeated with the token): the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
 `kill` (SIGTERM) ends the command.
 Tested (macOS, 2026-11-30): the pages in Chromium 1243 (playwright-core) at 1280 px and 480 px, light and dark, with a real session of the demo application.
 The check covered all routes below, the states (no scenario, damaged `session.json`, missing folder, not found, server stopped), the keyboard

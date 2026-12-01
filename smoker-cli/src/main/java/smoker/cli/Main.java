@@ -671,7 +671,7 @@ public final class Main {
                 + "  report  --merge <dir> [<dir> ...] --out <dir> [--history <file>] [--run-id <text>] [--ref <text>]\n"
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"
-                + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/)\n"
+                + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/?token=<token>)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
         System.exit(code);
     }

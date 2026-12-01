@@ -84,7 +84,7 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-40a | M | The build shall prevent the release of an application that contains the agent option. | A release build with `-javaagent:smoker` in `eclipse.ini` fails. |
 | R-50 | M | One session folder shall hold all data of one application under test: the suite file, the scenarios, the names and the runs. The CLI and the UI shall read and write the same files. | `run --session` and the UI use one folder. |
 | R-51 | M | `run --session <folder>` shall keep each run in its own folder. `lint --session <folder>` shall read the names of the session. | Two runs leave two folders in `runs/`. `lint --session` gives the same numbers as the Names page. |
-| R-52 | M | The command `ui` shall start a web server on the PC of the user. The server shall answer on the local address only. | `ui --port 0 --no-open` prints `ui: http://127.0.0.1:<port>/`. A request with another `Host` header gets status 403. |
+| R-52 | M | The command `ui` shall start a web server on the PC of the user. The server shall answer on the local address only. | `ui --port 0 --no-open` prints `ui: http://127.0.0.1:<port>/?token=<token>` (the token since WP-11, R-57). A request with another `Host` header gets status 403. |
 | R-53 | M | The UI shall show, for each session: the scenarios and their steps, the components without a name and their proposals, the runs, and for each failed step its differences, log hits and screenshot. | An Impeccable audit of the built UI gives no P0 and no P1 finding. On the Windows PC the owner sees the data of two runs in each page. |
 
 ## 4. Development plan

@@ -12,7 +12,7 @@ The check is done (2026-11-30): `docs/wp-10-windows-report.md`. The Windows work
 | Check | What | Where |
 |---|---|---|
 | U-1 | The build passes on Windows with Maven on JDK 17 or later. `smoker-cli.jar` has the UI. | step 2 |
-| U-2 | `ui` prints `ui: http://127.0.0.1:<port>/`. The browser opens, or you open the address. | step 4 |
+| U-2 | `ui` prints `ui: http://127.0.0.1:<port>/?token=<token>`. The browser opens, or you open the address. | step 4 |
 | U-3 | The form `Create` makes a session folder with `session.json`, `suite.json`, `scenarios` and `.gitignore`. | step 5 |
 | U-4 | `record` saves a scenario into the scenario folder of the session. | step 6 |
 | U-5 | `run --session` two times gives two folders in `runs\`. | step 7 |
@@ -73,9 +73,10 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
    ```powershell
    java -jar C:\tools\smoker-cli.jar ui --home C:\smoke\wp10\home --agent C:\tools\smoker-agent.jar
    ```
-   Expected: the first line is `ui: http://127.0.0.1:8765/`. The browser opens (U-2).
-   If the browser does not open, copy the address into a browser.
+   Expected: the first line is `ui: http://127.0.0.1:8765/?token=<token>`, with a token of 32 hexadecimal characters. The browser opens (U-2).
+   If the browser does not open, copy the complete address that the command prints, with the token, into a browser.
    If the port 8765 is in use, add `--port 0` and use the address that the command prints.
+   Each start of `ui` makes a new token: after a restart, open the new address.
 5. In the browser, make the session (U-3):
    1. Click `+ New session`.
    2. In the form `Create`, enter these values:
@@ -172,7 +173,7 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
       Write what the card shows. Remove the line `"oops": 1,` again.
    4. In window A, press Ctrl+C. Click a link in the browser.
       Expected: the page `Problem` with the text `The server did not answer. Check that the ui command still runs.`
-   5. In window A, start `ui` again with the command of step 4. Reload the page.
+   5. In window A, start `ui` again with the command of step 4. Open the new address that it prints, with its token.
    6. Only if the PC has OneDrive (U-10): put a session folder inside a OneDrive folder and run it.
       If the PC has no OneDrive, write "not tested" for U-10 and go on to step 10.
       1. In window B, copy the session without its runs, and run it once:
