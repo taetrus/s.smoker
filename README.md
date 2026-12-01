@@ -76,6 +76,8 @@ the number 1234567 in the default locale and time zone. For `en-US` and `UTC` th
 The panel is off by default. `smoker-demo/scenarios-locale/locale.json` and its golden need this option and the run options
 `--locale en-US --timeZone UTC`. The integration test checks that the run passes on a PC with the locale `tr_TR` and
 the time zone `Europe/Istanbul`, and that the same run without the two options fails.
+`-Ddemo.holdLock=<file>` (WP-11) makes the JVM open the file and hold an exclusive lock on it until the JVM ends. Nothing releases the lock before that.
+Another process sees with `tryLock` that the application lives. `-Ddemo.queryDelayMs=<ms>` sets the delay of the answer to `Query` (default 3000).
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);
 `Error count 0 of 3` and `Exception handler ready` give no hit;
@@ -508,7 +510,7 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   Tested (macOS, `SelfTestIT`, `uiStartsARunShowsItLiveAndStopsIt`, demo application, JRE of the build): `ui --agent` prints the link with the token and `GET /api/v1/sessions` without it gives 401;
   a start gives 201 and the folder `runs/<id>/`; a second start at once gives 409 `run: a run is in progress`; the result has the statuses that `run --session` gives for the same session (NO_GOLDEN);
   `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
-  finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. After each run, no application JVM of the session stays (checked with `ProcessHandle`; the check is skipped when the JVM of the test has no `ProcessHandle`).
+  finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
   Not tested: Windows, Ctrl+C in a terminal with a run in progress.
 
 #### Live state of a run

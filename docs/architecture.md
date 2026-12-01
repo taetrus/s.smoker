@@ -47,8 +47,8 @@ Three decisions carry the design:
    Screenshots are evidence only. The windows paint into the picture on the EDT, with a limit of 2 s; the screen is not copied (F-27).
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
-   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only.
-   WP-11 changes this in one place: when the user asks for a run, the server starts `run --session` as a child process (`UiRuns`) and requests a stop with the file `stop-request`. The agent gets no socket. WP-13 changes the agent side (a control channel).
+   The `ui` server (WP-10) reads and writes files. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json`, and (WP-11) `stop-request` in a run folder.
+   Since WP-11 it also starts one kind of process: when the user asks for a run, it starts `run --session` as a child process (`UiRuns`) and requests a stop with the file `stop-request`. The agent gets no socket. WP-13 changes the agent side (a control channel).
 
 ## 2. Module map
 
@@ -165,7 +165,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
 
-## 3c. Sessions and the UI server (WP-10)
+## 3c. Sessions and the UI server (WP-10, WP-11)
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
@@ -178,7 +178,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). An entry with `"stopped": true` gives no last status and no history value. `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
-  The server starts one kind of process: the child `run --session` of `UiRuns` (WP-11). It keeps in memory only that child (process, session id, run id). It keeps no other state: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
+  The server starts one kind of process: the child `run --session` of `UiRuns` (WP-11). It keeps in memory: the token of this start (rule 6), that child (process, session id, run id), and the open event streams (`UiStreams`, at most 16, with two daemon threads). It keeps no other state of a run: the run folders hold it. `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
   so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
   The read has two steps. The bytes: each read error except `NoSuchFileException` (no permission on the file or the folder, a link into an unreadable folder, a loop, a lock) is tried again 3 times with 50 ms before each try (the limits of `Json.writeAtomic`),
   then `SessionList.ReadError` is thrown; nothing is moved or written, and the API gives 500 with `The session list cannot be read: ...` (no file path, no stack trace).
@@ -201,6 +201,8 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   3. Only `.png` files below `runs/` of a listed session come out as files.
   4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+  6. A request below `/api/` has the token of this start (WP-11, R-57): the header `X-Smoker-Token`, or for a `GET` the query parameter `token`. Else the answer is 401 `ui: token needed`.
+     The check comes after rules 1 and 2 (status 403) and before the route. The token is 32 hexadecimal characters from `SecureRandom`; the comparison is `MessageDigest.isEqual`. Static files need no token. Each response has `Referrer-Policy: no-referrer`.
 
   There is no login. The server answers on the local address only. Another user of the same PC can reach the port,
   but each API request needs the start token (WP-11, R-57; header `X-Smoker-Token`; 401 without it).

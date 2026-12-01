@@ -5,6 +5,7 @@ You start a run from the web UI, watch it on the second screen, stop it, and sta
 Then you write the test report `docs/wp-11-windows-report.md`.
 
 WP-11 is code complete only after the three jobs of the Windows workflow pass. WP-11 is complete only after this check passes.
+The commits of WP-11 are local on the branch `wp-11-run-from-ui` until someone pushes it. Push the branch before you do step 1.
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
 Not tested before this check: Windows (the child process, the lock, the stream, the stop), Ctrl+C in a terminal with a run in progress.
 
@@ -13,15 +14,15 @@ Not tested before this check: Windows (the child process, the lock, the stream, 
 | Check | What | Where |
 |---|---|---|
 | V-1 | The build passes on Windows with Maven on JDK 17 or later. `smoker-cli.jar` and `smoker-agent.jar` are from the same build. | step 2 |
-| V-2 | `ui` prints `ui: http://127.0.0.1:<port>/?token=<token>`. The page opens with this link. The address without the token gives the token state. | step 4 |
+| V-2 | `ui` prints `ui: http://127.0.0.1:<port>/?token=<token>`. The page opens with this link. In a private window (no stored token), the address without the token gives the token state. | step 4 |
 | V-3 | `Run` on the Overview starts a run and opens the live page. The rows change without a reload. | step 6 |
 | V-4 | `Stop run` asks, stops the run, and the page shows `Stopped`. The application closes. No application JVM stays. | step 7 |
 | V-5 | While a run is in progress, the Overview has no `Run` button. A second `Run` through the API gives 409. | step 8 |
 | V-6 | A run from the command line shows live on the page of its run. | step 9 |
 | V-7 | `Stop run` stops a run that was started from the command line. | step 9 |
 | V-8 | Ctrl+C on `ui` during a run ends the run as Ctrl+C on `run` does. | step 10 |
-| V-9 | After a new start of `ui`, a page with the old token shows the token state. | step 11 |
-| V-10 | At the end, no application JVM stays and no `run.lock` is held. | step 12 |
+| V-9 | After a new start of `ui` with `--no-open`, a tab with the old token shows the token state when you reload it before you open the new link. | step 11 |
+| V-10 | At the end, no application JVM stays and no process has a `run.lock` open. | step 12 |
 
 ## Windows and variables
 
@@ -29,7 +30,7 @@ You use two PowerShell windows (Windows PowerShell 5.1). A variable of one windo
 
 | Window | Use | Steps |
 |---|---|---|
-| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 10, 11 |
+| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 10 to 12 |
 | B | commands while `ui` runs: look at files and processes, `run --session` | 5, 7 to 10, 12 |
 
 The browser steps need no PowerShell window. Use two screens when you can: the browser on the second screen.
@@ -40,6 +41,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
 - Use your desktop session. Do not run the steps as a service.
 - The application windows take the focus. Do not type or use the mouse in them during a run.
 - Do not change files in `D:\dev\p.osgi.ds`. Do not change files in `C:\smoke` other than `C:\smoke\wp11`.
+- The check uses the session list folder `$Repo\local\wp11-home`. It does not touch the session list in `%USERPROFILE%\.smoker` or another folder that you used before.
 - Maven runs on JDK 17 or later. The application runs on the JRE 8 of the product.
 - In a command of the CLI, write each inner quote of `--app` as `\"` (`docs/wp-01-handoff.md` 4.2). In the UI, type the application command with plain quotes.
 - If a result differs from the expected result, do not change code. Write the result in the report. Keep `C:\smoke\wp11`.
@@ -50,6 +52,8 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    If the branch is merged, use `master`:
    ```powershell
    $Repo = 'D:\dev\s.smoker'
+   $Session = 'C:\smoke\wp11\session'
+   $Home11 = "$Repo\local\wp11-home"
    Set-Location $Repo
    git fetch origin
    git checkout wp-11-run-from-ui
@@ -60,38 +64,42 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    ```powershell
    mvn -B package -DskipTests
    New-Item -ItemType Directory -Force C:\tools | Out-Null
-   Copy-Item smoker-agent\target\smoker-agent.jar, smoker-cli\target\smoker-cli.jar C:\tools\
+   Copy-Item $Repo\smoker-agent\target\smoker-agent.jar, $Repo\smoker-cli\target\smoker-cli.jar C:\tools\
    ```
    Expected: `BUILD SUCCESS` (V-1). Write the JDK version of Maven in the report.
 3. In window A, make the work folder and the session. The session has the scenario `walk` of the WP-10 check.
-   If `C:\smoke\wp10\session` does not exist, do steps 5 and 6 of `docs/wp-10-windows-check.md` first and use `C:\smoke\wp11\session` as the folder:
+   This step needs the session folder of that check, `C:\smoke\wp10\session`, with `walk.json` and `walk.golden.json` in `scenarios`.
+   If it does not exist, make it first: do steps 3 to 6 of `docs/wp-10-windows-check.md` (they start `ui` and record `walk`), press Ctrl+C in the window of `ui`, and go on here.
    ```powershell
    Remove-Item -Recurse -Force C:\smoke\wp11 -ErrorAction SilentlyContinue
    New-Item -ItemType Directory -Force C:\smoke\wp11 | Out-Null
-   Copy-Item -Recurse C:\smoke\wp10\session C:\smoke\wp11\session
-   Remove-Item -Recurse -Force C:\smoke\wp11\session\runs -ErrorAction SilentlyContinue
-   New-Item -ItemType Directory -Force D:\dev\s.smoker\local\home | Out-Null
-   Get-ChildItem -Force C:\smoke\wp11\session, C:\smoke\wp11\session\scenarios
+   Copy-Item -Recurse C:\smoke\wp10\session $Session
+   Remove-Item -Recurse -Force $Session\runs -ErrorAction SilentlyContinue
+   Remove-Item -Recurse -Force $Home11 -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Force $Home11 | Out-Null
+   Get-ChildItem -Force $Session, $Session\scenarios
    ```
    Expected: `session.json`, `suite.json`, `.gitignore`, and `walk.json`, `walk.golden.json` in `scenarios`.
 4. In window A, start the UI with the agent jar. The window stays busy until you press Ctrl+C:
    ```powershell
-   java -jar C:\tools\smoker-cli.jar ui --home D:\dev\s.smoker\local\home --session C:\smoke\wp11\session --agent C:\tools\smoker-agent.jar
+   java -jar C:\tools\smoker-cli.jar ui --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
    ```
    Expected: the first line is `ui: http://127.0.0.1:8765/?token=<token>`, with a token of 32 hexadecimal characters. The browser opens (V-2).
    If the browser does not open, copy the complete address, with the token, into a browser.
-   Then open `http://127.0.0.1:8765/` in a second tab, without the token. Expected, if the tab has no stored token: the title `This page needs the link of the server`. Write what shows.
+   Then open `http://127.0.0.1:8765/` without the token in a private window of the browser (a private window has no stored token).
+   Expected: the title `This page needs the link of the server` and the text `Start the ui command again, or copy the line that starts with "ui:" from its terminal.` Close the private window.
    If the port 8765 is in use, add `--port 0` and use the address that the command prints.
 5. In window B, define the variables and look at the session:
    ```powershell
    $Repo = 'D:\dev\s.smoker'
    $Session = 'C:\smoke\wp11\session'
+   $Home11 = "$Repo\local\wp11-home"
    Get-ChildItem -Force $Session
    ```
    Expected: no folder `runs`. In the browser, open `Sessions`, then the session. Expected: the Overview with the section `Run this session` and the button `Run`.
 6. Start a run from the UI (V-3). Do not use the keyboard or the mouse in the application windows:
-   1. Click `Run`. Expected: the page of the new run opens with the title `Run in progress` and the line `Starting…`, then `Running · scenario 1 of 1 · <time>`.
-   2. Watch the row `walk` on the second screen. Expected: the status `Running` and the text `step <n> of <total>: <name>`. The text changes while the application runs.
+   1. Click `Run`. Expected: the page of the new run opens with the title `Run in progress`. The line below it shows `Starting…` for a short time, then `Running · scenario 1 of 1 · <time>`.
+   2. Watch the row `walk` on the second screen. Expected: the status `Running` and the text `step <n> of <total>: <name>`. While the application starts, the text is `application start`. The text changes while the application runs.
    3. Wait until the run ends. Expected: the page shows the result of the run (the normal run page) without a reload. Write the status of `walk` and the time of the run.
    4. In window B, look at the run folder:
       ```powershell
@@ -104,11 +112,12 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    2. Click `Stop run`. Expected: the text `Stop this run?` with the buttons `Stop` and `Continue`. Click `Continue`. Expected: the run goes on and the button `Stop run` shows again.
    3. Click `Stop run`, then `Stop`. Expected: the line `Stopping… The application closes after the step in work.` and no `Stop run` button.
    4. Wait until the page shows the title `Stopped`. Write how long it took. `p2.product` does not stop Equinox when its windows close; the stop can take some seconds more than for the demo.
-   5. Expected: the row `walk` has the status `Error` and the text `run stopped by the user`.
+   5. Expected: the row `walk` has the status `Error` and the text `run stopped by the user`. Another possible text, from the design (not tested), is `run stopped by the user; the application did not end and was stopped with force`. Write the text that shows.
    6. In window B, check that no application JVM stays:
       ```powershell
-      Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*smoker-agent.jar*' } | Select-Object ProcessId, CommandLine
+      Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*-javaagent:*smoker-agent.jar=config=*' } | Select-Object ProcessId, CommandLine
       ```
+      The filter finds the JVM of the application only: it has `-javaagent:...smoker-agent.jar=config=` in its command line. The `ui` process has `--agent` and does not match.
       Expected: no line. If a line shows, write it in the report.
 8. A second start (V-5):
    1. Click `Overview`, then `Run`. While the run is in progress, open the Overview in a second tab.
@@ -118,7 +127,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
       $Token = '<token>'
       curl.exe -s -i -X POST -H "X-Smoker-Token: $Token" -H "Content-Type: application/json" -H "Origin: http://127.0.0.1:8765" -d "{}" http://127.0.0.1:8765/api/v1/sessions/p2-product/runs
       ```
-      Expected: status 409 and the text `run: a run is in progress`. Replace `p2-product` with the id of your session (the address of the Overview shows it).
+      Expected: status 409 and the text `run: a run is in progress`. The session id in the path is `p2-product`. If your session has another name, use the id that the address of the Overview shows.
    3. Click `Stop run`, then `Stop`, and wait for `Stopped`.
 9. A run from the command line (V-6, V-7). Do not use the keyboard or the mouse in the application windows:
    1. In window B, start the run:
@@ -128,7 +137,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
       ```
    2. In the browser, open `Runs` of the session and reload. Expected: the new run has the status `Running`. Click it.
       Expected: the live page. The rows change on the second screen (V-6). Write what shows.
-   3. Wait until the run ends. Expected: the page shows the result. Window B prints the line `1 scenario(s), 0 failed. Report: ...`, and the exit code is 0 for PASS.
+   3. Wait until the run ends. Expected: the page shows the result. Window B prints the line `1 scenario(s), 0 failed. Report: ...`. The exit code (`$LASTEXITCODE`) is 0 for PASS or NO_GOLDEN.
    4. Start the command of step 9.1 again. When the live page shows the row `Running`, click `Stop run`, then `Stop` (V-7).
       Expected: window B ends the command with the exit code 1 (write it with `$LASTEXITCODE`), and the page shows `Stopped`.
 10. Ctrl+C on `ui` during a run (V-8):
@@ -142,16 +151,34 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
        ```
        Expected from the design (not tested): the run ends as `run` ends after Ctrl+C, the application stops, and the folder has no `job-result.json`.
        If the application goes on, write that, and stop it with the script `docs\wp-09-windows-check.ps1 -Mode Stop`.
-11. In window A, start `ui` again with the command of step 4 (V-9). Open the new address that it prints.
-    In the browser, go back to a tab that you opened before with the old token, and reload it. Expected: the title `This page needs the link of the server`.
-    Open the new link. Expected: the Overview. Click `Runs`. Expected: the run of step 10 has the status `No result`; click it and write the text of the log.
+11. Check the token after a new start (V-9). `ui` ended in step 10. Keep a browser tab of the UI open from before (it holds the old token), or open one with the old link now.
+    1. In window A, start `ui` again with `--no-open`, so that it opens no new link:
+       ```powershell
+       java -jar C:\tools\smoker-cli.jar ui --no-open --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
+       ```
+       Expected: the first line is `ui: http://127.0.0.1:8765/?token=<new token>`.
+    2. In the browser, reload the old tab now, before you open the new link. All tabs of this address share one stored token, so a tab that opens the new link replaces the old token for the other tabs too.
+       Expected: the title `This page needs the link of the server` and the text `Start the ui command again, or copy the line that starts with "ui:" from its terminal.`
+    3. Copy the new link from window A into the browser. Expected: the Overview. Click `Runs`.
+       Expected, from the design (not tested): the run of step 10 has the status `No result`. Click it and write the text of the log.
 12. Clean up and check (V-10):
     1. In window A, press Ctrl+C.
-    2. In window B, check the processes and the locks:
+    2. In window B, check that no application JVM stays:
        ```powershell
-       Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*smoker*' } | Select-Object ProcessId, CommandLine
+       Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -like '*-javaagent:*smoker-agent.jar=config=*' } | Select-Object ProcessId, CommandLine
        ```
        Expected: no line. Write each line that shows.
+    3. In window B, check each `run.lock`. A process that holds the lock also has the file open, so an exclusive open fails while a process holds it:
+       ```powershell
+       Get-ChildItem $Session\runs -Directory | ForEach-Object {
+         $f = Join-Path $_.FullName 'run.lock'
+         if (Test-Path $f) {
+           try { $s = [System.IO.File]::Open($f, 'Open', 'ReadWrite', 'None'); $s.Close(); "$($_.Name): free" }
+           catch { "$($_.Name): HELD" }
+         }
+       }
+       ```
+       Expected: each run folder that has a `run.lock` shows `free`. Write each `HELD`. (Not tested on Windows: this open test.)
 13. Write `docs/wp-11-windows-report.md`. Use the structure of `docs/wp-10-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
@@ -164,12 +191,12 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
 
 ## Clean up
 
-The check changes only `C:\smoke\wp11`, `D:\dev\s.smoker\local\home`, `C:\tools`, and the build folders of the clone.
+The check changes only `C:\smoke\wp11`, `$Repo\local\wp11-home`, `C:\tools`, and the build folders of the clone.
 To remove the check:
 
 ```powershell
 Remove-Item -Recurse -Force C:\smoke\wp11
-Remove-Item -Recurse -Force D:\dev\s.smoker\local\home
+Remove-Item -Recurse -Force $Repo\local\wp11-home
 ```
 
-The session list in `%USERPROFILE%\.smoker` does not change.
+The session list in `%USERPROFILE%\.smoker` and each other folder that you used before do not change.

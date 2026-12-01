@@ -8,3 +8,4 @@ smoker-out/
 node_modules/
 node/
 *.tsbuildinfo
+/local/

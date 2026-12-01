@@ -934,6 +934,8 @@ public class SelfTestIT {
     /**
      * WP-11 (R-54 to R-57): the ui command starts a run, shows it live and stops it; a run of the command line shows live too.
      * The test ends each run before it ends ui: the end of ui alone does not stop a run.
+     * The demo application holds an exclusive lock on {@code app.lock} while its JVM lives ({@code demo.holdLock}).
+     * The test sees with {@code tryLock} that the lock is held while a scenario is in work, and free after each run.
      */
     @Test
     public void uiStartsARunShowsItLiveAndStopsIt() throws Exception {
@@ -941,14 +943,19 @@ public class SelfTestIT {
         Path scenarioDir = Files.createDirectories(session.resolve("scenarios"));
         Files.copy(demoDir.resolve("suite/short.json"), scenarioDir.resolve("short.json"));
         Files.copy(demoDir.resolve("scenarios/wait.json"), scenarioDir.resolve("wait.json"));
+        // A third scenario after wait: a stop during wait leaves it unrun.
+        String tail = read(demoDir.resolve("suite/short.json")).replace("\"name\": \"short\"", "\"name\": \"xtail\"");
+        assertTrue(tail, tail.contains("\"name\": \"xtail\""));
+        Files.write(scenarioDir.resolve("xtail.json"), tail.getBytes(StandardCharsets.UTF_8));
         Path marker = session.resolve("after.marker");
-        Map<String, Object> suite = suiteBase(session, suiteApp(session), "screenshots", "off");
+        Path appLock = session.resolve("app.lock");
+        Map<String, Object> suite = suiteBase(session, suiteApp(session, "-Ddemo.holdLock=" + quote(appLock.toString()),
+                "-Ddemo.queryDelayMs=5000"), "screenshots", "off");
         suite.put("scenarios", Arrays.asList("scenarios"));
         suite.put("after", Arrays.asList(command(simulator("--touch " + quote(marker.toString())))));
         writeSuite(session.resolve("suite.json"), suite);
         writeSession(session, 20);
         Path runs = session.resolve("runs");
-        String sessionPath = session.toString();
 
         Path home = Files.createDirectories(work.resolve("ui-home-live"));
         int[] port = new int[1];
@@ -961,6 +968,7 @@ public class SelfTestIT {
             String origin = "Origin: http://127.0.0.1:" + port[0];
             String[] noToken = http(port[0], "GET", "/api/v1/sessions", null);
             assertEquals(noToken[1], "401", noToken[0]);
+            assertTrue("no application JVM before the first run", lockIsFree(appLock));
 
             // Run 1: to its end.
             String[] start1 = http(port[0], "POST", "/api/v1/sessions/demo/runs", "{}", tokenHeader, json, origin);
@@ -971,16 +979,13 @@ public class SelfTestIT {
             assertEquals(second[1], "409", second[0]);
             assertTrue(second[1], second[1].contains("run: a run is in progress"));
 
-            Events events1 = new Events(port[0], "/api/v1/sessions/demo/runs/" + run1 + "/events?token=" + token[0]);
+            Events events1 = new Events("run 1", port[0], "/api/v1/sessions/demo/runs/" + run1 + "/events?token=" + token[0], 180);
             boolean sawRunning = false;
-            boolean applicationVisible = false;
             boolean ended = false;
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
             try {
                 String[] ev;
                 int n = 0;
                 while ((ev = events1.next()) != null) {
-                    assertTrue("run 1 took too long", System.nanoTime() < deadline);
                     if (n++ == 0) assertEquals("the first event is a state", "state", ev[0]);
                     if ("end".equals(ev[0])) {
                         ended = true;
@@ -988,9 +993,10 @@ public class SelfTestIT {
                     }
                     JsonObject live = new com.google.gson.JsonParser().parse(ev[1]).getAsJsonObject();
                     assertEquals(run1, live.get("id").getAsString());
-                    if (runningScenario(live) != null && runningScenario(live).has("currentStep")) {
+                    JsonObject current = runningScenario(live);
+                    if (current != null && current.has("currentStep") && !sawRunning) {
                         sawRunning = true;
-                        applicationVisible |= !applicationJvms(sessionPath).isEmpty();
+                        assertFalse("the application JVM holds app.lock while a scenario is in work", lockIsFree(appLock));
                     }
                 }
             } finally {
@@ -1002,23 +1008,23 @@ public class SelfTestIT {
             Map<String, String> statuses1 = statuses(folder1);
             assertEquals(statuses1.toString(), "NO_GOLDEN", statuses1.get("short"));
             assertEquals(statuses1.toString(), "NO_GOLDEN", statuses1.get("wait"));
+            assertEquals(statuses1.toString(), "NO_GOLDEN", statuses1.get("xtail"));
             assertTrue("run.lock is free", lockIsFree(folder1.resolve("run.lock")));
             assertFalse("job-progress.json is deleted", Files.exists(folder1.resolve("job-progress.json")));
             assertTrue("the after marker", Files.isRegularFile(marker));
             Files.delete(marker);
+            assertAppLockFreeSoon(appLock, "run 1");
 
             // Run 2: a stop while the scenario wait is in work.
             String[] start2 = http(port[0], "POST", "/api/v1/sessions/demo/runs", "{}", tokenHeader, json, origin);
             assertEquals(start2[1], "201", start2[0]);
             String run2 = new com.google.gson.JsonParser().parse(start2[1]).getAsJsonObject().get("id").getAsString();
-            Events events2 = new Events(port[0], "/api/v1/sessions/demo/runs/" + run2 + "/events?token=" + token[0]);
+            Events events2 = new Events("run 2", port[0], "/api/v1/sessions/demo/runs/" + run2 + "/events?token=" + token[0], 180);
             boolean stopSent = false;
             ended = false;
-            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
             try {
                 String[] ev;
                 while ((ev = events2.next()) != null) {
-                    assertTrue("run 2 took too long", System.nanoTime() < deadline);
                     if ("end".equals(ev[0])) {
                         ended = true;
                         break;
@@ -1027,6 +1033,7 @@ public class SelfTestIT {
                     JsonObject current = runningScenario(live);
                     if (!stopSent && current != null && "wait".equals(current.get("key").getAsString())
                             && current.get("doneSteps").getAsInt() >= 1) {
+                        assertFalse("the application JVM holds app.lock while wait is in work", lockIsFree(appLock));
                         String[] stop = http(port[0], "POST", "/api/v1/sessions/demo/runs/" + run2 + "/stop", "{}",
                                 tokenHeader, json, origin);
                         assertEquals(stop[1], "202", stop[0]);
@@ -1051,15 +1058,26 @@ public class SelfTestIT {
             assertTrue("the after marker after a stop", Files.isRegularFile(marker));
             JsonObject waitEntry = scenarioEntry(job2, "wait");
             assertTrue(waitEntry.toString(), waitEntry.get("stopped").getAsBoolean());
-            if (applicationVisible) assertNoApplicationJvm(sessionPath);
+            JsonObject tailEntry = scenarioEntry(job2, "xtail");
+            assertEquals(tailEntry.toString(), "ERROR", tailEntry.get("status").getAsString());
+            assertEquals(tailEntry.toString(), "not run: the run was stopped", tailEntry.get("error").getAsString());
+            assertTrue(tailEntry.toString(), tailEntry.get("stopped").getAsBoolean());
             JsonObject summary2 = runEntry(listRuns(port[0], tokenHeader), run2);
             assertTrue(summary2.toString(), summary2.has("stopped") && summary2.get("stopped").getAsBoolean());
             assertFalse(summary2.toString(), summary2.has("running"));
+            // The Scenarios data keep the status of the run before for a scenario that a stop ended or that did not run.
+            String[] scenarios = http(port[0], "GET", "/api/v1/sessions/demo/scenarios", null, tokenHeader);
+            assertEquals(scenarios[1], "200", scenarios[0]);
+            for (JsonElement e : new com.google.gson.JsonParser().parse(scenarios[1]).getAsJsonArray()) {
+                JsonObject o = e.getAsJsonObject();
+                assertEquals(o.toString(), "NO_GOLDEN", o.get("lastStatus").getAsString());
+            }
+            assertAppLockFreeSoon(appLock, "run 2");
 
             // Run 3: from the command line. The server shows it as running, and the stream follows it.
             Files.delete(marker);
             Set<String> known = folderNames(runs);
-            cliRun = startCli(work.resolve("cli-live.log"), "run", "--agent", agentJar.toString(), "--session", sessionPath);
+            cliRun = startCli(work.resolve("cli-live.log"), "run", "--agent", agentJar.toString(), "--session", session.toString());
             String run3 = null;
             long end3 = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
             while (run3 == null && System.nanoTime() < end3) {
@@ -1073,14 +1091,21 @@ public class SelfTestIT {
                 if (run3 == null) Thread.sleep(100);
             }
             assertNotNull("GET runs gives running for the run of the command line", run3);
-            Events events3 = new Events(port[0], "/api/v1/sessions/demo/runs/" + run3 + "/events?token=" + token[0]);
+            Events events3 = new Events("run 3", port[0], "/api/v1/sessions/demo/runs/" + run3 + "/events?token=" + token[0], 180);
             boolean state3 = false;
+            boolean held3 = false;
             boolean end3seen = false;
             try {
                 String[] ev;
                 while ((ev = events3.next()) != null) {
-                    assertTrue("run 3 took too long", System.nanoTime() < end3 + TimeUnit.SECONDS.toNanos(120));
-                    if ("state".equals(ev[0])) state3 = true;
+                    if ("state".equals(ev[0])) {
+                        state3 = true;
+                        JsonObject live = new com.google.gson.JsonParser().parse(ev[1]).getAsJsonObject();
+                        if (!held3 && runningScenario(live) != null) {
+                            held3 = true;
+                            assertFalse("the application JVM holds app.lock while a scenario is in work", lockIsFree(appLock));
+                        }
+                    }
                     if ("end".equals(ev[0])) {
                         end3seen = true;
                         break;
@@ -1090,23 +1115,15 @@ public class SelfTestIT {
                 events3.close();
             }
             assertTrue("a state of the run of the command line", state3);
+            assertTrue("a state with a scenario that runs", held3);
             assertTrue("an end of the run of the command line", end3seen);
             assertTrue("the command line run ends", cliRun.waitFor(120, TimeUnit.SECONDS));
             assertEquals(0, cliRun.exitValue());
             assertEquals(statuses1, statuses(runs.resolve(run3)));
             assertTrue("the after marker of the command line run", Files.isRegularFile(marker));
-            if (applicationVisible) assertNoApplicationJvm(sessionPath);
+            assertAppLockFreeSoon(appLock, "run 3");
         } finally {
-            if (cliRun != null && cliRun.isAlive()) {
-                cliRun.destroyForcibly();
-                cliRun.waitFor(30, TimeUnit.SECONDS);
-            }
-            stopRunsOf(port[0], token[0], runs);
-            ui.destroy();
-            if (!ui.waitFor(30, TimeUnit.SECONDS)) {
-                ui.destroyForcibly();
-                ui.waitFor(30, TimeUnit.SECONDS);
-            }
+            cleanUpLive(port[0], token[0], runs, appLock, cliRun, ui);
         }
     }
 
@@ -1166,6 +1183,7 @@ public class SelfTestIT {
 
     /** True when no process holds the lock of {@code run.lock}. */
     private static boolean lockIsFree(Path lockFile) throws IOException {
+        if (!Files.exists(lockFile)) return true;
         FileChannel ch = FileChannel.open(lockFile, StandardOpenOption.WRITE);
         try {
             FileLock l = ch.tryLock();
@@ -1177,54 +1195,52 @@ public class SelfTestIT {
         }
     }
 
-    /** Best effort at the end: stops each run that is still in progress, so that no application JVM stays. */
-    private static void stopRunsOf(int port, String token, Path runs) {
-        try {
-            if (port == 0 || !Files.isDirectory(runs)) return;
-            String tokenHeader = "X-Smoker-Token: " + token;
-            for (String id : folderNames(runs)) {
-                Path lock = runs.resolve(id).resolve("run.lock");
-                if (Files.exists(lock) && !lockIsFree(lock)) {
-                    http(port, "POST", "/api/v1/sessions/demo/runs/" + id + "/stop", "{}", tokenHeader,
-                            "Content-Type: application/json", "Origin: http://127.0.0.1:" + port);
-                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-                    while (!lockIsFree(lock) && System.nanoTime() < end) Thread.sleep(200);
-                }
-            }
-        } catch (Exception ignored) {
-            // the test has failed already
-        }
-    }
-
-    /** Command lines of the application JVMs of {@code sessionPath}. Empty when the JVM of this test has no ProcessHandle (Java 8). */
-    private static List<String> applicationJvms(String sessionPath) {
-        List<String> found = new ArrayList<String>();
-        try {
-            Class<?> handle = Class.forName("java.lang.ProcessHandle");
-            Class<?> info = Class.forName("java.lang.ProcessHandle$Info");
-            Stream<?> all = (Stream<?>) handle.getMethod("allProcesses").invoke(null);
-            for (Object h : all.toArray()) {
-                Object i = handle.getMethod("info").invoke(h);
-                java.util.Optional<?> cmd = (java.util.Optional<?>) info.getMethod("commandLine").invoke(i);
-                if (cmd.isPresent()) {
-                    String c = (String) cmd.get();
-                    if (c.contains(demoJar.toString()) && c.contains(sessionPath)) found.add(c);
-                }
-            }
-        } catch (ReflectiveOperationException e) {
-            // no ProcessHandle: the check does not run
-        }
-        return found;
-    }
-
-    private static void assertNoApplicationJvm(String sessionPath) throws Exception {
+    /** The application JVM holds {@code appLock} while it lives: the lock must be free within 30 s after the run ended. */
+    private static void assertAppLockFreeSoon(Path appLock, String run) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        List<String> left = applicationJvms(sessionPath);
-        while (!left.isEmpty() && System.nanoTime() < end) {
-            Thread.sleep(200);
-            left = applicationJvms(sessionPath);
+        while (!lockIsFree(appLock) && System.nanoTime() < end) Thread.sleep(200);
+        assertTrue("an application JVM of " + run + " still holds " + appLock, lockIsFree(appLock));
+    }
+
+    /**
+     * The clean-up of the test, also after a failure. It asks each run folder without a result to stop (a 409 does no harm),
+     * waits for the end, kills the CLI process of the test if it lives, and ends ui. A failure here does not hide the first one.
+     */
+    private static void cleanUpLive(int port, String token, Path runs, Path appLock, Process cliRun, Process ui) throws Exception {
+        try {
+            if (port != 0 && Files.isDirectory(runs)) {
+                String tokenHeader = "X-Smoker-Token: " + token;
+                for (String id : folderNames(runs)) {
+                    Path folder = runs.resolve(id);
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
+                    int refused = 0;
+                    while (!Files.exists(folder.resolve("job-result.json")) && System.nanoTime() < end) {
+                        String[] r = http(port, "POST", "/api/v1/sessions/demo/runs/" + id + "/stop", "{}", tokenHeader,
+                                "Content-Type: application/json", "Origin: http://127.0.0.1:" + port);
+                        refused = "409".equals(r[0]) ? refused + 1 : 0;
+                        if (refused >= 20 && Files.exists(folder.resolve("run.lock")) && lockIsFree(folder.resolve("run.lock"))) break;
+                        Thread.sleep(500);
+                    }
+                }
+            }
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!lockIsFree(appLock) && System.nanoTime() < end) Thread.sleep(200);
+        } catch (Throwable ignored) {
+            // the first failure of the test counts
+        } finally {
+            try {
+                if (cliRun != null && cliRun.isAlive()) {
+                    cliRun.destroyForcibly();
+                    cliRun.waitFor(30, TimeUnit.SECONDS);
+                }
+            } finally {
+                ui.destroy();
+                if (!ui.waitFor(30, TimeUnit.SECONDS)) {
+                    ui.destroyForcibly();
+                    ui.waitFor(30, TimeUnit.SECONDS);
+                }
+            }
         }
-        assertTrue("application JVMs stay: " + left, left.isEmpty());
     }
 
     /** The CLI as a process that the test does not wait for. */
@@ -1241,16 +1257,25 @@ public class SelfTestIT {
         return pb.start();
     }
 
-    /** A client of an event stream. {@link #next} gives {event, data}, or null at the end of the stream. */
+    /**
+     * A client of an event stream. {@link #next} gives {event, data}, or null at the end of the stream.
+     * The deadline counts for the whole stream and is checked on each line, so the comment lines that the server sends each 15 s
+     * cannot keep a stream open for ever. A failure names the last state.
+     */
     private static final class Events {
+        private final String what;
         private final Socket socket = new Socket();
         private final java.io.BufferedReader in;
+        private final long deadline;
+        private String lastState = "(none)";
 
-        Events(int port, String path) throws IOException {
+        Events(String what, int port, String path, long limitS) throws IOException {
+            this.what = what;
+            this.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(limitS);
             try {
                 socket.connect(new InetSocketAddress("127.0.0.1", port), 10000);
-                // The server sends a state at once and a comment each 15 s: a silence of 60 s is a defect.
-                socket.setSoTimeout(60000);
+                // The server sends a state at once and a comment each 15 s: a silence of 30 s is a defect.
+                socket.setSoTimeout(30000);
                 String req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port
                         + "\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n";
                 socket.getOutputStream().write(req.getBytes(StandardCharsets.ISO_8859_1));
@@ -1273,9 +1298,11 @@ public class SelfTestIT {
             String event = null;
             String line;
             while ((line = in.readLine()) != null) {
+                if (System.nanoTime() > deadline) fail(what + ": the stream did not end in time; the last state: " + lastState);
                 if (line.startsWith("event: ")) {
                     event = line.substring(7);
                 } else if (line.startsWith("data: ") && event != null) {
+                    if ("state".equals(event)) lastState = line.substring(6);
                     return new String[] {event, line.substring(6)};
                 }
             }

@@ -73,6 +73,12 @@ public class DemoApp {
         LOG.addHandler(fh);
         LOG.setUseParentHandlers(false);
         if (EQUINOX_ERROR) printEquinoxError();
+        if (HOLD_LOCK != null) {
+            holdChannel = java.nio.channels.FileChannel.open(java.nio.file.Paths.get(HOLD_LOCK),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+            holdLock = holdChannel.tryLock();
+            if (holdLock == null) throw new IOException("demo.holdLock: the lock is held by another process: " + HOLD_LOCK);
+        }
         if (LOCK_FILE != null) java.nio.file.Files.write(java.nio.file.Paths.get(LOCK_FILE), new byte[0]);
         SwingUtilities.invokeLater(new Runnable() {
             @Override
@@ -283,6 +289,14 @@ public class DemoApp {
         return row;
     }
 
+    // -Ddemo.holdLock=<file>: the JVM opens the file and holds an exclusive lock on it until the JVM ends (WP-11).
+    // Another process sees with tryLock that the application JVM lives. Nothing releases the lock before the JVM ends.
+    private static final String HOLD_LOCK = System.getProperty("demo.holdLock");
+    private static java.nio.channels.FileChannel holdChannel;
+    private static java.nio.channels.FileLock holdLock;
+    // -Ddemo.queryDelayMs=<ms>: the delay of the answer to Query (default 3000).
+    private static final int QUERY_DELAY_MS = Integer.getInteger("demo.queryDelayMs", 3000);
+
     static void build() {
         final JFrame f = new JFrame("Smoker Demo");
         f.setName("demo.frame");
@@ -405,7 +419,7 @@ public class DemoApp {
                 Thread t = new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        try { Thread.sleep(3000); } catch (InterruptedException ignored) { return; }
+                        try { Thread.sleep(QUERY_DELAY_MS); } catch (InterruptedException ignored) { return; }
                         SwingUtilities.invokeLater(new Runnable() {
                             @Override
                             public void run() {

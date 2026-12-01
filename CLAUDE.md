@@ -17,6 +17,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-10-windows-report.md` — WP-10 test report (Windows, pilot application).
    `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-11-windows-report.md` does not exist yet.
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
+   `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -93,14 +94,16 @@ It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShows
 The step `s001` has two history entries. `GET /` and `GET /sessions/x/runs` give the same page with `id="root"`.
 `Host: example.org` gives 403. A `DELETE` with a wrong `Origin` gives 403. A `DELETE` with the own `Origin` gives 204 and keeps the folder.
 With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
-It checks the WP-11 criterion (R-54 to R-57) with `uiStartsARunShowsItLiveAndStopsIt` (session `session-live`: `short.json`, `wait.json`, an `after` marker).
+It checks the WP-11 criterion (R-54 to R-57) with `uiStartsARunShowsItLiveAndStopsIt` (session `session-live`: `short.json`, `wait.json` with `-Ddemo.queryDelayMs=5000`, `xtail.json` after it, an `after` marker, `-Ddemo.holdLock`).
 `ui --agent` prints `ui: http://127.0.0.1:<port>/?token=<32 hex>`; `GET /api/v1/sessions` without the token gives 401.
 `POST .../runs` gives 201 and the folder `runs/<id>/`; a second `POST` at once gives 409 `run: a run is in progress`.
-The stream gives a `state` with a scenario `running` and a `currentStep`, then `end`. The result has NO_GOLDEN for both scenarios, `run.lock` is free and `job-progress.json` is gone.
+The stream gives a `state` with a scenario `running` and a `currentStep`, then `end`. The result has NO_GOLDEN for the three scenarios, `run.lock` is free and `job-progress.json` is gone.
 A second run gets `POST .../stop` while `wait` has one finished step: 202; the application output has `stop request; stopping the application`;
-`wait` has ERROR with `run stopped by the user` and the finished step `s001`; `job-result.json` has `"stopped": true`; the `after` marker exists; `GET .../runs` gives `stopped`.
+`wait` has ERROR with `run stopped by the user` and the finished step `s001`; `xtail` did not run and has ERROR with `not run: the run was stopped`; `job-result.json` has `"stopped": true`; the `after` marker exists; `GET .../runs` gives `stopped`;
+`GET .../scenarios` still gives NO_GOLDEN (the status of the run before) for each scenario.
 A third run from the command line (`run --session`) shows `running` in `GET .../runs`; its stream gives a `state` and `end`; its statuses equal those of the first run.
-No application JVM of the session stays after a run (`ProcessHandle`; skipped on a JVM without it).
+The demo application holds an exclusive lock on `app.lock` while its JVM lives (`-Ddemo.holdLock`). The test sees with `tryLock` that it is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each run.
+The clean-up of the test (in `finally`) asks each run without a result to stop, waits, kills its own CLI process if it lives, and ends `ui`.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
@@ -114,11 +117,15 @@ after every change to `smoker-agent` or `smoker-core`.
   the statuses `Running`, `Waiting` and `Stopped`. README sections "Run from the UI", "Live state of a run", "Live page of a run". `docs/architecture.md` section 3c.
 - Tests: `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (Maven on JDK 27, last commit; the documents changed after the builds only in the counts): both pass.
   `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 592 (3 skipped), `smoker-ui` 332, IT 23.
-  `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 4 runs of 17 s each, all passed.
-- Audit (Impeccable, Chromium 1280 px and 480 px, light and dark, 2026-12-01): no P0 and no P1 finding. Pages: Overview (ready, run in progress, no agent jar), run page (in progress, stop question, stopped, no result with log).
-  The lowest contrast of text on these pages is 6.12 to 1 (light) and 7.00 to 1 (dark); the new elements (`Stop run`, `Stop`, `Continue`, the line below the title, `Running`, `Waiting`, the step text) measure 6.39 to 1 or more. No horizontal scroll.
+  `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 3 runs of 22.4 to 23.0 s each, all passed.
+- Audit (2026-12-01), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark: no P0 and no P1 finding. The scores (18 of 20 in the report file of the task) are the judgment of the auditor; no scored report of the tool was saved.
+  Pages: Overview (ready, run in progress, no agent jar), run page (in progress, stop question, `Stopping…`, stopped, no result with log).
+  Measured contrast (computed styles of all text): the lowest value is 6.12 to 1 (light) and 7.00 to 1 (dark); the new elements measure 6.39 to 1 or more. No horizontal scroll.
+  `impeccable detect` (JSON) on the 15 TypeScript and CSS files that WP-11 changed in `smoker-ui` (without tests): `[]`. `impeccable detect` on the URLs of the Overview and of one stopped run page (1280x800 and 480x900, with `?token=`): `[]`;
+  the output does not show what the browser loaded. Not scanned by the detector: the live page of a run in progress, the stop question. The element rules of the audit were not run as a scored audit.
   Open P2: the folds (`Run details`) show the native triangle (`plain-fold`, as in WP-10).
-  Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so). Not audited: keyboard use of the live page beyond the unit tests, a screen reader.
+  Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so).
+  Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
 - Open: F-30 (`junit.xml` shows the error of a scenario only when the scenario has no steps; from before WP-11).
 - Not tested: Windows (the IT, the child process, the stream, the lock), Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
