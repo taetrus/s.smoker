@@ -35,7 +35,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - Maven needs JDK 17 or later for the module `smoker-ui` (the plugin `frontend-maven-plugin` 2.0.2 needs it; from its documentation, a build on JDK 17 is not tested).
   The Java code stays at source level 8. The tests can use a JRE 8 with `-Djvm`.
 - The web UI is static files in `smoker-cli.jar`. It starts no process in WP-10, binds `127.0.0.1` only, has no login, and shows no password (F-19).
-  The agent does not change for WP-10 to WP-12. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
+  The agent changes in one point for WP-10 to WP-12: it reads the stop file (key `stopFile`, WP-11). `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
 
 ## Commands
 

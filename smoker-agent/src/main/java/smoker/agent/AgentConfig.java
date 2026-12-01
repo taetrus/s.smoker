@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
  *   resetScenario=path.json    (optional)
  *   stopTimeoutMs=10000        (optional)
  *   aliveFile=path             (optional)
+ *   stopFile=path              (optional: when this file exists, the agent ends the scenario after the step in work and stops the application; WP-11)
  *   label=jre8                 (optional: label of the job, written to run-result.json)
  *   locale=en-US               (optional: default locale of the JVM, set in premain; en_US is also accepted)
  *   timeZone=UTC               (optional: default time zone of the JVM, set in premain)
@@ -53,7 +54,7 @@ public final class AgentConfig {
 
     private static final Set<String> KEYS = new HashSet<String>(Arrays.asList("mode", "out", "logPattern", "failLevel",
             "failRegex", "allowRegex", "logCharset", "screenshots", "edtHangMs", "exitWhenDone", "resetScenario",
-            "stopTimeoutMs", "aliveFile", "label", "locale", "timeZone", "lookAndFeel", "windowSize"));
+            "stopTimeoutMs", "aliveFile", "stopFile", "label", "locale", "timeZone", "lookAndFeel", "windowSize"));
     private static final Pattern NUMBERED = Pattern.compile("(scenario|log|resetCommand|resetTimeoutS)\\.([0-9]{1,6})");
     private static final long DEFAULT_RESET_TIMEOUT_S = 60;
 
@@ -75,6 +76,8 @@ public final class AgentConfig {
     public Path resetScenario;
     public long stopTimeoutMs = 10_000;
     public Path aliveFile;
+    /** A run of the UI creates this file to stop the run (WP-11, R-56). Null when absent. */
+    public Path stopFile;
     /** Label of the job; goes to the field {@code label} of the result (WP-07). Null when absent. */
     public String label;
     /** Stable conditions of the run (WP-07, R-34). Null when absent. */
@@ -147,6 +150,7 @@ public final class AgentConfig {
         if (kv.get("resetScenario") != null) c.resetScenario = Paths.get(kv.get("resetScenario"));
         if (kv.get("stopTimeoutMs") != null) c.stopTimeoutMs = Long.parseLong(kv.get("stopTimeoutMs"));
         if (kv.get("aliveFile") != null) c.aliveFile = Paths.get(kv.get("aliveFile"));
+        if (kv.get("stopFile") != null) c.stopFile = Paths.get(kv.get("stopFile"));
         if (kv.get("label") != null) c.label = kv.get("label");
         if (kv.get("locale") != null) c.locale = ConditionValues.locale(kv.get("locale"));
         if (kv.get("timeZone") != null) c.timeZone = timeZone(kv.get("timeZone"));

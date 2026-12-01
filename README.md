@@ -196,6 +196,7 @@ Format rules:
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot (see "Suite file") | — |
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see "Stop of the application") | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see "Suite file") | — |
+| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. Tested in the unit tests; not tested with a CLI run | — |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see "Matrix report") | — |
 | `locale` | default locale of the application: a language tag, `en-US` or `en_US` (see "Stable conditions") | the locale of the PC |
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |

@@ -163,6 +163,12 @@ public class AgentConfigTest {
         assertEquals(Paths.get("r.json"), c.resetScenario);
     }
 
+    @Test
+    public void stopFileIsAnOptionalPath() {
+        assertNull(cfg().stopFile);
+        assertEquals(Paths.get("runs", "x", "stop-request"), cfg("stopFile", "runs/x/stop-request").stopFile);
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void unknownFailLevelIsRefused() {
         cfg("failLevel", "LOUD");

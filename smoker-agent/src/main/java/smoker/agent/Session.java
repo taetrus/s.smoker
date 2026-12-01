@@ -20,6 +20,8 @@ final class Session implements Runnable {
     /** The CLI touches the alive file at least each 2 s (Task 7); a file older than this means the CLI stopped. */
     static final long ALIVE_MAX_AGE_MS = 10_000;
 
+    private static final String STOP_LOG = "stop request; stopping the application";
+
     private final AgentConfig cfg;
     private final Observations obs;
     private final EdtWatchdog watchdog;
@@ -71,6 +73,11 @@ final class Session implements Runnable {
                 }
             }
             for (int i = 0; !bad && i < cfg.scenarios.size(); i++) {
+                if (Player.stopRequested(cfg)) { // also before the reset step of a scenario after another
+                    SmokerAgent.log(STOP_LOG);
+                    bad = true;
+                    break;
+                }
                 if (i > 0 && !cliAlive(cfg.aliveFile, System.currentTimeMillis())) {
                     SmokerAgent.log("the CLI stopped; stopping the application");
                     break;
@@ -101,6 +108,7 @@ final class Session implements Runnable {
                     current = player;
                     last = player.play(first, lastEnd);
                     lastEnd = player.lastEnd();
+                    if (player.stopped()) SmokerAgent.log(STOP_LOG);
                 } catch (Throwable t) {
                     System.err.println("[smoker] fatal: " + t);
                     t.printStackTrace();

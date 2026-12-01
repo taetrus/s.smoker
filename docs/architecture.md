@@ -141,6 +141,8 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   with force when the limit passes.
 - **Cleanup.** The `after` commands and the stop of the background processes run one time (`cleanup`), also after an
   exception and on Ctrl+C. For a hard stop of the CLI, the agent reads `aliveFile` before each scenario and each reset step.
+  The key `stopFile` (WP-11) is a gentle stop: the agent looks for the file before each scenario, before each step and at each poll of a `WAIT_FOR` step.
+  When it exists, the scenario ends with status ERROR and the error `run stopped by the user`, no other scenario runs, and `AppStopper` stops the application.
 
 ## 3b. Stable conditions, job results and report (WP-07)
 
