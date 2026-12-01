@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * A command for the tests of the suite runner. Arguments: {@code exit <n>}, {@code sleep <ms>}, {@code touch <file>},
  * {@code sleeptouch <ms> <file>}, {@code results -javaagent:...=config=<file>},
- * {@code touchexit <file> <n>}, {@code absent <file>}, {@code play <token>... -javaagent:...=config=<file>} (see {@link #play}).
+ * {@code touchexit <file> <n>}, {@code stdin}, {@code absent <file>}, {@code play <token>... -javaagent:...=config=<file>} (see {@link #play}).
  */
 public final class FakeCommand {
 
@@ -31,7 +31,13 @@ public final class FakeCommand {
 
     public static void main(String[] args) throws Exception {
         String op = args[0];
-        if ("exit".equals(op)) {
+        if ("stdin".equals(op)) {
+            // stdin: reads its input to the end and tells the count of bytes (WP-11: the server gives the child no input)
+            int n = 0;
+            while (System.in.read() >= 0) n++;
+            System.out.println("stdin " + n);
+            System.err.println("to stderr");
+        } else if ("exit".equals(op)) {
             System.exit(Integer.parseInt(args[1]));
         } else if ("sleep".equals(op)) {
             Thread.sleep(Long.parseLong(args[1]));

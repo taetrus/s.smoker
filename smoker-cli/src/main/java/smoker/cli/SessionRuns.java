@@ -60,7 +60,7 @@ final class SessionRuns {
      */
     private static final Set<Path> HELD = new HashSet<Path>();
 
-    private static Path key(Path runFolder) {
+    static Path key(Path runFolder) {
         try {
             return runFolder.toRealPath();
         } catch (IOException e) {

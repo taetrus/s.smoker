@@ -548,4 +548,19 @@ public class UiServerTest {
             assertNotNull(expected);
         }
     }
+
+    @Test
+    public void theRunPathsNeedTheTokenAndTheOwnOriginForPost() throws Exception {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        for (String path : new String[] {"/api/v1/sessions/x/runs", "/api/v1/sessions/x/runs/20240101-000000/stop"}) {
+            sendToken = false;
+            assertEquals(path, 401, request("POST", path, body, json()).status);
+            sendToken = true;
+            assertEquals(path, 403, request("POST", path, body, "Origin: http://example.org",
+                    "Content-Type: application/json").status);
+            assertEquals(path, 403, request("POST", path, body, "Content-Type: application/json").status);
+            assertEquals(path, 403, request("POST", path, body, "Origin: http://127.0.0.1:" + port,
+                    "Content-Type: text/plain").status);
+        }
+    }
 }

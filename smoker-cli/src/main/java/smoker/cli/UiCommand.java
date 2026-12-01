@@ -18,7 +18,8 @@ import java.util.concurrent.CountDownLatch;
 /**
  * The {@code ui} command (WP-10, R-52): it serves the API and the web UI on 127.0.0.1 until the user stops it.
  * {@link #start} checks the options and starts the server; {@link #run} adds the browser and the wait, so a test
- * starts and stops a server without a blocked thread. It starts no other process.
+ * starts and stops a server without a blocked thread. When the user asks for a run (WP-11), the server starts
+ * {@code run --session} as a child process ({@link UiRuns}); it does not stop the child when it ends itself.
  */
 final class UiCommand {
 
@@ -118,7 +119,7 @@ final class UiCommand {
             }
         }
         String token = UiGuard.newToken();
-        UiServer server = new UiServer(new UiApi(list, cliJar, agent), port, token);
+        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS)), port, token);
         int bound;
         try {
             bound = server.start();

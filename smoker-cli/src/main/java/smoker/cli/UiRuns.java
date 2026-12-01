@@ -1,0 +1,262 @@
+package smoker.cli;
+
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Start and stop of a run by the server (WP-11, R-54, R-56). A start makes the run folder and starts
+ * {@code run --session} as a child process. A stop makes the file {@code stop-request}. The state of a run is in the
+ * files of the run folder. This class keeps only the child that it started. The server does not stop the child when it
+ * ends itself: the run goes on (spec 6.3).
+ */
+final class UiRuns implements SessionRuns.Running {
+
+    /** Starts a process for a command. The output (stdout and stderr) goes to the file {@code output}; the process has no input. */
+    interface Starter {
+        Process start(List<String> command, Path output) throws IOException;
+    }
+
+    /** A start or a stop that the server refuses (status 409). The text is for the user. */
+    static final class Refused extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        Refused(String message) {
+            super(message);
+        }
+    }
+
+    /** The child process did not start (status 500). The text starts with {@code run: }. */
+    static final class StartFailed extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        StartFailed(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** The run that is in progress. */
+    static final class Active {
+        final String sessionId;
+        final String sessionName;
+        final String runId;
+
+        Active(String sessionId, String sessionName, String runId) {
+            this.sessionId = sessionId;
+            this.sessionName = sessionName;
+            this.runId = runId;
+        }
+    }
+
+    /** The {@code run} part of a session detail. A null field is not in the JSON. */
+    static final class RunPart {
+        boolean canRun;
+        /** {@code noAgent}, {@code active} or {@code invalid}. */
+        String reason;
+        Active activeRun;
+    }
+
+    /** The starter of the server: {@link ProcessBuilder}, no shell. The input of the child is closed at once. */
+    static final Starter PROCESS = new Starter() {
+        @Override
+        public Process start(List<String> command, Path output) throws IOException {
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(output.toFile()));
+            Process p = pb.start();
+            try {
+                p.getOutputStream().close();
+            } catch (IOException e) {
+                // The child ended already; nothing reads its input.
+            }
+            return p;
+        }
+    };
+
+    private static final class Child {
+        final Process process;
+        final Path key;
+        final Active active;
+
+        Child(Process process, Path key, Active active) {
+            this.process = process;
+            this.key = key;
+            this.active = active;
+        }
+    }
+
+    private final SessionList list;
+    private final Path agentJar;
+    private final Starter starter;
+    private final AtomicReference<Child> child = new AtomicReference<Child>();
+
+    UiRuns(SessionList list, Path agentJar, Starter starter) {
+        this.list = list;
+        this.agentJar = agentJar;
+        this.starter = starter;
+    }
+
+    /**
+     * Starts a run of the session.
+     *
+     * @return the run id
+     * @throws Refused when the session is not valid, the server has no agent jar or a run is in progress
+     * @throws StartFailed when the child does not start; the run folder is removed again
+     */
+    synchronized String start(SessionList.Entry e) throws IOException {
+        SessionData.SessionSummary summary = SessionData.summary(e, this);
+        RunPart part = runPart(summary);
+        if (!part.canRun) throw new Refused(refusalText(part, summary));
+        Path folder = Paths.get(e.path).toAbsolutePath().normalize();
+        Path runs = SessionFile.runs(folder);
+        Files.createDirectories(runs);
+        String id = SessionRuns.newRunId(runs, System.currentTimeMillis());
+        Path runFolder = runs.resolve(id);
+        Files.createDirectory(runFolder);
+        Path output = runFolder.resolve(SessionRuns.CLI_OUTPUT);
+        List<String> command = new ArrayList<String>();
+        command.add(javaCommand());
+        command.add("-cp");
+        command.add(System.getProperty("java.class.path"));
+        command.add("smoker.cli.Main");
+        command.add("run");
+        command.add("--session");
+        command.add(folder.toString());
+        command.add("--agent");
+        command.add(agentJar.toString());
+        command.add("--run-id");
+        command.add(id);
+        Process p;
+        try {
+            p = starter.start(command, output);
+        } catch (IOException | RuntimeException ex) {
+            removeAfterFailedStart(runFolder);
+            throw new StartFailed("run: the child process did not start: " + ex, ex);
+        }
+        final Child c = new Child(p, SessionRuns.key(runFolder), new Active(e.id, summary.name, id));
+        child.set(c);
+        Thread waiter = new Thread("ui-run-" + id) {
+            @Override
+            public void run() {
+                try {
+                    c.process.waitFor();
+                } catch (InterruptedException ex) {
+                    return;
+                }
+                child.compareAndSet(c, null);
+            }
+        };
+        waiter.setDaemon(true);
+        waiter.start();
+        return id;
+    }
+
+    /**
+     * Asks a run to stop: makes {@code stop-request} in its run folder.
+     *
+     * @param runId a run id that names a folder of the session (the caller checks it)
+     * @throws Refused when the run is not in progress
+     */
+    void stop(SessionFile s, String runId) throws IOException {
+        Path runFolder = s.runs().resolve(runId);
+        if (!is(runFolder)) throw new Refused("run: the run is not in progress");
+        Files.write(runFolder.resolve(SessionRuns.STOP), new byte[0]);
+    }
+
+    /**
+     * The run in progress, or null: the live child of this server, else the newest run folder of a listed session
+     * that holds its lock. Does not wait for a running {@link #start}. A listed session that is missing or damaged is skipped.
+     */
+    Active active() {
+        Child c = child.get();
+        if (c != null && c.process.isAlive()) return c.active;
+        List<SessionList.Entry> all;
+        try {
+            all = list.entries();
+        } catch (IOException e) {
+            return null;
+        }
+        for (SessionList.Entry e : all) {
+            try {
+                Path folder = Paths.get(e.path).toAbsolutePath().normalize();
+                List<Path> runs = SessionRuns.list(SessionFile.runs(folder));
+                if (runs.isEmpty()) continue;
+                Path newest = runs.get(runs.size() - 1);
+                if (SessionRuns.isRunning(newest)) return new Active(e.id, nameOf(e, folder), newest.getFileName().toString());
+            } catch (RuntimeException ex) {
+                // A path that is not a path: this session has no run for us.
+            }
+        }
+        return null;
+    }
+
+    /** True for the folder of the live child from its start on, and for each folder that holds a run lock. */
+    @Override
+    public boolean is(Path runFolder) {
+        Child c = child.get();
+        if (c != null && c.process.isAlive() && c.key.equals(SessionRuns.key(runFolder))) return true;
+        return SessionRuns.isRunning(runFolder);
+    }
+
+    /** The {@code run} part for the detail of a session. The first rule that applies wins: active, invalid, noAgent. */
+    RunPart runPart(SessionData.SessionSummary summary) {
+        RunPart r = new RunPart();
+        Active a = active();
+        if (a != null) {
+            r.reason = "active";
+            r.activeRun = a;
+        } else if (!"ok".equals(summary.state) || summary.error != null) {
+            r.reason = "invalid";
+        } else if (agentJar == null) {
+            r.reason = "noAgent";
+        } else {
+            r.canRun = true;
+        }
+        return r;
+    }
+
+    private static String refusalText(RunPart part, SessionData.SessionSummary summary) {
+        if ("active".equals(part.reason)) return "run: a run is in progress";
+        if ("invalid".equals(part.reason)) {
+            return summary.error != null ? summary.error : "session: no " + SessionFile.FILE + " in " + summary.path;
+        }
+        return "run: the server knows no agent jar; start ui with --agent";
+    }
+
+    private static String nameOf(SessionList.Entry e, Path folder) {
+        try {
+            return SessionFile.read(folder).name;
+        } catch (IOException | RuntimeException ex) {
+            String name = SessionFile.nameOfInvalid(folder);
+            return name != null ? name : e.id;
+        }
+    }
+
+    private static String javaCommand() {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+        return Paths.get(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString();
+    }
+
+    /** Removes the run folder when it is empty or holds only the output file of this start. */
+    private static void removeAfterFailedStart(Path runFolder) {
+        try (DirectoryStream<Path> s = Files.newDirectoryStream(runFolder)) {
+            for (Path p : s) {
+                if (!SessionRuns.CLI_OUTPUT.equals(p.getFileName().toString())) return;
+            }
+        } catch (IOException e) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(runFolder.resolve(SessionRuns.CLI_OUTPUT));
+            Files.delete(runFolder);
+        } catch (IOException e) {
+            // The folder stays; it is a run folder without a result (spec 6.5).
+        }
+    }
+}

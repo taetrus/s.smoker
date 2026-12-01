@@ -730,4 +730,121 @@ public class UiApiTest {
         assertEquals(before, new String(Files.readAllBytes(target), StandardCharsets.UTF_8));
         assertFalse(Files.exists(root.resolve("n")));
     }
+
+    // ---- start and stop of a run (WP-11, R-54, R-56) ----
+
+    private UiRunsTest.FakeStarter withRuns(Path agent) throws Exception {
+        UiRunsTest.FakeStarter starter = new UiRunsTest.FakeStarter();
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter));
+        return starter;
+    }
+
+    private UiApi.Response post(String path) {
+        return api.handle("POST", BASE + path, bytes("{}"));
+    }
+
+    private static JsonObject runPart(UiApi.Response r) {
+        return tree(r).getAsJsonObject().getAsJsonObject("run");
+    }
+
+    @Test
+    public void postRunsGives201WithTheId() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        try {
+            UiApi.Response r = post("/sessions/s1/runs");
+            assertEquals(new String(r.body, StandardCharsets.UTF_8), 201, r.status);
+            String id = tree(r).getAsJsonObject().get("id").getAsString();
+            assertTrue(SessionRuns.isRunId(id));
+            assertTrue(Files.isDirectory(folder.resolve("runs").resolve(id)));
+            assertEquals(1, starter.count());
+        } finally {
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
+    }
+
+    @Test
+    public void aRefusedStartGives409WithTheText() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(null);
+        UiApi.Response r = post("/sessions/s1/runs");
+        assertEquals(409, r.status);
+        assertEquals("run: the server knows no agent jar; start ui with --agent", errorOf(r));
+        assertEquals(0, starter.count());
+        starter = withRuns(folder.resolve("agent.jar"));
+        try {
+            assertEquals(201, post("/sessions/s1/runs").status);
+            r = post("/sessions/s1/runs");
+            assertEquals(409, r.status);
+            assertEquals("run: a run is in progress", errorOf(r));
+            assertEquals(404, post("/sessions/nope/runs").status);
+        } finally {
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
+    }
+
+    @Test
+    public void aFailedStartGives500WithTheRunText() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        starter.fail = new java.io.IOException("no java");
+        UiApi.Response r = post("/sessions/s1/runs");
+        assertEquals(500, r.status);
+        assertTrue(errorOf(r), errorOf(r).startsWith("run: "));
+    }
+
+    @Test
+    public void postStopGives202() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        try {
+            String id = tree(post("/sessions/s1/runs")).getAsJsonObject().get("id").getAsString();
+            UiApi.Response r = post("/sessions/s1/runs/" + id + "/stop");
+            assertEquals(new String(r.body, StandardCharsets.UTF_8), 202, r.status);
+            assertEquals("{}", new String(r.body, StandardCharsets.UTF_8).replaceAll("\\s", ""));
+            assertTrue(Files.isRegularFile(folder.resolve("runs").resolve(id).resolve(SessionRuns.STOP)));
+            starter.last().end();
+            r = post("/sessions/s1/runs/" + id + "/stop");
+            assertEquals(409, r.status);
+            assertEquals("run: the run is not in progress", errorOf(r));
+        } finally {
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
+    }
+
+    @Test
+    public void postStopOfAnUnknownRunOrAPathIs404() throws Exception {
+        withRuns(folder.resolve("agent.jar"));
+        assertEquals(404, post("/sessions/s1/runs/20240101-000000/stop").status);
+        assertEquals(404, post("/sessions/s1/runs/" + enc("..") + "/stop").status);
+        assertEquals(404, post("/sessions/s1/runs/" + enc("r 1") + "/stop").status);
+        assertEquals(404, post("/sessions/nope/runs/20240101-000000/stop").status);
+        assertEquals(405, api.handle("GET", BASE + "/sessions/s1/runs/20240101-000000/stop", null).status);
+    }
+
+    @Test
+    public void theSessionDetailHasTheRunPart() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        try {
+            JsonObject run = runPart(ok(get("/sessions/s1")));
+            assertTrue(run.get("canRun").getAsBoolean());
+            assertFalse(run.has("reason"));
+            assertFalse(run.has("activeRun"));
+            String id = tree(post("/sessions/s1/runs")).getAsJsonObject().get("id").getAsString();
+            run = runPart(ok(get("/sessions/s1")));
+            assertFalse(run.get("canRun").getAsBoolean());
+            assertEquals("active", run.get("reason").getAsString());
+            JsonObject active = run.getAsJsonObject("activeRun");
+            assertEquals("s1", active.get("sessionId").getAsString());
+            assertEquals("S1", active.get("sessionName").getAsString());
+            assertEquals(id, active.get("runId").getAsString());
+            starter.last().end();
+            Files.delete(folder.resolve("suite.json"));
+            run = runPart(ok(get("/sessions/s1")));
+            assertEquals("invalid", run.get("reason").getAsString());
+        } finally {
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
+        withRuns(null);
+        Files.write(folder.resolve("suite.json"), bytes("{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}"));
+        JsonObject run = runPart(ok(get("/sessions/s1")));
+        assertFalse(run.get("canRun").getAsBoolean());
+        assertEquals("noAgent", run.get("reason").getAsString());
+    }
 }

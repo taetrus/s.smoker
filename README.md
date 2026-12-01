@@ -411,7 +411,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
   A bookmark of the page needs the new link after each start of `ui`.
-- The command runs until you stop it (Ctrl+C). It starts no other process.
+- The command runs until you stop it (Ctrl+C). It starts a process only when a client asks for a run (section "Run from the UI" below).
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
 - Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
   - an unknown option, or a `--port` that is not a number from 0 to 65535;
@@ -437,7 +437,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
 - The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
-  The UI starts no command. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
+  The UI does not start these texts. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
   double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
   without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
   a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
@@ -449,7 +449,7 @@ The server does not ask who sends the request. A changed `app` command runs when
 On a PC that other people use, stop `ui` when you do not use it. Each API request needs the start token (rule 6 below).
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
-Protection (the server reads and writes files, and starts no process; a later work package will start commands):
+Protection (the server reads and writes files; a request for a run starts one child process, see "Run from the UI"):
 
 1. The server binds `127.0.0.1` only.
 2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
@@ -473,6 +473,32 @@ Protection (the server reads and writes files, and starts no process; a later wo
    `This page needs the link of the server`. Open the new link of the terminal to replace the stored token.
    Tested (macOS, Chromium via Playwright, 2026-12-01): the link with the token opens Home, the address has no `token` after the load,
    and an empty `localStorage` gives the token state. Not tested in a browser: the screenshot address, the `names.patch` link, a browser without storage (Vitest only), the dev server with a token.
+
+#### Run from the UI
+
+The server starts and stops a run of a listed session (WP-11, R-54, R-56).
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/v1/sessions/{id}/runs` with the body `{}` | 201 `{"id": "<run id>"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `POST /api/v1/sessions/{id}/runs/{runId}/stop` with the body `{}` | 202 `{}`; 409 `run: the run is not in progress`; 404 when `{runId}` is not a run folder of the session |
+
+- The two paths need the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`.
+- A start makes `runs/<id>/` (`SessionRuns.newRunId`) and starts one child process with a command list, not through a shell:
+  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id>`.
+  The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
+  If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
+- One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
+  (a run of another process, for example a `run --session` in a terminal). A listed session that is missing or damaged does not stop the check.
+  Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
+  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
+- A stop makes the file `stop-request` in the run folder when the run is in progress (the child of this server, or a lock held by another process). It makes no other change.
+- When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C.
+- Tested (macOS, `UiRunsTest`, `UiApiTest`, `UiServerTest`, fake processes, and the packaged jar with `curl` and the demo application, 40 copies of `short.json`):
+  a start gives 201 and a second start gives 409; the detail shows `active`; a stop gives 202 and the run ends with a `job-result.json` (the scenarios that did not run are ERROR);
+  a stop after the end gives 409; a start after the end gives 201; the child ran on after `SIGTERM` to `ui` (no terminal) until a `stop-request` file was made by hand;
+  a request without the token gives 401 and with a foreign `Origin` gives 403. A real child process through the production starter gets an empty input and writes its output to the file.
+  Not tested: Windows, Ctrl+C in a terminal with a run in progress, a run of another process in a real second JVM (the test holds the lock in the same JVM).
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).

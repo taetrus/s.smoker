@@ -182,6 +182,8 @@ final class SessionData {
         String scenariosDir = "";
         int withoutGolden;
         NameCounts names = new NameCounts();
+        /** Whether the server can start a run (WP-11). Null, so absent, when the caller has no {@link UiRuns}. */
+        UiRuns.RunPart run;
     }
 
     static final class ScenarioSummary {
@@ -484,8 +486,14 @@ final class SessionData {
      * is not readable has no session part and no suite.
      */
     static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar) {
+        return detail(e, cliJar, agentJar, null);
+    }
+
+    /** As above. With {@code runs}, a run of the server counts as in progress and the detail has the part {@code run}. */
+    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar, UiRuns runs) {
         SessionDetail d = new SessionDetail();
-        d.summary = summary(e, SessionRuns.LOCKED);
+        d.summary = summary(e, runs == null ? SessionRuns.LOCKED : runs);
+        if (runs != null) d.run = runs.runPart(d.summary);
         if ("missing".equals(d.summary.state)) return d;
         Path folder = folderOf(e);
         d.runCommand = SessionList.runCommand(cliJar, agentJar, folder);

@@ -47,7 +47,8 @@ Three decisions carry the design:
    Screenshots are evidence only. The windows paint into the picture on the EDT, with a limit of 2 s; the screen is not copied (F-27).
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
-   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only. WP-13 changes it (a control channel).
+   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only.
+   WP-11 changes this in one place: when the user asks for a run, the server starts `run --session` as a child process (`UiRuns`) and requests a stop with the file `stop-request`. The agent gets no socket. WP-13 changes the agent side (a control channel).
 
 ## 2. Module map
 
@@ -177,13 +178,17 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). An entry with `"stopped": true` gives no last status and no history value. `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
-  The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
+  The server starts one kind of process: the child `run --session` of `UiRuns` (WP-11). It keeps in memory only that child (process, session id, run id). It keeps no other state: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
   so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
   The read has two steps. The bytes: each read error except `NoSuchFileException` (no permission on the file or the folder, a link into an unreadable folder, a loop, a lock) is tried again 3 times with 50 ms before each try (the limits of `Json.writeAtomic`),
   then `SessionList.ReadError` is thrown; nothing is moved or written, and the API gives 500 with `The session list cannot be read: ...` (no file path, no stack trace).
   A `NoSuchFileException` for a symbolic link (a link with a missing target) is a read error too, because a write would replace the link.
   The parse: strict UTF-8 (a byte order mark is allowed), then JSON; text that does not parse or decode is tried again in the same way; if it stays, the damaged-file rule applies (move aside, message, empty list), and a write follows only after the move.
   A file that is really absent gives an empty list at once only when the process never read a list there, else after the retries. Two processes that add at the same moment can lose one entry: there is no lock between processes.
+- **Start and stop (WP-11, R-54, R-56).** `UiRuns` implements `SessionRuns.Running`. `start` is synchronized: it checks the one-run rule, makes `runs/<id>/` and starts the child through a `Starter`
+  (`UiRuns.PROCESS`: `ProcessBuilder`, no shell, stdout and stderr appended to `cli-output.log`, stdin closed). A daemon thread waits for the end of the child and clears it. `active()` and `is(folder)` do not take the lock of `start`.
+  `is` is true for the folder of the live child before the child has `run.lock`, and for each folder whose lock another process holds. `active()` also tests the newest run folder of each listed session.
+  `stop` makes `stop-request` for a run that `is`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
