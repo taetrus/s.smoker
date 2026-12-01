@@ -27,6 +27,8 @@ import javax.swing.text.JTextComponent;
 import javax.swing.tree.TreePath;
 import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.Dialog;
+import java.awt.Frame;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Toolkit;
@@ -35,6 +37,7 @@ import java.awt.event.AWTEventListener;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -149,7 +152,8 @@ final class Recorder implements AWTEventListener {
                     // AWT calls a listener once per registration: after pause and start, each event came twice.
                     Toolkit.getDefaultToolkit().removeAWTEventListener(Recorder.this);
                     Toolkit.getDefaultToolkit().addAWTEventListener(Recorder.this,
-                            AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK | AWTEvent.FOCUS_EVENT_MASK);
+                            AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK | AWTEvent.FOCUS_EVENT_MASK
+                                    | AWTEvent.WINDOW_EVENT_MASK);
                     recording = true;
                     return null;
                 }
@@ -368,6 +372,11 @@ final class Recorder implements AWTEventListener {
             return;
         }
 
+        if (event instanceof WindowEvent) {
+            if (id == WindowEvent.WINDOW_CLOSING) onWindowClosing((Window) src);
+            return;
+        }
+
         // An event of a cell edit records no other step; the edit gives one SET_CELL at its end (spec 6.4).
         final boolean cellEdit = cells.event(event, src);
         int stepsBefore = scenario.steps.size();
@@ -514,7 +523,8 @@ final class Recorder implements AWTEventListener {
         if (!Locators.eq(now, textAtFocusGain)) {
             JSpinner spinner = spinnerOf(editing);
             if (spinner == null) {
-                add(Action.setText(Locators.resolve(editing), now));
+                JComboBox<?> cb = comboOfEditor(editing);   // F-32: the inner field does not commit its text
+                add(Action.setText(Locators.resolve(cb != null ? cb : editing), now));
             } else if (spinner.getEditor() instanceof JSpinner.DefaultEditor) {
                 spinnerValue(spinner, now, false);    // the locator is the spinner, not the field (spec 6.5)
             } else {
@@ -652,6 +662,12 @@ final class Recorder implements AWTEventListener {
             if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == MouseEvent.MOUSE_RELEASED) onSpinnerArrow(spinnerOf(src));
             return;
         }
+        JComboBox<?> combo = comboOfClick(src);
+        if (combo != null) {
+            // F-32: the popup closes at the release, so a pick in the list gives no MOUSE_CLICKED.
+            if (e.getID() == MouseEvent.MOUSE_RELEASED) onComboRelease(combo, src instanceof JList);
+            return;
+        }
         if (actsOnRelease(target)) {
             if (firesActionOnRelease(e, target)) add(Action.click(Locators.resolve(target)));
             return;
@@ -671,7 +687,7 @@ final class Recorder implements AWTEventListener {
             return;
         }
         Point p = SwingUtilities.convertPoint(src, e.getPoint(), target);
-        if ((target instanceof JTable || target instanceof JList || target instanceof JTree) && comboOf(target) == null) {
+        if (target instanceof JTable || target instanceof JList || target instanceof JTree) {
             if (second) {
                 // Spec 6.2: the second click adds a CLICK with the place; the first click gave the SELECT.
                 final Action a = Action.click(Locators.resolve(target));
@@ -707,28 +723,94 @@ final class Recorder implements AWTEventListener {
                 Action a = new Action();
                 a.type = Action.Type.SELECT;
                 if (target instanceof JList) {
-                    JComboBox<?> cb = comboOf(target);
-                    if (cb != null) {
-                        a.locator = Locators.resolve(cb);
-                        a.value = String.valueOf(cb.getSelectedItem());
-                    } else {
-                        a.locator = Locators.resolve(target);
-                        a.value = String.valueOf(((JList<?>) target).getSelectedIndex());
-                    }
+                    a.locator = Locators.resolve(target);
+                    a.value = String.valueOf(((JList<?>) target).getSelectedIndex());
                 } else if (target instanceof JTable) {
                     a.locator = Locators.resolve(target);
                     a.value = String.valueOf(((JTable) target).getSelectedRow());
                 } else if (target instanceof JTabbedPane) {
                     a.locator = Locators.resolve(target);
                     a.value = String.valueOf(((JTabbedPane) target).getSelectedIndex());
-                } else if (target instanceof JComboBox) {
-                    return; // opening the popup is not a step; the selection in its list is
                 } else {
                     a = Action.click(Locators.resolve(target));
                 }
                 if (a.value == null || !"-1".equals(a.value)) add(a);
             }
         });
+    }
+
+    /** The combo box whose arrow, body or popup the mouse is on, or null. The editor field is typing, not a click. */
+    private static JComboBox<?> comboOfClick(Component src) {
+        JComboBox<?> cb = comboOf(src);
+        if (cb != null) return cb;
+        if (src instanceof JComboBox) return (JComboBox<?>) src;
+        return src instanceof JTextComponent ? null : (JComboBox<?>) SwingUtilities.getAncestorOfClass(JComboBox.class, src);
+    }
+
+    private static JComboBox<?> comboOfEditor(Component c) {
+        return (JComboBox<?>) SwingUtilities.getAncestorOfClass(JComboBox.class, c);
+    }
+
+    /**
+     * Opening the popup is not a step; the pick is. A release in the list that closes the popup is a pick, also of the
+     * same item. A drag from the arrow to the list has the arrow as source: then a changed item is the pick.
+     */
+    private void onComboRelease(final JComboBox<?> cb, final boolean inList) {
+        final Object before = cb.getSelectedItem();
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                if (!recording) return;
+                Object now = cb.getSelectedItem();
+                if (now == null || !(inList && !cb.isPopupVisible()) && Locators.eq(before, now)) return;
+                Action a = new Action();
+                a.type = Action.Type.SELECT;
+                a.locator = Locators.resolve(cb);
+                a.value = String.valueOf(now);
+                add(a);
+                // The pick sets the text of the editor: no SET_TEXT at the focus loss.
+                if (editing != null && comboOfEditor(editing) == cb) textAtFocusGain = editing.getText();
+            }
+        });
+    }
+
+    /**
+     * F-33: the user closes a window. A close that the application does in code gives no step: the step before it does the
+     * close again. The last frame ends the application: no step.
+     */
+    private void onWindowClosing(Window w) {
+        if (!sentByTheQueue(new Throwable().getStackTrace())) return;
+        if (!(w instanceof Dialog) && !anotherFrameShows(w)) return;
+        if (editing != null) flushText();
+        takePendingSnapshots(false);
+        Action a = new Action();
+        a.type = Action.Type.CLOSE_WINDOW;
+        a.locator = new Locator();
+        a.locator.windowTitle = Locators.keyOf(w);
+        add(a);
+    }
+
+    /**
+     * True when the event queue sent the event itself, as for the close button. Application code that sends it runs in
+     * the dispatch of another component event or of an InvocationEvent. EventQueue.getCurrentEvent does not tell: a
+     * nested dispatch sets it. Code that posts the event to the queue looks like the close button.
+     */
+    static boolean sentByTheQueue(StackTraceElement[] stack) {
+        int dispatches = 0;
+        for (StackTraceElement f : stack) {
+            String c = f.getClassName(), m = f.getMethodName();
+            if (c.equals("java.awt.event.InvocationEvent")) return false;
+            if (c.equals("java.awt.EventQueue") && m.equals("dispatchEvent")) return dispatches == 1;
+            if (c.equals("java.awt.Component") && m.equals("dispatchEvent")) dispatches++;
+        }
+        return false;
+    }
+
+    private static boolean anotherFrameShows(Window w) {
+        for (Window o : Window.getWindows()) {
+            if (o != w && o instanceof Frame && o.isShowing() && !isSmokerUi(o)) return true;
+        }
+        return false;
     }
 
     /** The combo box whose popup holds {@code c}, or null. */

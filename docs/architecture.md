@@ -251,7 +251,9 @@ sub-second attribution and MDC fields if needed.
 |---|---|
 | clicks button / menu / menu item | `CLICK #name` |
 | types in a text component, leaves it (or presses ENTER) | `SET_TEXT #name = "…"` (diffed on focus loss, or at a press on the toolbar, which takes no focus) |
-| picks a combo item, list row, table row, tab | `SELECT #name = value/index` (read back after Swing processed the click) |
+| picks a combo item, list row, table row, tab | `SELECT #name = value/index` (read back after Swing processed the click). A combo item: at the release, because the popup closes and no `MOUSE_CLICKED` comes (F-32). The arrow gives no step |
+| types in an editable combo box, leaves it | `SET_TEXT` on the combo box, not on its inner field. The replay commits the text (F-32) |
+| closes a dialog, or a frame while another frame shows | `CLOSE_WINDOW` (F-33). A close by application code gives no step: `Recorder.sentByTheQueue` reads the call stack |
 | selects a node of a `JTree` | `SELECT #name` with `path` (labels from the root) |
 | double-click, or right-click, with a place (tree node, table cell, list row) | `CLICK #name` with `count` 2 or `button` 3 and `path`, or `row` and `column` |
 | clicks a table header | `CLICK #table` with `column` and no `row` |
