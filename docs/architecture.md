@@ -80,7 +80,7 @@ Three decisions carry the design:
 | | `smoker.cli` | `SuitePlan` — pure logic: launch lists, verdicts, the retry rule and its notes, the count of failed starts |
 | | `smoker.cli` | `SuiteRunner` — `before` / `reset` / `after` commands, application starts, the watch of the result files, time limits, `cli-alive`, the one-time cleanup, `suite-result.json` |
 | | `smoker.cli` | `SessionFile` — `session.json`: fields, defaults, errors (`session: ...`), atomic write |
-| | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed) |
+| | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed; a run in progress stays), the run lock `run.lock` (`lock`, `isRunning`) and `newestWithResult` (WP-11) |
 | | `smoker.cli` | `SessionList` — `<home>/sessions.json`: ids, add, remove; the command text that the UI shows |
 | | `smoker.cli` | `SessionData` — the data of the pages, read from the files: summaries, scenarios, golden changes, history of a step, names, runs, run steps |
 | | `smoker.cli` | `SessionEdit` — create, add and change a session (the files that the UI writes) |
@@ -164,7 +164,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **`run --session` (R-51).** It reads `session.json`, makes the run id, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain.
   It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>` of this call exists.
   The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
-  `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder, as the Names page does.
+  `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder that has a `job-result.json`, as the Names page does.
 - **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.

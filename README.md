@@ -298,13 +298,21 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
 
 An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
 
-`run --session <folder> --agent <agent jar> [--strict] [--timeout <s>] [--label <text>]` works in four steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
 
 1. It reads `session.json`.
 2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
-3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
-4. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
-   This step runs only when the folder `runs/<id>` of this call exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
+   When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
+   `--run-id` is for the UI server, which makes the folder first. `run --run-id` without `--session` gives exit code 2.
+3. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
+   It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
+   The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
+   When the suite file is wrong and the call made the folder, the tool deletes the folder again.
+4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+   This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   A run in progress (a held `run.lock`) is not deleted. The tool releases the lock after this step, also when the run fails with an exception.
    A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
    The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
    They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
@@ -328,6 +336,9 @@ For a session that you made by hand, add the line `runs/` to `.gitignore` yourse
 Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
 Tested (macOS): a full `run --session` with the demo application in `SelfTestIT` (`sessionKeepsRunsAndTheUiShowsThem`): two runs leave two folders, and with `keepRuns` 1 a third run leaves one folder.
 Tested (macOS, `SessionRunsTest`, `MainTest`): folders with foreign names stay and do not count; a broken suite file deletes no old run.
+Tested (macOS, `SessionRunsTest`, `MainTest`): the lock of a run is seen as running by the same JVM and by a child process; a second lock gives `in use`;
+a check in the same JVM does not release the lock (a test with a child process; it fails on code that opens the file in the same JVM); `prune` skips a run in progress;
+`--run-id` checks. Not tested: the lock on Windows (the Windows CI has not run it yet), and a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI
@@ -888,7 +899,7 @@ java -jar smoker-cli.jar lint --session session/ [--emit-patch names.patch] [--b
 ```
 
 `--session` takes the place of `--run`. Use only one of them: both together exit with 2.
-`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/`.
+`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/` that has a `job-result.json`. A folder of a run in progress or of a run that did not start does not count.
 It uses the same table, summary, patch and exit codes as `lint --run`.
 One result stays for each key. The lint files come first, so they win over the run.
 `--baseline` and `--write-baseline` without a file use `lintBaseline` of `session.json`.

@@ -17,6 +17,7 @@ import smoker.core.proc.Processes;
 import smoker.core.report.HtmlReportWriter;
 import smoker.core.report.JUnitXmlWriter;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -117,7 +118,7 @@ public final class Main {
         return new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label")).run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id");
 
     /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
     static int runSession(Map<String, String> o) throws Exception {
@@ -140,21 +141,62 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
-        String id = SessionRuns.newRunId(session.runs(), System.currentTimeMillis());
-        Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
-        suiteOptions.remove("session");
-        suiteOptions.put("suite", session.suite.toString());
-        suiteOptions.put("out", session.runs().resolve(id).toString());
-        int code = runSuite(suiteOptions);
-        // No run folder means that the run did not start (a broken suite file): old runs stay.
-        if (Files.isDirectory(session.runs().resolve(id), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            for (String e : SessionRuns.prune(session.runs(), session.keepRuns, id)) System.err.println("run: " + e);
+        Path runs = session.runs();
+        String id = o.get("run-id");
+        if (id == null) {
+            id = SessionRuns.newRunId(runs, System.currentTimeMillis());
+        } else if (!SessionRuns.isRunId(id)) {
+            System.err.println("run: --run-id is not a run id: " + id);
+            return 2;
+        } else if (Files.isRegularFile(runs.resolve(id).resolve(SessionRuns.RESULT))) {
+            System.err.println("run: the run " + id + " exists");
+            return 2;
         }
+        Path folder = runs.resolve(id);
+        boolean created = !Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        Closeable lock;
+        try {
+            Files.createDirectories(folder);
+            lock = SessionRuns.lock(folder, 2000);
+        } catch (SessionRuns.InUse e) {
+            System.err.println("run: the run " + id + " is in use");
+            return 2;
+        }
+        int code;
+        try {
+            Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
+            suiteOptions.remove("session");
+            suiteOptions.remove("run-id");
+            suiteOptions.put("suite", session.suite.toString());
+            suiteOptions.put("out", folder.toString());
+            code = runSuite(suiteOptions);
+            // No result means that the run did not start (a broken suite file): old runs stay.
+            if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
+                for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
+            }
+        } finally {
+            lock.close();
+        }
+        if (created && !Files.exists(folder.resolve(SessionRuns.RESULT))) removeIfOnlyLock(folder);
         return code;
+    }
+
+    /** A run folder that the call made and that holds nothing but {@code run.lock}: the run did not start. */
+    private static void removeIfOnlyLock(Path folder) {
+        try {
+            Files.deleteIfExists(folder.resolve(SessionRuns.LOCK));
+            Files.deleteIfExists(folder);
+        } catch (java.io.IOException e) {
+            // A folder with other files stays.
+        }
     }
 
     static int run(Map<String, String> o) throws Exception {
         if (o.containsKey("session")) return runSession(o);
+        if (o.containsKey("run-id")) {
+            System.err.println("run: --run-id needs --session");
+            return 2;
+        }
         if (o.containsKey("suite")) return runSuite(o);
         String label = o.get("label");
         if (o.containsKey("label") && checkLabel(label) != null) {
@@ -658,8 +700,8 @@ public final class Main {
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
-                + "  run     --agent smoker-agent.jar --session <session folder> [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/)\n"
+                + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
+                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"

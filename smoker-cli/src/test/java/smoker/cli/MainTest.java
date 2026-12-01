@@ -654,6 +654,74 @@ public class MainTest {
         assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260102-000000")));
     }
 
+    // ---- WP-11: run id and run lock (R-54) -------------------------------------------------------
+
+    private Path brokenSession(String name) throws Exception {
+        Path s = tmp.getRoot().toPath().resolve(name);
+        Files.createDirectories(s.resolve("runs"));
+        SessionFile.write(s, "app", null, 1, null);
+        Files.write(s.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+        return s;
+    }
+
+    @Test
+    public void runIdMustHaveTheFormOfARunId() throws Exception {
+        Path s = brokenSession("s-id");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "../x")));
+        assertTrue(err(), err().contains("run: --run-id is not a run id: ../x"));
+    }
+
+    @Test
+    public void runIdOfAFolderWithAResultIsRefused() throws Exception {
+        Path s = brokenSession("s-result");
+        Path run = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(run);
+        Files.write(run.resolve("job-result.json"), "{}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+        assertTrue(err(), err().contains("run: the run 20260101-000001 exists"));
+    }
+
+    @Test
+    public void runIdIsNotPermittedWithoutSession() throws Exception {
+        assertEquals(2, Main.run(options("suite", "x.json", "agent", "a.jar", "run-id", "20260101-000001")));
+        assertTrue(err(), err().contains("run: --run-id needs --session"));
+    }
+
+    @Test
+    public void aRunInUseIsRefused() throws Exception {
+        Path s = brokenSession("s-use");
+        Path run = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(run);
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+            assertTrue(err(), err().contains("run: the run 20260101-000001 is in use"));
+        } finally {
+            lock.close();
+        }
+    }
+
+    @Test
+    public void aBrokenSuiteWithoutRunIdLeavesNoFolder() throws Exception {
+        Path s = brokenSession("s-none");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("suite:"));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            assertEquals(0, l.count());
+        }
+    }
+
+    @Test
+    public void aBrokenSuiteWithAPresentRunFolderDeletesNoOldRun() throws Exception {
+        Path s = brokenSession("s-present");
+        Files.createDirectories(s.resolve("runs").resolve("20260101-000000"));
+        Files.createDirectories(s.resolve("runs").resolve("20260102-000000"));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260102-000000")));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260101-000000")));
+        assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260102-000000")));
+        assertFalse("the lock is released", SessionRuns.isRunning(s.resolve("runs").resolve("20260102-000000")));
+    }
+
     // ---- WP-10: lint --session (R-51) ------------------------------------------------------------
 
     private Path lintSession() throws Exception {

@@ -48,7 +48,7 @@ final class Lint {
 
     /**
      * The entries of a session (WP-10): first the {@code *.lint.json} files beside the scenario files of the suite,
-     * then the files of the newest run folder. One entry for each {@link #joinKey}; the first wins.
+     * then the files of the newest run folder that has a result. One entry for each {@link #joinKey}; the first wins.
      */
     static Loaded loadSession(SessionFile session) throws IOException {
         List<Path> files = new ArrayList<Path>();
@@ -56,8 +56,8 @@ final class Lint {
             Path lint = ScenarioFiles.lintPath(scenario);
             if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
         }
-        List<Path> runs = SessionRuns.list(session.runs());
-        if (!runs.isEmpty()) files.addAll(runResultAndLintFiles(runs.get(runs.size() - 1)));
+        Path newest = SessionRuns.newestWithResult(session.runs());
+        if (newest != null) files.addAll(runResultAndLintFiles(newest));
         return join(files);
     }
 

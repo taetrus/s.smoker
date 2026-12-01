@@ -473,6 +473,21 @@ public class SessionDataTest {
     }
 
     @Test
+    public void theNamesPageReadsTheNewestRunThatHasAResult() throws Exception {
+        scenario(scenarios, "a", "s001");
+        Path old = run("20250101-000000", job("a", RunResult.Status.PASS, "s001", "PASS"));
+        RunResult r = new RunResult();
+        r.lint.add(lint("oldButton", "main.old"));
+        Json.write(old.resolve("run-result.json"), r);
+        Path fresh = folder.resolve("runs").resolve("20250102-000000");
+        Files.createDirectories(fresh);
+        Files.write(fresh.resolve(SessionRuns.LOCK), new byte[0]);
+        SessionData.Names n = SessionData.names(session());
+        assertEquals(1, n.entries.size());
+        assertEquals("oldButton", n.entries.get(0).field);
+    }
+
+    @Test
     public void namesWithoutBaselineFile() throws Exception {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));

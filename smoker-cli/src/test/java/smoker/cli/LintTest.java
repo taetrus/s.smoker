@@ -326,6 +326,7 @@ public class LintTest {
             r.lint.add(fieldEntry(run[1], "orders.btn." + run[1]));
             r.lint.add(fieldEntry("saveButton", "orders.btn.other"));
             Json.write(d.resolve("run-result.json"), r);
+            Files.write(d.resolve("job-result.json"), "{}".getBytes(StandardCharsets.UTF_8));
         }
         Lint.Loaded loaded = Lint.loadSession(SessionFile.read(s));
         List<String> fields = new ArrayList<String>();
@@ -333,5 +334,25 @@ public class LintTest {
         assertEquals(Arrays.asList("saveButton", "newButton"), fields);
         assertEquals("the lint file wins", "orders.btn.save", loaded.entries.get(0).proposedName);
         assertEquals(2, loaded.files);
+    }
+
+    @Test
+    public void theNamesComeFromTheNewestRunThatHasAResult() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session-r");
+        Files.createDirectories(s.resolve("scenarios"));
+        SessionFile.write(s, "app", null, 20, null);
+        Files.write(s.resolve("suite.json"), "{\"scenarios\": [\"scenarios/walk.json\"]}".getBytes(StandardCharsets.UTF_8));
+        Path old = s.resolve("runs").resolve("20250101-000000");
+        Files.createDirectories(old);
+        RunResult r = new RunResult();
+        r.lint.add(fieldEntry("oldButton", "orders.btn.old"));
+        Json.write(old.resolve("run-result.json"), r);
+        Files.write(old.resolve("job-result.json"), "{}".getBytes(StandardCharsets.UTF_8));
+        Path fresh = s.resolve("runs").resolve("20250102-000000");
+        Files.createDirectories(fresh);
+        Files.write(fresh.resolve(SessionRuns.LOCK), new byte[0]);
+        List<String> fields = new ArrayList<String>();
+        for (LintEntry e : Lint.loadSession(SessionFile.read(s)).entries) fields.add(e.field);
+        assertEquals(Arrays.asList("oldButton"), fields);
     }
 }

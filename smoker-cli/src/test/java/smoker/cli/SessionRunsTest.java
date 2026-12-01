@@ -235,4 +235,161 @@ public class SessionRunsTest {
         assertTrue(SessionRuns.prune(runs, 1, R3).isEmpty());
         assertEquals(Arrays.asList(R1, R2, R3), names(SessionRuns.list(real)));
     }
+
+    // ---- WP-11: run lock (R-54) ------------------------------------------------------------------
+
+    private Path runFolder() throws Exception {
+        return tmp.newFolder("runs", "20260101-000001").toPath();
+    }
+
+    @Test
+    public void aHeldLockMeansRunning() throws Exception {
+        Path run = runFolder();
+        assertFalse(SessionRuns.isRunning(run));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            assertTrue(SessionRuns.isRunning(run));
+            assertTrue(Files.exists(run.resolve(SessionRuns.LOCK)));
+        } finally {
+            lock.close();
+        }
+        assertFalse(SessionRuns.isRunning(run));
+        assertTrue("the file stays", Files.exists(run.resolve(SessionRuns.LOCK)));
+        lock.close();
+    }
+
+    @Test
+    public void aFolderWithoutTheLockFileIsNotRunningAndGetsNoFile() throws Exception {
+        Path run = runFolder();
+        assertFalse(SessionRuns.isRunning(run));
+        assertFalse(Files.exists(run.resolve(SessionRuns.LOCK)));
+        assertFalse(SessionRuns.isRunning(run.resolve("missing")));
+    }
+
+    @Test
+    public void aSecondLockThrowsInUseAfterTheWait() throws Exception {
+        Path run = runFolder();
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            long t = System.currentTimeMillis();
+            try {
+                SessionRuns.lock(run, 200);
+                org.junit.Assert.fail("InUse expected");
+            } catch (SessionRuns.InUse e) {
+                assertTrue(System.currentTimeMillis() - t >= 150);
+            }
+        } finally {
+            lock.close();
+        }
+        SessionRuns.lock(run, 0).close();
+    }
+
+    /** A child process that runs {@link LockChild}; the caller ends it in a {@code finally}. */
+    private static Process child(String... args) throws Exception {
+        java.util.List<String> cmd = new java.util.ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(LockChild.class.getName());
+        cmd.addAll(Arrays.asList(args));
+        return new ProcessBuilder(cmd).redirectErrorStream(true).start();
+    }
+
+    private static String firstLine(Process p) throws Exception {
+        return new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8")).readLine();
+    }
+
+    private static boolean ends(Process p, long ms) throws Exception {
+        return p.waitFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private static String answerOfAChild(Path run) throws Exception {
+        Process c = child("check", run.toString());
+        try {
+            assertTrue("the check child ends", ends(c, 30000));
+            return firstLine(c);
+        } finally {
+            c.destroyForcibly();
+        }
+    }
+
+    @Test
+    public void aRunOfAnotherProcessIsRunning() throws Exception {
+        Path run = runFolder();
+        Process c = child("hold", run.toString());
+        try {
+            java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newSingleThreadExecutor();
+            String line;
+            try {
+                final Process cc = c;
+                line = ex.submit(new java.util.concurrent.Callable<String>() {
+                    public String call() throws Exception {
+                        return firstLine(cc);
+                    }
+                }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+            } finally {
+                ex.shutdownNow();
+            }
+            assertEquals("locked", line);
+            assertTrue(SessionRuns.isRunning(run));
+            try {
+                SessionRuns.lock(run, 100);
+                org.junit.Assert.fail("InUse expected");
+            } catch (SessionRuns.InUse e) {
+                // expected
+            }
+            c.getOutputStream().write('\n');
+            c.getOutputStream().flush();
+            assertTrue("the child ends", ends(c, 30000));
+        } finally {
+            c.destroyForcibly();
+        }
+        assertFalse(SessionRuns.isRunning(run));
+    }
+
+    /** A check in the same JVM must not release the lock: on macOS and Linux, a close of any channel of the file releases it. */
+    @Test
+    public void aCheckInTheSameJvmKeepsTheLockForOtherProcesses() throws Exception {
+        Path run = runFolder();
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            assertEquals("running=true", answerOfAChild(run));
+            assertTrue(SessionRuns.isRunning(run));
+            try {
+                SessionRuns.lock(run, 100);
+                org.junit.Assert.fail("InUse expected");
+            } catch (SessionRuns.InUse e) {
+                // expected
+            }
+            assertEquals("another process still sees the run", "running=true", answerOfAChild(run));
+        } finally {
+            lock.close();
+        }
+        assertEquals("running=false", answerOfAChild(run));
+    }
+
+    @Test
+    public void pruneKeepsARunInProgress() throws Exception {
+        Path runs = runs();
+        folders(runs, R1, R2, R4);
+        java.io.Closeable lock = SessionRuns.lock(runs.resolve(R1), 0);
+        try {
+            assertEquals(java.util.Collections.<String>emptyList(), SessionRuns.prune(runs, 1, R4));
+            assertEquals(Arrays.asList(R1, R4), names(SessionRuns.list(runs)));
+        } finally {
+            lock.close();
+        }
+    }
+
+    @Test
+    public void newestWithResultSkipsAFolderWithoutAResult() throws Exception {
+        Path runs = runs();
+        assertEquals(null, SessionRuns.newestWithResult(runs));
+        folders(runs, R1, R2, R4);
+        assertEquals(null, SessionRuns.newestWithResult(runs));
+        Files.write(runs.resolve(R2).resolve("job-result.json"), new byte[0]);
+        Files.write(runs.resolve(R4).resolve(SessionRuns.LOCK), new byte[0]);
+        assertEquals(runs.resolve(R2), SessionRuns.newestWithResult(runs));
+        assertEquals(null, SessionRuns.newestWithResult(runs.resolve("missing")));
+    }
 }
