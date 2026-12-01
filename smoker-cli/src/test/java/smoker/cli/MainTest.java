@@ -666,14 +666,14 @@ public class MainTest {
 
     @Test
     public void runIdMustHaveTheFormOfARunId() throws Exception {
-        Path s = brokenSession("s-id");
+        Path s = validSession("s-id", "a");
         assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "../x")));
         assertTrue(err(), err().contains("run: --run-id is not a run id: ../x"));
     }
 
     @Test
     public void runIdOfAFolderWithAResultIsRefused() throws Exception {
-        Path s = brokenSession("s-result");
+        Path s = validSession("s-result", "a");
         Path run = s.resolve("runs").resolve("20260101-000001");
         Files.createDirectories(run);
         Files.write(run.resolve("job-result.json"), "{}".getBytes(StandardCharsets.UTF_8));
@@ -689,7 +689,7 @@ public class MainTest {
 
     @Test
     public void aRunInUseIsRefused() throws Exception {
-        Path s = brokenSession("s-use");
+        Path s = validSession("s-use", "a");
         Path run = s.resolve("runs").resolve("20260101-000001");
         Files.createDirectories(run);
         java.io.Closeable lock = SessionRuns.lock(run, 0);
@@ -720,6 +720,116 @@ public class MainTest {
         assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260101-000000")));
         assertTrue(Files.isDirectory(s.resolve("runs").resolve("20260102-000000")));
         assertFalse("the lock is released", SessionRuns.isRunning(s.resolve("runs").resolve("20260102-000000")));
+    }
+
+    // ---- WP-11: fix round 1 (R-54) ---------------------------------------------------------------
+
+    /** A session with a valid suite of the scenarios, each a file {@code scenarios/<name>.json}. */
+    private Path validSession(String name, String... scenarioNames) throws Exception {
+        Path s = tmp.getRoot().toPath().resolve(name);
+        Files.createDirectories(s.resolve("scenarios"));
+        Files.createDirectories(s.resolve("runs"));
+        SessionFile.write(s, "app", null, 1, null);
+        StringBuilder list = new StringBuilder();
+        for (String n : scenarioNames) {
+            Files.write(s.resolve("scenarios").resolve(n + ".json"),
+                    ("{'schemaVersion': 2, 'name': '" + n + "', 'steps': []}").replace('\'', '"').getBytes(StandardCharsets.UTF_8));
+            list.append(list.length() == 0 ? "" : ",").append("\"scenarios/").append(n).append(".json\"");
+        }
+        Files.write(s.resolve("suite.json"), ("{\"app\": \"java {agent} -version\", \"scenarios\": [" + list + "]}").getBytes(StandardCharsets.UTF_8));
+        return s;
+    }
+
+    @Test
+    public void aResultThatAppearsDuringTheWaitIsNotOverwritten() throws Exception {
+        final Path s = validSession("s-late", "a");
+        final Path run = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(run);
+        final java.io.Closeable lock = SessionRuns.lock(run, 0);
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Thread.sleep(300);
+                    Files.write(run.resolve("job-result.json"), "{\"first\":true}".getBytes(StandardCharsets.UTF_8));
+                    lock.close();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+        } finally {
+            t.join();
+        }
+        assertTrue(err(), err().contains("run: the run 20260101-000001 exists"));
+        assertEquals("{\"first\":true}", new String(Files.readAllBytes(run.resolve("job-result.json")), StandardCharsets.UTF_8));
+        try (java.util.stream.Stream<Path> l = Files.list(run)) {
+            assertEquals(2, l.count());
+        }
+    }
+
+    @Test
+    public void aReservedScenarioNameIsRefusedBeforeAFolderIsMade() throws Exception {
+        for (String name : new String[] {"run.lock", "Stop-Request", "job-progress", "cli-output"}) {
+            // "job-progress.json" and "cli-output.log" as scenario names come from a file name with two extensions
+            String file = "job-progress".equals(name) ? "job-progress.json" : "cli-output".equals(name) ? "cli-output.log" : name;
+            Path s = validSession("s-res-" + name.toLowerCase(java.util.Locale.ROOT), "x");
+            Files.move(s.resolve("scenarios").resolve("x.json"), s.resolve("scenarios").resolve(file + ".json"));
+            Files.write(s.resolve("suite.json"), ("{\"app\": \"java {agent} -version\", \"scenarios\": [\"scenarios/" + file + ".json\"]}")
+                    .getBytes(StandardCharsets.UTF_8));
+            err.reset();
+            assertEquals(file, 2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+            assertTrue(err(), err().contains("run: the scenario name " + file + " is reserved"));
+            try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+                assertEquals(0, l.count());
+            }
+        }
+    }
+
+    @Test
+    public void aRunFolderWithAnotherFileIsNotRemoved() throws Exception {
+        Path folder = tmp.newFolder("rf1").toPath();
+        Files.write(folder.resolve(SessionRuns.LOCK), new byte[0]);
+        Files.write(folder.resolve("other.txt"), new byte[0]);
+        Main.removeIfOnlyLock(folder);
+        assertTrue(Files.exists(folder.resolve(SessionRuns.LOCK)));
+        assertTrue(Files.exists(folder.resolve("other.txt")));
+        Files.delete(folder.resolve("other.txt"));
+        Main.removeIfOnlyLock(folder);
+        assertFalse(Files.exists(folder));
+    }
+
+    @Test
+    public void aRunIdThatIsNotAPlainFolderIsRefused() throws Exception {
+        Path s = validSession("s-file", "a");
+        Files.write(s.resolve("runs").resolve("20260101-000001"), new byte[0]);
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+        assertTrue(err(), err().contains("run: runs/20260101-000001 is not a folder"));
+    }
+
+    @Test
+    public void aMissingAgentLeavesNoRunFolder() throws Exception {
+        Path s = validSession("s-noagent", "a");
+        java.util.List<String> cmd = new java.util.ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(Main.class.getName());
+        cmd.add("run");
+        cmd.add("--session");
+        cmd.add(s.toString());
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        try {
+            assertTrue("the child ends", p.waitFor(60, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, p.exitValue());
+        } finally {
+            p.destroyForcibly();
+        }
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            assertEquals(0, l.count());
+        }
     }
 
     // ---- WP-10: lint --session (R-51) ------------------------------------------------------------

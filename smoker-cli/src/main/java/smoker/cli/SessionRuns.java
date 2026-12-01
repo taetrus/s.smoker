@@ -35,6 +35,12 @@ final class SessionRuns {
     static final String CLI_OUTPUT = "cli-output.log";
     static final String RESULT = smoker.core.model.JobResult.FILE;
 
+    /** True when a scenario name is one of the four file names of a run folder, without regard to case. */
+    static boolean isReserved(String scenarioName) {
+        String n = scenarioName.toLowerCase(Locale.ROOT);
+        return LOCK.equals(n) || STOP.equals(n) || PROGRESS.equals(n) || CLI_OUTPUT.equals(n);
+    }
+
     private SessionRuns() {
     }
 

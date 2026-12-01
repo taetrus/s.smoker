@@ -40,12 +40,12 @@ import java.util.concurrent.TimeUnit;
  *     [--failRegex r] [--allowRegex r] [--logPattern p] [--failLevel L] [--logCharset c]
  *     [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--strict] [--timeout s] [--label l]   (suite and run folder come from session.json)
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
- * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run)
+ * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
  * java -jar smoker-cli.jar report  --merge out-jre8/ out-jre21/ --out merged/ [--history h.json] [--run-id id] [--ref ref]   (one page for the job-result.json files)
  * java -jar smoker-cli.jar check-release product/ [more paths]   (exit code 1: the product has the agent option in an .ini file)
  * java -jar smoker-cli.jar ui      [--port 8765] [--no-open] [--home ~/.smoker] [--session session/] [--agent smoker-agent.jar]   (web UI on 127.0.0.1 until Ctrl+C)
@@ -87,27 +87,36 @@ public final class Main {
 
     private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label");
 
+    /**
+     * The checks of the options of {@code run --suite}, in this sequence: the keys, the label, the agent (a missing one ends the
+     * process with the usage text) and the time limit. {@code run --session} calls it before it makes a run folder.
+     *
+     * @return the error text, or null
+     */
+    private static String suiteOptionError(Map<String, String> o) {
+        for (String k : o.keySet()) {
+            if (!SUITE_OPTIONS.contains(k)) return "run: --" + k + " is not permitted with --suite; put it in the suite file";
+        }
+        if (o.containsKey("label") && checkLabel(o.get("label")) != null) return checkLabel(o.get("label"));
+        req(o, "agent");
+        try {
+            if (o.containsKey("timeout")) Long.valueOf(o.get("timeout"));
+        } catch (NumberFormatException e) {
+            return "run: --timeout must be a whole number of seconds";
+        }
+        return null;
+    }
+
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
     static int runSuite(Map<String, String> o) throws Exception {
-        for (String k : o.keySet()) {
-            if (!SUITE_OPTIONS.contains(k)) {
-                System.err.println("run: --" + k + " is not permitted with --suite; put it in the suite file");
-                return 2;
-            }
-        }
-        if (o.containsKey("label") && checkLabel(o.get("label")) != null) {
-            System.err.println(checkLabel(o.get("label")));
+        String error = suiteOptionError(o);
+        if (error != null) {
+            System.err.println(error);
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
         Path out = Paths.get(o.containsKey("out") ? o.get("out") : "smoker-out").toAbsolutePath();
-        Long timeoutS = null;
-        try {
-            if (o.containsKey("timeout")) timeoutS = Long.valueOf(o.get("timeout"));
-        } catch (NumberFormatException e) {
-            System.err.println("run: --timeout must be a whole number of seconds");
-            return 2;
-        }
+        Long timeoutS = o.containsKey("timeout") ? Long.valueOf(o.get("timeout")) : null;
         SuiteFile suite;
         try {
             suite = SuiteFile.read(Paths.get(o.get("suite")));
@@ -141,6 +150,31 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
+        suiteOptions.remove("session");
+        suiteOptions.remove("run-id");
+        suiteOptions.put("suite", session.suite.toString());
+        String error = suiteOptionError(suiteOptions);
+        if (error != null) {
+            System.err.println(error);
+            return 2;
+        }
+        // The suite is read here too, so that no folder is made for a wrong suite or a reserved scenario name.
+        try {
+            SuiteFile suite = SuiteFile.read(session.suite);
+            List<Path> named = new ArrayList<Path>(suite.scenarios);
+            if (suite.resetScenario != null) named.add(suite.resetScenario);
+            for (Path p : named) {
+                String name = stripExt(p.getFileName().toString());
+                if (SessionRuns.isReserved(name)) {
+                    System.err.println("run: the scenario name " + name + " is reserved");
+                    return 2;
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            return 2;
+        }
         Path runs = session.runs();
         String id = o.get("run-id");
         if (id == null) {
@@ -148,12 +182,18 @@ public final class Main {
         } else if (!SessionRuns.isRunId(id)) {
             System.err.println("run: --run-id is not a run id: " + id);
             return 2;
-        } else if (Files.isRegularFile(runs.resolve(id).resolve(SessionRuns.RESULT))) {
+        }
+        Path folder = runs.resolve(id);
+        boolean exists = Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        if (exists && !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            System.err.println("run: runs/" + id + " is not a folder");
+            return 2;
+        }
+        if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
             System.err.println("run: the run " + id + " exists");
             return 2;
         }
-        Path folder = runs.resolve(id);
-        boolean created = !Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        boolean created = !exists;
         Closeable lock;
         try {
             Files.createDirectories(folder);
@@ -161,13 +201,17 @@ public final class Main {
         } catch (SessionRuns.InUse e) {
             System.err.println("run: the run " + id + " is in use");
             return 2;
+        } catch (IOException e) {
+            System.err.println("run: cannot make the run " + id + ": " + e);
+            return 2;
         }
-        int code;
+        int code = 2;
         try {
-            Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
-            suiteOptions.remove("session");
-            suiteOptions.remove("run-id");
-            suiteOptions.put("suite", session.suite.toString());
+            // The holder of the lock can write its result and release it while this call waits.
+            if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
+                System.err.println("run: the run " + id + " exists");
+                return 2;
+            }
             suiteOptions.put("out", folder.toString());
             code = runSuite(suiteOptions);
             // No result means that the run did not start (a broken suite file): old runs stay.
@@ -175,19 +219,32 @@ public final class Main {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
             }
         } finally {
-            lock.close();
+            try {
+                // The file is deleted while this call still holds the lock, so no other process can lock a file that is deleted a moment later.
+                if (created) removeIfOnlyLock(folder);
+            } finally {
+                lock.close();
+            }
+            // On Windows an open file cannot be deleted: the delete in the first try fails and this one runs after the lock is released.
+            // A short window stays there, in which another process can lock the file.
+            if (created) removeIfOnlyLock(folder);
         }
-        if (created && !Files.exists(folder.resolve(SessionRuns.RESULT))) removeIfOnlyLock(folder);
         return code;
     }
 
-    /** A run folder that the call made and that holds nothing but {@code run.lock}: the run did not start. */
-    private static void removeIfOnlyLock(Path folder) {
-        try {
+    /**
+     * Deletes {@code run.lock} and the folder when the folder has no other entry and no result: the run did not start.
+     * A folder with another entry stays whole.
+     */
+    static void removeIfOnlyLock(Path folder) {
+        try (java.nio.file.DirectoryStream<Path> d = Files.newDirectoryStream(folder)) {
+            for (Path p : d) {
+                if (!SessionRuns.LOCK.equals(p.getFileName().toString())) return;
+            }
             Files.deleteIfExists(folder.resolve(SessionRuns.LOCK));
             Files.deleteIfExists(folder);
-        } catch (java.io.IOException e) {
-            // A folder with other files stays.
+        } catch (IOException e) {
+            // The folder stays.
         }
     }
 
@@ -709,7 +766,7 @@ public final class Main {
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"
                 + "          [--baseline <file> | --write-baseline <file>]\n"
                 + "  lint    --session <session folder> [--emit-patch <file>] [--baseline [<file>] | --write-baseline [<file>]]\n"
-                + "          (the lint files of the suite and the newest run; the baseline file comes from session.json)\n"
+                + "          (the lint files of the suite and the newest run that has a result; the baseline file comes from session.json)\n"
                 + "  report  --merge <dir> [<dir> ...] --out <dir> [--history <file>] [--run-id <text>] [--ref <text>]\n"
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"

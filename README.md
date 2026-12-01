@@ -304,11 +304,16 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
    With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
    When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
-   `--run-id` is for the UI server, which makes the folder first. `run --run-id` without `--session` gives exit code 2.
+   The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
+   `run --run-id` without `--session` gives exit code 2.
+   A scenario of the suite (or the reset scenario) whose name is `run.lock`, `stop-request`, `job-progress.json` or `cli-output.log`, in any case,
+   gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder.
+   The tool checks the options and the suite file before it makes a folder, so a wrong option or suite file leaves no new folder.
 3. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
    It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
    The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
-   When the suite file is wrong and the call made the folder, the tool deletes the folder again.
+   The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
+   It does this while it holds the lock. On Windows an open file cannot be deleted, so there it deletes after the release (a short window; not tested).
 4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
 5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
    This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
@@ -329,7 +334,7 @@ gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
 `runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
-`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 4). A folder with another name stays.
+`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 5). A folder with another name stays.
 `runs/` is not for Git. The web UI writes a `.gitignore` with the line `runs/` when it creates a session (tested in the unit tests).
 For a session that you made by hand, add the line `runs/` to `.gitignore` yourself.
 
