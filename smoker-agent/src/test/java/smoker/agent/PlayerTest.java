@@ -24,6 +24,8 @@ import java.awt.GraphicsEnvironment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -159,18 +161,24 @@ public class PlayerTest {
     }
 
     private RunResult play(AgentConfig cfg, Scenario sc) throws Exception {
+        return play(cfg, sc, Collections.<String, Snapshot>emptyMap());
+    }
+
+    private RunResult play(AgentConfig cfg, Scenario sc, Map<String, Snapshot> golden) throws Exception {
         cfg.out = tmp.newFolder("out" + System.nanoTime()).toPath();
         cfg.exitWhenDone = false;
         cfg.screenshots = false;
         Observations obs = new Observations(cfg);
+        for (Path log : cfg.logFiles) obs.tail(log, cfg.logCharset);
         EdtWatchdog watchdog = new EdtWatchdog(5000);
         try {
-            Player p = new Player(cfg, sc, Collections.<String, Snapshot>emptyMap(), obs, watchdog);
+            Player p = new Player(cfg, sc, golden, obs, watchdog);
             p.begin(Player.First.STARTUP);
             p.play(Player.First.STARTUP, Long.MIN_VALUE);
             return Json.read(cfg.out.resolve("run-result.json"), RunResult.class);
         } finally {
             watchdog.shutdown();
+            obs.stop();
         }
     }
 
@@ -201,5 +209,111 @@ public class PlayerTest {
         assertEquals(Status.NO_GOLDEN, r.status);
         assertEquals(null, r.error);
         assertEquals(4, r.steps.size());
+    }
+
+    // --- the key stopOnFail (R-58) ---
+
+    /** Plays the three steps; the golden of each step in {@code wrong} is a snapshot that cannot agree. */
+    private RunResult playStopOnFail(boolean key, Scenario sc, String... wrong) throws Exception {
+        showFrame(null);
+        AgentConfig cfg = new AgentConfig();
+        cfg.stopOnFail = key;
+        Map<String, Snapshot> golden = new HashMap<String, Snapshot>();
+        for (String id : wrong) golden.put(id, new Snapshot());
+        return play(cfg, sc, golden);
+    }
+
+    private String fieldText() throws Exception {
+        return Quiescence.onEdt(new java.util.concurrent.Callable<String>() {
+            @Override
+            public String call() {
+                return field.getText();
+            }
+        });
+    }
+
+    @Test
+    public void stopOnFailEndsTheScenarioAfterTheFailStep() throws Exception {
+        RunResult r = playStopOnFail(true, threeSteps(), "s001");
+        assertEquals(Status.FAIL, r.status);
+        assertEquals(null, r.error);
+        assertEquals("startup, s001", 2, r.steps.size());
+        assertEquals(Status.FAIL, r.steps.get(1).status);
+        assertEquals("a", fieldText());
+        assertTrue(r.warnings.toString(), r.warnings.contains("stopOnFail: stopped at s001, 2 step(s) did not run"));
+    }
+
+    @Test
+    public void withoutStopOnFailAllStepsRun() throws Exception {
+        RunResult r = playStopOnFail(false, threeSteps(), "s001");
+        assertEquals(Status.FAIL, r.status);
+        assertEquals(4, r.steps.size());
+        assertEquals("c", fieldText());
+        assertFalse(r.warnings.toString(), r.warnings.toString().contains("stopOnFail"));
+    }
+
+    @Test
+    public void stopOnFailRunsAllStepsWithoutGoldens() throws Exception {
+        RunResult r = playStopOnFail(true, threeSteps());
+        assertEquals(Status.NO_GOLDEN, r.status);
+        assertEquals(4, r.steps.size());
+        assertFalse(r.warnings.toString(), r.warnings.toString().contains("stopOnFail"));
+    }
+
+    @Test
+    public void stopOnFailGivesNoWarningForTheLastStep() throws Exception {
+        RunResult r = playStopOnFail(true, threeSteps(), "s003");
+        assertEquals(Status.FAIL, r.status);
+        assertEquals(4, r.steps.size());
+        assertFalse(r.warnings.toString(), r.warnings.toString().contains("stopOnFail"));
+    }
+
+    @Test
+    public void stopOnFailEndsTheScenarioAfterAWaitForTimeout() throws Exception {
+        Scenario sc = threeSteps();
+        sc.steps.get(1).action = Action.waitFor(sc.steps.get(0).action.locator, "text", "never", 300L);
+        RunResult r = playStopOnFail(true, sc);
+        assertEquals(Status.FAIL, r.status);
+        assertEquals("startup, s001, s002", 3, r.steps.size());
+        assertEquals("a", fieldText());
+        assertTrue(r.warnings.toString(), r.warnings.contains("stopOnFail: stopped at s002, 1 step(s) did not run"));
+    }
+
+    @Test
+    public void stopOnFailEndsTheScenarioAfterALogHit() throws Exception {
+        Path log = tmp.newFile("app.log").toPath();
+        AgentConfig cfg = new AgentConfig();
+        cfg.stopOnFail = true;
+        cfg.logFiles.add(log);
+        showFrame(null);
+        final Path file = log;
+        SwingUtilities.invokeAndWait(new Runnable() {
+            @Override
+            public void run() {
+                field.getDocument().addDocumentListener(new DocumentListener() {
+                    @Override
+                    public void insertUpdate(DocumentEvent e) {
+                        try {
+                            Files.write(file, "ERROR boom\n".getBytes("UTF-8"), java.nio.file.StandardOpenOption.APPEND);
+                        } catch (java.io.IOException ex) {
+                            throw new IllegalStateException(ex);
+                        }
+                    }
+
+                    @Override
+                    public void removeUpdate(DocumentEvent e) {
+                    }
+
+                    @Override
+                    public void changedUpdate(DocumentEvent e) {
+                    }
+                });
+            }
+        });
+        RunResult r = play(cfg, threeSteps(), Collections.<String, Snapshot>emptyMap());
+        assertEquals(Status.FAIL, r.status);
+        assertEquals("startup, s001", 2, r.steps.size());
+        assertFalse(r.steps.get(1).logHits.isEmpty());
+        assertEquals("a", fieldText());
     }
 }

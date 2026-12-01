@@ -31,7 +31,7 @@ final class SuiteFile {
             "app", "workDir", "agentConfig", "before", "reset", "resetScenario", "after", "scenarios"));
     private static final Set<String> AGENT_KEYS = new HashSet<String>(Arrays.asList(
             "log", "logPattern", "failLevel", "failRegex", "allowRegex", "logCharset", "screenshots", "edtHangMs",
-            "stopTimeoutMs", "locale", "timeZone", "lookAndFeel", "windowSize"));
+            "stopTimeoutMs", "stopOnFail", "locale", "timeZone", "lookAndFeel", "windowSize"));
     private static final Set<String> COMMAND_FIELDS = new HashSet<String>(Arrays.asList(
             "command", "timeoutS", "background", "readyPort", "readyTimeoutS"));
 
@@ -129,6 +129,10 @@ final class SuiteFile {
                 if ("evidence".equals(v) || "off".equals(v)) return v;
             }
             throw new IllegalArgumentException("suite: '" + name + "' must be \"evidence\" or \"off\"");
+        }
+        if ("stopOnFail".equals(key)) {
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) return String.valueOf(value.getAsBoolean());
+            throw new IllegalArgumentException("suite: '" + name + "' must be true or false");
         }
         String v = noBreak(text(value, name), name);
         if ("stopTimeoutMs".equals(key) || "edtHangMs".equals(key)) {

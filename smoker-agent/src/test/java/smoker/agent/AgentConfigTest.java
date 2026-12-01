@@ -204,6 +204,16 @@ public class AgentConfigTest {
     }
 
     @Test
+    public void stopOnFailKey() {
+        assertFalse(cfg().stopOnFail);
+        assertTrue(cfg("stopOnFail", "true").stopOnFail);
+        assertFalse(cfg("stopOnFail", "false").stopOnFail);
+        for (String v : new String[] {"yes", "", "True"}) {
+            assertEquals("stopOnFail: '" + v + "' is not true or false", message("stopOnFail", v));
+        }
+    }
+
+    @Test
     public void conditionKeys() {
         AgentConfig c = cfg("locale", "en_US", "timeZone", "UTC", "lookAndFeel", "x.Y", "windowSize", "1280x800");
         assertEquals("en-US", c.locale.toLanguageTag());
