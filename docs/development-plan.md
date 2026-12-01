@@ -293,7 +293,7 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 4. DONE: start and stop from the server (`UiRuns`), `Run` on the Overview, the live page with `Stop run` (R-54, R-55, R-56).
 5. DONE: `SelfTestIT` checks the chain with the demo application (`uiStartsARunShowsItLiveAndStopsIt`).
 6. DONE, in part: the audit of the Overview and of the run page by the author (Playwright, measured contrast, `impeccable detect` `[]` on the changed source and on two pages): no P0 and no P1 finding. The scores are the judgment of the auditor; no scored report of the tool was saved. `CLAUDE.md` lists the open P2 and P3 findings and what was not done.
-7. OPEN: the three jobs of the Windows workflow (the commits are local; nothing is pushed).
+7. OPEN: the three jobs of the Windows workflow (PR #37; the first run failed in three tests that are corrected since).
 8. OPEN: the check on the Windows PC with `p2.product`: `docs/wp-11-windows-check.md`, then the report `docs/wp-11-windows-report.md`.
 
 State (2026-12-01): items 1 to 6 are done on branch `wp-11-run-from-ui`. WP-11 is not code complete: the Windows CI has not run. WP-11 is not complete: the owner has not done the check.

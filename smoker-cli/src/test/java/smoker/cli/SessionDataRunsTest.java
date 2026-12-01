@@ -710,10 +710,9 @@ public class SessionDataRunsTest {
 
     @Test
     public void aWindowWithoutALineBreakDoesNotStartInsideACharacter() throws Exception {
-        Assume.assumeTrue("UTF-8".equals(java.nio.charset.Charset.defaultCharset().name()));
         Path run = runFolder("r1");
-        text(run.resolve(SessionRuns.CLI_OUTPUT), repeat("\u20ac", 3000));
-        String out = SessionData.run(session, "r1", running(false)).cliOutput;
+        text(run.resolve(SessionRuns.CLI_OUTPUT), repeat("\u20ac", 3000)); // UTF-8
+        String out = SessionLive.cliTail(run, StandardCharsets.UTF_8);
         assertFalse(out.contains("\ufffd"));
         assertTrue(out.startsWith("\u20ac"));
     }

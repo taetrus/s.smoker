@@ -246,7 +246,8 @@ test('afterAnErrorARunThatIsNotInProgressGivesTheNormalPage', async () => {
   state.run = runDetail({}, [runScenarioRow('a')])
   es.error()
   expect(await screen.findByRole('heading', { level: 1, name: 'The scenario passed' })).toBeInTheDocument()
-  expect(es.closed).toBe(true)
+  // React runs the cleanup that closes the stream after the new page shows.
+  await waitFor(() => expect(es.closed).toBe(true))
 })
 
 test('afterAnErrorStatus401GivesTheTokenStateAndClosesTheStream', async () => {
@@ -259,7 +260,8 @@ test('afterAnErrorStatus401GivesTheTokenStateAndClosesTheStream', async () => {
   )
   es.error()
   expect(await screen.findByRole('heading', { level: 1, name: 'This page needs the link of the server' })).toBeInTheDocument()
-  expect(es.closed).toBe(true)
+  // React runs the cleanup that closes the stream after the new page shows.
+  await waitFor(() => expect(es.closed).toBe(true))
 })
 
 test('aServerThatIsGoneKeepsTheLastStateAndShowsNoConnection', async () => {
