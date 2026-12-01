@@ -37,12 +37,24 @@ final class UiApi {
         final String contentType;
         final byte[] body;
         final String fileName;
+        /** Not null for an event stream: the server keeps the connection open and {@link UiStreams} writes to it. */
+        final UiStreams.Source stream;
 
         Response(int status, String contentType, byte[] body, String fileName) {
+            this(status, contentType, body, fileName, null);
+        }
+
+        /** An event stream (WP-11, R-55). */
+        Response(UiStreams.Source stream) {
+            this(200, "text/event-stream", null, null, stream);
+        }
+
+        private Response(int status, String contentType, byte[] body, String fileName, UiStreams.Source stream) {
             this.status = status;
             this.contentType = contentType;
             this.body = body;
             this.fileName = fileName;
+            this.stream = stream;
         }
     }
 
@@ -172,6 +184,7 @@ final class UiApi {
         }
         if (route.equals("runs")) return json(200, SessionData.runs(s, runs));
         if (route.equals("run")) return json(200, SessionData.run(s, r.get(3), runs));
+        if (route.equals("runEvents")) return new Response(events(s, r.get(3)));
         if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5), runs));
         if (route.equals("runStep")) {
             String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
@@ -199,11 +212,28 @@ final class UiApi {
             if (n == 3) return "runs";
             if (n == 4) return "run";
             if (n == 5 && r.get(4).equals("stop")) return "runStop";
+            if (n == 5 && r.get(4).equals("events")) return "runEvents";
             if (n == 6 && r.get(4).equals("scenarios")) return "runScenario";
             if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
             if (n == 7 && r.get(4).equals("files")) return "file";
         }
         return null;
+    }
+
+    /** The live state of a run for an event stream. */
+    private UiStreams.Source events(final SessionFile s, final String runId) {
+        final Path folder = SessionData.runFolder(s, runId);
+        return new UiStreams.Source() {
+            @Override
+            public String state() {
+                return Json.toString(SessionLive.state(s, runId, runs));
+            }
+
+            @Override
+            public boolean running() {
+                return runs.is(folder);
+            }
+        };
     }
 
     private Response listSessions() throws IOException {

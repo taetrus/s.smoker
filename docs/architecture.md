@@ -189,6 +189,12 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   (`UiRuns.PROCESS`: `ProcessBuilder`, no shell, stdout and stderr appended to `cli-output.log`, stdin closed). A daemon thread waits for the end of the child and clears it. `active()` and `is(folder)` do not take the lock of `start`.
   `is` is true for the folder of the live child before the child has `run.lock`, and for each folder whose lock another process holds. `active()` also tests the newest folder with a run id name in `runs/` of each listed session (a folder such as `old` is skipped); a read error of the session list goes out as an error, a single damaged or missing session is skipped. The name of the session is read at each question.
   `stop` takes the `runs` folder (no right `session.json` needed) and makes `stop-request` for a run that `is`; a run that ended meanwhile gives `Refused`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
+- **Event stream (WP-11, R-55).** `GET .../runs/{runId}/events` gives a `UiApi.Response` with a `UiStreams.Source` (`SessionLive.state` and `UiRuns.is`). `UiServer` sends the headers (chunked), adds the response body to `UiStreams` and returns
+  without a close of the exchange. The JDK server permits the later writes of another thread (tested on JDK 8, 21 and 27). A refused stream gets 503.
+  One daemon thread serves all streams: each 500 ms, and at once for a new stream. It waits without a time limit when no stream is open. It asks `running()` before `state()`, so the last `state` before `end` is the final one.
+  Each stream reads its own state. An exception of one source or a write error ends that stream only.
+  A write to a client that does not read blocks (seen on JDK 8 and 21). A second daemon thread, the guard, interrupts a write after 5 s: the interrupt closes the channel of that client. The guard interrupts only inside a write or a close of a stream, never a file read.
+  `UiServer.stop` closes the streams first.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.

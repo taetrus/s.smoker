@@ -507,6 +507,29 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   A run whose lock a real second JVM holds refuses a start (`aRunOfARealSecondJvmRefusesTheStart`).
   Not tested: Windows, Ctrl+C in a terminal with a run in progress.
 
+#### Live state of a run
+
+`GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.
+A run folder that does not exist gives 404. The protection rules apply before the stream opens.
+
+| Text | When |
+|---|---|
+| `event: state` and `data: <the full live state as JSON on one line>` | at the start, then each time the state changes |
+| `event: end` and `data: {}` | after the last `state`, when the run is not in progress; then the server closes the stream |
+| `: keep` | when 15 s passed without an event |
+
+- One thread serves all streams. Each 500 ms it reads the files of the run for each stream. Two streams of one run read them two times.
+- A finished run gives one `state` and `end` at once. The last `state` before `end` is the final one.
+- The limit is 16 open streams. The next one gets status 503 with `{"error": "ui: too many open streams"}`.
+- When the state cannot be read (for example, the run folder was deleted), the stream ends without `end`. The other streams go on.
+- A write that takes longer than 5 s ends that stream: the client does not read. The other streams wait for that time.
+  The server sees a client that went away at the next write, so its place can stay in use until a `: keep` (from the code: at most about 30 s).
+- A read of a file that blocks, for example on a dead network drive, stops all streams (from the code, not tested). The other requests do not use this thread.
+- The end of `ui` closes the open streams without `end`.
+- Tested (macOS, `UiStreamsTest`, `UiServerTest` on JDK 8, 21 and 27): the events, the limit of 16, a source that throws, a client that went away, a client that does not read (with a shorter limit),
+  a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
+  Not tested: Windows, Linux, a browser.
+
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
 A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
