@@ -221,7 +221,8 @@ a password field holds `***` (F-19).
   The server always sends the full state, not a difference. So a page that connects again needs no history.
 - **Threads.** The request thread sends the headers, gives the connection to the stream list and returns. One daemon
   thread serves all streams: each 500 ms it reads the files of each run that has a stream, and writes to each stream
-  whose state changed. A write error removes the stream. The limit is 16 open streams; the next one gets status 503.
+  whose state changed. A write error removes the stream. A second daemon thread (the write guard) ends a write that blocks
+  for more than 5 s, so one client that does not read cannot stop the other streams. The limit is 16 open streams; the next one gets status 503.
 - **The page** opens one `EventSource` only while it shows a run that is in progress. `EventSource` connects again by
   itself after an error. After each error, the page loads the run one time: status 401 (the server started again and
   has a new token) gives the token state and closes the stream; a run that is not in progress gives the normal page.

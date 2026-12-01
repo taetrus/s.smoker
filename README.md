@@ -505,6 +505,10 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   a stop after the end gives 409; a start after the end gives 201; the child ran on after `SIGTERM` to `ui` (no terminal) until a `stop-request` file was made by hand;
   a request without the token gives 401 and with a foreign `Origin` gives 403. A real child process through the production starter gets an empty input and writes its output to the file.
   A run whose lock a real second JVM holds refuses a start (`aRunOfARealSecondJvmRefusesTheStart`).
+  Tested (macOS, `SelfTestIT`, `uiStartsARunShowsItLiveAndStopsIt`, demo application, JRE of the build): `ui --agent` prints the link with the token and `GET /api/v1/sessions` without it gives 401;
+  a start gives 201 and the folder `runs/<id>/`; a second start at once gives 409 `run: a run is in progress`; the result has the statuses that `run --session` gives for the same session (NO_GOLDEN);
+  `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
+  finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. After each run, no application JVM of the session stays (checked with `ProcessHandle`; the check is skipped when the JVM of the test has no `ProcessHandle`).
   Not tested: Windows, Ctrl+C in a terminal with a run in progress.
 
 #### Live state of a run
@@ -528,6 +532,7 @@ A run folder that does not exist gives 404. The protection rules apply before th
 - The end of `ui` closes the open streams without `end`.
 - Tested (macOS, `UiStreamsTest`, `UiServerTest` on JDK 8, 21 and 27): the events, the limit of 16, a source that throws, a client that went away, a client that does not read (with a shorter limit),
   a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
+  `SelfTestIT` (`uiStartsARunShowsItLiveAndStopsIt`) read the stream of a run that the server started, of a stopped run, and of a `run --session` from the command line, with the demo application: `state` with a scenario `running` and its `currentStep`, then `end`; `GET .../runs` gave `running` for the run of the command line.
   Chromium read the stream in the check of the live page (section "Live page of a run"). Not tested: Windows, Linux, a browser other than Chromium.
 
 #### Live page of a run

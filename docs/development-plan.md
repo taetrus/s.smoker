@@ -55,7 +55,8 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-26 | B | A click on a table header is recorded without the column. The replay clicks the centre of the header and sorts another column. Found on 2026-11-29 by code analysis; reproduced on Windows with JRE 8 (`RecorderHeaderTest`). | Record a `CLICK` on the table with `column` and no `row`. | WP-06 |
 | F-27 | B | A screenshot shows the windows in front of the application. `Screenshots.capture` copies the screen area with `Robot`. The picture can show private text of another program. Found on 2026-11-30 on `p2.product` (`docs/wp-10-windows-report.md`). | Paint the windows of the application into the picture. Do not copy the screen. Corrected in PR #32 (commit e197944); checked on `p2.product` (`docs/wp-10-windows-report.md`). | none (field finding) |
 | F-28 | C | The recorder can lose the `KEY` step of an Enter or Tab key that ends a cell edit. An event directly before the key queues a check that runs after the key; this check records `SET_CELL` without the key. The replay then does not move the selection. Found on 2026-11-30 (`RecorderCellEditTest` failed on Windows, run 46482313823). | Keep the key until its own check ran. Corrected in PR #34 (commit f4cbacb). | none (field finding) |
-| F-29 | C | The recorder can put `SET_CELL` after the step of the click that ended the cell edit, when an event of the edit (for example a key) comes directly before the fast click. Found on 2026-11-30 in the code, with F-28. | Put the end of the edit before the first step of the later input. Corrected on branch `open-points`. | none (field finding) |
+| F-29 | C | The recorder can put `SET_CELL` after the step of the click that ended the cell edit, when an event of the edit (for example a key) comes directly before the fast click. Found on 2026-11-30 in the code, with F-28. | Put the end of the edit before the first step of the later input. Corrected in PR #36 (commit c31b756, merged 2026-11-30). | none (field finding) |
+| F-30 | C | `junit.xml` shows the error of a scenario only when the scenario has no steps (`JUnitXmlWriter`: the scenario `error` goes to the `startup` test case in that case only). A scenario that has finished steps and then ends with an error, for example `run stopped by the user` (WP-11), shows the error in `job-result.json` and in the HTML report but not in `junit.xml`. The behavior is from before WP-11. Found on 2026-12-01 in the code. | Not corrected. Write the scenario `error` into `junit.xml` for each scenario. | none (field finding) |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -86,6 +87,10 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-51 | M | `run --session <folder>` shall keep each run in its own folder. `lint --session <folder>` shall read the names of the session. | Two runs leave two folders in `runs/`. `lint --session` gives the same numbers as the Names page. |
 | R-52 | M | The command `ui` shall start a web server on the PC of the user. The server shall answer on the local address only. | `ui --port 0 --no-open` prints `ui: http://127.0.0.1:<port>/?token=<token>` (the token since WP-11, R-57). A request with another `Host` header gets status 403. |
 | R-53 | M | The UI shall show, for each session: the scenarios and their steps, the components without a name and their proposals, the runs, and for each failed step its differences, log hits and screenshot. | An Impeccable audit of the built UI gives no P0 and no P1 finding. On the Windows PC the owner sees the data of two runs in each page. |
+| R-54 | M | The UI shall start a run of a session. The run is the same run that `run --session` gives. | A start gives 201 and a run folder. A second start at once gives 409. The result has the statuses of `run --session`. |
+| R-55 | M | The page of a run in progress shall show the state of each scenario and the step that runs now, without a reload, also for a run of the command line. | The stream gives a `state` with a scenario `running` and its `currentStep`, then `end`. |
+| R-56 | M | The UI shall stop a run. The application closes, the `after` commands run and the reports are written. | A stop gives 202. `job-result.json` has `"stopped": true` and the `after` marker exists. |
+| R-57 | M | The server shall refuse each API request that has no token of this server start. | A request without the token gives 401. |
 
 ## 4. Development plan
 
@@ -130,7 +135,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-08 | Extensions | F-12, F-18 | 10 | Hints API. Logback fragment. Robot fallback. Region screenshot comparison. |
 | WP-09 | Naming assistant | Risk: components without a name | 6 | Lint with proposed names. Patch lines. Automatic names at run time. |
 | WP-10 | Web UI, part 1: sessions and data views | R-50 to R-53 | not estimated | Session folder, `run --session`, `lint --session`, `ui` command, UI with the 12 routes of spec section 8. No change to the agent. |
-| WP-11 | Web UI, part 2: start a run, live status | not designed | not estimated | Start a run from the UI. Progress events from the agent. A start token: the server needs it before it starts a command, because WP-10 has no login and another user of the PC can reach the port (R19). |
+| WP-11 | Web UI, part 2: start a run, live status | R-54 to R-57 | not estimated | `Run` and `Stop run` in the UI. Live state from the result files with server-sent events. A token for each API request. A small change to the agent: it reads the stop file. Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. |
 | WP-12 | Web UI, part 3: approve, editor, names | not designed | not estimated | Approve for each step. Scenario editor. Name and baseline handling. |
 | WP-13 | Web UI, part 4: record from the UI | not designed | not estimated | A control channel to the agent. It changes decision 3 of `docs/architecture.md`. |
 | WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
@@ -278,6 +283,27 @@ An Impeccable audit of the built UI gives no P0 and no P1 finding.
 
 **Milestone 2: version 1.1.** All teams can use the tool. The Nexus repository contains the released artifacts.
 
+**WP-11 Web UI, part 2: start a run, live status (not estimated)**
+
+Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-11-30-wp-11-run-from-ui.md`.
+
+1. DONE: the token for each API request (R-57).
+2. DONE: `run --session` with `--run-id`, the run lock, `stop-request`, `job-progress.json` and the key `stopFile` of the agent (R-54, R-56).
+3. DONE: the live state of a run from its files, and the event stream (R-55).
+4. DONE: start and stop from the server (`UiRuns`), `Run` on the Overview, the live page with `Stop run` (R-54, R-55, R-56).
+5. DONE: `SelfTestIT` checks the chain with the demo application (`uiStartsARunShowsItLiveAndStopsIt`).
+6. DONE: the Impeccable audit of the Overview and of the run page: no P0 and no P1 finding (`CLAUDE.md` lists the open P2 and P3 findings).
+7. OPEN: the three jobs of the Windows workflow (the commits are local; nothing is pushed).
+8. OPEN: the check on the Windows PC with `p2.product`: `docs/wp-11-windows-check.md`, then the report `docs/wp-11-windows-report.md`.
+
+State (2026-12-01): items 1 to 6 are done on branch `wp-11-run-from-ui`. WP-11 is not code complete: the Windows CI has not run. WP-11 is not complete: the owner has not done the check.
+On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 592 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
+Known and accepted: the live page counts the steps of the scenario, and the finished run counts also the startup entry (so `wait1` shows 2 steps live and 3 steps after the end).
+A scenario that did not run shows its key in the result, not its name. F-30 is open.
+
+Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass. An Impeccable audit of the changed pages gives no P0 and no P1 finding.
+On the Windows PC with `p2.product`, the owner clicks `Run`, sees the progress on the second screen, and stops a run (`docs/wp-11-windows-check.md`).
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
@@ -350,4 +376,4 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     The CLI stays the entry point for pipelines. The agent stays Java in the JVM of the application.
     Effects: Maven needs JDK 17 or later for the build of `smoker-ui`. The builds run on JDK 21 and the applications on Java 8.
     The order against the field phase (decision 8) is open: the owner decides if WP-10 starts before Milestone 1.
-    WP-10 does not change the agent. Decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12. WP-13 changes it.
+    WP-10 does not change the agent. WP-11 changes it in one point: the agent reads the stop file. The agent gets no socket, so decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12. WP-13 changes it.
