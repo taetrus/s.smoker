@@ -541,7 +541,7 @@ public class SessionDataRunsTest {
         assertEquals("r2", on.get(0).id);
         assertEquals("NO_RESULT", on.get(0).status);
         assertEquals(Boolean.TRUE, on.get(0).running);
-        assertNull("a run with a result is not in progress", on.get(1).running);
+        assertEquals("the lock decides, also with a result", Boolean.TRUE, on.get(1).running);
         assertEquals(Boolean.TRUE, SessionData.run(session, "r2", running(true)).summary.running);
         assertNull(SessionData.runs(session, running(false)).get(0).running);
         assertFalse(Json.toString(SessionData.runs(session, running(false)).get(0)).contains("running"));
@@ -668,6 +668,53 @@ public class SessionDataRunsTest {
         };
         SessionData.RunSummary r = SessionData.runs(session, ends).get(0);
         assertEquals("FAIL", r.status);
-        assertNull(r.running);
+        assertEquals(Boolean.TRUE, r.running);
+    }
+
+    @Test
+    public void aResultWithTheLockHeldIsStillRunning() throws Exception {
+        job("r1", null, 1, scenario("x", null, RunResult.Status.FAIL));
+        SessionData.RunSummary on = SessionData.runs(session, running(true)).get(0);
+        assertEquals(Boolean.TRUE, on.running);
+        assertEquals("FAIL", on.status);
+        assertEquals(1, on.failed);
+        SessionData.RunDetail d = SessionData.run(session, "r1", running(true));
+        assertEquals(Boolean.TRUE, d.summary.running);
+        assertEquals("FAIL", d.summary.status);
+        assertNull(d.cliOutput);
+        assertNull(SessionData.runs(session, running(false)).get(0).running);
+        assertNull(SessionData.run(session, "r1", running(false)).summary.running);
+    }
+
+    @Test
+    public void theCliOutputOfALinkIsNotRead() throws Exception {
+        Path run = runFolder("r1");
+        Path real = run.resolve("real.txt");
+        text(real, "secret\n");
+        try {
+            Files.createSymbolicLink(run.resolve(SessionRuns.CLI_OUTPUT), real);
+        } catch (Exception | Error e) {
+            Assume.assumeNoException(e);
+        }
+        assertNull(SessionData.run(session, "r1", running(false)).cliOutput);
+    }
+
+    @Test
+    public void theCliOutputOfAFifoIsNotRead() throws Exception {
+        Assume.assumeFalse(System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win"));
+        Path run = runFolder("r1");
+        Process p = new ProcessBuilder("mkfifo", run.resolve(SessionRuns.CLI_OUTPUT).toString()).start();
+        Assume.assumeTrue(p.waitFor() == 0);
+        assertNull(SessionData.run(session, "r1", running(false)).cliOutput);
+    }
+
+    @Test
+    public void aWindowWithoutALineBreakDoesNotStartInsideACharacter() throws Exception {
+        Assume.assumeTrue("UTF-8".equals(java.nio.charset.Charset.defaultCharset().name()));
+        Path run = runFolder("r1");
+        text(run.resolve(SessionRuns.CLI_OUTPUT), repeat("\u20ac", 3000));
+        String out = SessionData.run(session, "r1", running(false)).cliOutput;
+        assertFalse(out.contains("\ufffd"));
+        assertTrue(out.startsWith("\u20ac"));
     }
 }

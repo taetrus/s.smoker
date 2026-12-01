@@ -64,7 +64,7 @@ final class SessionData {
         String firstFailed;
         /** True when a stop request ended the run (WP-11). Null in all other cases. */
         Boolean stopped;
-        /** True while a run is in progress and has no job-result.json (WP-11). Null in all other cases. */
+        /** True while the lock of the run is held, also after job-result.json is written (WP-11). Null in all other cases. */
         Boolean running;
     }
 
@@ -1031,9 +1031,9 @@ final class SessionData {
     private static RunSummary summary(Path folder, JobResult job, boolean live) {
         RunSummary r = new RunSummary();
         r.id = folder.getFileName().toString();
+        if (live) r.running = Boolean.TRUE;
         if (job == null) {
             r.status = NO_RESULT;
-            if (live) r.running = Boolean.TRUE;
             r.startedAt = startedFromId(r.id);
             if (r.startedAt == 0) {
                 try {

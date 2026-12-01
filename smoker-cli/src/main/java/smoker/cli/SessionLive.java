@@ -11,7 +11,9 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -85,7 +87,7 @@ final class SessionLive {
                 Live.Scenario o = scenario(folder, js.key, null, js);
                 if (js.name != null && !js.name.trim().isEmpty()) o.name = js.name;
                 o.steps = SessionData.jobSteps(js).size();
-                o.doneSteps = o.steps;
+                o.doneSteps = Math.min(o.doneSteps, o.steps);
                 l.scenarios.add(o);
             }
         }
@@ -120,9 +122,10 @@ final class SessionLive {
         if (entry != null) {
             o.state = "done";
             o.status = entry.status == null ? RunResult.Status.ERROR : entry.status;
-            o.doneSteps = o.steps;
             String dir = entry.dir;
             RunResult rr = SessionData.singleName(dir) ? SessionData.readRunResult(folder, dir) : null;
+            o.doneSteps = rr != null ? ran(rr) : ranIn(entry);
+            if (sc != null) o.doneSteps = Math.min(o.doneSteps, o.steps);
             o.firstFailedStep = firstFailed(rr);
             // A first attempt without a retry stays in <name>.shared: it is attempt 1.
             o.attempt = sharedFolder && !(key + ".shared").equals(dir) ? 2 : 1;
@@ -150,22 +153,40 @@ final class SessionLive {
         if (rr.finishedAt != 0) {
             o.state = "done";
             o.status = rr.status == null ? RunResult.Status.ERROR : rr.status;
-            o.doneSteps = o.steps;
+            o.doneSteps = Math.min(ran(rr), o.steps);
             o.firstFailedStep = firstFailed(rr);
             return o;
         }
         o.state = "running";
-        int done = 0;
-        for (RunResult.StepResult st : rr.steps) {
-            if (st != null && st.stepId != null && !st.stepId.equals("startup") && !st.stepId.equals("reset")) done++;
-        }
-        o.doneSteps = Math.min(done, o.steps);
+        o.doneSteps = Math.min(ran(rr), o.steps);
         if (rr.currentStep != null) {
             o.currentStep = new Live.CurrentStep();
             o.currentStep.id = rr.currentStep;
             o.currentStep.name = stepName(sc, rr.currentStep);
         }
         return o;
+    }
+
+    private static boolean isScenarioStep(String id) {
+        return id != null && !id.equals("startup") && !id.equals("reset");
+    }
+
+    /** The step results of the scenario, without {@code startup} and {@code reset}. */
+    private static int ran(RunResult rr) {
+        int n = 0;
+        for (RunResult.StepResult st : rr.steps) {
+            if (st != null && isScenarioStep(st.stepId)) n++;
+        }
+        return n;
+    }
+
+    /** The same for the steps of an entry of the progress file or the job result. */
+    private static int ranIn(JobResult.Scenario js) {
+        int n = 0;
+        for (JobResult.Step st : SessionData.jobSteps(js)) {
+            if (isScenarioStep(st.id)) n++;
+        }
+        return n;
     }
 
     private static String firstFailed(RunResult rr) {
@@ -195,7 +216,9 @@ final class SessionLive {
         Path file = runFolder.resolve(SessionRuns.CLI_OUTPUT);
         byte[] bytes;
         boolean cut;
-        try (SeekableByteChannel ch = Files.newByteChannel(file)) {
+        // A link or a special file (a FIFO would block) is not read.
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return null;
+        try (SeekableByteChannel ch = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             long size = ch.size();
             int n = (int) Math.min(size, CLI_OUTPUT_BYTES);
             ch.position(size - n);
@@ -209,15 +232,23 @@ final class SessionLive {
             return null;
         }
         int from = 0;
+        boolean lineBreak = false;
         if (cut) {
             for (int i = 0; i < bytes.length; i++) {
                 if (bytes[i] == '\n') {
                     from = i + 1;
+                    lineBreak = true;
                     break;
                 }
             }
         }
         String text = new String(bytes, from, bytes.length - from, Charset.defaultCharset());
+        if (cut && !lineBreak) {
+            // The window starts inside a character: the decoder gives U+FFFD for its rest. Skip it.
+            int skip = 0;
+            while (skip < text.length() && text.charAt(skip) == '\ufffd') skip++;
+            text = text.substring(skip);
+        }
         int end = text.length();
         while (end > 0 && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r')) end--;
         text = text.substring(0, end);

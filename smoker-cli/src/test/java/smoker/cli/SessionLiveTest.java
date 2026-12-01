@@ -169,7 +169,7 @@ public class SessionLiveTest {
     @Test
     public void anEntryOfTheProgressFileWinsOverTheFolder() throws Exception {
         scenario("a", "s001");
-        runResult("a", 0, "s001", RunResult.Status.PASS, "startup");
+        runResult("a", 0, "s001", RunResult.Status.PASS, "startup", "s001");
         progress(SessionRuns.PROGRESS, entry("a", "a", RunResult.Status.HANG));
         SessionLive.Live.Scenario s = state(true).scenarios.get(0);
         assertEquals("done", s.state);
@@ -289,5 +289,42 @@ public class SessionLiveTest {
         SessionLive.Live.Scenario s = SessionLive.state(SessionFile.read(folder), RUN, ends).scenarios.get(0);
         assertEquals("done", s.state);
         assertEquals(RunResult.Status.FAIL, s.status);
+    }
+
+    @Test
+    public void aDoneScenarioCountsOnlyTheStepsThatRan() throws Exception {
+        scenario("a", "s001", "s002", "s003", "s004", "s005");
+        runResult("a", 5, null, RunResult.Status.HANG, "startup", "s001", "s002");
+        progress(SessionRuns.PROGRESS, entry("a", "a", RunResult.Status.HANG));
+        SessionLive.Live.Scenario s = state(true).scenarios.get(0);
+        assertEquals(5, s.steps);
+        assertEquals(2, s.doneSteps);
+        Files.delete(run.resolve(SessionRuns.PROGRESS));
+        s = state(true).scenarios.get(0);
+        assertEquals("done", s.state);
+        assertEquals(2, s.doneSteps);
+    }
+
+    @Test
+    public void doneStepsOfAnEntryWithoutAResultFileComeFromTheEntry() throws Exception {
+        scenario("a", "s001", "s002", "s003");
+        JobResult.Scenario e = entry("a", null, RunResult.Status.ERROR);
+        for (String id : new String[] {"startup", "s001"}) {
+            JobResult.Step st = new JobResult.Step();
+            st.id = id;
+            e.steps.add(st);
+        }
+        progress(SessionRuns.PROGRESS, e);
+        assertEquals(1, state(true).scenarios.get(0).doneSteps);
+    }
+
+    @Test
+    public void aRunWithAResultAndALockIsRunning() throws Exception {
+        scenario("a", "s001");
+        JobResult j = new JobResult();
+        j.scenarios.add(entry("a", "a", RunResult.Status.PASS));
+        Json.write(run.resolve(JobResult.FILE), j);
+        assertTrue(state(true).running);
+        assertFalse(state(false).running);
     }
 }
