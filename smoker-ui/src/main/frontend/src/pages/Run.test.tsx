@@ -148,3 +148,37 @@ test('runDetailsShowTheRunFolderName', async () => {
   const row = screen.getByText('Run folder').closest('div')
   expect(row).toHaveTextContent(RUN_ID)
 })
+
+test('aRunWithoutAResultShowsTheCliOutput', async () => {
+  run(
+    runDetail({
+      summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 },
+      cliOutput: 'suite: broken\n\tat Suite.read',
+    }, []),
+  )
+  const heading = await screen.findByRole('heading', { level: 1, name: 'No result' })
+  const output = screen.getByText(/suite: broken/)
+  expect(output.tagName).toBe('PRE')
+  expect(output).toHaveClass('longtext')
+  expect(heading.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('aRunWithoutAResultAndWithoutOutputShowsNoPre', async () => {
+  run(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 } }, []))
+  await screen.findByRole('heading', { level: 1, name: 'No result' })
+  expect(document.querySelector('pre')).toBeNull()
+})
+
+test('aStoppedRunShowsStopped', async () => {
+  run(
+    runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 5000, status: 'ERROR', total: 3, failed: 2, stopped: true } }, [
+      runScenarioRow('a'),
+      runScenarioRow('b', { status: 'ERROR', error: 'run stopped by the user' }),
+      runScenarioRow('c', { status: 'ERROR', error: 'not run: the run was stopped' }),
+    ]),
+  )
+  expect(await screen.findByRole('heading', { level: 1, name: 'Stopped' })).toBeInTheDocument()
+  const rowOf = (key: string) => screen.getAllByRole('link').find((l) => l.getAttribute('href')?.endsWith(`/${key}`)) as HTMLElement
+  expect(rowOf('b')).toHaveTextContent('run stopped by the user')
+  expect(rowOf('c')).toHaveTextContent('not run: the run was stopped')
+})

@@ -1,12 +1,13 @@
 import { Fold, RowLink, Rows } from '../components/Rows.tsx'
 import { Page } from '../components/Page.tsx'
-import { isFailing } from '../components/Status.tsx'
+import { isFailing, runStatus } from '../components/Status.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { firstLine, nameOf, plural } from '../lib/text.ts'
 import { formatDuration, formatTime } from '../lib/time.ts'
 import type { RunDetail } from '../types.ts'
 import { useRunCrumbs, useRunData } from './RunRoute.tsx'
+import { RunLivePage } from './RunLive.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 type Scenario = RunDetail['scenarios'][number]
@@ -15,7 +16,8 @@ function titleOf(run: RunDetail): string {
   const all = run.scenarios
   const failed = all.filter((s) => isFailing(s.status)).length
   const noGolden = all.filter((s) => s.status === 'NO_GOLDEN').length
-  if (run.summary.status === 'NO_RESULT') return 'No result'
+  if (runStatus(run.summary) === 'NO_RESULT') return 'No result'
+  if (run.summary.stopped) return 'Stopped'
   if (all.length === 0) return 'No scenario ran'
   if (failed > 0) return `${failed} of ${plural(all.length, 'scenario')} failed`
   if (noGolden > 0) return `${plural(all.length, 'scenario')}, ${noGolden} without golden`
@@ -78,7 +80,14 @@ function Details({ run }: { run: RunDetail }) {
   )
 }
 
+/** The page of a run: the live page while the run is in progress, else the result. */
 export function RunPage() {
+  const data = useRunData()
+  if ('error' in data) throw data.error
+  return data.run.summary.running ? <RunLivePage /> : <FinishedRunPage />
+}
+
+function FinishedRunPage() {
   const data = useRunData()
   if ('error' in data) throw data.error
   const run = data.run
@@ -98,9 +107,10 @@ export function RunPage() {
     <>
       <TopBar crumbs={crumbs} />
       <Page title={title} meta={meta}>
-        {summary.status === 'NO_RESULT' ? (
+        {runStatus(summary) === 'NO_RESULT' ? (
           <p className="hint">The run did not end, or it is still in operation. Reload this page to look again.</p>
         ) : null}
+        {run.cliOutput ? <pre className="longtext mono cli-output">{run.cliOutput}</pre> : null}
         {failed.length + noGolden.length + passed.length > 0 ? (
           <Rows boxed>
             {failed.map((s) => (

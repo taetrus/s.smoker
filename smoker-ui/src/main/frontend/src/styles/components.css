@@ -127,6 +127,13 @@ a.card:hover { border-color: var(--border-strong); }
 .block .link { margin-top: auto; padding-top: var(--sp-2); }
 .runcommand { margin-top: var(--sp-8); display: grid; gap: var(--sp-2); }
 .runcommand .copytext { margin-top: var(--sp-1); }
+.row--static:hover { background: transparent; }
+.runline { margin-top: var(--sp-4); font-size: var(--fs-16); border-radius: var(--radius-label); }
+.runline:focus-visible { outline-offset: 4px; }
+.runline__clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+.stopcontrol { display: grid; justify-items: end; gap: var(--sp-1); }
+.stopcontrol__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.cli-output { margin-top: var(--sp-4); padding: var(--sp-3); background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-control); max-height: 320px; overflow: auto; }
 .runstart { display: grid; justify-items: start; gap: var(--sp-2); }
 
 /* forms */

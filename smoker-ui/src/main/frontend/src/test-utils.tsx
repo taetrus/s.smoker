@@ -1,9 +1,9 @@
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { routes } from './router.tsx'
-import type { RunDetail, SessionDetail, SessionSummary } from './types.ts'
+import type { RunDetail, RunLive, SessionDetail, SessionSummary } from './types.ts'
 
 export function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -68,3 +68,59 @@ export function runDetail(extra: Partial<RunDetail> = {}, scenarios: RunDetail['
 export const runScenarioRow = (key: string, extra: Partial<RunDetail['scenarios'][number]> = {}): RunDetail['scenarios'][number] => ({
   key, name: key, status: 'PASS', warnings: [], steps: 3, ...extra,
 })
+
+/** A test `EventSource`. It records its address; a test sends `state`, `end` and `error` through it. */
+export class FakeEventSource {
+  static CLOSED = 2
+  static instances: FakeEventSource[] = []
+  readyState = 1
+  private listeners = new Map<string, ((event: { data?: string }) => void)[]>()
+  readonly url: string
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.instances.push(this)
+  }
+  addEventListener(type: string, listener: (event: { data?: string }) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
+  close() {
+    this.readyState = FakeEventSource.CLOSED
+  }
+  get closed() {
+    return this.readyState === FakeEventSource.CLOSED
+  }
+  private emit(type: string, data?: string) {
+    if (this.closed && type !== 'error') return
+    act(() => this.listeners.get(type)?.forEach((listener) => listener({ data })))
+  }
+  state(live: RunLive) {
+    this.emit('state', JSON.stringify(live))
+  }
+  end() {
+    this.emit('end', '{}')
+  }
+  /** A connection error. The browser connects again by itself, unless the failure is permanent (`CLOSED`). */
+  error(permanent = false) {
+    if (permanent) this.readyState = FakeEventSource.CLOSED
+    this.emit('error')
+  }
+}
+
+/** Puts the test `EventSource` in place of the browser one and forgets the earlier streams. The test calls `vi.unstubAllGlobals()` after it. */
+export function stubEventSource() {
+  FakeEventSource.instances = []
+  vi.stubGlobal('EventSource', FakeEventSource)
+  return FakeEventSource.instances
+}
+
+export const liveScenario = (key: string, extra: Partial<RunLive['scenarios'][number]> = {}): RunLive['scenarios'][number] => ({
+  key, name: key, state: 'waiting', steps: 3, doneSteps: 0, attempt: 1, ...extra,
+})
+
+export const liveState = (scenarios: RunLive['scenarios'], extra: Partial<RunLive> = {}): RunLive => ({
+  id: RUN_ID, running: true, stopRequested: false, startedAt: longAgo, scenarios, ...extra,
+})
+
+/** A run summary that says the run is in progress. */
+export const runningDetail = (extra: Partial<RunDetail> = {}): RunDetail =>
+  runDetail({ summary: { id: RUN_ID, startedAt: longAgo, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0, running: true } , ...extra })

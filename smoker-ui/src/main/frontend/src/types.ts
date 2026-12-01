@@ -109,6 +109,7 @@ export type RunDetail = {
   lookAndFeel?: string
   applicationStarts?: number
   commandErrors: string[]
+  cliOutput?: string // only for a run without a result that is not in progress
   scenarios: {
     key: string
     name?: string
@@ -156,3 +157,22 @@ export type RunStep = {
 }
 
 export type ApiError = { error: string }
+
+/** The live state of a run in progress: the data of the `state` event. */
+export type RunLive = {
+  id: string
+  running: boolean
+  stopRequested: boolean
+  startedAt: number
+  scenarios: {
+    key: string
+    name: string
+    state: 'waiting' | 'running' | 'done'
+    status?: Status
+    steps: number
+    doneSteps: number
+    currentStep?: { id: string; name: string }
+    firstFailedStep?: string
+    attempt: 1 | 2
+  }[]
+}

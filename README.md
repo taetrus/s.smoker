@@ -530,6 +530,29 @@ A run folder that does not exist gives 404. The protection rules apply before th
   a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
   Not tested: Windows, Linux, a browser.
 
+#### Live page of a run
+
+The run page decides from `running` of the loaded run (WP-11, R-55, R-56). While the run is in progress, it shows the live page and opens one `EventSource` (section "Live state of a run").
+Without `running`, it shows the result and opens no stream.
+
+- Each scenario is one row, in the order of the suite. A `done` row is a link to its page, with its status and `<n> steps`; a failed row adds `<id> failed`.
+  A `running` row shows `step <n> of <total>: <name>` (the ids `startup` and `reset` show as `application start` and `reset`). A `waiting` row shows `<n> steps`. Both are no links.
+  `again in a new JVM` shows for a scenario of attempt 2. A name that is empty shows the key.
+- The line below the title: `Starting…`, `Running · scenario <n> of <total> · <time>`, `Stopping… The application closes after the step in work.` or `Finishing…`.
+  The words are a polite live region (`role="status"`). The time is outside of it: the browser counts it each second from `startedAt` and never shows less than `0:00`, and a screen reader does not announce it.
+- `Stop run` is in the top bar. A click shows `Stop this run?` with `Stop` and `Continue` in its place. The focus goes to `Stop`; after `Continue` it goes back to `Stop run`; after `Stop` it goes to the line.
+  After `Stop`, and also when the state has `stopRequested`, the button does not show. A refused or failed stop (for example 409) shows the text of the server below the button.
+- After `end`, the page closes the stream and loads the run each second until the run is not in progress, then shows the result. After 10 loads it shows `The run did not end yet. Reload this page to look again.` and loads no more.
+- After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
+  A run in progress keeps the stream and the state. When the load gets no answer, the page keeps the last state and says `No connection to the server.`. Any other failure of that load shows its error page.
+- When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and says `The live state is not available. Reload this page to look again.`. It does not open the stream again.
+- The page of a `done` scenario opens while the run is in progress (the server allows it). The way back opens the live page with a new stream.
+- Tested (Vitest, `RunLive.test.tsx`, `Run.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
+  the three results of an `error` load, no connection, a closed stream, the token in the address, the stream closes when the page ends.
+  Tested (macOS, Chromium via Playwright, 1280 px and 480 px, the demo application, 8 copies of `wait.json`): a run from the Overview with the live rows, the stop question, `Stopping…`, the page `Stopped`, a normal end,
+  a `done` row and the way back, and the token state after a restart of `ui` during a live page.
+  The server was killed during a run: the child `run` and the demo application went on (as in "Run from the UI"). Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the animation of reduced motion (the page has none).
+
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
 A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
@@ -558,6 +581,8 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR). Home and the Overview show the same words; these pages do not open a stream |
 | `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
+| `/sessions/<id>/runs/<run>` while the run is in progress | the live page (see "Live page of a run" below). A run in progress that the `Runs` page lists opens this page |
+| `/sessions/<id>/runs/<run>` of a run without a result | `No result`, and below it the `cliOutput` (the end of `cli-output.log`) in a box that scrolls. A stopped run shows the title `Stopped`, and its rows show `run stopped by the user` and `not run: the run was stopped` |
 | `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
 | `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
