@@ -20,6 +20,7 @@ import java.awt.Component;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
@@ -117,7 +118,10 @@ final class ActionExecutor {
             return;
         }
         if (c instanceof JComboBox && ((JComboBox<?>) c).isEditable()) {
-            ((JComboBox<?>) c).getEditor().setItem(text);
+            // As Swing does when the editor loses the focus: the text becomes the selected item (F-32).
+            JComboBox<?> cb = (JComboBox<?>) c;
+            cb.getEditor().setItem(text);
+            if (!text.equals(cb.getSelectedItem())) cb.actionPerformed(new ActionEvent(cb.getEditor(), ActionEvent.ACTION_PERFORMED, text));
             return;
         }
         if (c instanceof JSpinner) {
@@ -210,11 +214,11 @@ final class ActionExecutor {
         Integer idx = asInt(value);
         if (c instanceof JComboBox) {
             JComboBox<?> cb = (JComboBox<?>) c;
+            // The text comes before the index: the recorder writes the text, and an item can be "1" (F-32).
+            for (int i = 0; i < cb.getItemCount(); i++) if (value.equals(String.valueOf(cb.getItemAt(i)))) { cb.setSelectedIndex(i); return; }
             if (idx != null) cb.setSelectedIndex(idx);
-            else {
-                for (int i = 0; i < cb.getItemCount(); i++) if (value.equals(String.valueOf(cb.getItemAt(i)))) { cb.setSelectedIndex(i); return; }
-                throw new IllegalStateException("item not found in combo: " + value);
-            }
+            else if (cb.isEditable()) setText(cb, value);
+            else throw new IllegalStateException("item not found in combo: " + value);
         } else if (c instanceof JList) {
             JList<?> l = (JList<?>) c;
             if (idx != null) l.setSelectedIndex(idx);

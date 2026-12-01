@@ -796,7 +796,7 @@ second hit on `stderr`.
 }
 ```
 
-Actions: `CLICK`, `SET_TEXT`, `SELECT` (combo/list/tab by text or index, table by row), `KEY` (VK name, `modifiers` =
+Actions: `CLICK`, `SET_TEXT`, `SELECT` (combo/list/tab by text or index, for a combo box the text comes first; table by row), `KEY` (VK name, `modifiers` =
 `InputEvent.*_DOWN_MASK`), `WAIT` (ms), `CLOSE_WINDOW`, `WAIT_FOR` (see "Wait for a condition"), `SET_CELL` (see below).
 
 Optional action fields (all are absent in an old scenario):
@@ -929,6 +929,12 @@ Do not put a real password in a scenario file.
   recorded. Add a SET_CELL step by hand, or set the value outside the scenario.`
 - A spinner with a custom editor (not a `JSpinner.DefaultEditor`) gives no step for an arrow click or a typed value.
   The status line shows `spinner with a custom editor: the value is not recorded` once for each spinner.
+- A pick with the mouse in a combo box list gives `SELECT` on the combo box with the text of the item. Typed text of an editable
+  combo box gives `SET_TEXT` on the combo box, and the replay commits it. The arrow gives no step (F-32). A pick with the
+  keyboard gives no `SELECT`. The replay sets the text without keys: an application that filters the list in a `KeyListener`
+  shows another list in the replay (seen on `p2.product`).
+- The close of a dialog gives `CLOSE_WINDOW`, also the close of a frame while another frame shows. A close by application
+  code gives no step. Code that posts `WINDOW_CLOSING` to the event queue looks like the close button (F-33, not tested).
 - The recorder records a right-click at the press, on each platform.
 - The recorder does not record an expand or a collapse of a tree node through its handle. The snapshot shows the
   rows of the tree, so the golden of the next step has the change.
