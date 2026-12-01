@@ -11,6 +11,8 @@ export type RunSummary = {
   total: number
   failed: number
   firstFailed?: string // scenario key
+  running?: boolean // the run is in progress: the status is not final
+  stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
 }
 
 export type SessionSummary = {
@@ -33,6 +35,11 @@ export type SessionDetail = {
   scenariosDir: string
   withoutGolden: number
   names: { unnamed: number; newCount: number }
+  run: {
+    canRun: boolean
+    reason?: 'noAgent' | 'active' | 'invalid'
+    activeRun?: { sessionId: string; sessionName: string; runId: string }
+  }
 }
 
 export type ScenarioSummary = {

@@ -7,6 +7,9 @@ import {
   namesPatchUrl,
   removeSession,
   createSession,
+  startRun,
+  stopRun,
+  runEventsUrl,
 } from './api.ts'
 
 const fetchMock = vi.fn()
@@ -125,4 +128,28 @@ test('theNamesPatchAddressHasTheToken', async () => {
   const fresh = await import('./api.ts')
   expect(fresh.namesPatchUrl('s')).toBe('/api/v1/sessions/s/names/patch?token=abc')
   localStorage.clear()
+})
+
+test('startRunPostsAndGivesTheRunId', async () => {
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: '20240115-093000' }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+  expect(await startRun('a b')).toEqual({ id: '20240115-093000' })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/a%20b/runs')
+  expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({})
+})
+
+test('stopRunPostsAndAnswerIsIgnored', async () => {
+  fetchMock.mockResolvedValue(new Response('{}', { status: 202, headers: { 'Content-Type': 'application/json' } }))
+  await stopRun('s', 'r 1')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/s/runs/r%201/stop')
+  expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+})
+
+test('theEventsAddressHasTheToken', async () => {
+  vi.resetModules()
+  localStorage.setItem('smoker.token', 'abc')
+  const fresh = await import('./api.ts')
+  expect(fresh.runEventsUrl('s', 'r1')).toBe('/api/v1/sessions/s/runs/r1/events?token=abc')
+  localStorage.clear()
+  expect(runEventsUrl('s', 'r1')).toBe('/api/v1/sessions/s/runs/r1/events')
 })

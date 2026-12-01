@@ -20,6 +20,7 @@ const session = {
   scenariosDir: '',
   withoutGolden: 0,
   names: { unnamed: 0, newCount: 0 },
+  run: { canRun: false, reason: 'noAgent' },
 }
 
 beforeEach(() => {

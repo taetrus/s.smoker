@@ -68,3 +68,23 @@ test('noRunAndAnEmptyCommandShowsTheTextAndNoCopyButton', async () => {
   expect(screen.getByText('The path of this session has a character that a shell can change. Write the command by hand.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull()
 })
+
+test('aRunInProgressShowsRunning', async () => {
+  runs([run({ id: 'r2', status: 'NO_RESULT', running: true, finishedAt: 0, total: 0 }), run({ id: 'r1' })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
+  expect(within(rows[0]).getByText('Running')).toBeInTheDocument()
+  expect(rows[0]).not.toHaveTextContent('did not end')
+  expect(rows[0]).toHaveTextContent('in progress')
+  expect(rows[0].className).not.toMatch(/row--fail/)
+})
+
+test('aStoppedRunShowsStopped', async () => {
+  runs([run({ id: 'r2', status: 'ERROR', stopped: true, total: 5, failed: 2 })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const row = screen.getAllByRole('link').find((l) => l.getAttribute('href') === '/sessions/s/runs/r2') as HTMLElement
+  expect(within(row).getByText('Stopped')).toBeInTheDocument()
+  expect(within(row).queryByText('Error')).toBeNull()
+  expect(row).toHaveTextContent('stopped by the user')
+  expect(row.className).not.toMatch(/row--fail/)
+})

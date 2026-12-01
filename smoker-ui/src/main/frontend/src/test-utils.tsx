@@ -46,6 +46,7 @@ export function detail(extra: Partial<SessionDetail> = {}): SessionDetail {
     scenariosDir: 'C:\\work\\p2\\scenarios',
     withoutGolden: 3,
     names: { unnamed: 5, newCount: 2 },
+    run: { canRun: true },
     ...extra,
   }
 }

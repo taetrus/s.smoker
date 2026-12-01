@@ -1,7 +1,7 @@
-import type { Status as StatusName } from '../types.ts'
+import type { RunSummary, Status as StatusName } from '../types.ts'
 import { Icon, type IconName } from './Icon.tsx'
 
-export type StatusValue = StatusName | 'NO_RESULT' | 'NONE' | 'NO_RUN'
+export type StatusValue = StatusName | 'NO_RESULT' | 'NONE' | 'NO_RUN' | 'RUNNING' | 'WAITING' | 'STOPPED'
 
 type Look = { word: string; icon: IconName; tint: 'pass' | 'fail' | 'warn' | 'idle' }
 
@@ -14,7 +14,13 @@ const looks: Record<StatusValue, Look> = {
   NO_RESULT: { word: 'No result', icon: 'ring', tint: 'idle' },
   NONE: { word: 'Not in this run', icon: 'ring', tint: 'idle' },
   NO_RUN: { word: 'No run', icon: 'ring', tint: 'idle' },
+  RUNNING: { word: 'Running', icon: 'clock', tint: 'idle' },
+  WAITING: { word: 'Waiting', icon: 'ring', tint: 'idle' },
+  STOPPED: { word: 'Stopped', icon: 'stop', tint: 'warn' },
 }
+
+/** The status of a whole run. A run in progress and a stopped run are not failures, whatever the files hold. */
+export const runStatus = (run: RunSummary): StatusValue => (run.running ? 'RUNNING' : run.stopped ? 'STOPPED' : run.status)
 
 /** True for a status that makes a row a failed row. */
 export const isFailing = (value: StatusValue | undefined) =>

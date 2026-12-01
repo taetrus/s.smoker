@@ -77,6 +77,12 @@ export const getNames = (id: string) => request<Names>(`${session(id)}/names`)
 /** The address of the `names.patch` download. A link uses it, not fetch. */
 export const namesPatchUrl = (id: string) => withToken(`${base}${session(id)}/names/patch`)
 
+/** Starts a run of the session. The answer holds the run id. A refused start (409) throws with the text of the server. */
+export const startRun = (id: string) => request<{ id: string }>(`${session(id)}/runs`, 'POST', {})
+export const stopRun = (id: string, runId: string) => request<void>(`${session(id)}/runs/${e(runId)}/stop`, 'POST', {})
+/** The address of the event stream of a run. `EventSource` cannot send a header, so it has the token in the query. */
+export const runEventsUrl = (id: string, runId: string) => withToken(`${base}${session(id)}/runs/${e(runId)}/events`)
+
 export const getRuns = (id: string) => request<RunSummary[]>(`${session(id)}/runs`)
 export const getRun = (id: string, runId: string) => request<RunDetail>(`${session(id)}/runs/${e(runId)}`)
 export const getRunScenario = (id: string, runId: string, key: string) =>
