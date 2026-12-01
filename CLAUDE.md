@@ -109,7 +109,7 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-01 (WP-11)
 
-- WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is code complete on the branch `wp-11-run-from-ui` (PR #37, not merged).
+- WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is code complete. Merged to `master` in PR #37 (commit e1b7c95, 2026-12-01).
   The first Windows CI run (46611581310, commit 256f861) failed in three tests, before the integration test: two tests of the live page looked at the stream before React closed it, and `SessionDataRunsTest` assumed the default charset. The tests are corrected; the product code did not change. The second run (46612996721, commit da019d5) passes in `default`, `locale-tr` and `locale-tr-jre8`:
   `smoker-core` 129 (1 skipped on JRE 8), `smoker-agent` 432, `smoker-cli` 596 (17 skipped), `smoker-ui` 332, IT 23.
   WP-11 is not complete: the owner's check on `p2.product` is open.
