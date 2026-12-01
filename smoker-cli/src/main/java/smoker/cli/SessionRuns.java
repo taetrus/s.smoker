@@ -159,6 +159,19 @@ final class SessionRuns {
         }
     }
 
+    /** Tells whether a run is in progress in a run folder. The server adds its own child process to the lock test (WP-11). */
+    interface Running {
+        boolean is(Path runFolder);
+    }
+
+    /** The test of the lock: {@link #isRunning}. */
+    static final Running LOCKED = new Running() {
+        @Override
+        public boolean is(Path runFolder) {
+            return isRunning(runFolder);
+        }
+    };
+
     /** The newest run folder that has {@code job-result.json}, or null. */
     static Path newestWithResult(Path runs) {
         List<Path> all = list(runs);

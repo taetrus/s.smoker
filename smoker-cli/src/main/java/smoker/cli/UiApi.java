@@ -107,7 +107,7 @@ final class UiApi {
             if ("POST".equals(method)) {
                 JsonObject o = object(body);
                 synchronized (changes) {
-                    return json(201, SessionData.summary(SessionEdit.create(list, o)));
+                    return json(201, SessionData.summary(SessionEdit.create(list, o), SessionRuns.LOCKED));
                 }
             }
             return notAllowed(method);
@@ -140,12 +140,12 @@ final class UiApi {
             return new Response(200, "text/plain; charset=utf-8",
                     SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
         }
-        if (route.equals("runs")) return json(200, SessionData.runs(s));
-        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3)));
-        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5)));
+        if (route.equals("runs")) return json(200, SessionData.runs(s, SessionRuns.LOCKED));
+        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3), SessionRuns.LOCKED));
+        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5), SessionRuns.LOCKED));
         if (route.equals("runStep")) {
             String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
-            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix));
+            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix, SessionRuns.LOCKED));
         }
         Path png = SessionData.screenshot(s, r.get(3), r.get(5), r.get(6));
         return new Response(200, "image/png", Files.readAllBytes(png), null);
@@ -177,7 +177,7 @@ final class UiApi {
 
     private Response listSessions() throws IOException {
         List<SessionData.SessionSummary> out = new ArrayList<SessionData.SessionSummary>();
-        for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e));
+        for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e, SessionRuns.LOCKED));
         return json(200, out);
     }
 

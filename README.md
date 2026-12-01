@@ -506,6 +506,11 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
 
+Data of a run in progress (WP-11, R-55; tested with unit tests only, not in a browser). A run folder that has no `job-result.json` and whose `run.lock` is held
+has `running: true` in the run list and in the run summary; its status stays `NO_RESULT`. The API also gives the scenario and the step of a scenario that is done
+in a run in progress, from `job-progress.json` or from the final `run-result.json` of the scenario folder. A scenario that is not done gives 404
+(`the scenario is still in work`). A run without a result that is not in progress has `cliOutput`: the last 40 lines (8 KB at most) of `cli-output.log`.
+
 The UI does not start the application and no command. It shows the command to copy.
 
 ### Suite file
