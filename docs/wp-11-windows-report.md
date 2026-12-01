@@ -3,7 +3,7 @@
 Date: 2026-12-01. Commit: `9a3983d` (`master`, PR #38). Procedure: `docs/wp-11-windows-check.md`.
 
 V-1 to V-7 and V-9 to V-11 passed. V-8 did not give the result that the procedure expected: Ctrl+C on `ui` does not end the run on Windows (finding F-31). The owner accepted this behavior on 2026-12-01. V-12 passed with a JDK 25, not with a JDK 21.
-Claude Code did the steps from a Mac through Rex, in the desktop session of the owner. The owner did not look at the pages and did not click `Run` or `Stop run`. The completion criterion of the design needs this.
+Claude Code did the steps from a Mac through Rex, in the desktop session of the owner. Then the owner clicked `Run` and `Stop run` on the Windows PC. See "Runs of the owner".
 
 ## Environment
 
@@ -48,6 +48,20 @@ After Ctrl+C on `ui` the run ended normally, with its reports. No application JV
 Decision (owner, 2026-12-01): keep this behavior. The design and the procedure now say it.
 Not tested: a `Stop run` from a new `ui` on a run that `ui` left behind, the same trials on macOS and Linux.
 
+## Runs of the owner
+
+Date: 2026-12-01, 18:38 to 18:41. Session `C:\smoke\wp11\session`, `ui` on the JDK 25, a visible browser in dark mode. The owner said that `Run` and `Stop run` worked.
+The run folders show these results:
+
+| Run | Result |
+|---|---|
+| `20261201-153834` | PASS. A `stop-request` came 0.7 s after the end of the scenario. It had no effect on the result. |
+| `20261201-153858`, `20261201-153917`, `20261201-153938` | PASS, no stop request |
+| `20261201-154056` | Stopped while step `s000` waited: `"stopped": true`, `walk` ERROR `run stopped by the user`. The page showed `Stopped`, `Error` and `run stopped by the user` (picture of the owner). |
+
+After it: no application JVM, 18 runs, each `run.lock` free, no write error of the agent.
+The owner did not see the application window: it was in the background. The cause was not examined. The runs passed.
+
 ## Deviations from the procedure
 
 - `C:\smoke\wp10` did not exist. The session is a copy of `local\p2-product` without its runs. Its scenario `walk` has three steps. The first one is `WAIT_FOR`.
@@ -63,6 +77,6 @@ Not tested: a `Stop run` from a new `ui` on a run that `ui` left behind, the sam
 
 ## Not tested
 
-Linux, a browser other than Chrome, a visible browser beyond its opening page, a remote desktop, a build behind Nexus, a JDK 21 for V-12.
+Linux, a browser other than Chrome, a visible browser beyond the pages of "Runs of the owner", a remote desktop, a build behind Nexus, a JDK 21 for V-12.
 
-Files: `C:\smoke\wp11` (session with the 13 runs, `suite.json.bak`) and `local\wp11-home` of the clone.
+Files: `C:\smoke\wp11` (session with the 18 runs, `suite.json.bak`) and `local\wp11-home` of the clone.

@@ -7,7 +7,7 @@ Then you write the test report `docs/wp-11-windows-report.md`.
 WP-11 is code complete: the three jobs of the Windows workflow pass (run 46612996721). WP-11 is complete only after this check passes.
 WP-11 is merged to `master` (PR #37). The branch `wp-11-run-from-ui` does not exist any more.
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
-The check was run once, by Claude Code, on 2026-12-01: `docs/wp-11-windows-report.md`. The owner has not done the clicks of step 6 and step 7.
+The check was run once, by Claude Code, on 2026-12-01: `docs/wp-11-windows-report.md`. The owner also clicked `Run` and `Stop run`.
 
 ## What the check proves
 

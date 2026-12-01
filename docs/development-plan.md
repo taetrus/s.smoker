@@ -295,9 +295,9 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 5. DONE: `SelfTestIT` checks the chain with the demo application (`uiStartsARunShowsItLiveAndStopsIt`).
 6. DONE, in part: the audit of the Overview and of the run page by the author (Playwright, measured contrast, `impeccable detect` `[]` on the changed source and on two pages): no P0 and no P1 finding. The scores are the judgment of the auditor; no scored report of the tool was saved. `CLAUDE.md` lists the open P2 and P3 findings and what was not done.
 7. DONE: the three jobs of the Windows workflow pass (PR #37, run 46612996721, commit da019d5; the first run failed in three tests that are corrected since).
-8. OPEN in one point: `docs/wp-11-windows-report.md` (2026-12-01, commit 9a3983d, scripted). V-1 to V-7 and V-9 to V-12 pass (V-12 with a JDK 25). V-8 gave F-31, accepted. The owner has not clicked `Run` and `Stop run` on the Windows PC.
+8. OPEN in one point: `docs/wp-11-windows-report.md` (2026-12-01, commit 9a3983d, scripted). V-1 to V-7 and V-9 to V-12 pass (V-12 with a JDK 25). V-8 gave F-31, accepted. The owner clicked `Run` and `Stop run` on the Windows PC (run `20261201-154056` is `Stopped`). Open: the owner confirms that the rows of the live page changed.
 
-State (2026-12-01): items 1 to 7 are done and merged to `master` (PR #37, commit e1b7c95). WP-11 is code complete. WP-11 is not complete: the owner has not clicked `Run` and `Stop run` (completion criterion of the design, section 9). F-31 is decided.
+State (2026-12-01): items 1 to 7 are done and merged to `master` (PR #37, commit e1b7c95). WP-11 is code complete. WP-11 is not complete: the owner clicked `Run` and stopped a run, but has not confirmed that the progress showed (completion criterion of the design, section 9). F-31 is decided.
 On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
 Known and accepted: the live page counts the steps of the scenario, and the finished run counts also the startup entry (so `wait1` shows 2 steps live and 3 steps after the end).
 A scenario that did not run shows its key in the result, not its name. F-30 is corrected (PR #38).
