@@ -2,7 +2,9 @@ package smoker.cli;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -82,14 +84,20 @@ final class UiRuns implements SessionRuns.Running {
     private static final class Child {
         final Process process;
         final Path key;
-        final Active active;
+        final String sessionId;
+        final Path sessionFolder;
+        final String runId;
 
-        Child(Process process, Path key, Active active) {
+        Child(Process process, Path key, String sessionId, Path sessionFolder, String runId) {
             this.process = process;
             this.key = key;
-            this.active = active;
+            this.sessionId = sessionId;
+            this.sessionFolder = sessionFolder;
+            this.runId = runId;
         }
     }
+
+    private static final int ID_TRIES = 5;
 
     private final SessionList list;
     private final Path agentJar;
@@ -115,10 +123,23 @@ final class UiRuns implements SessionRuns.Running {
         if (!part.canRun) throw new Refused(refusalText(part, summary));
         Path folder = Paths.get(e.path).toAbsolutePath().normalize();
         Path runs = SessionFile.runs(folder);
-        Files.createDirectories(runs);
-        String id = SessionRuns.newRunId(runs, System.currentTimeMillis());
-        Path runFolder = runs.resolve(id);
-        Files.createDirectory(runFolder);
+        String id = null;
+        Path runFolder = null;
+        try {
+            Files.createDirectories(runs);
+            for (int i = 0; i < ID_TRIES && id == null; i++) {
+                String candidate = SessionRuns.newRunId(runs, System.currentTimeMillis());
+                try {
+                    runFolder = Files.createDirectory(runs.resolve(candidate));
+                    id = candidate;
+                } catch (FileAlreadyExistsException ex) {
+                    // Another process took the id between the check and the make: try the next id.
+                }
+            }
+        } catch (IOException ex) {
+            throw new StartFailed("run: the run folder cannot be made: " + ex, ex);
+        }
+        if (id == null) throw new StartFailed("run: no free run id in " + runs, null);
         Path output = runFolder.resolve(SessionRuns.CLI_OUTPUT);
         List<String> command = new ArrayList<String>();
         command.add(javaCommand());
@@ -139,7 +160,7 @@ final class UiRuns implements SessionRuns.Running {
             removeAfterFailedStart(runFolder);
             throw new StartFailed("run: the child process did not start: " + ex, ex);
         }
-        final Child c = new Child(p, SessionRuns.key(runFolder), new Active(e.id, summary.name, id));
+        final Child c = new Child(p, SessionRuns.key(runFolder), e.id, folder, id);
         child.set(c);
         Thread waiter = new Thread("ui-run-" + id) {
             @Override
@@ -160,35 +181,40 @@ final class UiRuns implements SessionRuns.Running {
     /**
      * Asks a run to stop: makes {@code stop-request} in its run folder.
      *
+     * @param runsFolder the {@code runs} folder of the session (it needs no right {@code session.json})
      * @param runId a run id that names a folder of the session (the caller checks it)
      * @throws Refused when the run is not in progress
      */
-    void stop(SessionFile s, String runId) throws IOException {
-        Path runFolder = s.runs().resolve(runId);
+    void stop(Path runsFolder, String runId) throws IOException {
+        Path runFolder = runsFolder.resolve(runId);
         if (!is(runFolder)) throw new Refused("run: the run is not in progress");
-        Files.write(runFolder.resolve(SessionRuns.STOP), new byte[0]);
+        try {
+            Files.write(runFolder.resolve(SessionRuns.STOP), new byte[0]);
+        } catch (NoSuchFileException e) {
+            throw new Refused("run: the run is not in progress");
+        }
     }
 
     /**
      * The run in progress, or null: the live child of this server, else the newest run folder of a listed session
      * that holds its lock. Does not wait for a running {@link #start}. A listed session that is missing or damaged is skipped.
+     * The name of the session is read when the question comes.
+     *
+     * @throws SessionList.ReadError when the session list cannot be read
      */
-    Active active() {
+    Active active() throws IOException {
         Child c = child.get();
-        if (c != null && c.process.isAlive()) return c.active;
-        List<SessionList.Entry> all;
-        try {
-            all = list.entries();
-        } catch (IOException e) {
-            return null;
+        if (c != null && c.process.isAlive()) {
+            return new Active(c.sessionId, nameOf(c.sessionId, c.sessionFolder), c.runId);
         }
+        List<SessionList.Entry> all = list.entries();
         for (SessionList.Entry e : all) {
             try {
                 Path folder = Paths.get(e.path).toAbsolutePath().normalize();
-                List<Path> runs = SessionRuns.list(SessionFile.runs(folder));
-                if (runs.isEmpty()) continue;
-                Path newest = runs.get(runs.size() - 1);
-                if (SessionRuns.isRunning(newest)) return new Active(e.id, nameOf(e, folder), newest.getFileName().toString());
+                Path newest = newestRun(SessionFile.runs(folder));
+                if (newest != null && SessionRuns.isRunning(newest)) {
+                    return new Active(e.id, nameOf(e.id, folder), newest.getFileName().toString());
+                }
             } catch (RuntimeException ex) {
                 // A path that is not a path: this session has no run for us.
             }
@@ -205,7 +231,7 @@ final class UiRuns implements SessionRuns.Running {
     }
 
     /** The {@code run} part for the detail of a session. The first rule that applies wins: active, invalid, noAgent. */
-    RunPart runPart(SessionData.SessionSummary summary) {
+    RunPart runPart(SessionData.SessionSummary summary) throws IOException {
         RunPart r = new RunPart();
         Active a = active();
         if (a != null) {
@@ -229,12 +255,21 @@ final class UiRuns implements SessionRuns.Running {
         return "run: the server knows no agent jar; start ui with --agent";
     }
 
-    private static String nameOf(SessionList.Entry e, Path folder) {
+    /** The newest folder whose name is a run id: another folder (for example {@code old}) sorts after the run ids and is no run. */
+    private static Path newestRun(Path runsFolder) {
+        List<Path> all = SessionRuns.list(runsFolder);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (SessionRuns.isRunId(all.get(i).getFileName().toString())) return all.get(i);
+        }
+        return null;
+    }
+
+    private static String nameOf(String id, Path folder) {
         try {
             return SessionFile.read(folder).name;
         } catch (IOException | RuntimeException ex) {
             String name = SessionFile.nameOfInvalid(folder);
-            return name != null ? name : e.id;
+            return name != null ? name : id;
         }
     }
 

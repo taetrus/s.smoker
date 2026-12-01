@@ -187,8 +187,8 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   A file that is really absent gives an empty list at once only when the process never read a list there, else after the retries. Two processes that add at the same moment can lose one entry: there is no lock between processes.
 - **Start and stop (WP-11, R-54, R-56).** `UiRuns` implements `SessionRuns.Running`. `start` is synchronized: it checks the one-run rule, makes `runs/<id>/` and starts the child through a `Starter`
   (`UiRuns.PROCESS`: `ProcessBuilder`, no shell, stdout and stderr appended to `cli-output.log`, stdin closed). A daemon thread waits for the end of the child and clears it. `active()` and `is(folder)` do not take the lock of `start`.
-  `is` is true for the folder of the live child before the child has `run.lock`, and for each folder whose lock another process holds. `active()` also tests the newest run folder of each listed session.
-  `stop` makes `stop-request` for a run that `is`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
+  `is` is true for the folder of the live child before the child has `run.lock`, and for each folder whose lock another process holds. `active()` also tests the newest folder with a run id name in `runs/` of each listed session (a folder such as `old` is skipped); a read error of the session list goes out as an error, a single damaged or missing session is skipped. The name of the session is read at each question.
+  `stop` takes the `runs` folder (no right `session.json` needed) and makes `stop-request` for a run that `is`; a run that ended meanwhile gives `Refused`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
@@ -197,7 +197,8 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
 
   There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
-  runs when the owner runs the session. Each API request needs a start token (WP-11, R-57; header `X-Smoker-Token`). Details and tests: README section "Web UI".
+  runs when the owner runs the session. Each API request needs a start token (WP-11, R-57; header `X-Smoker-Token`).
+  A client that has the token can change the `app` command of a session and start it (WP-11), so the token is as strong as a login of the PC user for this. Another user of the PC without the token gets 401 (from the code; no test shows this chain). Details and tests: README section "Web UI".
 - **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
   `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.
 - **Shown command (R16).** `SessionList.runCommand` gives an empty text when a path has a character that a shell can change inside double quotes (`SessionList.shellSafe`).

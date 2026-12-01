@@ -86,7 +86,7 @@ public class UiApiTest {
         Json.write(folder.resolve("runs").resolve("r 1").resolve(JobResult.FILE), job);
         list = new SessionList(home);
         list.add(folder, "S1");
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null);
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE));
     }
 
     private static String esc(String s) {
@@ -846,5 +846,30 @@ public class UiApiTest {
         JsonObject run = runPart(ok(get("/sessions/s1")));
         assertFalse(run.get("canRun").getAsBoolean());
         assertEquals("noAgent", run.get("reason").getAsString());
+    }
+
+    @Test
+    public void aFileInPlaceOfTheRunsFolderGives500WithTheRunText() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        Files.delete(folder.resolve("runs").resolve("r 1").resolve("job-result.json"));
+        Files.walk(folder.resolve("runs")).sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        Files.write(folder.resolve("runs"), new byte[0]);
+        UiApi.Response r = post("/sessions/s1/runs");
+        assertEquals(500, r.status);
+        assertTrue(errorOf(r), errorOf(r).startsWith("run: "));
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void stopWorksWithADamagedSessionFile() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        try {
+            String id = tree(post("/sessions/s1/runs")).getAsJsonObject().get("id").getAsString();
+            Files.write(folder.resolve("session.json"), bytes("{"));
+            assertEquals(202, post("/sessions/s1/runs/" + id + "/stop").status);
+            assertEquals(404, post("/sessions/nope/runs/" + id + "/stop").status);
+        } finally {
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
     }
 }

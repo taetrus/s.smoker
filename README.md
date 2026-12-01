@@ -446,6 +446,8 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
 The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
+From WP-11 on, a client that has the token can also change the `app` command of a session and start it. For this, the token is as strong as a login of the PC user.
+Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
 On a PC that other people use, stop `ui` when you do not use it. Each API request needs the start token (rule 6 below).
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
@@ -492,6 +494,10 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   (a run of another process, for example a `run --session` in a terminal). A listed session that is missing or damaged does not stop the check.
   Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
   `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
+- Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
+  A read error of `sessions.json` gives status 500 and starts no run.
+- A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. A run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run.
+  If the run folder cannot be made (for example `runs` is a file), the start gives 500 with a text that starts with `run: `.
 - A stop makes the file `stop-request` in the run folder when the run is in progress (the child of this server, or a lock held by another process). It makes no other change.
 - When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C.
 - Tested (macOS, `UiRunsTest`, `UiApiTest`, `UiServerTest`, fake processes, and the packaged jar with `curl` and the demo application, 40 copies of `short.json`):

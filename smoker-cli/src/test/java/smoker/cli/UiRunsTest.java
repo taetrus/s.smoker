@@ -89,6 +89,14 @@ public class UiRunsTest {
         }
     }
 
+    /** A starter for a test that must start no process: each start fails. */
+    static final UiRuns.Starter REFUSE = new UiRuns.Starter() {
+        @Override
+        public Process start(List<String> command, Path output) throws IOException {
+            throw new IOException("this test starts no process");
+        }
+    };
+
     /** Records each start and gives a fake process. */
     static final class FakeStarter implements UiRuns.Starter {
         final List<List<String>> commands = new ArrayList<List<String>>();
@@ -308,6 +316,7 @@ public class UiRunsTest {
         String first = runs.start(entry("s1"));
         starter.last().end();
         assertNull(runs.active());
+        assertTrue("the folder of the ended child stays", Files.isDirectory(folder.resolve("runs").resolve(first)));
         String second = runs.start(entry("s1"));
         assertEquals(2, starter.count());
         assertFalse(first.equals(second));
@@ -332,7 +341,7 @@ public class UiRunsTest {
     @Test
     public void stopCreatesTheStopFile() throws Exception {
         String id = runs.start(entry("s1"));
-        runs.stop(SessionFile.read(folder), id);
+        runs.stop(folder.resolve("runs"), id);
         assertTrue(Files.isRegularFile(folder.resolve("runs").resolve(id).resolve(SessionRuns.STOP)));
     }
 
@@ -342,7 +351,7 @@ public class UiRunsTest {
         starter.last().end();
         refused("run: the run is not in progress", new Callable0() {
             public void call() throws Exception {
-                runs.stop(SessionFile.read(folder), id);
+                runs.stop(folder.resolve("runs"), id);
             }
         });
         assertFalse(Files.exists(folder.resolve("runs").resolve(id).resolve(SessionRuns.STOP)));
@@ -384,7 +393,7 @@ public class UiRunsTest {
                 return starter.start(command, output);
             }
         });
-        ExecutorService pool = Executors.newSingleThreadExecutor();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<String> f = pool.submit(new java.util.concurrent.Callable<String>() {
                 public String call() throws Exception {
@@ -392,9 +401,16 @@ public class UiRunsTest {
                 }
             });
             assertTrue(inside.await(10, TimeUnit.SECONDS));
-            long t = System.nanoTime();
-            slow.active();
-            assertTrue("active() waited on start", System.nanoTime() - t < TimeUnit.SECONDS.toNanos(2));
+            Future<Object> a = pool.submit(new java.util.concurrent.Callable<Object>() {
+                public Object call() throws Exception {
+                    return slow.active();
+                }
+            });
+            try {
+                a.get(5, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                fail("active() waited on the start in work");
+            }
             go.countDown();
             f.get(10, TimeUnit.SECONDS);
         } finally {
@@ -417,6 +433,133 @@ public class UiRunsTest {
         String text = new String(Files.readAllBytes(out), StandardCharsets.UTF_8);
         assertTrue(text, text.contains("stdin 0"));
         assertTrue(text, text.contains("to stderr"));
+    }
+
+    @Test
+    public void aFileInPlaceOfTheRunsFolderIsAFailedStart() throws Exception {
+        Files.write(folder.resolve("runs"), new byte[0]);
+        try {
+            runs.start(entry("s1"));
+            fail("StartFailed expected");
+        } catch (UiRuns.StartFailed e) {
+            assertTrue(e.getMessage(), e.getMessage().startsWith("run: "));
+        }
+        assertEquals(0, starter.count());
+        assertNull(runs.active());
+    }
+
+    @Test
+    public void aFolderThatIsNoRunDoesNotHideARunOfAnotherProcess() throws Exception {
+        Path other = session("s2", "S2");
+        list.add(other, "S2");
+        Path runFolder = other.resolve("runs").resolve("20240101-000000");
+        Files.createDirectories(runFolder);
+        Files.createDirectories(other.resolve("runs").resolve("old"));
+        Files.createDirectories(other.resolve("runs").resolve("notes"));
+        try (Closeable lock = SessionRuns.lock(runFolder, 0)) {
+            UiRuns.Active a = runs.active();
+            assertNotNull(a);
+            assertEquals("20240101-000000", a.runId);
+            assertEquals("run: a run is in progress", refusal(entry("s1")));
+        }
+    }
+
+    @Test
+    public void aReadErrorOfTheSessionListIsNotNoRun() throws Exception {
+        SessionList.Entry e = entry("s1");
+        Path file = root.resolve("home").resolve("sessions.json");
+        Files.delete(file);
+        Files.createDirectory(file);
+        try {
+            runs.start(e);
+            fail("ReadError expected");
+        } catch (SessionList.ReadError ex) {
+            // the start does not go on
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void runPartTakesTheErrorOfTheSessionListToo() throws Exception {
+        SessionData.SessionSummary summary = SessionData.summary(entry("s1"), runs);
+        Path file = root.resolve("home").resolve("sessions.json");
+        Files.delete(file);
+        Files.createDirectory(file);
+        try {
+            runs.runPart(summary);
+            fail("ReadError expected");
+        } catch (SessionList.ReadError ex) {
+            // the detail gives 500
+        }
+    }
+
+    @Test
+    public void theNameOfTheActiveSessionIsTheNameAtTheTimeOfTheQuestion() throws Exception {
+        runs.start(entry("s1"));
+        SessionFile.write(folder, "Renamed", null, 20, null);
+        assertEquals("Renamed", runs.active().sessionName);
+    }
+
+    @Test
+    public void stopOfARunThatIsDeletedAfterTheCheckIsRefusedNotAnError() throws Exception {
+        String id = runs.start(entry("s1"));
+        Path runFolder = folder.resolve("runs").resolve(id);
+        starter.last().end();
+        // the folder is gone: the run is not in progress
+        Files.delete(runFolder);
+        try {
+            runs.stop(folder.resolve("runs"), id);
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("run: the run is not in progress", e.getMessage());
+        }
+    }
+
+    @Test
+    public void isWorksThroughASymbolicLinkOfTheSessionFolder() throws Exception {
+        Path link = root.resolve("link");
+        try {
+            Files.createSymbolicLink(link, folder);
+        } catch (UnsupportedOperationException | IOException e) {
+            org.junit.Assume.assumeNoException(e);
+        }
+        SessionList other = new SessionList(root.resolve("home2"));
+        other.add(link, "L");
+        UiRuns viaLink = new UiRuns(other, agent, starter);
+        String id = viaLink.start(other.find("l"));
+        assertTrue(viaLink.is(folder.resolve("runs").resolve(id)));
+        assertTrue(viaLink.is(link.resolve("runs").resolve(id)));
+    }
+
+    @Test
+    public void aRunOfARealSecondJvmRefusesTheStart() throws Exception {
+        Path other = session("s2", "S2");
+        list.add(other, "S2");
+        Path runFolder = other.resolve("runs").resolve("20240101-000000");
+        Files.createDirectories(runFolder);
+        Files.createDirectories(other.resolve("runs").resolve("old"));
+        List<String> cmd = new ArrayList<String>(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"),
+                LockChild.class.getName(), "hold", runFolder.toString()));
+        final Process c = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            String line = pool.submit(new java.util.concurrent.Callable<String>() {
+                public String call() throws Exception {
+                    return new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8")).readLine();
+                }
+            }).get(30, TimeUnit.SECONDS);
+            assertEquals("locked", line);
+            assertEquals("run: a run is in progress", refusal(entry("s1")));
+            assertEquals("20240101-000000", runs.active().runId);
+            c.getOutputStream().write('\n');
+            c.getOutputStream().flush();
+            assertTrue("the child ends", c.waitFor(30, TimeUnit.SECONDS));
+            assertNull(runs.active());
+            runs.start(entry("s1"));
+        } finally {
+            c.destroyForcibly();
+            pool.shutdownNow();
+        }
     }
 
     private String refusal(SessionList.Entry e) throws Exception {

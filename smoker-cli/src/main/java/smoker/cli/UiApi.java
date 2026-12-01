@@ -11,6 +11,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -51,10 +52,6 @@ final class UiApi {
     private final Path cliJar;
     private final Path agentJar;
     private final UiRuns runs;
-
-    UiApi(SessionList list, Path cliJar, Path agentJar) {
-        this(list, cliJar, agentJar, new UiRuns(list, agentJar, UiRuns.PROCESS));
-    }
 
     UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs) {
         this.list = list;
@@ -148,12 +145,19 @@ final class UiApi {
         }
         if (route.equals("runStop") && "POST".equals(method)) {
             object(body);
-            SessionFile s = session(r.get(1));
+            // The stop needs only the folder: a run of a session with a damaged session.json blocks each start.
+            SessionList.Entry e = entry(r.get(1));
+            Path runsFolder;
+            try {
+                runsFolder = SessionFile.runs(Paths.get(e.path).toAbsolutePath().normalize());
+            } catch (InvalidPathException ex) {
+                throw new SessionData.NotFound("session: the path of the session is not a path");
+            }
             String runId = r.get(3);
-            if (!SessionRuns.isRunId(runId) || !SessionRuns.isPlainDirectory(s.runs().resolve(runId))) {
+            if (!SessionRuns.isRunId(runId) || !SessionRuns.isPlainDirectory(runsFolder.resolve(runId))) {
                 throw new SessionData.NotFound("run: no run with the id " + runId);
             }
-            runs.stop(s, runId);
+            runs.stop(runsFolder, runId);
             return json(202, new JsonObject());
         }
         if (!get || route.equals("runStop")) return notAllowed(method);

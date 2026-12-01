@@ -53,7 +53,8 @@ public class UiServerTest {
 
     @Before
     public void startServer() throws Exception {
-        UiApi api = new UiApi(new SessionList(tmp.newFolder("home").toPath()), tmp.getRoot().toPath().resolve("cli.jar"), null);
+        SessionList sessions = new SessionList(tmp.newFolder("home").toPath());
+        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE));
         server = new UiServer(api, 0, TOKEN);
         port = server.start();
     }

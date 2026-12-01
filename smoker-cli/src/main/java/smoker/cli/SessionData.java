@@ -182,7 +182,7 @@ final class SessionData {
         String scenariosDir = "";
         int withoutGolden;
         NameCounts names = new NameCounts();
-        /** Whether the server can start a run (WP-11). Null, so absent, when the caller has no {@link UiRuns}. */
+        /** Whether the server can start a run (WP-11). */
         UiRuns.RunPart run;
     }
 
@@ -485,15 +485,10 @@ final class SessionData {
      * The detail of a session. A missing session has no session part, no suite and empty texts. A session file that
      * is not readable has no session part and no suite.
      */
-    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar) {
-        return detail(e, cliJar, agentJar, null);
-    }
-
-    /** As above. With {@code runs}, a run of the server counts as in progress and the detail has the part {@code run}. */
-    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar, UiRuns runs) {
+    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar, UiRuns runs) throws IOException {
         SessionDetail d = new SessionDetail();
-        d.summary = summary(e, runs == null ? SessionRuns.LOCKED : runs);
-        if (runs != null) d.run = runs.runPart(d.summary);
+        d.summary = summary(e, runs);
+        d.run = runs.runPart(d.summary);
         if ("missing".equals(d.summary.state)) return d;
         Path folder = folderOf(e);
         d.runCommand = SessionList.runCommand(cliJar, agentJar, folder);

@@ -26,7 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
 /**
- * The HTTP server of the web UI (WP-10, R-52, spec 7.1). It binds 127.0.0.1 only and starts no process.
+ * The HTTP server of the web UI (WP-10, R-52, spec 7.1). It binds 127.0.0.1 only. It starts no process itself: the API starts the child of a run ({@link UiRuns}).
  * {@link UiGuard} decides first. Then {@code /api/} goes to the API and each other {@code GET} gives a file of the
  * UI below {@code smoker/ui/static/} on the class path, or {@code index.html} when no file matches (client-side
  * routes). A path below {@code /assets/} that is no file gives 404, so a wrong script is never HTML.
