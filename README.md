@@ -1251,10 +1251,20 @@ The Maven example and the pipeline example are not tested.
 ### Statuses
 
 `PASS` · `FAIL` (snapshot diff or log hit) · `HANG` (EDT blocked / action timed out, thread dump attached) ·
-`ERROR` (component not found, exception thrown by the action) · `NO_GOLDEN` (nothing to compare yet).
+`ERROR` (component not found, exception thrown by the action, window blocked by a modal dialog) · `NO_GOLDEN` (nothing to compare yet).
 The player continues after a `FAIL` step and stops after a `HANG` or `ERROR` step. The scenario status is the
 worst step status: `ERROR` > `HANG` > `FAIL` > `NO_GOLDEN` > `PASS`. One `approve` then covers all steps of the run.
 The next scenario starts a fresh JVM.
+
+### A replay acts on the application
+
+- A step on a window that a modal dialog blocks gives `ERROR` with `blocked by the dialog "<title>"` (F-34). The action does
+  not run, and the scenario stops. `WAIT` and `WAIT_FOR` do not check this. When two modal dialogs have the same owner and
+  none is active, the tool does not know which one is in front. Then it allows the step.
+- **After a `FAIL` step, the player runs the steps that remain.** It can thus press `Save` or `Send` in a wrong state.
+  A step without a golden never gives a `FAIL` for a difference, so a first run has no such check at all.
+- For an application that saves settings or controls hardware, use a simulator, or save and restore the settings with
+  the `before`, `reset` and `after` commands of the suite. Do not put a step such as `Save` or `Send` into a first recording.
 
 ## CI
 

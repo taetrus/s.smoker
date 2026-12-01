@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-33, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -130,11 +130,14 @@ after every change to `smoker-agent` or `smoker-core`.
   Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so).
   Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
-- F-32 (pick in a combo box) and F-33 (close of a window), from a recorder test of the owner on `p2.product` (2026-12-01), are corrected on the branch `fix-f32-combo`.
+- F-32 (pick in a combo box) and F-33 (close of a window), from a recorder test of the owner on `p2.product` (2026-12-01), are corrected (PR #40, merged 2026-12-01, commit 5e6ed8b).
   `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 444 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
   Windows check on `p2.product` (2026-12-01, JRE 8, real clicks of the owner): 8 steps as expected (`SELECT` for each pick, `SET_TEXT` on the combo box, no step for the arrow, `CLOSE_WINDOW` for the X of `Settings`).
   Two replays: the picks and the close replay as recorded. Five steps FAIL, all on the model combo box: its filter uses a `KeyListener`, and the replay sets the text without keys. Known limit, not corrected.
   Not tested: a pick with the keyboard (gives no `SELECT`).
+- F-34 (the replay acted behind a modal dialog) is corrected: `ModalGuard` gives ERROR. Six of the 12 tests in `ModalGuardTest` fail on the old code.
+  `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 456 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
+  Not tested: `p2.product`. Open: a `FAIL` step does not stop the scenario (proposal `stopOnFail`, not designed).
 - F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected (PR #38).
   Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
 - Not tested: Linux, Ctrl+C on `ui` during a run in a terminal on macOS and Linux, the pages in a visible browser on Windows beyond the opening page, a browser other than Chromium, a screen reader, a product with the simulator.

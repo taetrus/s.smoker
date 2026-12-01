@@ -17,6 +17,7 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 import java.awt.Component;
+import java.awt.Dialog;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.awt.Window;
@@ -55,6 +56,7 @@ final class ActionExecutor {
     private static Component require(Locator l) {
         Component c = Locators.find(l);
         if (c == null) throw new IllegalStateException("component not found: " + l);
+        ModalGuard.check(c);
         return c;
     }
 
@@ -244,6 +246,7 @@ final class ActionExecutor {
 
     private static void key(Action a) {
         Component target = a.locator != null ? Locators.find(a.locator) : null;
+        if (target != null) ModalGuard.check(target);
         if (target == null) target = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         Window front = Locators.frontWindow();
         if (front != null && (target == null || Locators.windowOf(target) != front)) {
@@ -276,12 +279,19 @@ final class ActionExecutor {
     }
 
     private static void closeWindow(Locator l) {
+        Dialog blocker = null;
         for (Window w : Window.getWindows()) {
             if (w.isShowing() && (l == null || Locators.eq(Locators.keyOf(w), l.windowTitle))) {
+                Dialog d = ModalGuard.blockerOf(w);
+                if (d != null) {
+                    blocker = d; // another window can have the same title
+                    continue;
+                }
                 w.dispatchEvent(new WindowEvent(w, WindowEvent.WINDOW_CLOSING));
                 return;
             }
         }
+        if (blocker != null) throw new IllegalStateException(ModalGuard.message(blocker));
         throw new IllegalStateException("window not found: " + (l == null ? "<front>" : l.windowTitle));
     }
 

@@ -61,7 +61,7 @@ Three decisions carry the design:
 | | `smoker.core.io` | `ScenarioFiles` — reads and checks the scenario and golden files (`schemaVersion` 2) |
 | | `smoker.core.diff` | `SnapshotDiff` — path-keyed attribute diff with ignore rules |
 | | `smoker.core.io` / `.report` | `Json` (Gson, pretty, stable), `JUnitXmlWriter`, `HtmlReportWriter` |
-| smoker-agent | `smoker.agent` | `SmokerAgent` (premain), `AgentConfig`, `Observations`, `LogTailer`, `LogPattern`, `LogLevel`, `LogEvent`, `EventJoiner`, `FailRule`, `ConsoleTee`, `EdtWatchdog`, `Quiescence`, `Locators`, `SnapshotTaker`, `ActionExecutor`, `Places`, `Player`, `Recorder`, `CellEditTracker`, `RecorderToolbar`, `Screenshots` |
+| smoker-agent | `smoker.agent` | `SmokerAgent` (premain), `AgentConfig`, `Observations`, `LogTailer`, `LogPattern`, `LogLevel`, `LogEvent`, `EventJoiner`, `FailRule`, `ConsoleTee`, `EdtWatchdog`, `Quiescence`, `Locators`, `SnapshotTaker`, `ActionExecutor`, `ModalGuard` (a modal dialog blocks the window of the step, F-34), `Places`, `Player`, `Recorder`, `CellEditTracker`, `RecorderToolbar`, `Screenshots` |
 | | `smoker.agent` | `WindowKeys` — applies the `WindowKey` rules to window titles |
 | | `smoker.agent` | `Conditions` — stable conditions (WP-07, R-34): `applyEarly` sets locale, time zone and `swing.defaultlaf` in premain without a Swing or AWT class; `applyWindowSize` sets the size of the main window one time for each JVM; `describe` writes the actual values and the warnings to the result; without an answer of the EDT it gives no look and feel or window size warning |
 | | `smoker.core.model` | `ConditionValues` — checks the values of `locale` and `windowSize`, for the agent and the CLI |
