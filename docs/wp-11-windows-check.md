@@ -7,7 +7,7 @@ Then you write the test report `docs/wp-11-windows-report.md`.
 WP-11 is code complete: the three jobs of the Windows workflow pass (run 46612996721). WP-11 is complete only after this check passes.
 WP-11 is merged to `master` (PR #37). The branch `wp-11-run-from-ui` does not exist any more.
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
-Not tested before this check: the web UI in a browser on Windows, a product application, Ctrl+C in a terminal with a run in progress.
+The check was run once, by Claude Code, on 2026-12-01: `docs/wp-11-windows-report.md`. The owner has not done the clicks of step 6 and step 7.
 
 ## What the check proves
 
@@ -20,7 +20,7 @@ Not tested before this check: the web UI in a browser on Windows, a product appl
 | V-5 | While a run is in progress, the Overview has no `Run` button. A second `Run` through the API gives 409. | step 8 |
 | V-6 | A run from the command line shows live on the page of its run. | step 9 |
 | V-7 | `Stop run` stops a run that was started from the command line. | step 9 |
-| V-8 | Ctrl+C on `ui` during a run ends the run as Ctrl+C on `run` does. | step 10 |
+| V-8 | Ctrl+C on `ui` during a run ends `ui` only. The run goes on and ends normally (changed on 2026-12-01, F-31). | step 10 |
 | V-9 | After a new start of `ui` with `--no-open`, a tab with the old token shows the token state when you reload it before you open the new link. | step 11 |
 | V-10 | At the end, no application JVM stays and no process has a `run.lock` open. | step 12 |
 | V-11 | No `app-output*.log` of the runs has a line `cannot write result` or `cannot write progress`. | step 12 |
@@ -151,8 +151,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
        Get-ChildItem (Get-ChildItem $Session\runs | Sort-Object Name | Select-Object -Last 1).FullName
        Get-Content (Join-Path (Get-ChildItem $Session\runs | Sort-Object Name | Select-Object -Last 1).FullName cli-output.log)
        ```
-       Expected from the design (not tested): the run ends as `run` ends after Ctrl+C, the application stops, and the folder has no `job-result.json`.
-       If the application goes on, write that, and stop it with the script `docs\wp-09-windows-check.ps1 -Mode Stop`.
+       Expected: `ui` ends at once. The run goes on and ends normally: the folder gets a `job-result.json`, and the application stops (F-31).
 11. Check the token after a new start (V-9). `ui` ended in step 10. Keep a browser tab of the UI open from before (it holds the old token), or open one with the old link now.
     1. In window A, start `ui` again with `--no-open`, so that it opens no new link:
        ```powershell
@@ -162,7 +161,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
     2. In the browser, reload the old tab now, before you open the new link. All tabs of this address share one stored token, so a tab that opens the new link replaces the old token for the other tabs too.
        Expected: the title `This page needs the link of the server` and the text `Start the ui command again, or copy the line that starts with "ui:" from its terminal.`
     3. Copy the new link from window A into the browser. Expected: the Overview. Click `Runs`.
-       Expected, from the design (not tested): the run of step 10 has the status `No result`. Click it and write the text of the log.
+       Expected: the run of step 10 has its normal result (F-31). Click it and write the status.
 12. Clean up and check (V-10):
     1. In window A, press Ctrl+C.
     2. In window B, check that no application JVM stays:

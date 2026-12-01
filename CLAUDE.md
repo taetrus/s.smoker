@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-30, changed requirements, work packages WP-01..WP-15 (WP-11 is built, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-31, changed requirements, work packages WP-01..WP-15 (WP-11 is built, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -15,7 +15,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-07-windows-report.md` — WP-07 test report (Windows, pilot application, code tasks).
    `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-10-windows-report.md` — WP-10 test report (Windows, pilot application).
-   `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-11-windows-report.md` does not exist yet.
+   `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`).
+   `docs/wp-11-windows-report.md` — WP-11 test report (Windows, pilot application).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
@@ -112,8 +113,8 @@ after every change to `smoker-agent` or `smoker-core`.
 - WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is code complete. Merged to `master` in PR #37 (commit e1b7c95, 2026-12-01).
   The first Windows CI run (46611581310, commit 256f861) failed in three tests, before the integration test: two tests of the live page looked at the stream before React closed it, and `SessionDataRunsTest` assumed the default charset. The tests are corrected; the product code did not change. The second run (46612996721, commit da019d5) passes in `default`, `locale-tr` and `locale-tr-jre8`:
   `smoker-core` 129 (1 skipped on JRE 8), `smoker-agent` 432, `smoker-cli` 596 (17 skipped), `smoker-ui` 332, IT 23.
-  WP-11 is not complete: the owner's check on `p2.product` is open.
-  Procedure: `docs/wp-11-windows-check.md` (V-1 to V-12; V-12 is optional). The report `docs/wp-11-windows-report.md` does not exist yet.
+  WP-11 is not complete: the check on `p2.product` is done (2026-12-01, commit 9a3983d, `docs/wp-11-windows-report.md`, scripted): V-1 to V-7 and V-9 to V-12 pass (V-12 with a JDK 25). On Windows, Ctrl+C on `ui` ends only `ui`, the run goes on (F-31, accepted by the owner, no code change). Open: the owner clicks `Run` and `Stop run` (criterion of the design, section 9).
+  Procedure: `docs/wp-11-windows-check.md` (V-1 to V-12; V-12 is optional).
 - Built: the token (header `X-Smoker-Token`, rule 6); `run --session --run-id`, `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`; the key `stopFile` of the agent;
   `SessionLive` and the event stream (`UiStreams`, 16 streams, a guard thread for a write over 5 s); `UiRuns` (start, stop, one run at a time); `Run` on the Overview; the live page with `Stop run`;
   the statuses `Running`, `Waiting` and `Stopped`. README sections "Run from the UI", "Live state of a run", "Live page of a run". `docs/architecture.md` section 3c.
@@ -131,7 +132,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
 - F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected (PR #38).
   Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
-- Not tested: the web UI in a browser on Windows, Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
+- Not tested: Linux, Ctrl+C on `ui` during a run in a terminal on macOS and Linux, the pages in a visible browser on Windows beyond the opening page, a browser other than Chromium, a screen reader, a product with the simulator.
 
 ## State on 2026-11-30 (WP-10)
 

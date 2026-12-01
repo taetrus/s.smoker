@@ -502,7 +502,7 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
 - A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
   If the run folder cannot be made (for example `runs` is a file), the start gives 500 with a text that starts with `run: `.
 - A stop makes the file `stop-request` in the run folder when the run is in progress (the child of this server, or a lock held by another process). It makes no other change.
-- When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C.
+- When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C. On Windows, Ctrl+C on `ui` ended only `ui`, and the run ended normally (F-31, JDK 25 and Java 8, classic console, Windows Terminal).
 - Tested (macOS, `UiRunsTest`, `UiApiTest`, `UiServerTest`, fake processes, and the packaged jar with `curl` and the demo application, 40 copies of `short.json`):
   a start gives 201 and a second start gives 409; the detail shows `active`; a stop gives 202 and the run ends with a `job-result.json` (the scenarios that did not run are ERROR);
   a stop after the end gives 409; a start after the end gives 201; the child ran on after `SIGTERM` to `ui` (no terminal) until a `stop-request` file was made by hand;
@@ -512,7 +512,7 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   a start gives 201 and the folder `runs/<id>/`; a second start at once gives 409 `run: a run is in progress`; the result has the statuses that `run --session` gives for the same session (NO_GOLDEN);
   `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
-  The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Not tested: a product application on Windows, Ctrl+C in a terminal with a run in progress.
+  The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Tested on Windows with `p2.product` (scripted clicks, headless Chrome): `docs/wp-11-windows-report.md`. Not tested: Ctrl+C on `ui` during a run in a terminal on macOS and Linux.
 
 #### Live state of a run
 
