@@ -8,6 +8,16 @@ import { ApiFailure } from '../api.ts'
 export function RouteError({ bar = true }: { bar?: boolean }) {
   const error = useRouteError()
   const shown = isRouteErrorResponse(error) ? new Error(`${error.status} ${error.statusText}`) : error
+  if (shown instanceof ApiFailure && shown.status === 401) {
+    return (
+      <>
+        {bar ? <TopBar crumbs={[]} /> : null}
+        <Page title="This page needs the link of the server">
+          <p className="hint">Start the ui command again, or copy the line that starts with "ui:" from its terminal.</p>
+        </Page>
+      </>
+    )
+  }
   return (
     <>
       {bar ? <TopBar crumbs={[]} /> : null}

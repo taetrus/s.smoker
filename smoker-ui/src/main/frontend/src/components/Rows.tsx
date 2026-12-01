@@ -38,6 +38,32 @@ export function RowLink({
   )
 }
 
+/** A row that is not a link (a scenario that is not done yet). It has the same columns as `RowLink`, so the facts line up. */
+export function RowStatic({
+  status,
+  name,
+  sub,
+  fact,
+}: {
+  status: StatusValue
+  name: ReactNode
+  sub?: ReactNode
+  fact?: ReactNode
+}) {
+  return (
+    <li>
+      <div className="row row--static">
+        <Status value={status} />
+        <span className="name">
+          <b>{name}</b>
+          {sub ? <small>{sub}</small> : null}
+        </span>
+        <span className="fact">{fact}</span>
+      </div>
+    </li>
+  )
+}
+
 /** One line that opens to a list of rows. Closed at the start. */
 export function Fold({
   status,

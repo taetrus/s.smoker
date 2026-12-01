@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-29, changed requirements, work packages WP-01..WP-15 (WP-11 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-30, changed requirements, work packages WP-01..WP-15 (WP-11 is built, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -15,7 +15,9 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-07-windows-report.md` — WP-07 test report (Windows, pilot application, code tasks).
    `docs/wp-10-windows-check.md` — WP-10 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-10-windows-report.md` — WP-10 test report (Windows, pilot application).
+   `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`). The report `docs/wp-11-windows-report.md` does not exist yet.
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
+   `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -34,8 +36,9 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - Corporate build is air-gapped behind Nexus: add no dependency without a clear need.
 - Maven needs JDK 17 or later for the module `smoker-ui` (the plugin `frontend-maven-plugin` 2.0.2 needs it; from its documentation, a build on JDK 17 is not tested).
   The Java code stays at source level 8. The tests can use a JRE 8 with `-Djvm`.
-- The web UI is static files in `smoker-cli.jar`. It starts no process in WP-10, binds `127.0.0.1` only, has no login, and shows no password (F-19).
-  The agent does not change for WP-10 to WP-12. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
+- The web UI is static files in `smoker-cli.jar`. It binds `127.0.0.1` only, has no login, and shows no password (F-19).
+  Each API request needs the start token (rule 6, WP-11). The server starts one child process, `run --session`, only when the user asks for a run (`UiRuns`).
+  The agent changes in one point: it reads the stop file (key `stopFile`, WP-11). The agent gets no socket. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
 
 ## Commands
 
@@ -91,8 +94,43 @@ It checks the WP-10 criterion (R-50 to R-53) with `sessionKeepsRunsAndTheUiShows
 The step `s001` has two history entries. `GET /` and `GET /sessions/x/runs` give the same page with `id="root"`.
 `Host: example.org` gives 403. A `DELETE` with a wrong `Origin` gives 403. A `DELETE` with the own `Origin` gives 204 and keeps the folder.
 With `keepRuns` 1, a third run leaves one folder in `runs/`: the newest.
+It checks the WP-11 criterion (R-54 to R-57) with `uiStartsARunShowsItLiveAndStopsIt` (session `session-live`: `short.json`, `wait.json` with `-Ddemo.queryDelayMs=5000`, `xtail.json` after it, an `after` marker, `-Ddemo.holdLock`).
+`ui --agent` prints `ui: http://127.0.0.1:<port>/?token=<32 hex>`; `GET /api/v1/sessions` without the token gives 401.
+`POST .../runs` gives 201 and the folder `runs/<id>/`; a second `POST` at once gives 409 `run: a run is in progress`.
+The stream gives a `state` with a scenario `running` and a `currentStep`, then `end`. The result has NO_GOLDEN for the three scenarios, `run.lock` is free and `job-progress.json` is gone.
+A second run gets `POST .../stop` while `wait` has one finished step: 202; the application output has `stop request; stopping the application`;
+`wait` has ERROR with `run stopped by the user` and the finished step `s001`; `xtail` did not run and has ERROR with `not run: the run was stopped`; `job-result.json` has `"stopped": true`; the `after` marker exists; `GET .../runs` gives `stopped`;
+`GET .../scenarios` still gives NO_GOLDEN (the status of the run before) for each scenario.
+A third run from the command line (`run --session`) shows `running` in `GET .../runs`; its stream gives a `state` and `end`; its statuses equal those of the first run.
+The demo application holds an exclusive lock on `app.lock` while its JVM lives (`-Ddemo.holdLock`). The test sees with `tryLock` that it is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each run.
+The clean-up of the test (in `finally`) asks each run without a result to stop, waits, kills its own CLI process if it lives, and ends `ui`.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-12-01 (WP-11)
+
+- WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is code complete on the branch `wp-11-run-from-ui` (PR #37, not merged).
+  The first Windows CI run (46611581310, commit 256f861) failed in three tests, before the integration test: two tests of the live page looked at the stream before React closed it, and `SessionDataRunsTest` assumed the default charset. The tests are corrected; the product code did not change. The second run (46612996721, commit da019d5) passes in `default`, `locale-tr` and `locale-tr-jre8`:
+  `smoker-core` 129 (1 skipped on JRE 8), `smoker-agent` 432, `smoker-cli` 596 (17 skipped), `smoker-ui` 332, IT 23.
+  WP-11 is not complete: the owner's check on `p2.product` is open.
+  Procedure: `docs/wp-11-windows-check.md` (V-1 to V-12; V-12 is optional). The report `docs/wp-11-windows-report.md` does not exist yet.
+- Built: the token (header `X-Smoker-Token`, rule 6); `run --session --run-id`, `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`; the key `stopFile` of the agent;
+  `SessionLive` and the event stream (`UiStreams`, 16 streams, a guard thread for a write over 5 s); `UiRuns` (start, stop, one run at a time); `Run` on the Overview; the live page with `Stop run`;
+  the statuses `Running`, `Waiting` and `Stopped`. README sections "Run from the UI", "Live state of a run", "Live page of a run". `docs/architecture.md` section 3c.
+- Tests: `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (Maven on JDK 27, commit 256f861; after it only tests and documents changed): both pass.
+  `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
+  `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 3 runs of 22.4 to 23.0 s each, all passed (also after the final-review fixes, 2026-12-01).
+- Audit (2026-12-01), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark: no P0 and no P1 finding. The scores (18 of 20 in the report file of the task) are the judgment of the auditor; no scored report of the tool was saved.
+  Pages: Overview (ready, run in progress, no agent jar), run page (in progress, stop question, `Stopping…`, stopped, no result with log).
+  Measured contrast (computed styles of all text): the lowest value is 6.12 to 1 (light) and 7.00 to 1 (dark); the new elements measure 6.39 to 1 or more. No horizontal scroll.
+  `impeccable detect` (JSON) on the 15 TypeScript and CSS files that WP-11 changed in `smoker-ui` (without tests): `[]`. `impeccable detect` on the URLs of the Overview and of one stopped run page (1280x800 and 480x900, with `?token=`): `[]`;
+  the output does not show what the browser loaded. Not scanned by the detector: the live page of a run in progress, the stop question. The element rules of the audit were not run as a scored audit.
+  Open P2: the folds (`Run details`) show the native triangle (`plain-fold`, as in WP-10).
+  Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so).
+  Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
+- Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
+- Open: F-30 (`junit.xml` shows the error of a scenario only when the scenario has no steps; from before WP-11).
+- Not tested: the web UI in a browser on Windows, Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
 
 ## State on 2026-11-30 (WP-10)
 
@@ -130,7 +168,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - `screencapture -x` of the whole screen of this Mac gave a black picture. The cause is not known.
 - Final review fix wave (2026-11-30): a new empty session is a hint, not an alert. `sessions.json` is read at each call.
   A broken suite file deletes no old run. A path with a shell character gives no command. `prune` deletes only folders with a run id name.
-  The README says that another user of the PC can change a session (no login). A start token comes with WP-11 (R19).
+  The README says that another user of the PC can change a session (no login). A start token came later with WP-11 (R-57).
   The Vite dev proxy sets `Host` and `Origin` for the target (tested with `curl`).
   Second round: a read error of `sessions.json` is retried (3 times, 50 ms), then the API gives 500 and `ui` gives exit code 2; the file stays.
   Two processes that add at the same moment can lose an entry (no lock between processes).
@@ -162,7 +200,7 @@ after every change to `smoker-agent` or `smoker-core`.
   waited until `stepTimeoutMs`. Now it keeps the interrupt. A new test with a busy EDT reproduces the fault. That this was the event on the runner is
   probable, not known.
   F-29: an event of the edit, or Enter, directly before a fast click put `SET_CELL` after the step of the click. Now `SET_CELL` (and the `KEY` step) comes
-  before it. Two new tests in `RecorderCellEditTest` fail on the old recorder.
+  before it. Two new tests in `RecorderCellEditTest` fail on the old recorder. Merged in PR #36 (commit c31b756, 2026-11-30).
   `mvn -B verify` and `-Plocale-tr` on macOS after these fixes: `smoker-core` 128, `smoker-agent` 426 (7 skipped), `smoker-cli` 430 (3 skipped), `smoker-ui` 268, IT 22.
 - Not tested: the new tests on macOS and Linux, JIDE components, the field application. JIDE support is open and needs a design.
 

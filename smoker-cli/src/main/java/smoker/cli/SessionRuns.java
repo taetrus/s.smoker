@@ -1,26 +1,184 @@
 package smoker.cli;
 
+import java.io.Closeable;
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.regex.Pattern;
 
 /** The run folders of a session: names and deletion of old folders (WP-10, R-51). */
 final class SessionRuns {
 
+    /** The file names in a run folder (WP-11). */
+    static final String LOCK = "run.lock";
+    static final String STOP = "stop-request";
+    static final String PROGRESS = "job-progress.json";
+    static final String CLI_OUTPUT = "cli-output.log";
+    static final String RESULT = smoker.core.model.JobResult.FILE;
+
+    /** True when a scenario name is one of the four file names of a run folder, without regard to case. */
+    static boolean isReserved(String scenarioName) {
+        String n = scenarioName.toLowerCase(Locale.ROOT);
+        return LOCK.equals(n) || STOP.equals(n) || PROGRESS.equals(n) || CLI_OUTPUT.equals(n);
+    }
+
     private SessionRuns() {
+    }
+
+    /** The lock of a run folder is in use. */
+    static final class InUse extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        InUse(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * The run folders that this JVM has locked. A {@link FileLock} belongs to the whole JVM, and on macOS and Linux a close of
+     * any channel of the file releases the locks of the JVM on it. So this JVM never opens {@code run.lock} of a folder in this
+     * set. All access to {@code run.lock} is inside {@code synchronized (HELD)}.
+     */
+    private static final Set<Path> HELD = new HashSet<Path>();
+
+    static Path key(Path runFolder) {
+        try {
+            return runFolder.toRealPath();
+        } catch (IOException e) {
+            return runFolder.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Takes the exclusive lock of {@code run.lock} in the run folder and makes the file. Tries each 50 ms until {@code waitMs}.
+     * {@code close()} releases the lock and keeps the file.
+     *
+     * @throws InUse when the lock is still held after the wait
+     */
+    static Closeable lock(Path runFolder, long waitMs) throws IOException {
+        final Path key = key(runFolder);
+        long end = System.nanoTime() + waitMs * 1000000L;
+        while (true) {
+            synchronized (HELD) {
+                if (!HELD.contains(key)) {
+                    FileChannel ch = FileChannel.open(runFolder.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    FileLock l = null;
+                    try {
+                        l = ch.tryLock();
+                    } catch (OverlappingFileLockException e) {
+                        l = null;
+                    } catch (IOException e) {
+                        ch.close();
+                        throw e;
+                    }
+                    if (l != null) {
+                        HELD.add(key);
+                        return new Held(key, ch, l);
+                    }
+                    ch.close();
+                }
+            }
+            if (System.nanoTime() - end >= 0) throw new InUse("the run " + runFolder.getFileName() + " is in use");
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("interrupted while waiting for the run lock");
+            }
+        }
+    }
+
+    private static final class Held implements Closeable {
+        private final Path key;
+        private final FileChannel channel;
+        private final FileLock lock;
+        private boolean closed;
+
+        Held(Path key, FileChannel channel, FileLock lock) {
+            this.key = key;
+            this.channel = channel;
+            this.lock = lock;
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (HELD) {
+                if (closed) return;
+                closed = true;
+                try {
+                    lock.release();
+                } finally {
+                    try {
+                        channel.close();
+                    } finally {
+                        HELD.remove(key);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * True when a run holds the lock of the folder, in this JVM or in another process. Makes no file. A missing file or folder
+     * gives false. A folder that this JVM has locked gives true without a file access.
+     */
+    static boolean isRunning(Path runFolder) {
+        Path file = runFolder.resolve(LOCK);
+        synchronized (HELD) {
+            if (HELD.contains(key(runFolder))) return true;
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return false;
+            try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
+                FileLock l = ch.tryLock(0L, Long.MAX_VALUE, true);
+                if (l == null) return true;
+                l.release();
+                return false;
+            } catch (OverlappingFileLockException e) {
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+    }
+
+    /** Tells whether a run is in progress in a run folder. The server adds its own child process to the lock test (WP-11). */
+    interface Running {
+        boolean is(Path runFolder);
+    }
+
+    /** The test of the lock: {@link #isRunning}. */
+    static final Running LOCKED = new Running() {
+        @Override
+        public boolean is(Path runFolder) {
+            return isRunning(runFolder);
+        }
+    };
+
+    /** The newest run folder that has {@code job-result.json}, or null. */
+    static Path newestWithResult(Path runs) {
+        List<Path> all = list(runs);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (Files.isRegularFile(all.get(i).resolve(RESULT))) return all.get(i);
+        }
+        return null;
     }
 
     /** The UTC time as {@code yyyyMMdd-HHmmss}. When the folder exists, the id gets {@code -2}, {@code -3} and so on. */
@@ -37,7 +195,7 @@ final class SessionRuns {
      * A folder that is not a link and not another special entry. A Windows junction is a directory and also {@code isOther}
      * (JDK 8 {@code WindowsFileAttributes}: {@code isOther} is true for a reparse point that is not a symbolic link).
      */
-    private static boolean isPlainDirectory(Path p) {
+    static boolean isPlainDirectory(Path p) {
         try {
             BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             return a.isDirectory() && !a.isOther();
@@ -70,7 +228,7 @@ final class SessionRuns {
 
     /**
      * Deletes the oldest run folders until {@code keepRuns} remain. The folder {@code keepId} stays and counts as one of them.
-     * Only a plain folder whose name has the form of a run id is deleted and counted; other folders stay (R17).
+     * A run in progress (see {@link #isRunning}) stays. Only a plain folder whose name has the form of a run id is deleted and counted; other folders stay (R17).
      * {@code keepRuns} 0 deletes nothing. A link or a junction inside a folder is removed as an entry; its target stays.
      *
      * @return one text for each delete error
@@ -84,6 +242,7 @@ final class SessionRuns {
         for (Path p : all) {
             if (remaining <= keepRuns) break;
             if (p.getFileName().toString().equals(keepId)) continue;
+            if (isRunning(p)) continue;
             try {
                 deleteTree(p);
                 remaining--;

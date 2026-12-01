@@ -1,5 +1,8 @@
 package smoker.cli;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Locale;
 
 /**
@@ -23,6 +26,43 @@ final class UiGuard {
         if (!isOwnHost(host, port)) return false;
         if ("GET".equals(method)) return true;
         return isJson(contentType) && isOwnOrigin(origin, port);
+    }
+
+    /** @return a new token: 32 lower-case hexadecimal characters from {@link SecureRandom} (rule 6, WP-11, R-57) */
+    static String newToken() {
+        byte[] b = new byte[16];
+        new SecureRandom().nextBytes(b);
+        StringBuilder s = new StringBuilder(32);
+        for (byte x : b) {
+            s.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
+        }
+        return s.toString();
+    }
+
+    /**
+     * Rule 6: the request carries the token. The header always counts. The query parameter {@code token} counts for
+     * a {@code GET} only, and only when it occurs once. The comparison takes the same time for each wrong value
+     * of the same length.
+     *
+     * @param header the value of {@code X-Smoker-Token}, or null
+     * @param rawQuery the raw query of the address, or null
+     */
+    static boolean hasToken(String expected, String method, String header, String rawQuery) {
+        if (same(expected, header)) return true;
+        if (!"GET".equals(method) || rawQuery == null) return false;
+        String found = null;
+        for (String pair : rawQuery.split("&")) {
+            if (pair.startsWith("token=")) {
+                if (found != null) return false;
+                found = pair.substring("token=".length());
+            }
+        }
+        return same(expected, found);
+    }
+
+    private static boolean same(String expected, String given) {
+        if (given == null || given.isEmpty()) return false;
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), given.getBytes(StandardCharsets.UTF_8));
     }
 
     private static boolean isOwnHost(String host, int port) {

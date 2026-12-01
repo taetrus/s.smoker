@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import smoker.core.io.Json;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -26,10 +27,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
 /**
- * The HTTP server of the web UI (WP-10, R-52, spec 7.1). It binds 127.0.0.1 only and starts no process.
+ * The HTTP server of the web UI (WP-10, R-52, spec 7.1). It binds 127.0.0.1 only. It starts no process itself: the API starts the child of a run ({@link UiRuns}).
  * {@link UiGuard} decides first. Then {@code /api/} goes to the API and each other {@code GET} gives a file of the
  * UI below {@code smoker/ui/static/} on the class path, or {@code index.html} when no file matches (client-side
  * routes). A path below {@code /assets/} that is no file gives 404, so a wrong script is never HTML.
+ *
+ * <p>An event stream (WP-11, R-55) leaves the pool thread after its headers: {@link UiStreams} writes to it.
  *
  * <p>The JDK server reads a request on a thread of the pool and has no time limit for it unless the system
  * property {@code sun.net.httpserver.maxReqTime} is set. A client that sends its request slowly keeps one of the
@@ -47,30 +50,42 @@ final class UiServer {
     private static final String INDEX = "index.html";
     private static final String CSP = "default-src 'self'; frame-ancestors 'none'";
 
+    private static final long STREAM_TICK_MS = 500;
+    private static final long STREAM_KEEP_MS = 15000;
+
+    private final UiStreams streams;
     private final Handler handler;
     private final int requestedPort;
+    private final String token;
     private final ClassLoader loader;
     private HttpServer server;
     private ExecutorService pool;
     private volatile int port;
 
-    UiServer(final UiApi api, int port) {
+    UiServer(final UiApi api, int port, String token) {
         this(new Handler() {
             @Override
             public UiApi.Response handle(String method, String rawPath, byte[] body) {
                 return api.handle(method, rawPath, body);
             }
-        }, port);
+        }, port, token);
     }
 
-    UiServer(Handler handler, int port) {
-        this(handler, port, UiServer.class.getClassLoader());
+    UiServer(Handler handler, int port, String token) {
+        this(handler, port, token, UiServer.class.getClassLoader());
     }
 
     /** The class loader finds the files of the UI. A test gives one that fails. */
-    UiServer(Handler handler, int port, ClassLoader loader) {
+    UiServer(Handler handler, int port, String token, ClassLoader loader) {
+        this(handler, port, token, loader, new UiStreams(STREAM_TICK_MS, STREAM_KEEP_MS));
+    }
+
+    /** A test gives streams with other times. */
+    UiServer(Handler handler, int port, String token, ClassLoader loader, UiStreams streams) {
+        this.streams = streams;
         this.handler = handler;
         this.requestedPort = port;
+        this.token = token;
         this.loader = loader;
     }
 
@@ -98,6 +113,7 @@ final class UiServer {
     }
 
     void stop() {
+        streams.close();
         if (server != null) server.stop(0);
         if (pool != null) pool.shutdownNow();
     }
@@ -105,9 +121,14 @@ final class UiServer {
     // ---- one request ---------------------------------------------------------------------------
 
     private void exchange(HttpExchange x) {
+        boolean open = false;
         try {
             UiApi.Response r = answer(x);
-            send(x, r);
+            if (r.stream != null) {
+                open = openStream(x, r);
+            } else {
+                send(x, r);
+            }
         } catch (IOException e) {
             // The client went away. Nothing to print.
         } catch (Throwable e) {
@@ -118,8 +139,37 @@ final class UiServer {
                 // The headers were sent already, or the client went away.
             }
         } finally {
-            x.close();
+            if (!open) x.close();
         }
+    }
+
+    /**
+     * Sends the headers of an event stream and gives the connection to {@link UiStreams}, which closes it later.
+     * The place is checked before the headers, and only this method adds a stream.
+     *
+     * @return false when the stream is not added; the caller closes the exchange
+     */
+    private boolean openStream(final HttpExchange x, UiApi.Response r) throws IOException {
+        synchronized (streams) {
+            if (streams.open() < UiStreams.MAX_OPEN) {
+                setHeaders(x, r);
+                x.sendResponseHeaders(200, 0); // 0: chunked
+                return streams.add(new FilterOutputStream(x.getResponseBody()) {
+                    @Override
+                    public void write(byte[] b, int off, int len) throws IOException {
+                        out.write(b, off, len);
+                    }
+
+                    /** Closes the connection too when the last chunk cannot be written. */
+                    @Override
+                    public void close() {
+                        x.close();
+                    }
+                }, r.stream);
+            }
+        }
+        send(x, errorResponse(503, "ui: too many open streams"));
+        return false;
     }
 
     private UiApi.Response answer(HttpExchange x) throws IOException {
@@ -131,11 +181,14 @@ final class UiServer {
         if (!single || !UiGuard.permits(method, h.getFirst("Host"), h.getFirst("Origin"), h.getFirst("Content-Type"), port)) {
             return errorResponse(403, "ui: request refused");
         }
-        boolean get = "GET".equals(method);
-        boolean known = get || "POST".equals(method) || "PUT".equals(method) || "DELETE".equals(method);
         String raw = x.getRequestURI().getRawPath();
         if (raw == null) raw = "/";
         boolean api = raw.equals("/api") || raw.startsWith("/api/");
+        if (api && !UiGuard.hasToken(token, method, h.getFirst("X-Smoker-Token"), x.getRequestURI().getRawQuery())) {
+            return errorResponse(401, "ui: token needed");
+        }
+        boolean get = "GET".equals(method);
+        boolean known = get || "POST".equals(method) || "PUT".equals(method) || "DELETE".equals(method);
         if (!known || (!get && !api)) return errorResponse(405, "ui: method not allowed");
         if (api) {
             byte[] body = null;
@@ -257,10 +310,11 @@ final class UiServer {
                 Json.toString(o).getBytes(StandardCharsets.UTF_8), null);
     }
 
-    private static void send(HttpExchange x, UiApi.Response r) throws IOException {
+    private static void setHeaders(HttpExchange x, UiApi.Response r) {
         Headers h = x.getResponseHeaders();
         h.set("Content-Type", r.contentType);
         h.set("X-Content-Type-Options", "nosniff");
+        h.set("Referrer-Policy", "no-referrer");
         String path = x.getRequestURI().getPath();
         String raw = x.getRequestURI().getRawPath();
         if (raw != null && (raw.equals("/api") || raw.startsWith("/api/"))) {
@@ -275,6 +329,10 @@ final class UiServer {
         if (r.contentType.startsWith("text/html")) h.set("Content-Security-Policy", CSP);
         if (r.fileName != null) h.set("Content-Disposition", "attachment; filename=\"" + safeName(r.fileName) + "\"");
         if (r.status == 413) h.set("Connection", "close");
+    }
+
+    private static void send(HttpExchange x, UiApi.Response r) throws IOException {
+        setHeaders(x, r);
         boolean head = "HEAD".equals(x.getRequestMethod());
         byte[] body = r.body == null ? new byte[0] : r.body;
         if (head || body.length == 0) {

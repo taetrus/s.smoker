@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RemoveFromList } from '../components/RemoveFromList.tsx'
-import { Status } from '../components/Status.tsx'
+import { Status, runStatus } from '../components/Status.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
@@ -15,7 +15,7 @@ const failing = ['FAIL', 'HANG', 'ERROR']
 /** The order of the cards: failed first, then no golden or no result, then the rest, a missing folder last. */
 function rank(s: SessionSummary): number {
   if (s.state === 'missing') return 3
-  const status = s.lastRun?.status
+  const status = s.lastRun ? runStatus(s.lastRun) : undefined
   if (status && failing.includes(status)) return 0
   if (status === 'NO_GOLDEN' || status === 'NO_RESULT') return 1
   return 2
@@ -33,7 +33,7 @@ export function sortSessions(list: SessionSummary[]): SessionSummary[] {
 function fact(s: SessionSummary): string | null {
   const run = s.lastRun
   if (run && run.total > 0) {
-    return run.failed > 0 ? `${run.failed} of ${plural(run.total, 'scenario')}` : plural(run.total, 'scenario')
+    return run.failed > 0 && !run.stopped ? `${run.failed} of ${plural(run.total, 'scenario')}` : plural(run.total, 'scenario')
   }
   return s.scenarioCount > 0 ? plural(s.scenarioCount, 'scenario') : null
 }
@@ -44,13 +44,13 @@ function Why({ s }: { s: SessionSummary }) {
   const run = s.lastRun
   if (run) {
     const time = formatTime(run.startedAt, Date.now())
-    return <p className="why">{run.failed > 0 && run.firstFailed ? `${run.firstFailed} · ${time}` : time}</p>
+    return <p className="why">{run.failed > 0 && run.firstFailed && !run.stopped ? `${run.firstFailed} · ${time}` : time}</p>
   }
   return <p className="why">{s.noScenario ? 'No scenario yet' : 'Run it from the command line'}</p>
 }
 
 function Card({ s }: { s: SessionSummary }) {
-  const status = s.lastRun?.status ?? 'NO_RUN'
+  const status = s.lastRun ? runStatus(s.lastRun) : 'NO_RUN'
   const f = fact(s)
   return (
     <li>

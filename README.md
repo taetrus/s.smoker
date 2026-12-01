@@ -50,8 +50,9 @@ Open: one `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/
 npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
 For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
 It proxies `/api` to `http://127.0.0.1:8765` (start `ui --port 8765` first). The proxy sets the `Host` and `Origin` headers of the target,
-because the server refuses the headers of the dev server (see "Protection").
-Tested (macOS): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
+because the server refuses the headers of the dev server (see "Protection"). The proxy passes the token header through:
+open the dev page with `?token=<token>` (not tested).
+Tested before the token (macOS, WP-10; not repeated with the token): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
 through the proxy, each with the browser `Origin` `http://localhost:5199`. The same `PUT` sent to the jar directly got 403.
 
 The integration test runs `run`, `approve`, `run`, `run` on `smoker-demo/scenarios` and `run` on
@@ -75,6 +76,8 @@ the number 1234567 in the default locale and time zone. For `en-US` and `UTC` th
 The panel is off by default. `smoker-demo/scenarios-locale/locale.json` and its golden need this option and the run options
 `--locale en-US --timeZone UTC`. The integration test checks that the run passes on a PC with the locale `tr_TR` and
 the time zone `Europe/Istanbul`, and that the same run without the two options fails.
+`-Ddemo.holdLock=<file>` (WP-11) makes the JVM open the file and hold an exclusive lock on it until the JVM ends. Nothing releases the lock before that.
+Another process sees with `tryLock` that the application lives. `-Ddemo.queryDelayMs=<ms>` sets the delay of the answer to `Query` (default 3000).
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);
 `Error count 0 of 3` and `Exception handler ready` give no hit;
@@ -195,6 +198,7 @@ Format rules:
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot (see "Suite file") | — |
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see "Stop of the application") | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see "Suite file") | — |
+| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see "Stop of a session run"). Tested in the unit tests, and on macOS in a `run --session` with the demo application | — |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see "Matrix report") | — |
 | `locale` | default locale of the application: a language tag, `en-US` or `en_US` (see "Stable conditions") | the locale of the PC |
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |
@@ -297,13 +301,27 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
 
 An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
 
-`run --session <folder> --agent <agent jar> [--strict] [--timeout <s>] [--label <text>]` works in four steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
 
 1. It reads `session.json`.
 2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
-3. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
-4. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
-   This step runs only when the folder `runs/<id>` of this call exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
+   When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
+   The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
+   `run --run-id` without `--session` gives exit code 2.
+   A scenario of the suite (or the reset scenario) whose name is `run.lock`, `stop-request`, `job-progress.json` or `cli-output.log`, in any case,
+   gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder.
+   The tool checks the options and the suite file before it makes a folder, so a wrong option or suite file leaves no new folder.
+3. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
+   It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
+   The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
+   The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
+   It first tries this while it holds the lock. If that delete fails (on Windows it can fail while the file is open; not tested), it tries again after the release.
+4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+   Two points are different: a stop request can end the run, and the tool writes a progress file (see below).
+5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+   This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
+   A run in progress (a held `run.lock`) is not deleted. The tool releases the lock after this step, also when the run fails with an exception.
    A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
    The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
    They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
@@ -317,16 +335,62 @@ java -jar smoker-cli.jar approve --run "<session>/runs/20261130-002545/short" --
 Tested (macOS, 2026-11-30): with a session of the demo application (`smoker-demo/suite/short.json`), `run --session` gave `NO_GOLDEN`, and the command above
 gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 
+Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-progress.json` holds the verdicts so far.
+The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
+It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
+The tool deletes the file after it wrote `job-result.json`. It also deletes an old file of a hard-ended run with the same id, before the first command. A file that cannot be written gives a `suite:` warning and does not change the run.
+
+#### Stop of a session run
+
+The file `runs/<id>/stop-request` stops a session run (WP-11, R-56). Its content has no meaning. The tool does not delete it.
+The tool looks for it before each `before` and `reset` command, before each application start, and two times each second while an application runs.
+The agent looks for it too (the key `stopFile`). The agent jar and the CLI jar must be from the same build: an older agent refuses the key.
+When the file exists:
+
+1. The tool starts no application and no other `before` or `reset` command. A command in work runs to its end.
+2. The agent ends the scenario after the step in work and stops the application (see "Stop of the application"). The tool waits for the end.
+3. The tool waits at most `stepTimeoutMs` of the scenario in work plus 3 times `stopTimeoutMs`, from the time that it saw the file.
+   When that scenario is not the first of its launch, the limits of the `reset` commands and `stepTimeoutMs` of the reset scenario come on top.
+   The time limit of the scenario (see "Suite file") applies too. At the first of these limits, the tool stops the application with force.
+   The limits also apply while the application starts.
+4. No scenario runs again in a new JVM. The `after` commands run, and the tool writes the reports.
+
+| scenario | result |
+|---|---|
+| the scenario in work | ERROR `run stopped by the user`; its finished steps stay |
+| the scenario in work, and the application did not end | ERROR `run stopped by the user; the application did not end and was stopped with force` |
+| a scenario without a result | ERROR `not run: the run was stopped` |
+| a scenario that finished, also after the request | its result; it can be PASS |
+| a scenario that waits for its retry, or whose retry did not start | its result of the shared JVM, with the note `failed in a shared JVM; not run again: the run was stopped` |
+| a retry in work | as the scenario in work, with the note `failed in a shared JVM; the run was stopped during the retry` |
+
+`job-result.json` then has `"stopped": true`. The entries of the first three rows and of a retry in work have `"stopped": true` too.
+A run that was not stopped has no such field. A request that comes when no scenario is left changes nothing.
+The exit code of a stopped run is 1, or 2 when a command failed.
+The last status of a scenario and the history of a step in the UI do not count an entry with `"stopped": true`.
+`junit.xml` shows the error of a scenario that has no steps. It does not show the error of a stopped scenario that has finished steps, as for each other error of a scenario.
+
+Tested (macOS): `SuiteRunnerTest`, `SuitePlanTest` and `MainTest` with a child process in place of the application (all rows, the limits, the exit codes, the progress file);
+`SessionDataTest` and `SessionDataRunsTest`; and by hand `run --session` with the demo application and the agent: a stop in a `WAIT_FOR` step and a stop during the application start
+(exit code 1, the application ended after less than 1 s), and a stop of an application without the agent (force after 40 s).
+The stop through the server and the CLI also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8, `SelfTestIT` with the demo). Not tested: a stop of a product application.
+
 `--session` with `--suite`, `--out` or `--scenarios` gives exit code 2. An option that is not in the list above gives exit code 2.
 
 `runs/` must be a plain folder, not a link. When `runs/` is a symbolic link, the tool deletes nothing in it (tested; a junction is not tested).
-`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 4). A folder with another name stays.
+`runs/` belongs to the tool. The tool deletes old run folders in it (names as in step 5). A folder with another name stays.
 `runs/` is not for Git. The web UI writes a `.gitignore` with the line `runs/` when it creates a session (tested in the unit tests).
 For a session that you made by hand, add the line `runs/` to `.gitignore` yourself.
 
 Tested: the run id, the list and the deletion of run folders with a symbolic link (`SessionRunsTest`, macOS), and the option checks (`MainTest`).
 Tested (macOS): a full `run --session` with the demo application in `SelfTestIT` (`sessionKeepsRunsAndTheUiShowsThem`): two runs leave two folders, and with `keepRuns` 1 a third run leaves one folder.
 Tested (macOS, `SessionRunsTest`, `MainTest`): folders with foreign names stay and do not count; a broken suite file deletes no old run.
+Tested (macOS, `SessionRunsTest`, `MainTest`): the lock of a run is seen as running by the same JVM and by a child process; a second lock gives `in use`;
+a check in the same JVM does not release the lock (a test with a child process; it fails on code that opens the file in the same JVM); `prune` skips a run in progress;
+`--run-id` checks.
+Tested (macOS, `MainTest`): the lock is held while `prune` runs (a child process sees it) and is free after the call; an interrupted run (`InterruptedException`) releases the lock,
+keeps old runs and keeps a folder that has more than the lock file; a run without `job-result.json` deletes no old run; the reset scenario name is reserved too.
+The lock tests also pass on GitHub-hosted Windows (2026-12-01). Not tested: a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI
@@ -345,10 +409,13 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
-- The first line on stdout is `ui: http://127.0.0.1:<port>/`. The command prints and flushes it after the server is bound.
+- The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
+  The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
-- The command runs until you stop it (Ctrl+C). It starts no other process.
+  A bookmark of the page needs the new link after each start of `ui`.
+- The command runs until you stop it (Ctrl+C). It starts a process only when a client asks for a run (section "Run from the UI" below).
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
+  On a PC that other users share (Linux), the link with the token can be visible in the command line of the browser that `ui` opens. Use `--no-open` there (not tested).
 - Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
   - an unknown option, or a `--port` that is not a number from 0 to 65535;
   - a missing value of `--home`, `--session` or `--agent`;
@@ -373,20 +440,21 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   The id of a session comes from its name when it is added: lower case, each character that is not `a-z` or `0-9` becomes `-`.
   A used id gets `-2`, `-3` and so on. The id `new` is not free, because `/sessions/new` is a page: a session named `new` gets the id `new-2`.
 - The shown commands, for example `java -jar "<CLI jar>" run --session "<folder>" --agent "<agent jar>"`, are for copy.
-  The UI starts no command. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
+  The UI does not start these texts. Each path is in double quotes. When the session path, the jar path or the agent path has a character that a shell can change inside
   double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
   without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
   a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
   `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
-Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
-The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
-On a PC that other people use, stop `ui` when you do not use it. A start token comes with the work package that starts commands from the UI
-(WP-11 in `docs/development-plan.md`): the server will then need the token before it starts a command. WP-10 has no token (not tested).
+Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
+A client that has the token can change a session: the name, `keepRuns` and the `app` command. It can also start the session, so a changed `app` command runs.
+For this, the token is as strong as a login of the PC user. The server does not ask who sends the request; it asks only for the token.
+Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
+On a PC that other people use, stop `ui` when you do not use it.
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
-Protection (the server reads and writes files, and starts no process; a later work package will start commands):
+Protection (the server reads and writes files; a request for a run starts one child process, see "Run from the UI"):
 
 1. The server binds `127.0.0.1` only.
 2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
@@ -400,6 +468,99 @@ Protection (the server reads and writes files, and starts no process; a later wo
    The JDK server makes some answers itself. Examples: 400 for a bad request line or a second `Host` header, and 404 for `OPTIONS *`.
    These answers have no such header.
    Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
+   Each response that the tool makes also has `Referrer-Policy: no-referrer`.
+6. A request to `/api` or below `/api/` needs the start token (WP-11, R-57). The token is the header `X-Smoker-Token`.
+   A `GET` request can send it as the query parameter `token` instead. A request without the right token gets status 401 with `{"error": "ui: token needed"}`.
+   Rules 1 and 2 come first: a wrong `Host` gives 403, not 401. The static files need no token.
+   The page reads `token` from its address, keeps it in `localStorage` (key `smoker.token`; in memory when the browser gives no storage),
+   removes it from the address, and sends the header on each `fetch` request. The screenshot and the `names.patch` download are loaded by the browser:
+   their addresses have `?token=`. After a new start of `ui` the stored token is wrong: the API gives 401 and the page says
+   `This page needs the link of the server`. Open the new link of the terminal to replace the stored token.
+   Tested (macOS, Chromium via Playwright, 2026-12-01): the link with the token opens Home, the address has no `token` after the load,
+   and an empty `localStorage` gives the token state. Not tested in a browser: the screenshot address, the `names.patch` link, a browser without storage (Vitest only), the dev server with a token.
+
+#### Run from the UI
+
+The server starts and stops a run of a listed session (WP-11, R-54, R-56).
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/v1/sessions/{id}/runs` with the body `{}` | 201 `{"id": "<run id>"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `POST /api/v1/sessions/{id}/runs/{runId}/stop` with the body `{}` | 202 `{}`; 409 `run: the run is not in progress`; 404 when `{runId}` is not a run folder of the session |
+
+- The two paths need the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`.
+- A start makes `runs/<id>/` (`SessionRuns.newRunId`) and starts one child process with a command list, not through a shell:
+  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id>`.
+  The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
+  If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
+- One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
+  (a run of another process, for example a `run --session` in a terminal). The check has a gap: two `ui` servers of one home that get a start at the same moment (before the first child has the lock) can both start a run. An experiment on macOS (2026-12-01) gave two 201 answers and two applications. Use one `ui` server for one home. The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
+  Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
+  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
+- Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
+  A read error of `sessions.json` gives status 500 and starts no run.
+- A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
+  If the run folder cannot be made (for example `runs` is a file), the start gives 500 with a text that starts with `run: `.
+- A stop makes the file `stop-request` in the run folder when the run is in progress (the child of this server, or a lock held by another process). It makes no other change.
+- When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C.
+- Tested (macOS, `UiRunsTest`, `UiApiTest`, `UiServerTest`, fake processes, and the packaged jar with `curl` and the demo application, 40 copies of `short.json`):
+  a start gives 201 and a second start gives 409; the detail shows `active`; a stop gives 202 and the run ends with a `job-result.json` (the scenarios that did not run are ERROR);
+  a stop after the end gives 409; a start after the end gives 201; the child ran on after `SIGTERM` to `ui` (no terminal) until a `stop-request` file was made by hand;
+  a request without the token gives 401 and with a foreign `Origin` gives 403. A real child process through the production starter gets an empty input and writes its output to the file.
+  A run whose lock a real second JVM holds refuses a start (`aRunOfARealSecondJvmRefusesTheStart`).
+  Tested (macOS, `SelfTestIT`, `uiStartsARunShowsItLiveAndStopsIt`, demo application, JRE of the build): `ui --agent` prints the link with the token and `GET /api/v1/sessions` without it gives 401;
+  a start gives 201 and the folder `runs/<id>/`; a second start at once gives 409 `run: a run is in progress`; the result has the statuses that `run --session` gives for the same session (NO_GOLDEN);
+  `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
+  finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
+  The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Not tested: a product application on Windows, Ctrl+C in a terminal with a run in progress.
+
+#### Live state of a run
+
+`GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.
+A run folder that does not exist gives 404. The protection rules apply before the stream opens.
+
+| Text | When |
+|---|---|
+| `event: state` and `data: <the full live state as JSON on one line>` | at the start, then each time the state changes |
+| `event: end` and `data: {}` | after the last `state`, when the run is not in progress; then the server closes the stream |
+| `: keep` | when 15 s passed without an event |
+
+- One thread serves all streams. Each 500 ms it reads the files of the run for each stream. Two streams of one run read them two times.
+- A finished run gives one `state` and `end` at once. The last `state` before `end` is the final one.
+- The limit is 16 open streams. The next one gets status 503 with `{"error": "ui: too many open streams"}`.
+- When the state cannot be read (for example, the run folder was deleted), the stream ends without `end`. The other streams go on.
+- A write that takes longer than 5 s ends that stream: the client does not read. The other streams wait for that time.
+  The server sees a client that went away at the next write, so its place can stay in use until a `: keep` (from the code: at most about 30 s).
+- A read of a file that blocks, for example on a dead network drive, stops all streams (from the code, not tested). The other requests do not use this thread, but `SessionRuns.isRunning` holds one global monitor while it opens `run.lock`. A file open that blocks also blocks each request that tests a run (from the code, not tested).
+- The end of `ui` closes the open streams without `end`.
+- Tested (macOS, `UiStreamsTest`, `UiServerTest` on JDK 8, 21 and 27): the events, the limit of 16, a source that throws, a client that went away, a client that does not read (with a shorter limit),
+  a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
+  `SelfTestIT` (`uiStartsARunShowsItLiveAndStopsIt`) read the stream of a run that the server started, of a stopped run, and of a `run --session` from the command line, with the demo application: `state` with a scenario `running` and its `currentStep`, then `end`; `GET .../runs` gave `running` for the run of the command line.
+  Chromium read the stream in the check of the live page (section "Live page of a run"). The integration test reads the stream on GitHub-hosted Windows too (2026-12-01). Not tested: Linux, a browser on Windows, a browser other than Chromium.
+
+#### Live page of a run
+
+The run page decides from `running` of the loaded run (WP-11, R-55, R-56). While the run is in progress, it shows the live page and opens one `EventSource` (section "Live state of a run").
+Without `running`, it shows the result and opens no stream.
+
+- Each scenario is one row, in the order of the suite. A `done` row is a link to its page, with its status and `<n> steps`; a failed row adds `<id> failed`.
+  A `running` row shows `step <n> of <total>: <name>`. The application start and the reset show the name that the server sends (`application start`, `reset`), with no count; a scenario with 0 steps shows the name only. A `waiting` row shows `<n> steps`. Both are no links.
+  `again in a new JVM` shows for a scenario of attempt 2. A name that is empty shows the key.
+- The line below the title: `Starting…`, `Running · scenario <n> of <total> · <time>`, `Stopping… The application closes after the step in work.` or `Finishing…`.
+  The words are a polite live region (`role="status"`). The time is outside of it: the browser counts it each second from `startedAt` and never shows less than `0:00`, and a screen reader does not announce it.
+- `Stop run` is in the top bar. A click shows `Stop this run?` with `Stop` and `Continue` in its place. The focus goes to `Stop`; after `Continue` it goes back to `Stop run`; after `Stop` it goes to the line.
+  After `Stop`, after `end`, and also when the state has `stopRequested`, the button does not show. A refused or failed stop (for example 409) shows the text of the server below the button.
+- After `end`, the page closes the stream and loads the run until the run is not in progress, then shows the result. The next load starts 1 s after the last one ended. After 10 loads it shows `The run did not end yet. Reload this page to look again.` and loads no more.
+- After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
+  A run in progress keeps the stream and the state. Only the newest load counts. When the load gets no answer, the page keeps the last state and shows the sign `No connection to the server.`; the sign goes at the next `state` event or at the next load that works. Any other failure of that load shows its error page.
+- When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and says `The live state is not available. Reload this page to look again.`. It does not open the stream again. The signs are alerts (`role="alert"`). While a sign shows, the time stops and the sign says that the rows and the time are old.
+- The page of a `done` scenario opens while the run is in progress (the server allows it). The way back opens the live page with a new stream.
+- Tested (Vitest, `RunLive.test.tsx`, `Run.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
+  the three results of an `error` load, no connection, a closed stream, the token in the address, the stream closes when the page ends.
+  Tested (macOS, Chromium via Playwright, 1280 px and 480 px, the demo application, 8 copies of `wait.json`): a run from the Overview with the live rows, the stop question, `Stopping…`, the page `Stopped`, a normal end,
+  a `done` row and the way back, and the token state after a restart of `ui` during a live page.
+  Second check (2026-12-01): a step name and a scenario name of 120 characters (with spaces, and one unbroken token) at 1280, 700 and 480 px: the name column keeps its place and the text wraps. A kill of `ui` during a run showed the sign `No connection to the server.` with the clock stopped.
+  The server was killed during a run: the child `run` and the demo application went on (as in "Run from the UI"). Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the animation of reduced motion (the page has none).
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
@@ -409,7 +570,7 @@ The JDK server has a pool of 4 threads and sets no time limit for a request. A s
 can hold one of the 4 threads (seen on Temurin 8 and on JDK 21 in a review; the system property `sun.net.httpserver.maxReqTime` sets a limit; not tested).
 
 Tested (macOS, `UiGuardTest`, `UiServerTest`, `MainTest`): the rules above with real sockets; the packaged jar on Temurin 8 and on JDK 21,
-with `curl`: the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
+with `curl`, before the token (WP-10; not repeated with the token): the address line, the session list, `index.html`, a script of the UI, 403 for a wrong `Host` and for a `POST` without `Origin`, and
 `kill` (SIGTERM) ends the command.
 Tested (macOS, 2026-11-30): the pages in Chromium 1243 (playwright-core) at 1280 px and 480 px, light and dark, with a real session of the demo application.
 The check covered all routes below, the states (no scenario, damaged `session.json`, missing folder, not found, server stopped), the keyboard
@@ -422,18 +583,25 @@ Pages (all data comes from the files of the session folder; the page shows new d
 |---|---|
 | `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint. A card of a damaged `session.json` keeps the name (when the text parses) and the last run. A card of a missing folder shows the id |
 | `/sessions/new` | the form to create a session and the form to add a present folder |
-| `/sessions/<id>` | Overview: last run, scenarios, names, and the command to run the session with a copy button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error. When the scenario list then gives no file, Scenarios and Names show `Not known: the session files are damaged.` |
+| `/sessions/<id>` | Overview: last run, scenarios, names, the button `Run` and the command to copy (`or in a terminal:`). `Run` posts to `/api/v1/sessions/<id>/runs` and opens the page of the new run; a second click while the request is open sends nothing, and a refused start (409) shows the text of the server below the button. While a run is in progress the button does not show: the page says `A run is in progress.` (or `A run of <name> is in progress.`) with the link `Open run`. Without an agent jar it says `The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.`. A damaged session has no button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error. When the scenario list then gives no file, Scenarios and Names show `Not known: the session files are damaged.` |
 | `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps. When a damaged suite gives no scenario, the page shows an alert with the error |
 | `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
-| `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds |
+| `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR). Home and the Overview show the same words; these pages do not open a stream |
 | `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
+| `/sessions/<id>/runs/<run>` while the run is in progress | the live page (see "Live page of a run" above). A run in progress that the `Runs` page lists opens this page |
+| `/sessions/<id>/runs/<run>` of a run without a result | `No result`, and below it the `cliOutput` (the end of `cli-output.log`) in a box (`max-height` 480 px, `overflow: auto`, focus with the Tab key, label `End of the log of the run`; the scroll itself is not tested in a browser). A stopped run shows the title `Stopped`, and its rows show `run stopped by the user` and `not run: the run was stopped` |
 | `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
 | `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
 
-The UI does not start the application and no command. It shows the command to copy.
+Data of a run in progress (WP-11, R-55; tested with unit tests; the live page showed it in Chromium, see "Live page of a run"). A run folder whose `run.lock` is held
+has `running: true` in the run list and in the run summary, also after `job-result.json` is written. Without `job-result.json` its status is `NO_RESULT`. The API also gives the scenario and the step of a scenario that is done
+in a run in progress, from `job-progress.json` or from the final `run-result.json` of the scenario folder. A scenario that is not done gives 404
+(`the scenario is still in work`). A run without a result that is not in progress has `cliOutput`: the last 40 lines (8 KB at most) of `cli-output.log`. The child writes this file in the native charset of its platform. The server decodes it with the system property `native.encoding` when the JVM has it and knows the charset, else with the default charset of the JVM (unit tests with a given charset; the property on a JDK 21 on Windows is not tested).
+
+The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01): a click opened the run page, and during the run the Overview and the Runs page showed `Running`. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
 
 ### Suite file
 
@@ -459,7 +627,7 @@ before the scenarios, a reset between them, a clean-up after them. The demo has 
 | field | meaning | default |
 |---|---|---|
 | `app` | command line of the application, as `--app`, with the token `{agent}` | required |
-| `workDir` | working directory of the application and of all commands | the current directory of the CLI |
+| `workDir` | working directory of the application and of all commands | the current directory of the CLI (for a run from the UI, the current directory of the `ui` command: the child process inherits it) |
 | `agentConfig` | agent keys: `log` (a string or an array of strings), `logPattern`, `failLevel`, `failRegex`, `allowRegex`, `logCharset`, `screenshots`, `edtHangMs`, `stopTimeoutMs`, `locale`, `timeZone`, `lookAndFeel`, `windowSize` | none |
 | `before` | commands that run before the first application start, in sequence | none |
 | `reset` | commands that run between two scenarios and before each later application start | none |
@@ -876,7 +1044,7 @@ java -jar smoker-cli.jar lint --session session/ [--emit-patch names.patch] [--b
 ```
 
 `--session` takes the place of `--run`. Use only one of them: both together exit with 2.
-`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/`.
+`lint --session` reads the `*.lint.json` files beside the scenario files of the suite, and then the files of the newest folder in `runs/` that has a `job-result.json`. A folder of a run in progress or of a run that did not start does not count.
 It uses the same table, summary, patch and exit codes as `lint --run`.
 One result stays for each key. The lint files come first, so they win over the run.
 `--baseline` and `--write-baseline` without a file use `lintBaseline` of `session.json`.

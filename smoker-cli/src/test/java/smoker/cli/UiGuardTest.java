@@ -50,4 +50,44 @@ public class UiGuardTest {
     public void aWrongHostFailsAlsoWithAGoodOrigin() {
         assertFalse(UiGuard.permits("POST", "example.org", "http://127.0.0.1:8765", JSON, 8765));
     }
+
+    @Test
+    public void newTokenHas32HexCharactersAndChanges() {
+        String a = UiGuard.newToken();
+        String b = UiGuard.newToken();
+        assertTrue(a, a.matches("[0-9a-f]{32}"));
+        assertTrue(b, b.matches("[0-9a-f]{32}"));
+        assertFalse(a.equals(b));
+    }
+
+    @Test
+    public void theHeaderGivesAccess() {
+        String t = UiGuard.newToken();
+        assertTrue(UiGuard.hasToken(t, "GET", t, null));
+        assertTrue(UiGuard.hasToken(t, "POST", t, null));
+        assertTrue(UiGuard.hasToken(t, "DELETE", t, "a=1"));
+    }
+
+    @Test
+    public void theQueryGivesAccessToAGetOnly() {
+        String t = UiGuard.newToken();
+        assertTrue(UiGuard.hasToken(t, "GET", null, "a=1&token=" + t));
+        assertTrue(UiGuard.hasToken(t, "GET", null, "token=" + t));
+        assertFalse(UiGuard.hasToken(t, "POST", null, "a=1&token=" + t));
+        assertFalse(UiGuard.hasToken(t, "DELETE", null, "token=" + t));
+    }
+
+    @Test
+    public void aWrongOrMissingTokenIsRefused() {
+        String t = UiGuard.newToken();
+        String wrong = (t.charAt(0) == 'a' ? "b" : "a") + t.substring(1);
+        assertFalse(UiGuard.hasToken(t, "GET", null, null));
+        assertFalse(UiGuard.hasToken(t, "GET", "", null));
+        assertFalse(UiGuard.hasToken(t, "GET", null, ""));
+        assertFalse(UiGuard.hasToken(t, "GET", wrong, null));
+        assertFalse(UiGuard.hasToken(t, "GET", null, "token=" + wrong));
+        assertFalse(UiGuard.hasToken(t, "GET", null, "token="));
+        assertFalse(UiGuard.hasToken(t, "GET", null, "token=" + t + "&token=" + t));
+        assertFalse(UiGuard.hasToken(t, "GET", t.substring(1), null));
+    }
 }

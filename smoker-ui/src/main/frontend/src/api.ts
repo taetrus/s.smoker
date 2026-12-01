@@ -12,6 +12,8 @@ import type {
   RunSummary,
 } from './types.ts'
 
+import { token, withToken } from './lib/token.ts'
+
 const base = '/api/v1'
 
 /** A response that is not 2xx. The message is the `error` text of the server. */
@@ -28,10 +30,12 @@ const e = encodeURIComponent
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   // The server refuses each request that is not a GET and has no JSON content type (a removal has no body).
+  const headers: Record<string, string> = {}
+  if (method !== 'GET') headers['Content-Type'] = 'application/json'
+  const t = token()
+  if (t !== null) headers['X-Smoker-Token'] = t
   const init: RequestInit =
-    method === 'GET'
-      ? { method }
-      : { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }
+    method === 'GET' ? { method, headers } : { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }
   let response: Response
   try {
     response = await fetch(base + path, init)
@@ -71,7 +75,13 @@ export const getScenarioStep = (id: string, key: string, stepId: string) =>
 
 export const getNames = (id: string) => request<Names>(`${session(id)}/names`)
 /** The address of the `names.patch` download. A link uses it, not fetch. */
-export const namesPatchUrl = (id: string) => `${base}${session(id)}/names/patch`
+export const namesPatchUrl = (id: string) => withToken(`${base}${session(id)}/names/patch`)
+
+/** Starts a run of the session. The answer holds the run id. A refused start (409) throws with the text of the server. */
+export const startRun = (id: string) => request<{ id: string }>(`${session(id)}/runs`, 'POST', {})
+export const stopRun = (id: string, runId: string) => request<void>(`${session(id)}/runs/${e(runId)}/stop`, 'POST', {})
+/** The address of the event stream of a run. `EventSource` cannot send a header, so it has the token in the query. */
+export const runEventsUrl = (id: string, runId: string) => withToken(`${base}${session(id)}/runs/${e(runId)}/events`)
 
 export const getRuns = (id: string) => request<RunSummary[]>(`${session(id)}/runs`)
 export const getRun = (id: string, runId: string) => request<RunDetail>(`${session(id)}/runs/${e(runId)}`)

@@ -187,6 +187,93 @@ public class SessionTest {
     }
 
     @Test
+    public void aStopFileBeforeTheNextScenarioRunsNoOtherScenario() throws Exception {
+        final Path stop = tmp.getRoot().toPath().resolve("stop-request");
+        cfg.stopFile = stop;
+        Path one = scenario("one", "a");
+        Path two = scenario("two", "b");
+        // the edit of the first scenario creates the file, as the UI does during a run
+        SwingUtilities.invokeAndWait(new Runnable() {
+            @Override
+            public void run() {
+                ((JTextField) frame.getContentPane().getComponent(0)).getDocument().addDocumentListener(new Creator(stop));
+            }
+        });
+        runSession(one, two);
+        // the only step of "one" was in work when the file came: it ends and keeps its result
+        assertTrue(String.valueOf(result("one").status), ok(result("one")));
+        assertFalse(Files.exists(cfg.out.resolve("two")));
+    }
+
+    @Test
+    public void afterAStopTheSessionStopsTheApplication() throws Exception {
+        final Path stop = tmp.getRoot().toPath().resolve("stop-request");
+        Files.createFile(stop);
+        cfg.stopFile = stop;
+        cfg.exitWhenDone = true;
+        final java.util.List<String> calls = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+        AppStopper.Exit exit = new AppStopper.Exit() {
+            @Override
+            public void exit(int code) {
+                calls.add("exit(" + code + ")");
+            }
+
+            @Override
+            public void halt(int code) {
+                calls.add("halt(" + code + ")");
+            }
+        };
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream oldOut = System.out;
+        java.io.PrintStream oldErr = System.err;
+        System.setOut(new java.io.PrintStream(bytes, true));
+        System.setErr(new java.io.PrintStream(bytes, true));
+        try {
+            cfg.scenarios.add(scenario("one", "a"));
+            new Session(cfg, obs, watchdog, exit).run();
+        } finally {
+            System.setOut(oldOut);
+            System.setErr(oldErr);
+        }
+        assertEquals(java.util.Arrays.asList("exit(1)"), calls);
+        String log = bytes.toString();
+        assertTrue(log, log.contains("[smoker] stop request; stopping the application"));
+        assertEquals(log, log.indexOf("stop request; stopping"), log.lastIndexOf("stop request; stopping"));
+        assertFalse(Files.exists(cfg.out.resolve("one")));
+    }
+
+    private static final class Creator implements javax.swing.event.DocumentListener {
+        private final Path file;
+
+        Creator(Path file) {
+            this.file = file;
+        }
+
+        private void create() {
+            try {
+                if (!Files.exists(file)) Files.createFile(file);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        @Override
+        public void insertUpdate(javax.swing.event.DocumentEvent e) {
+            create();
+        }
+
+        @Override
+        public void removeUpdate(javax.swing.event.DocumentEvent e) {
+            create();
+        }
+
+        @Override
+        public void changedUpdate(javax.swing.event.DocumentEvent e) {
+            create();
+        }
+    }
+
+    @Test
     public void cliAliveRules() throws Exception {
         long now = System.currentTimeMillis();
         assertTrue(Session.cliAlive(null, now));

@@ -13,6 +13,7 @@ import smoker.core.proc.Processes;
 import javax.swing.SwingUtilities;
 import java.awt.Frame;
 import java.awt.Window;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,10 +50,15 @@ final class Player {
     private Scenario resetScenario;
     /** Guards {@link #result} and the file, {@link #finished} and {@link #exiting}: the player and the hook (F-22). */
     final ReentrantLock resultLock = new ReentrantLock();
+    /** The stop file ended this scenario (WP-11). Read by the session after {@link #play}. */
+    private volatile boolean stopped;
     /** The player wrote its final result. Guarded by {@link #resultLock}. */
     private boolean finished;
     /** The shutdown hook took the result. Guarded by {@link #resultLock}. */
     private boolean exiting;
+
+    /** The error of a scenario that the stop file ended (WP-11, R-56). */
+    static final String STOPPED_ERROR = "run stopped by the user";
 
     /** @param golden golden snapshot per step id, from the golden file; a step without an entry gives NO_GOLDEN */
     Player(AgentConfig cfg, Scenario scenario, Map<String, Snapshot> golden, Observations obs, EdtWatchdog watchdog) {
@@ -106,7 +112,12 @@ final class Player {
             boolean go = first == First.STARTUP ? startup() : reset();
             if (go) describeConditions();
             for (int i = 0; go && i < scenario.steps.size(); i++) {
+                if (stopRequested()) {
+                    stopped = true;
+                    break;
+                }
                 RunResult.StepResult sr = runStep(scenario.steps.get(i), !skipsSnapshot(scenario, i), scenario.steps.get(i).id, scenario);
+                if (stopped) break; // a WAIT_FOR that the stop ended is no step: it did not pass and did not fail
                 addStep(sr);
                 // Continue after FAIL, so that one approve covers all steps (F-21).
                 // After HANG or ERROR the state of the UI is not known: stop (R-35).
@@ -119,6 +130,25 @@ final class Player {
             SmokerAgent.log("scenario '" + scenario.name + "' " + result.status + " (" + (result.finishedAt - result.startedAt) + " ms)");
         }
         return result.status;
+    }
+
+    /** True when the stop file ended this scenario (WP-11). */
+    boolean stopped() {
+        return stopped;
+    }
+
+    /** True when the key {@code stopFile} is set and the file exists. A file that cannot be looked at is no request. */
+    private boolean stopRequested() {
+        return stopRequested(cfg);
+    }
+
+    static boolean stopRequested(AgentConfig cfg) {
+        if (cfg.stopFile == null) return false;
+        try {
+            return Files.exists(cfg.stopFile);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** End of the last log window of this player. The next player starts its window there. */
@@ -181,6 +211,9 @@ final class Player {
             if (failure != null) {
                 result.status = RunResult.Status.ERROR;
                 result.error = String.valueOf(failure);
+            } else if (stopped) {
+                result.status = RunResult.Status.ERROR;
+                result.error = STOPPED_ERROR;
             }
             result.currentStep = null;
             result.finishedAt = System.currentTimeMillis();
@@ -354,6 +387,7 @@ final class Player {
             try {
                 for (Step step : resetScenario.steps) {
                     RunResult.StepResult inner = runStep(step, false, "reset", resetScenario);
+                    if (stopped) return false; // the stop ended a wait of the reset scenario: no reset step
                     if (inner.status == RunResult.Status.PASS) continue;
                     sr.status = inner.status;
                     String why = inner.error != null ? inner.error
@@ -462,6 +496,15 @@ final class Player {
      * @return true when the step continues to settle and snapshot (MATCHED or TIMEOUT); false on HANG or ERROR
      */
     static boolean runWaitFor(Action a, RunResult.StepResult sr, java.util.function.BooleanSupplier hang) {
+        return runWaitFor(a, sr, hang, null);
+    }
+
+    /**
+     * As above. When {@code stop} gives true, the wait ends with the status ERROR and the error
+     * {@link #STOPPED_ERROR}, with no difference (WP-11).
+     */
+    static boolean runWaitFor(Action a, RunResult.StepResult sr, java.util.function.BooleanSupplier hang,
+            java.util.function.BooleanSupplier stop) {
         java.util.regex.Pattern p;
         try {
             p = WaitCondition.validate(a);
@@ -470,7 +513,7 @@ final class Player {
             sr.error = e.getMessage();
             return false;
         }
-        WaitCondition.Outcome o = WaitCondition.await(a, p, hang);
+        WaitCondition.Outcome o = WaitCondition.await(a, p, hang, stop);
         if (Thread.currentThread().isInterrupted()) {
             sr.status = RunResult.Status.ERROR;
             sr.error = "WAIT_FOR interrupted";
@@ -479,6 +522,10 @@ final class Player {
         switch (o.kind) {
             case MATCHED:
                 return true;
+            case STOPPED:
+                sr.status = RunResult.Status.ERROR;
+                sr.error = STOPPED_ERROR;
+                return false;
             case TIMEOUT:
                 sr.status = RunResult.Status.FAIL;
                 sr.differences.add(WaitCondition.timeoutMessage(a, o.lastValue));
@@ -511,8 +558,14 @@ final class Player {
                     public boolean getAsBoolean() {
                         return watchdog.hangDetected();
                     }
+                }, new java.util.function.BooleanSupplier() {
+                    @Override
+                    public boolean getAsBoolean() {
+                        return stopRequested();
+                    }
                 })) {
                     if (sr.status == RunResult.Status.HANG) return hang(sr, t0, "WAIT_FOR: EDT blocked");
+                    if (STOPPED_ERROR.equals(sr.error)) stopped = true;
                     finish(sr, t0);
                     return sr;
                 }

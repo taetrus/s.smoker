@@ -18,7 +18,8 @@ import java.util.concurrent.CountDownLatch;
 /**
  * The {@code ui} command (WP-10, R-52): it serves the API and the web UI on 127.0.0.1 until the user stops it.
  * {@link #start} checks the options and starts the server; {@link #run} adds the browser and the wait, so a test
- * starts and stops a server without a blocked thread. It starts no other process.
+ * starts and stops a server without a blocked thread. When the user asks for a run (WP-11), the server starts
+ * {@code run --session} as a child process ({@link UiRuns}); it does not stop the child when it ends itself.
  */
 final class UiCommand {
 
@@ -33,10 +34,12 @@ final class UiCommand {
     static final class Started {
         final UiServer server;
         final int port;
+        final String token;
 
-        Started(UiServer server, int port) {
+        Started(UiServer server, int port, String token) {
             this.server = server;
             this.port = port;
+            this.token = token;
         }
     }
 
@@ -49,7 +52,7 @@ final class UiCommand {
                 started.server.stop();
             }
         });
-        if (!o.containsKey("no-open")) open("http://127.0.0.1:" + started.port + "/");
+        if (!o.containsKey("no-open")) open("http://127.0.0.1:" + started.port + "/?token=" + started.token);
         new CountDownLatch(1).await();
         return 0;
     }
@@ -115,16 +118,17 @@ final class UiCommand {
                 return refuse("ui: cannot write " + home.resolve("sessions.json") + ": " + e);
             }
         }
-        UiServer server = new UiServer(new UiApi(list, cliJar, agent), port);
+        String token = UiGuard.newToken();
+        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS)), port, token);
         int bound;
         try {
             bound = server.start();
         } catch (BindException e) {
             return refuse("ui: port " + port + " is in use; give --port");
         }
-        System.out.println("ui: http://127.0.0.1:" + bound + "/");
+        System.out.println("ui: http://127.0.0.1:" + bound + "/?token=" + token);
         System.out.flush();
-        return new Started(server, bound);
+        return new Started(server, bound, token);
     }
 
     private static Started refuse(String message) {

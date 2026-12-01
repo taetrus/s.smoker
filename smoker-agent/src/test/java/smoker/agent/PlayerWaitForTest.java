@@ -1,6 +1,15 @@
 package smoker.agent;
 
 import org.junit.After;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
+import smoker.core.io.Json;
+import smoker.core.model.Scenario;
+import smoker.core.model.Snapshot;
+import smoker.core.model.Step;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
 import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
@@ -177,5 +186,57 @@ public class PlayerWaitForTest {
         RunResult.StepResult sr = new RunResult.StepResult();
         assertTrue(Player.runWaitFor(waitFor("t.dlg", "text", "done", 5000), sr, NO_HANG));
         assertEquals(RunResult.Status.PASS, sr.status);
+    }
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test
+    public void aStopFileEndsAWaitForInWork() throws Exception {
+        JLabel l = new JLabel("waiting");
+        l.setName("t.lbl");
+        show(l);
+        final Path stop = tmp.getRoot().toPath().resolve("stop-request");
+        AgentConfig cfg = new AgentConfig();
+        cfg.stopFile = stop;
+        cfg.out = tmp.newFolder("out").toPath();
+        cfg.exitWhenDone = false;
+        cfg.screenshots = false;
+        Scenario sc = new Scenario();
+        sc.name = "waits";
+        sc.quietMs = 100;
+        sc.stepTimeoutMs = 5000;
+        sc.startupTimeoutMs = 10000;
+        sc.steps.add(new Step("s001", "wait", waitFor("t.lbl", "text", "never", 20000)));
+        Thread later = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Thread.sleep(300);
+                    Files.createFile(stop);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        Observations obs = new Observations(cfg);
+        EdtWatchdog watchdog = new EdtWatchdog(5000);
+        try {
+            Player p = new Player(cfg, sc, Collections.<String, Snapshot>emptyMap(), obs, watchdog);
+            p.begin(Player.First.STARTUP);
+            long t0 = System.currentTimeMillis();
+            later.start();
+            p.play(Player.First.STARTUP, Long.MIN_VALUE);
+            assertTrue("took " + (System.currentTimeMillis() - t0) + " ms", System.currentTimeMillis() - t0 < 3000);
+        } finally {
+            later.join();
+            watchdog.shutdown();
+        }
+        RunResult r = Json.read(cfg.out.resolve("run-result.json"), RunResult.class);
+        assertEquals(RunResult.Status.ERROR, r.status);
+        assertEquals("run stopped by the user", r.error);
+        assertEquals(1, r.steps.size()); // the startup only: the wait in work is no step
+        for (RunResult.StepResult sr : r.steps) {
+            for (String d : sr.differences) assertFalse(d, d.contains("did not match"));
+        }
     }
 }

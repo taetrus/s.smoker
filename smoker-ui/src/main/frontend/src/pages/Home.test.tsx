@@ -138,3 +138,23 @@ test('aSessionListThatCannotBeReadShowsTheErrorText', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('The session list cannot be read: sessions.json (AccessDeniedException)')
   expect(screen.queryByText('No session yet')).toBeNull()
 })
+
+test('aRunInProgressShowsRunning', async () => {
+  home([summary({ lastRun: run({ status: 'NO_RESULT', running: true, finishedAt: 0, total: 0 }) })])
+  open('/')
+  const card = (await screen.findByRole('heading', { name: 'p2.product' })).closest('a') as HTMLElement
+  expect(within(card).getByText('Running')).toBeInTheDocument()
+  expect(card.className).not.toMatch(/card--fail/)
+})
+
+test('aStoppedRunShowsStoppedAndIsNotAFailure', async () => {
+  home([
+    summary({ id: 'a', name: 'aaa', lastRun: run({ status: 'PASS' }) }),
+    summary({ id: 'b', name: 'bbb', lastRun: run({ status: 'ERROR', stopped: true, total: 5, failed: 2, startedAt: longAgo - 1000 }) }),
+  ])
+  open('/')
+  const card = (await screen.findByRole('heading', { name: 'bbb' })).closest('a') as HTMLElement
+  expect(within(card).getByText('Stopped')).toBeInTheDocument()
+  expect(within(card).queryByText('Error')).toBeNull()
+  expect(card.className).not.toMatch(/card--fail/)
+})

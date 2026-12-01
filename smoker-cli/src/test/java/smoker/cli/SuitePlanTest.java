@@ -6,8 +6,10 @@ import smoker.core.model.RunResult;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -183,5 +185,95 @@ public class SuitePlanTest {
         assertEquals(2, p.attempts("b"));
         assertEquals(1, p.attempts("c"));
         assertEquals(0, p.attempts("zz"));
+    }
+
+    // ---- WP-11: a launch that a stop request ended (R-56) ---------------------------------------
+
+    private static Set<String> set(String... s) {
+        return new HashSet<String>(Arrays.asList(s));
+    }
+
+    private static RunResult stoppedRes(String name, boolean shared) {
+        return res(name, RunResult.Status.ERROR, shared);
+    }
+
+    @Test
+    public void aStoppedSharedScenarioGetsItsVerdictAndNoRetry() {
+        SuitePlan p = new SuitePlan(l("a", "b", "c"));
+        RunResult b = stoppedRes("b", true);
+        assertTrue(p.recordStopped(p.launchList(), map(res("a", RunResult.Status.PASS, false), b), set("b")).isEmpty());
+        assertSame(b, p.verdict("b"));
+        assertNull(b.note);
+        assertFalse(p.done());
+        assertEquals(l("c"), p.giveUp("not run: x", "note"));
+        assertEquals("not run: x", p.verdict("c").error);
+        assertEquals(1, p.attempts("b"));
+        assertEquals(0, p.attempts("c"));
+        assertEquals(1, p.applicationStarts());
+    }
+
+    @Test
+    public void aFailedSharedScenarioOfAStoppedLaunchWaitsForItsRetry() {
+        SuitePlan p = new SuitePlan(l("a", "b", "c"));
+        RunResult b = res("b", RunResult.Status.FAIL, true);
+        assertEquals(l("b"), p.recordStopped(p.launchList(), map(res("a", RunResult.Status.PASS, false), b), set()));
+        assertEquals(l("c"), p.giveUp("not run: x", "note"));
+        assertSame(b, p.verdict("b"));
+        assertEquals("note", b.note);
+    }
+
+    @Test
+    public void aStopDuringTheStartIsNoStartFailure() {
+        SuitePlan p = new SuitePlan(l("a", "b"));
+        p.record(p.launchList(), map(startupFailure("a")));
+        p.record(p.launchList(), map(startupFailure("a")));
+        RunResult a = stoppedRes("a", false);
+        a.currentStep = "startup";
+        a.steps.clear();
+        p.recordStopped(p.launchList(), map(a), set("a"));
+        assertSame(a, p.verdict("a"));
+        assertEquals(2, p.startupFailuresInSequence());
+        assertEquals(l("b"), p.giveUp("not run: x", "note"));
+    }
+
+    @Test
+    public void aStopBeforeTheFirstResultGivesNoVerdict() {
+        SuitePlan p = new SuitePlan(l("a", "b"));
+        p.recordStopped(p.launchList(), Collections.<String, RunResult>emptyMap(), set());
+        assertNull(p.verdict("a"));
+        assertEquals(0, p.startupFailuresInSequence());
+        assertEquals(l("a", "b"), p.giveUp("not run: x", "note"));
+    }
+
+    @Test
+    public void aRetryOfAStoppedLaunchGetsItsNote() {
+        SuitePlan p = new SuitePlan(l("a", "b"));
+        p.record(p.launchList(), map(res("a", RunResult.Status.PASS, false), res("b", RunResult.Status.FAIL, true)));
+        RunResult b = res("b", RunResult.Status.PASS, false);
+        p.recordStopped(p.launchList(), map(b), set());
+        assertTrue(p.done());
+        assertEquals("failed in a shared JVM, passed in a new JVM", b.note);
+
+        p = new SuitePlan(l("a", "b"));
+        p.record(p.launchList(), map(res("a", RunResult.Status.PASS, false), res("b", RunResult.Status.FAIL, true)));
+        b = stoppedRes("b", false);
+        p.recordStopped(p.launchList(), map(b), set("b"));
+        assertTrue(p.done());
+        assertSame(b, p.verdict("b"));
+        assertEquals("failed in a shared JVM; the run was stopped during the retry", b.note);
+    }
+
+    /** A retry whose start failed did not run in the new JVM: the shared result stays. */
+    @Test
+    public void aRetryWithAFailedStartInAStoppedLaunchKeepsTheSharedResult() {
+        SuitePlan p = new SuitePlan(l("a", "b"));
+        RunResult shared = res("b", RunResult.Status.FAIL, true);
+        p.record(p.launchList(), map(res("a", RunResult.Status.PASS, false), shared));
+        assertTrue(p.recordStopped(p.launchList(), map(startupFailure("b")), set()).isEmpty());
+        assertFalse(p.done());
+        assertTrue(p.giveUp("not run: x", "failed in a shared JVM; not run again: x").isEmpty());
+        assertSame(shared, p.verdict("b"));
+        assertEquals("failed in a shared JVM; not run again: x", shared.note);
+        assertEquals(2, p.attempts("b"));
     }
 }

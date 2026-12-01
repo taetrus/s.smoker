@@ -36,7 +36,7 @@ final class WaitCondition {
     /** Longest wait for one read on the EDT. */
     private static final long READ_LIMIT_MS = 1000;
 
-    enum Kind { MATCHED, TIMEOUT, HANG }
+    enum Kind { MATCHED, TIMEOUT, HANG, STOPPED }
 
     static final class Outcome {
         final Kind kind;
@@ -106,9 +106,19 @@ final class WaitCondition {
      * @param hangDetected tells whether the EDT is blocked; asked when a read did not return in time
      */
     static Outcome await(final Action a, Pattern p, BooleanSupplier hangDetected) {
+        return await(a, p, hangDetected, null);
+    }
+
+    /**
+     * As above. Also ends with {@link Kind#STOPPED} when {@code stop} gives true; it is asked at each poll.
+     *
+     * @param stop the stop request of the run (WP-11); null for none
+     */
+    static Outcome await(final Action a, Pattern p, BooleanSupplier hangDetected, BooleanSupplier stop) {
         long deadline = System.currentTimeMillis() + a.waitTimeoutMs();
         String last = null;
         while (true) {
+            if (stop != null && stop.getAsBoolean()) return new Outcome(Kind.STOPPED, last);
             FutureTask<String> task = new FutureTask<String>(new Callable<String>() {
                 @Override
                 public String call() {

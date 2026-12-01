@@ -28,6 +28,8 @@ public class JobResult {
         public RunResult.Status status;
         public String note;
         public String error;
+        /** True when a stop request ended the scenario or kept it from its run (WP-11). Null in all other cases. */
+        public Boolean stopped;
         public List<String> warnings = new ArrayList<String>();
         public List<Step> steps = new ArrayList<Step>();
     }
@@ -42,6 +44,8 @@ public class JobResult {
     public String locale;
     public String timeZone;
     public String lookAndFeel;
+    /** True when a stop request ended the run before its end (WP-11). Null in all other cases. */
+    public Boolean stopped;
     public List<Scenario> scenarios = new ArrayList<Scenario>();
 
     /**

@@ -94,7 +94,7 @@ test('aNoGoldenScenarioIsARowOutsideTheFold', async () => {
 test('noResultShowsTheHint', async () => {
   run(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 } }, []))
   expect(await screen.findByRole('heading', { level: 1, name: 'No result' })).toBeInTheDocument()
-  expect(screen.getByText('The run did not end, or it is still in operation. Reload this page to look again.')).toBeInTheDocument()
+  expect(screen.getByText('The run has no result. If it has a log, the end of it shows below.')).toBeInTheDocument()
 })
 
 test('runDetailsAreInAFold', async () => {
@@ -147,4 +147,40 @@ test('runDetailsShowTheRunFolderName', async () => {
   await user.click(await screen.findByText('Run details'))
   const row = screen.getByText('Run folder').closest('div')
   expect(row).toHaveTextContent(RUN_ID)
+})
+
+test('aRunWithoutAResultShowsTheCliOutput', async () => {
+  run(
+    runDetail({
+      summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 },
+      cliOutput: 'suite: broken\n\tat Suite.read',
+    }, []),
+  )
+  const heading = await screen.findByRole('heading', { level: 1, name: 'No result' })
+  const output = screen.getByText(/suite: broken/)
+  expect(output.tagName).toBe('PRE')
+  expect(output).toHaveClass('longtext', 'scroll')
+  expect(output).toHaveAttribute('tabindex', '0')
+  expect(output).toHaveAccessibleName('End of the log of the run')
+  expect(heading.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('aRunWithoutAResultAndWithoutOutputShowsNoPre', async () => {
+  run(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 } }, []))
+  await screen.findByRole('heading', { level: 1, name: 'No result' })
+  expect(document.querySelector('pre')).toBeNull()
+})
+
+test('aStoppedRunShowsStopped', async () => {
+  run(
+    runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 5000, status: 'ERROR', total: 3, failed: 2, stopped: true } }, [
+      runScenarioRow('a'),
+      runScenarioRow('b', { status: 'ERROR', error: 'run stopped by the user' }),
+      runScenarioRow('c', { status: 'ERROR', error: 'not run: the run was stopped' }),
+    ]),
+  )
+  expect(await screen.findByRole('heading', { level: 1, name: 'Stopped' })).toBeInTheDocument()
+  const rowOf = (key: string) => screen.getAllByRole('link').find((l) => l.getAttribute('href')?.endsWith(`/${key}`)) as HTMLElement
+  expect(rowOf('b')).toHaveTextContent('run stopped by the user')
+  expect(rowOf('c')).toHaveTextContent('not run: the run was stopped')
 })

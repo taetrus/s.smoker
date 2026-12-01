@@ -62,10 +62,16 @@ final class SessionData {
         int failed;
         /** Key of the first scenario with the status FAIL, HANG or ERROR. */
         String firstFailed;
+        /** True when a stop request ended the run (WP-11). Null in all other cases. */
+        Boolean stopped;
+        /** True while the lock of the run is held, also after job-result.json is written (WP-11). Null in all other cases. */
+        Boolean running;
     }
 
     static final class RunDetail {
         RunSummary summary;
+        /** The last lines of cli-output.log. Only for a run without a result that is not in progress (WP-11). */
+        String cliOutput;
         String javaVersion;
         String os;
         String locale;
@@ -176,6 +182,8 @@ final class SessionData {
         String scenariosDir = "";
         int withoutGolden;
         NameCounts names = new NameCounts();
+        /** Whether the server can start a run (WP-11). */
+        UiRuns.RunPart run;
     }
 
     static final class ScenarioSummary {
@@ -255,19 +263,29 @@ final class SessionData {
     // ---- runs ----
 
     /** The runs of the session, newest first. */
-    static List<RunSummary> runs(SessionFile s) {
+    static List<RunSummary> runs(SessionFile s, SessionRuns.Running running) {
         List<Path> folders = SessionRuns.list(s.runs());
         List<RunSummary> out = new ArrayList<RunSummary>();
-        for (int i = folders.size() - 1; i >= 0; i--) out.add(summary(folders.get(i), readJob(folders.get(i))));
+        for (int i = folders.size() - 1; i >= 0; i--) out.add(runSummary(folders.get(i), running));
         return out;
     }
 
-    static RunDetail run(SessionFile s, String runId) {
+    /** The lock is read first: a run gives its result before it releases the lock, so no state shows neither. */
+    private static RunSummary runSummary(Path folder, SessionRuns.Running running) {
+        boolean live = running.is(folder);
+        return summary(folder, readJob(folder), live);
+    }
+
+    static RunDetail run(SessionFile s, String runId, SessionRuns.Running running) {
         Path folder = runFolder(s, runId);
+        boolean live = running.is(folder);
         JobResult job = readJob(folder);
         RunDetail d = new RunDetail();
-        d.summary = summary(folder, job);
-        if (job == null) return d;
+        d.summary = summary(folder, job, live);
+        if (job == null) {
+            if (!live) d.cliOutput = SessionLive.cliTail(folder);
+            return d;
+        }
         d.javaVersion = job.javaVersion;
         d.os = job.os;
         d.locale = job.locale;
@@ -306,9 +324,9 @@ final class SessionData {
         return d;
     }
 
-    static RunScenario runScenario(SessionFile s, String runId, String key) {
+    static RunScenario runScenario(SessionFile s, String runId, String key, SessionRuns.Running running) {
         Path folder = runFolder(s, runId);
-        JobResult.Scenario js = findScenario(readJob(folder), key);
+        JobResult.Scenario js = detailScenario(folder, key, running);
         RunScenario o = new RunScenario();
         o.key = js.key;
         o.name = js.name;
@@ -335,9 +353,9 @@ final class SessionData {
     }
 
     /** @param urlPrefix the encoded URL prefix of the run, without a trailing slash */
-    static RunStep runStep(SessionFile s, String runId, String key, String stepId, String urlPrefix) {
+    static RunStep runStep(SessionFile s, String runId, String key, String stepId, String urlPrefix, SessionRuns.Running running) {
         Path folder = runFolder(s, runId);
-        JobResult.Scenario js = findScenario(readJob(folder), key);
+        JobResult.Scenario js = detailScenario(folder, key, running);
         if (!singleName(js.dir)) throw new NotFound("no details for scenario " + key);
         RunResult rr = readRunResult(folder, js.dir);
         if (rr == null) throw new NotFound("no details for scenario " + key);
@@ -398,7 +416,7 @@ final class SessionData {
     // ---- session, scenarios and names ----
 
     /** The summary of a listed session. The folder, the session file or the suite file can be missing or wrong. */
-    static SessionSummary summary(SessionList.Entry e) {
+    static SessionSummary summary(SessionList.Entry e, SessionRuns.Running running) {
         SessionSummary r = new SessionSummary();
         r.id = e.id;
         r.name = e.id;
@@ -412,9 +430,9 @@ final class SessionData {
         try {
             s = SessionFile.read(folder);
         } catch (IOException ex) {
-            return invalidSession(r, folder, "session: " + ex);
+            return invalidSession(r, folder, "session: " + ex, running);
         } catch (RuntimeException ex) {
-            return invalidSession(r, folder, ex.getMessage() == null ? "session: " + ex : ex.getMessage());
+            return invalidSession(r, folder, ex.getMessage() == null ? "session: " + ex : ex.getMessage(), running);
         }
         r.name = s.name;
         r.state = "ok";
@@ -429,23 +447,23 @@ final class SessionData {
             invalid(r, ex.getMessage() == null ? "suite: " + ex : ex.getMessage());
         }
         r.scenarioCount = s.scenarioFiles().size();
-        r.lastRun = lastRun(s.runs());
+        r.lastRun = lastRun(s.runs(), running);
         return r;
     }
 
     /** The name and the last run do not need a right session file. */
-    private static SessionSummary invalidSession(SessionSummary r, Path folder, String error) {
+    private static SessionSummary invalidSession(SessionSummary r, Path folder, String error, SessionRuns.Running running) {
         String name = SessionFile.nameOfInvalid(folder);
         if (name != null) r.name = name;
-        r.lastRun = lastRun(SessionFile.runs(folder));
+        r.lastRun = lastRun(SessionFile.runs(folder), running);
         return invalid(r, error);
     }
 
-    private static RunSummary lastRun(Path runsFolder) {
+    private static RunSummary lastRun(Path runsFolder, SessionRuns.Running running) {
         List<Path> runs = SessionRuns.list(runsFolder);
         if (runs.isEmpty()) return null;
         Path last = runs.get(runs.size() - 1);
-        return summary(last, readJob(last));
+        return runSummary(last, running);
     }
 
     private static SessionSummary invalid(SessionSummary r, String error) {
@@ -467,9 +485,10 @@ final class SessionData {
      * The detail of a session. A missing session has no session part, no suite and empty texts. A session file that
      * is not readable has no session part and no suite.
      */
-    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar) {
+    static SessionDetail detail(SessionList.Entry e, Path cliJar, Path agentJar, UiRuns runs) throws IOException {
         SessionDetail d = new SessionDetail();
-        d.summary = summary(e);
+        d.summary = summary(e, runs);
+        d.run = runs.runPart(d.summary);
         if ("missing".equals(d.summary.state)) return d;
         Path folder = folderOf(e);
         d.runCommand = SessionList.runCommand(cliJar, agentJar, folder);
@@ -564,7 +583,7 @@ final class SessionData {
     }
 
     /** The scenario files of the suite by key (the file name without the extension). The first file of a key wins. */
-    private static Map<String, Path> keyedFiles(SessionFile s) {
+    static Map<String, Path> keyedFiles(SessionFile s) {
         Map<String, Path> out = new LinkedHashMap<String, Path>();
         for (Path f : s.scenarioFiles()) {
             String key = Main.stripExt(f.getFileName().toString());
@@ -574,7 +593,7 @@ final class SessionData {
     }
 
     /** The scenario, or null when the file is missing, damaged or has the wrong form. */
-    private static Scenario readScenario(Path file) {
+    static Scenario readScenario(Path file) {
         try {
             return ScenarioFiles.readScenario(file);
         } catch (IOException e) {
@@ -584,7 +603,7 @@ final class SessionData {
         }
     }
 
-    private static List<Step> steps(Scenario sc) {
+    static List<Step> steps(Scenario sc) {
         List<Step> out = new ArrayList<Step>();
         if (sc.steps != null) {
             for (Step st : sc.steps) {
@@ -615,7 +634,7 @@ final class SessionData {
         return out;
     }
 
-    /** The status of each scenario in the newest run that has a result for it. */
+    /** The status of each scenario in the newest run that has a result for it. An entry that a stop request ended does not count. */
     private static Map<String, RunResult.Status> lastStatuses(SessionFile s) {
         Map<String, RunResult.Status> out = new LinkedHashMap<String, RunResult.Status>();
         List<Path> folders = SessionRuns.list(s.runs());
@@ -623,7 +642,7 @@ final class SessionData {
             JobResult job = readJob(folders.get(i));
             if (job == null) continue;
             for (JobResult.Scenario js : job.scenarios) {
-                if (usable(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
+                if (usable(js) && !stopped(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
             }
         }
         return out;
@@ -697,7 +716,7 @@ final class SessionData {
             JobResult job = readJob(folders.get(i));
             ScenarioStep.Entry h = new ScenarioStep.Entry();
             h.runId = folders.get(i).getFileName().toString();
-            h.startedAt = summary(folders.get(i), job).startedAt;
+            h.startedAt = summary(folders.get(i), job, false).startedAt;
             h.status = historyStatus(job, key, stepId);
             d.history.add(h);
         }
@@ -728,11 +747,12 @@ final class SessionData {
         }
     }
 
-    /** The status of a step in a run, or {@code NONE} when the run has no result for the scenario or the step. */
+    /** The status of a step in a run, or {@code NONE} when the run has no result for the scenario or the step, or a stop request ended it. */
     private static String historyStatus(JobResult job, String key, String stepId) {
         if (job == null) return "NONE";
         for (JobResult.Scenario js : job.scenarios) {
             if (!usable(js) || !js.key.equals(key)) continue;
+            if (stopped(js)) return "NONE";
             for (JobResult.Step st : jobSteps(js)) {
                 if (stepId.equals(st.id)) return (st.status == null ? RunResult.Status.ERROR : st.status).name();
             }
@@ -825,7 +845,7 @@ final class SessionData {
     }
 
     /** A name without a separator: not empty, not {@code .} or {@code ..}, no {@code /}, {@code \}, {@code :} or NUL. */
-    private static boolean singleName(String n) {
+    static boolean singleName(String n) {
         if (n == null || n.isEmpty() || n.equals(".") || n.equals("..")) return false;
         for (int i = 0; i < n.length(); i++) {
             char c = n.charAt(i);
@@ -848,7 +868,7 @@ final class SessionData {
         }
     }
 
-    private static Path runFolder(SessionFile s, String runId) {
+    static Path runFolder(SessionFile s, String runId) {
         if (!singleName(runId)) throw new NotFound("no run " + runId);
         for (Path p : SessionRuns.list(s.runs())) {
             if (p.getFileName().toString().equals(runId)) return p;
@@ -857,9 +877,14 @@ final class SessionData {
     }
 
     /** The job result, or null when the file is missing, damaged or has the wrong form. */
-    private static JobResult readJob(Path runFolder) {
+    static JobResult readJob(Path runFolder) {
+        return readJobFile(runFolder, JobResult.FILE);
+    }
+
+    /** A file in the shape of the job result ({@code job-result.json}, {@code job-progress.json}), or null. */
+    static JobResult readJobFile(Path runFolder, String name) {
         try {
-            Path f = runFolder.resolve(JobResult.FILE);
+            Path f = runFolder.resolve(name);
             if (!Files.isRegularFile(f)) return null;
             JobResult j = Json.read(f, JobResult.class);
             return j == null || j.scenarios == null ? null : j;
@@ -882,7 +907,7 @@ final class SessionData {
     }
 
     /** The run result of a scenario folder, or null when the file is missing or damaged. {@code dir} is a single name. */
-    private static RunResult readRunResult(Path runFolder, String dir) {
+    static RunResult readRunResult(Path runFolder, String dir) {
         try {
             Path d = runFolder.resolve(dir);
             if (!Files.isDirectory(d, LinkOption.NOFOLLOW_LINKS)) return null;
@@ -901,6 +926,10 @@ final class SessionData {
         return js != null && js.key != null;
     }
 
+    private static boolean stopped(JobResult.Scenario js) {
+        return Boolean.TRUE.equals(js.stopped);
+    }
+
     private static RunResult.Status statusOf(JobResult.Scenario js) {
         return js.status == null ? RunResult.Status.ERROR : js.status;
     }
@@ -915,7 +944,7 @@ final class SessionData {
         return out;
     }
 
-    private static List<JobResult.Step> jobSteps(JobResult.Scenario js) {
+    static List<JobResult.Step> jobSteps(JobResult.Scenario js) {
         List<JobResult.Step> out = new ArrayList<JobResult.Step>();
         if (js.steps != null) {
             for (JobResult.Step st : js.steps) {
@@ -933,7 +962,7 @@ final class SessionData {
         return out;
     }
 
-    private static RunResult.StepResult firstFailedStep(RunResult rr) {
+    static RunResult.StepResult firstFailedStep(RunResult rr) {
         if (rr == null) return null;
         for (RunResult.StepResult st : steps(rr)) {
             if (isFailure(stepStatus(st))) return st;
@@ -966,6 +995,33 @@ final class SessionData {
         return out;
     }
 
+    /**
+     * The entry of a scenario for the pages of one scenario and one step. Without {@code job-result.json}, a run in progress
+     * gives the entry of {@code job-progress.json}, else the final {@code run-result.json} of the folder of the scenario.
+     * The lock is read first (see {@link #runSummary}).
+     */
+    private static JobResult.Scenario detailScenario(Path folder, String key, SessionRuns.Running running) {
+        boolean live = running.is(folder);
+        JobResult job = readJob(folder);
+        if (job != null) return findScenario(job, key);
+        JobResult source = SessionLive.source(folder);
+        if (source != null && key != null) {
+            for (JobResult.Scenario js : source.scenarios) {
+                if (usable(js) && js.key.equals(key)) return js;
+            }
+        }
+        RunResult rr = singleName(key) ? readRunResult(folder, key) : null;
+        if (rr != null && rr.finishedAt != 0) {
+            JobResult.Scenario js = new JobResult.Scenario();
+            js.key = key;
+            js.dir = key;
+            js.name = rr.scenarioName;
+            js.status = rr.status;
+            return js;
+        }
+        throw new NotFound(live ? "the scenario is still in work" : "no scenario " + key);
+    }
+
     private static JobResult.Scenario findScenario(JobResult job, String key) {
         if (job != null && key != null) {
             for (JobResult.Scenario js : job.scenarios) {
@@ -975,9 +1031,10 @@ final class SessionData {
         throw new NotFound("no scenario " + key);
     }
 
-    private static RunSummary summary(Path folder, JobResult job) {
+    private static RunSummary summary(Path folder, JobResult job, boolean live) {
         RunSummary r = new RunSummary();
         r.id = folder.getFileName().toString();
+        if (live) r.running = Boolean.TRUE;
         if (job == null) {
             r.status = NO_RESULT;
             r.startedAt = startedFromId(r.id);
@@ -993,6 +1050,7 @@ final class SessionData {
         r.label = job.label;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
+        if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;
         List<RunResult.Status> all = new ArrayList<RunResult.Status>();
         for (JobResult.Scenario js : job.scenarios) {
             if (!usable(js)) continue;
@@ -1009,7 +1067,7 @@ final class SessionData {
     }
 
     /** The time of a run id {@code yyyyMMdd-HHmmss} (UTC); a suffix is ignored. 0 when the id has another form. */
-    private static long startedFromId(String id) {
+    static long startedFromId(String id) {
         if (id.length() < 15) return 0;
         SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT);
         f.setTimeZone(TimeZone.getTimeZone("UTC"));

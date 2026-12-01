@@ -47,7 +47,8 @@ Three decisions carry the design:
    Screenshots are evidence only. The windows paint into the picture on the EDT, with a limit of 2 s; the screen is not copied (F-27).
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
-   WP-10 keeps this decision: the `ui` server reads and writes files and starts no process. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json` only. WP-13 changes it (a control channel).
+   The `ui` server (WP-10) reads and writes files. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json`, and (WP-11) `stop-request` in a run folder.
+   Since WP-11 it also starts one kind of process: when the user asks for a run, it starts `run --session` as a child process (`UiRuns`) and requests a stop with the file `stop-request`. The agent gets no socket. WP-13 changes the agent side (a control channel).
 
 ## 2. Module map
 
@@ -80,9 +81,10 @@ Three decisions carry the design:
 | | `smoker.cli` | `SuitePlan` — pure logic: launch lists, verdicts, the retry rule and its notes, the count of failed starts |
 | | `smoker.cli` | `SuiteRunner` — `before` / `reset` / `after` commands, application starts, the watch of the result files, time limits, `cli-alive`, the one-time cleanup, `suite-result.json` |
 | | `smoker.cli` | `SessionFile` — `session.json`: fields, defaults, errors (`session: ...`), atomic write |
-| | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed) |
+| | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed; a run in progress stays), the run lock `run.lock` (`lock`, `isRunning`) and `newestWithResult` (WP-11) |
 | | `smoker.cli` | `SessionList` — `<home>/sessions.json`: ids, add, remove; the command text that the UI shows |
 | | `smoker.cli` | `SessionData` — the data of the pages, read from the files: summaries, scenarios, golden changes, history of a step, names, runs, run steps |
+| | `smoker.cli` | `SessionLive` — the live state of a run (`RunLive`) from `job-progress.json`, `job-result.json`, `run-result.json` of each scenario folder and `stop-request`; `cliTail` reads the end of `cli-output.log`. `SessionRuns.Running` (`LOCKED`) tells whether a run is in progress; each function of `SessionData` for runs takes it and reads the lock before the files, so a run that ends keeps its verdict; `running` follows the lock only (WP-11, R-55) |
 | | `smoker.cli` | `SessionEdit` — create, add and change a session (the files that the UI writes) |
 | | `smoker.cli` | `ActionText` — the readable line of an action |
 | | `smoker.cli` | `UiCommand` — the `ui` command: options, start, browser, wait. `UiServer` — the JDK `HttpServer` on `127.0.0.1`: guard, API, static files. `UiGuard` — protection rules 1 and 2 (`Host`, `Origin`, JSON type). `UiApi` — method, path and body give a response; no HTTP types |
@@ -141,6 +143,12 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   with force when the limit passes.
 - **Cleanup.** The `after` commands and the stop of the background processes run one time (`cleanup`), also after an
   exception and on Ctrl+C. For a hard stop of the CLI, the agent reads `aliveFile` before each scenario and each reset step.
+  The key `stopFile` (WP-11) is a gentle stop: the agent looks for the file before each scenario, before each step and at each poll of a `WAIT_FOR` step.
+  When it exists, the scenario ends with status ERROR and the error `run stopped by the user`, no other scenario runs, and `AppStopper` stops the application.
+- **Stop and progress of a session run (R-55, R-56).** `SuiteRunner.sessionRun` gives the runner `stop-request` and `job-progress.json` of the run folder; without the call nothing changes.
+  The runner looks for the stop file between commands, before a start and in the watch, waits at most `stopLimitMs`, and then uses the force. `SuitePlan.recordStopped` takes the results of a launch
+  that the stop ended: no retry and no failed start. `giveUp` then gives the other names `not run: the run was stopped`. `JobResult.stopped` marks the run and the entries.
+  The progress file is `JobResult.of` with the verdicts so far, a copy: `report()` changes the screenshot paths of the verdicts later.
 
 ## 3b. Stable conditions, job results and report (WP-07)
 
@@ -157,33 +165,48 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
 
-## 3c. Sessions and the UI server (WP-10)
+## 3c. Sessions and the UI server (WP-10, WP-11)
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
-- **`run --session` (R-51).** It reads `session.json`, makes the run id, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain.
-  It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>` of this call exists.
+- **`run --session` (R-51, R-54).** It reads `session.json`, checks the options, the suite file and the scenario names (`run.lock`, `stop-request`, `job-progress.json`, `cli-output.log` are reserved), makes the run id (`--run-id <id>` names it; the folder can exist before),
+  makes the folder and takes the exclusive lock of `runs/<id>/run.lock` (`SessionRuns.lock`; `isRunning` tests it from another process), checks again that `job-result.json` is absent, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain. It releases the lock after that delete, also when the run throws; `prune` skips a run in progress.
+  A folder that the call made and that holds only `run.lock` is deleted at the end.
+  It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>/job-result.json` exists.
   The folder of the run that just ended stays. `job-result.json` has the optional field `dir` for each scenario: the name of its result folder.
-  `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder, as the Names page does.
-- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). `RunHistory` belongs to the matrix report.
+  `lint --session` reads the `*.lint.json` files of the scenario folders and the newest run folder that has a `job-result.json`, as the Names page does.
+- **No history file.** The run folders are the history. The history of a step comes from the `job-result.json` files of the newest 20 run folders (`SessionData`). An entry with `"stopped": true` gives no last status and no history value. `RunHistory` belongs to the matrix report.
 - **Server (R-52).** `ui` starts the JDK `HttpServer` on `127.0.0.1` with a pool of 4 threads.
   `GET /api/v1/...` gives JSON. Another `GET` gives a file below `smoker/ui/static/` on the class path, or `index.html`, because the UI has client-side routes.
-  The server starts no process. It keeps no state in memory: `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
+  The server starts one kind of process: the child `run --session` of `UiRuns` (WP-11). It keeps in memory: the token of this start (rule 6), that child (process, session id, run id), and the open event streams (`UiStreams`, at most 16, with two daemon threads). It keeps no other state of a run: the run folders hold it. `SessionList` reads `<home>/sessions.json` at each call (`entries`, `find`, `add`, `remove`),
   so a second `ui` process and a hand edit are seen. It reads the other files on each request too.
   The read has two steps. The bytes: each read error except `NoSuchFileException` (no permission on the file or the folder, a link into an unreadable folder, a loop, a lock) is tried again 3 times with 50 ms before each try (the limits of `Json.writeAtomic`),
   then `SessionList.ReadError` is thrown; nothing is moved or written, and the API gives 500 with `The session list cannot be read: ...` (no file path, no stack trace).
   A `NoSuchFileException` for a symbolic link (a link with a missing target) is a read error too, because a write would replace the link.
   The parse: strict UTF-8 (a byte order mark is allowed), then JSON; text that does not parse or decode is tried again in the same way; if it stays, the damaged-file rule applies (move aside, message, empty list), and a write follows only after the move.
   A file that is really absent gives an empty list at once only when the process never read a list there, else after the retries. Two processes that add at the same moment can lose one entry: there is no lock between processes.
+- **Start and stop (WP-11, R-54, R-56).** `UiRuns` implements `SessionRuns.Running`. `start` is synchronized: it checks the one-run rule, makes `runs/<id>/` and starts the child through a `Starter`
+  (`UiRuns.PROCESS`: `ProcessBuilder`, no shell, stdout and stderr appended to `cli-output.log`, stdin closed). A daemon thread waits for the end of the child and clears it. `active()` and `is(folder)` do not take the lock of `start`.
+  `is` is true for the folder of the live child before the child has `run.lock`, and for each folder whose lock another process holds. `active()` also tests the newest folder with a run id name in `runs/` of each listed session (a folder such as `old` is skipped); a read error of the session list goes out as an error, a single damaged or missing session is skipped. The name of the session is read at each question.
+  `stop` takes the `runs` folder (no right `session.json` needed) and makes `stop-request` for a run that `is`; a run that ended meanwhile gives `Refused`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
+- **Event stream (WP-11, R-55).** `GET .../runs/{runId}/events` gives a `UiApi.Response` with a `UiStreams.Source` (`SessionLive.state` and `UiRuns.is`). `UiServer` sends the headers (chunked), adds the response body to `UiStreams` and returns
+  without a close of the exchange. The JDK server permits the later writes of another thread (tested on JDK 8, 21 and 27). A refused stream gets 503.
+  One daemon thread serves all streams: each 500 ms, and at once for a new stream. It waits without a time limit when no stream is open. It asks `running()` before `state()`, so the last `state` before `end` is the final one.
+  Each stream reads its own state. An exception of one source or a write error ends that stream only.
+  A write to a client that does not read blocks (seen on JDK 8 and 21). A second daemon thread, the guard, interrupts a write after 5 s: the interrupt closes the channel of that client. The guard interrupts only inside a write or a close of a stream, never a file read.
+  `UiServer.stop` closes the streams first.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
   3. Only `.png` files below `runs/` of a listed session come out as files.
   4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
+  6. A request below `/api/` has the token of this start (WP-11, R-57): the header `X-Smoker-Token`, or for a `GET` the query parameter `token`. Else the answer is 401 `ui: token needed`.
+     The check comes after rules 1 and 2 (status 403) and before the route. The token is 32 hexadecimal characters from `SecureRandom`; the comparison is `MessageDigest.isEqual`. Static files need no token. Each response has `Referrer-Policy: no-referrer`.
 
-  There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
-  runs when the owner runs the session. A start token is planned before the server starts commands (WP-11, ruling R19). Details and tests: README section "Web UI".
+  There is no login. The server answers on the local address only. Another user of the same PC can reach the port,
+  but each API request needs the start token (WP-11, R-57; header `X-Smoker-Token`; 401 without it).
+  A client that has the token can change the `app` command of a session and start it (WP-11), so the token is as strong as a login of the PC user for this. Another user of the PC without the token gets 401 (from the code; no test shows this chain). Details and tests: README section "Web UI".
 - **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
   `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.
 - **Shown command (R16).** `SessionList.runCommand` gives an empty text when a path has a character that a shell can change inside double quotes (`SessionList.shellSafe`).

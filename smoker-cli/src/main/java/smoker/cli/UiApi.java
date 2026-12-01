@@ -11,6 +11,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -18,8 +19,9 @@ import java.util.List;
 
 /**
  * The API of the web UI (WP-10, R-52, R-53): a method, the raw path and a body give a response. This class has no
- * HTTP code and starts no process. It has no state of its own, and {@link SessionList} is synchronized, so the
- * HTTP server can call {@link #handle} from more than one thread.
+ * HTTP code. The only process that it starts is the child of {@link UiRuns} (WP-11). It has no state of its own,
+ * and {@link SessionList} and {@link UiRuns} are synchronized, so the HTTP server can call {@link #handle} from more
+ * than one thread.
  *
  * <p>A decoded part of the path is only data. It is never resolved as a path here. The screenshot check is in
  * {@link SessionData#screenshot}.
@@ -35,12 +37,24 @@ final class UiApi {
         final String contentType;
         final byte[] body;
         final String fileName;
+        /** Not null for an event stream: the server keeps the connection open and {@link UiStreams} writes to it. */
+        final UiStreams.Source stream;
 
         Response(int status, String contentType, byte[] body, String fileName) {
+            this(status, contentType, body, fileName, null);
+        }
+
+        /** An event stream (WP-11, R-55). */
+        Response(UiStreams.Source stream) {
+            this(200, "text/event-stream", null, null, stream);
+        }
+
+        private Response(int status, String contentType, byte[] body, String fileName, UiStreams.Source stream) {
             this.status = status;
             this.contentType = contentType;
             this.body = body;
             this.fileName = fileName;
+            this.stream = stream;
         }
     }
 
@@ -49,11 +63,13 @@ final class UiApi {
     private final SessionList list;
     private final Path cliJar;
     private final Path agentJar;
+    private final UiRuns runs;
 
-    UiApi(SessionList list, Path cliJar, Path agentJar) {
+    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs) {
         this.list = list;
         this.cliJar = cliJar;
         this.agentJar = agentJar;
+        this.runs = runs;
     }
 
     /**
@@ -65,6 +81,11 @@ final class UiApi {
             return dispatch(method, rawPath, body);
         } catch (SessionData.NotFound e) {
             return error(404, e.getMessage(), "ui: not found");
+        } catch (UiRuns.Refused e) {
+            return error(409, e.getMessage(), "run: refused");
+        } catch (UiRuns.StartFailed e) {
+            System.err.println(e.getMessage());
+            return error(500, e.getMessage(), "run: the child process did not start");
         } catch (IllegalArgumentException e) {
             return error(400, e.getMessage(), "ui: bad request");
         } catch (SessionList.ReadError e) {
@@ -107,19 +128,19 @@ final class UiApi {
             if ("POST".equals(method)) {
                 JsonObject o = object(body);
                 synchronized (changes) {
-                    return json(201, SessionData.summary(SessionEdit.create(list, o)));
+                    return json(201, SessionData.summary(SessionEdit.create(list, o), runs));
                 }
             }
             return notAllowed(method);
         }
         if (route.equals("session")) {
-            if (get) return json(200, SessionData.detail(entry(r.get(1)), cliJar, agentJar));
+            if (get) return json(200, SessionData.detail(entry(r.get(1)), cliJar, agentJar, runs));
             if ("PUT".equals(method)) {
                 SessionList.Entry e = entry(r.get(1));
                 JsonObject o = object(body);
                 synchronized (changes) {
                     SessionEdit.change(e, o);
-                    return json(200, SessionData.detail(e, cliJar, agentJar));
+                    return json(200, SessionData.detail(e, cliJar, agentJar, runs));
                 }
             }
             if ("DELETE".equals(method)) {
@@ -130,7 +151,28 @@ final class UiApi {
             }
             return notAllowed(method);
         }
-        if (!get) return notAllowed(method);
+        if (route.equals("runs") && "POST".equals(method)) {
+            object(body);
+            return json(201, idOf(runs.start(entry(r.get(1)))));
+        }
+        if (route.equals("runStop") && "POST".equals(method)) {
+            object(body);
+            // The stop needs only the folder: a run of a session with a damaged session.json blocks each start.
+            SessionList.Entry e = entry(r.get(1));
+            Path runsFolder;
+            try {
+                runsFolder = SessionFile.runs(Paths.get(e.path).toAbsolutePath().normalize());
+            } catch (InvalidPathException ex) {
+                throw new SessionData.NotFound("session: the path of the session is not a path");
+            }
+            String runId = r.get(3);
+            if (!SessionRuns.isRunId(runId) || !SessionRuns.isPlainDirectory(runsFolder.resolve(runId))) {
+                throw new SessionData.NotFound("run: no run with the id " + runId);
+            }
+            runs.stop(runsFolder, runId);
+            return json(202, new JsonObject());
+        }
+        if (!get || route.equals("runStop")) return notAllowed(method);
         SessionFile s = session(r.get(1));
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
         if (route.equals("scenario")) return json(200, SessionData.scenario(s, r.get(3)));
@@ -140,12 +182,13 @@ final class UiApi {
             return new Response(200, "text/plain; charset=utf-8",
                     SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
         }
-        if (route.equals("runs")) return json(200, SessionData.runs(s));
-        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3)));
-        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5)));
+        if (route.equals("runs")) return json(200, SessionData.runs(s, runs));
+        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3), runs));
+        if (route.equals("runEvents")) return new Response(events(s, r.get(3)));
+        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5), runs));
         if (route.equals("runStep")) {
             String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
-            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix));
+            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix, runs));
         }
         Path png = SessionData.screenshot(s, r.get(3), r.get(5), r.get(6));
         return new Response(200, "image/png", Files.readAllBytes(png), null);
@@ -168,6 +211,8 @@ final class UiApi {
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";
+            if (n == 5 && r.get(4).equals("stop")) return "runStop";
+            if (n == 5 && r.get(4).equals("events")) return "runEvents";
             if (n == 6 && r.get(4).equals("scenarios")) return "runScenario";
             if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
             if (n == 7 && r.get(4).equals("files")) return "file";
@@ -175,10 +220,32 @@ final class UiApi {
         return null;
     }
 
+    /** The live state of a run for an event stream. */
+    private UiStreams.Source events(final SessionFile s, final String runId) {
+        final Path folder = SessionData.runFolder(s, runId);
+        return new UiStreams.Source() {
+            @Override
+            public String state() {
+                return Json.toString(SessionLive.state(s, runId, runs));
+            }
+
+            @Override
+            public boolean running() {
+                return runs.is(folder);
+            }
+        };
+    }
+
     private Response listSessions() throws IOException {
         List<SessionData.SessionSummary> out = new ArrayList<SessionData.SessionSummary>();
-        for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e));
+        for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e, runs));
         return json(200, out);
+    }
+
+    private static JsonObject idOf(String id) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", id);
+        return o;
     }
 
     private static Response notAllowed(String method) {

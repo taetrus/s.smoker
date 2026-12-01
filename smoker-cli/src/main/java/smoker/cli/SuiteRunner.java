@@ -21,10 +21,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -37,6 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class SuiteRunner {
 
     private static final String STOPPED = "not run: the CLI was stopped";
+    private static final String STOP_REASON = "the run was stopped";
+    private static final String BY_USER = "run stopped by the user"; // also the text of the agent
+    private static final String BY_FORCE = BY_USER + "; the application did not end and was stopped with force";
     private static final long POLL_MS = 500;
     private static final long ALIVE_MS = 1000;
     private static final long BACKGROUND_WAIT_MS = 5000;
@@ -58,6 +63,15 @@ final class SuiteRunner {
     private final List<String> commandErrors = Collections.synchronizedList(new ArrayList<String>());
     /** The results that moved to {@code <name>.shared}, by identity: the verdict can be one of them. */
     private final Map<RunResult, Boolean> shared = new IdentityHashMap<RunResult, Boolean>();
+    /** Null without {@link #sessionRun}. */
+    private Path stopFile;
+    private Path progressFile;
+    /** The runner saw the stop file (WP-11). */
+    private boolean stopSeen;
+    /** The stop request changed the run: a scenario ended early or did not run. */
+    private boolean runStopped;
+    /** The names with {@code "stopped": true} in the job result. */
+    private final Set<String> stoppedNames = new HashSet<String>();
     private volatile Process app;
     /** Guards {@code stopping}, {@code app}, {@code background} and the cleanup: a process is refused or seen by it. */
     private final Object lock = new Object();
@@ -92,6 +106,12 @@ final class SuiteRunner {
         this.plan = new SuitePlan(names);
     }
 
+    /** For a session run, before {@link #run}: the stop file that the runner and the agent look for, and the progress file. */
+    void sessionRun(Path stopFile, Path progressFile) {
+        this.stopFile = stopFile.toAbsolutePath();
+        this.progressFile = progressFile;
+    }
+
     int cleanupCount() {
         return cleanups.get();
     }
@@ -108,6 +128,15 @@ final class SuiteRunner {
         for (SuiteFile.Command c : suite.reset) ms += c.timeoutS * 1000;
         if (suite.parsedReset != null) ms += Main.budgetMs(suite.parsedReset) - suite.parsedReset.startupTimeoutMs;
         return ms + stop;
+    }
+
+    /** Time that the application gets to end after a stop request (WP-11). The agent does not look at the stop file in a reset command. */
+    static long stopLimitMs(Scenario sc, boolean first, SuiteFile suite, long stopTimeoutMs) {
+        long ms = sc.stepTimeoutMs + 3 * stopTimeoutMs;
+        if (first) return ms;
+        for (SuiteFile.Command c : suite.reset) ms += c.timeoutS * 1000;
+        if (suite.parsedReset != null) ms += suite.parsedReset.stepTimeoutMs;
+        return ms;
     }
 
     static int exitCode(boolean commandFailed, Collection<RunResult> verdicts, boolean strict) {
@@ -157,12 +186,15 @@ final class SuiteRunner {
         try {
             try {
                 Files.createDirectories(out);
+                deleteProgress(); // of a run with the same id that ended hard
                 for (String n : names) {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
                 }
-                if (runBefore()) runLaunches();
-                else plan.giveUp("not run: a before command failed", "not run: a before command failed");
+                boolean ready = runBefore();
+                if (stopRequested()) giveUpStopped();
+                else if (ready) runLaunches();
+                else giveUp("not run: a before command failed", "not run: a before command failed");
             } catch (IOException e) {
                 failRun(e);
             } catch (RuntimeException e) {
@@ -189,34 +221,121 @@ final class SuiteRunner {
     private void failRun(Exception e) {
         String m = e.getMessage() != null ? e.getMessage() : e.toString();
         fail("run stopped: " + m);
-        plan.giveUp("not run: " + m, "failed in a shared JVM; not run again: " + m);
+        giveUp("not run: " + m, "failed in a shared JVM; not run again: " + m);
     }
 
     private void runLaunches() throws Exception {
         while (!plan.done()) {
             if (isStopping()) {
-                plan.giveUp(STOPPED, "failed in a shared JVM; not run again: " + STOPPED);
+                giveUp(STOPPED, "failed in a shared JVM; not run again: " + STOPPED);
                 break;
             }
-            if (plan.applicationStarts() > 0 && !runCommands(suite.reset, "reset-" + plan.applicationStarts())) {
-                plan.giveUp("not run: reset command failed", "failed in a shared JVM; not run again: reset command failed");
+            boolean ready = plan.applicationStarts() == 0 || runCommands(suite.reset, "reset-" + plan.applicationStarts());
+            if (stopRequested()) {
+                giveUpStopped();
+                break;
+            }
+            if (!ready) {
+                giveUp("not run: reset command failed", "failed in a shared JVM; not run again: reset command failed");
                 break;
             }
             List<String> launched = plan.launchList();
             Map<String, RunResult> results = launch(plan.applicationStarts(), launched);
             if (results == null) {
-                plan.giveUp(STOPPED, "failed in a shared JVM; not run again: " + STOPPED);
+                giveUp(STOPPED, "failed in a shared JVM; not run again: " + STOPPED);
                 break;
             }
-            for (String n : plan.record(launched, results)) {
+            List<String> toMove = stopSeen ? plan.recordStopped(launched, results, stoppedNames) : plan.record(launched, results);
+            for (String n : toMove) {
                 Path dir = out.resolve(n);
                 Path moved = out.resolve(n + ".shared");
                 deleteTree(moved);
                 if (Files.isDirectory(dir)) Files.move(dir, moved);
                 shared.put(results.get(n), Boolean.TRUE);
             }
+            writeProgress();
             if (betweenLaunches != null) betweenLaunches.run();
         }
+    }
+
+    private void giveUp(String error, String retryNote) {
+        plan.giveUp(error, retryNote);
+        writeProgress();
+    }
+
+    // ---- stop request and progress file (WP-11) ------------------------------------------------
+
+    /** True from the first time that the stop file exists. */
+    private boolean stopRequested() {
+        if (!stopSeen && stopFile != null && Files.exists(stopFile)) stopSeen = true;
+        return stopSeen;
+    }
+
+    private void giveUpStopped() {
+        runStopped = true;
+        stoppedNames.addAll(plan.giveUp("not run: " + STOP_REASON, "failed in a shared JVM; not run again: " + STOP_REASON));
+        writeProgress();
+    }
+
+    /**
+     * A result of a launch that a stop request ended: a result that is not final, and a final result with the error of
+     * the stop, get the status and the error of the stop. Another final result stays.
+     */
+    private RunResult stoppedResult(Path runDir, String n, int exit, String outputLog) throws IOException {
+        RunResult r = Main.resultOf(runDir, n, files.get(n), exit, 0, outputLog);
+        if (isFinal(runDir) && !BY_USER.equals(r.error)) return r;
+        r.status = RunResult.Status.ERROR;
+        r.error = exit == Processes.TIMEOUT ? BY_FORCE : BY_USER;
+        stoppedNames.add(n);
+        runStopped = true;
+        return r;
+    }
+
+    /** Writes the verdicts so far. A failure does not change the run. */
+    private void writeProgress() {
+        if (progressFile == null) return;
+        List<String> keys = new ArrayList<String>();
+        List<String> dirs = new ArrayList<String>();
+        List<RunResult> verdicts = new ArrayList<RunResult>();
+        for (String n : names) {
+            RunResult r = plan.verdict(n);
+            if (r == null) continue;
+            keys.add(n);
+            dirs.add(dirOf(n, r));
+            verdicts.add(r);
+        }
+        try {
+            Json.writeAtomic(progressFile, jobResult(keys, dirs, verdicts));
+        } catch (IOException e) {
+            System.err.println("suite: cannot write the progress file: " + e);
+        }
+    }
+
+    private void deleteProgress() {
+        if (progressFile == null) return;
+        try {
+            Files.deleteIfExists(progressFile);
+        } catch (IOException e) {
+            System.err.println("suite: cannot delete the progress file: " + e);
+        }
+    }
+
+    /** Copies the verdicts: a later change of them does not change the job result. */
+    private JobResult jobResult(List<String> keys, List<String> dirs, List<RunResult> verdicts) {
+        JobResult j = JobResult.of(label, keys, dirs, verdicts);
+        if (runStopped) j.stopped = Boolean.TRUE;
+        for (JobResult.Scenario s : j.scenarios) if (stoppedNames.contains(s.key)) s.stopped = Boolean.TRUE;
+        return j;
+    }
+
+    /** The result folder of a verdict: {@code <name>}, or {@code <name>.shared} for a first attempt without a retry. */
+    private String folderOf(String n, RunResult r) {
+        return shared.containsKey(r) ? n + ".shared" : n;
+    }
+
+    private String dirOf(String n, RunResult r) {
+        String folder = folderOf(n, r);
+        return Files.isDirectory(out.resolve(folder)) ? folder : null;
     }
 
     // ---- commands ------------------------------------------------------------------------------
@@ -224,6 +343,7 @@ final class SuiteRunner {
     private boolean runBefore() throws Exception {
         int n = 0;
         for (SuiteFile.Command c : suite.before) {
+            if (stopRequested()) return true; // the caller looks at the stop request first
             n++;
             String where = "before[" + n + "]";
             Path log = out.resolve("before-" + n + ".log");
@@ -254,6 +374,7 @@ final class SuiteRunner {
     private boolean runCommands(List<SuiteFile.Command> list, String logPrefix) throws Exception {
         int n = 0;
         for (SuiteFile.Command c : list) {
+            if (stopRequested()) return true; // the caller looks at the stop request first
             n++;
             if (isStopping()) return fail(logPrefix + "[" + n + "]: not started: the CLI was stopped");
             System.out.println("   $ " + c.command);
@@ -316,15 +437,21 @@ final class SuiteRunner {
         }
         if (suite.resetScenario != null) c.put("resetScenario", suite.resetScenario.toString());
         c.put("aliveFile", out.resolve("cli-alive").toString());
+        if (stopFile != null) c.put("stopFile", stopFile.toString());
         return c;
     }
 
-    /** Watches the application until it ends or the limit of the scenario in work passes. */
+    /**
+     * Watches the application until it ends or the limit of the scenario in work passes. After a stop request, the limit of
+     * the stop applies too.
+     */
     private int watch(Process p, List<String> launched, Path alive) throws Exception {
         long workStart = System.currentTimeMillis();
         long lastAlive = workStart;
         long lastPoll = 0;
         int inWork = 0;
+        long stopAt = 0;
+        long stopEnd = Long.MAX_VALUE;
         while (!p.waitFor(250, TimeUnit.MILLISECONDS)) {
             long now = System.currentTimeMillis();
             if (now - lastAlive >= ALIVE_MS) {
@@ -336,20 +463,44 @@ final class SuiteRunner {
                 int before = inWork;
                 while (inWork < launched.size() && isFinal(out.resolve(launched.get(inWork)))) inWork++;
                 if (inWork != before) workStart = now;
+                if (stopRequested() && (stopAt == 0 || inWork != before)) {
+                    if (stopAt == 0) stopAt = now;
+                    // A scenario that the stop ended is the last one: the next one never runs, so its limit does not count.
+                    int last = inWork > 0 && endedByStop(out.resolve(launched.get(inWork - 1))) ? inWork - 1 : inWork;
+                    if (last < launched.size()) { // else the run ended: the limit of limitOf applies
+                        // The agent can start the next scenario at the moment of the request: the later end applies.
+                        long end = stopAt + stopLimitMs(scenarioOf(launched.get(last)), last == 0, suite, stopTimeoutMs);
+                        stopEnd = stopEnd == Long.MAX_VALUE ? end : Math.max(stopEnd, end);
+                    }
+                }
             }
-            if (now - workStart > limitOf(launched, inWork)) {
-                Processes.stopTree(p);
+            if (now - workStart > limitOf(launched, inWork) || now > stopEnd) {
+                stopRequested(); // a request that the poll did not see yet
+                stopper.stopTree(p);
                 p.waitFor(10, TimeUnit.SECONDS);
                 return Processes.TIMEOUT;
             }
         }
+        stopRequested(); // the application can end before the poll sees the file
         return p.exitValue();
+    }
+
+    private Scenario scenarioOf(String name) {
+        return suite.parsed.get(files.get(name));
     }
 
     private long limitOf(List<String> launched, int inWork) {
         if (inWork >= launched.size()) return 3 * stopTimeoutMs; // the run ended: the application stops itself
-        Scenario sc = suite.parsed.get(files.get(launched.get(inWork)));
-        return limitMs(sc, inWork == 0, suite, stopTimeoutMs, timeoutS);
+        return limitMs(scenarioOf(launched.get(inWork)), inWork == 0, suite, stopTimeoutMs, timeoutS);
+    }
+
+    /** True when the agent ended the scenario because of the stop file. */
+    private static boolean endedByStop(Path runDir) {
+        try {
+            return BY_USER.equals(Json.read(runDir.resolve("run-result.json"), RunResult.class).error);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isFinal(Path runDir) {
@@ -361,20 +512,23 @@ final class SuiteRunner {
         }
     }
 
-    /** The raw results. A scenario after the first one without a good result did not run: null. */
+    /**
+     * The raw results. A scenario after the first one without a good result did not run: null. After a stop request, each
+     * scenario without a result did not run.
+     */
     private Map<String, RunResult> collect(List<String> launched, int exit, int k) throws IOException {
         Map<String, RunResult> results = new LinkedHashMap<String, RunResult>();
         boolean stopped = false;
         for (int i = 0; i < launched.size(); i++) {
             String n = launched.get(i);
             Path runDir = out.resolve(n);
-            if (stopped && !Files.exists(runDir.resolve("run-result.json"))) {
+            if ((stopped || stopSeen) && !Files.exists(runDir.resolve("run-result.json"))) {
                 results.put(n, null);
                 continue;
             }
-            long budget = limitOf(launched, i);
-            RunResult r = Main.resultOf(runDir, n, files.get(n), exit, budget,
-                    "app-output-" + k + ".log");
+            String outputLog = "app-output-" + k + ".log";
+            RunResult r = stopSeen ? stoppedResult(runDir, n, exit, outputLog)
+                    : Main.resultOf(runDir, n, files.get(n), exit, limitOf(launched, i), outputLog);
             results.put(n, r);
             if (r.status != RunResult.Status.PASS && r.status != RunResult.Status.NO_GOLDEN) stopped = true;
         }
@@ -446,13 +600,12 @@ final class SuiteRunner {
         sr.applicationStarts = plan.applicationStarts();
         for (String n : names) {
             RunResult r = plan.verdict(n);
-            String folder = shared.containsKey(r) ? n + ".shared" : n;
-            String dir = folder + "/";
+            String dir = folderOf(n, r) + "/";
             for (RunResult.StepResult s : r.steps) if (s.screenshot != null) s.screenshot = dir + s.screenshot;
             r.label = label;
             verdicts.add(r);
             keys.add(n);
-            dirs.add(Files.isDirectory(out.resolve(folder)) ? folder : null);
+            dirs.add(dirOf(n, r));
             sr.scenarios.add(entry(n, r, plan.attempts(n)));
         }
         if (plan.startupFailuresInSequence() >= 3 && plan.applicationStartEntry() != null) {
@@ -467,7 +620,8 @@ final class SuiteRunner {
         JUnitXmlWriter.write(out.resolve("junit.xml"), verdicts);
         HtmlReportWriter.write(out.resolve("report.html"), verdicts);
         Json.write(out.resolve("suite-result.json"), sr);
-        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, dirs, verdicts));
+        Json.write(out.resolve(JobResult.FILE), jobResult(keys, dirs, verdicts));
+        deleteProgress();
         int failures = 0;
         for (RunResult r : verdicts) {
             System.out.println("== " + r.scenarioName);

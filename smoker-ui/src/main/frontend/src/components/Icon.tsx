@@ -1,4 +1,4 @@
-export type IconName = 'check' | 'cross' | 'ring' | 'alert' | 'right' | 'left' | 'plus' | 'copy'
+export type IconName = 'check' | 'cross' | 'ring' | 'alert' | 'right' | 'left' | 'plus' | 'copy' | 'clock' | 'stop'
 
 // One set, 16 x 16, one stroke width (set in base.css). Shapes from the mockup; `copy` is drawn the same way.
 const shapes: Record<IconName, React.ReactNode> = {
@@ -11,6 +11,13 @@ const shapes: Record<IconName, React.ReactNode> = {
       <path d="M8 6.5v3M8 11.3v.2" />
     </>
   ),
+  clock: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 5v3.2l2 1.3" />
+    </>
+  ),
+  stop: <rect x="4.5" y="4.5" width="7" height="7" rx="1" />,
   right: <path d="M6 3.5L10.5 8 6 12.5" />,
   left: <path d="M10 3.5L5.5 8l4.5 4.5" />,
   plus: <path d="M8 3.5v9M3.5 8h9" />,

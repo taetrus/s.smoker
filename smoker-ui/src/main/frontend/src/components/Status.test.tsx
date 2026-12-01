@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { Status } from './Status.tsx'
+import { Status, runStatus } from './Status.tsx'
 
 const words: [Parameters<typeof Status>[0]['value'], string][] = [
   ['PASS', 'Passed'],
@@ -11,6 +11,9 @@ const words: [Parameters<typeof Status>[0]['value'], string][] = [
   ['NO_RESULT', 'No result'],
   ['NONE', 'Not in this run'],
   ['NO_RUN', 'No run'],
+  ['RUNNING', 'Running'],
+  ['WAITING', 'Waiting'],
+  ['STOPPED', 'Stopped'],
 ]
 
 test.each(words)('%s shows the word %s', (value, word) => {
@@ -31,6 +34,23 @@ test('PASS has no tint class, each other status has one', () => {
     const { container } = render(<Status value={value} />)
     expect(container.firstElementChild?.className).toMatch(/status--(fail|warn|idle)/)
   }
+})
+
+test('RUNNING and WAITING use the idle tint, STOPPED the warn tint', () => {
+  for (const value of ['RUNNING', 'WAITING'] as const) {
+    const { container } = render(<Status value={value} />)
+    expect(container.firstElementChild).toHaveClass('status--idle')
+  }
+  const { container } = render(<Status value="STOPPED" />)
+  expect(container.firstElementChild).toHaveClass('status--warn')
+})
+
+test('runStatus gives RUNNING, STOPPED or the status', () => {
+  const base = { id: 'r', startedAt: 1, finishedAt: 0, total: 1, failed: 0 }
+  expect(runStatus({ ...base, status: 'NO_RESULT', running: true })).toBe('RUNNING')
+  expect(runStatus({ ...base, status: 'PASS', running: true })).toBe('RUNNING')
+  expect(runStatus({ ...base, status: 'ERROR', stopped: true })).toBe('STOPPED')
+  expect(runStatus({ ...base, status: 'FAIL' })).toBe('FAIL')
 })
 
 test('NO_RESULT, NONE and NO_RUN use the idle tint', () => {

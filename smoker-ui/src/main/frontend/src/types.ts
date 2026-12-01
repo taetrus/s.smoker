@@ -11,6 +11,8 @@ export type RunSummary = {
   total: number
   failed: number
   firstFailed?: string // scenario key
+  running?: boolean // the run is in progress: the status is not final
+  stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
 }
 
 export type SessionSummary = {
@@ -33,6 +35,11 @@ export type SessionDetail = {
   scenariosDir: string
   withoutGolden: number
   names: { unnamed: number; newCount: number }
+  run: {
+    canRun: boolean
+    reason?: 'noAgent' | 'active' | 'invalid'
+    activeRun?: { sessionId: string; sessionName: string; runId: string }
+  }
 }
 
 export type ScenarioSummary = {
@@ -102,6 +109,7 @@ export type RunDetail = {
   lookAndFeel?: string
   applicationStarts?: number
   commandErrors: string[]
+  cliOutput?: string // only for a run without a result that is not in progress
   scenarios: {
     key: string
     name?: string
@@ -149,3 +157,22 @@ export type RunStep = {
 }
 
 export type ApiError = { error: string }
+
+/** The live state of a run in progress: the data of the `state` event. */
+export type RunLive = {
+  id: string
+  running: boolean
+  stopRequested: boolean
+  startedAt: number
+  scenarios: {
+    key: string
+    name: string
+    state: 'waiting' | 'running' | 'done'
+    status?: Status
+    steps: number
+    doneSteps: number
+    currentStep?: { id: string; name: string }
+    firstFailedStep?: string
+    attempt: 1 | 2
+  }[]
+}
