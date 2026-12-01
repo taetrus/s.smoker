@@ -889,7 +889,8 @@ public class MainTest {
     private Throwable interruptedRun(Path session, String... extra) throws Exception {
         final Path started = tmp.getRoot().toPath().resolve("started-" + session.getFileName());
         final Path end = tmp.getRoot().toPath().resolve("end-" + session.getFileName());
-        beforeCommand(session, FakeCommand.line("waitfile", started.toString(), end.toString()));
+        final Path ended = tmp.getRoot().toPath().resolve("ended-" + session.getFileName());
+        beforeCommand(session, FakeCommand.line("waitfile", started.toString(), end.toString(), ended.toString()));
         String[] kv = new String[4 + extra.length];
         kv[0] = "session";
         kv[1] = session.toString();
@@ -917,6 +918,9 @@ public class MainTest {
         } finally {
             Files.write(end, new byte[0]);
             if (t.isAlive()) t.interrupt();
+            // the child makes the file as its last action: wait for it, so that no child is left when the test ends
+            for (int i = 0; i < 600 && !Files.exists(ended); i++) Thread.sleep(50);
+            assertTrue("the before command ended", Files.exists(ended));
         }
         return thrown[0];
     }

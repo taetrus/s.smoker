@@ -38,9 +38,15 @@ public final class FakeCommand {
             Thread.sleep(Long.parseLong(args[1]));
             Files.write(new File(args[2]).toPath(), new ArrayList<String>());
         } else if ("waitfile".equals(op)) {
-            // waitfile <started> <end>: makes <started>, then waits until the file <end> exists (30 s at most)
+            // waitfile <started> <end> <ended>: makes <started>, waits until the file <end> exists or its folder is gone
+            // (30 s at most), and makes <ended> as its last action
+            Path end = new File(args[2]).toPath();
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
-            for (int i = 0; i < 600 && !new File(args[2]).exists(); i++) Thread.sleep(50);
+            try {
+                for (int i = 0; i < 600 && Files.notExists(end) && Files.isDirectory(end.getParent()); i++) Thread.sleep(50);
+            } finally {
+                Files.write(new File(args[3]).toPath(), new ArrayList<String>());
+            }
         } else if ("touch".equals(op)) {
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
         } else if ("results".equals(op)) {

@@ -204,6 +204,9 @@ public final class Main {
                 created = false; // another run holds the folder: this call removes nothing
                 System.err.println("run: the run " + id + " is in use");
                 return 2;
+            } catch (java.io.InterruptedIOException e) {
+                created = false; // no lock: another process can hold it
+                throw e;
             } catch (IOException e) {
                 System.err.println("run: cannot make the run " + id + ": " + e);
                 return 2;
