@@ -345,7 +345,9 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
-- The first line on stdout is `ui: http://127.0.0.1:<port>/`. The command prints and flushes it after the server is bound.
+- The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
+  The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
+  A bookmark of the page needs the new link after each start of `ui`.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
 - The command runs until you stop it (Ctrl+C). It starts no other process.
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
@@ -382,8 +384,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
 The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
-On a PC that other people use, stop `ui` when you do not use it. A start token comes with the work package that starts commands from the UI
-(WP-11 in `docs/development-plan.md`): the server will then need the token before it starts a command. WP-10 has no token (not tested).
+On a PC that other people use, stop `ui` when you do not use it. Each API request needs the start token (rule 6 below).
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
 Protection (the server reads and writes files, and starts no process; a later work package will start commands):
@@ -400,6 +401,11 @@ Protection (the server reads and writes files, and starts no process; a later wo
    The JDK server makes some answers itself. Examples: 400 for a bad request line or a second `Host` header, and 404 for `OPTIONS *`.
    These answers have no such header.
    Pages have `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`.
+   Each response that the tool makes also has `Referrer-Policy: no-referrer`.
+6. A request to `/api` or below `/api/` needs the start token (WP-11, R-57). The token is the header `X-Smoker-Token`.
+   A `GET` request can send it as the query parameter `token` instead. A request without the right token gets status 401 with `{"error": "ui: token needed"}`.
+   Rules 1 and 2 come first: a wrong `Host` gives 403, not 401. The static files need no token.
+   The pages of the UI do not send the token yet (WP-11 Task 2), so the API gives 401 to them.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).

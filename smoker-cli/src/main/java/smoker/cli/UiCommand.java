@@ -33,10 +33,12 @@ final class UiCommand {
     static final class Started {
         final UiServer server;
         final int port;
+        final String token;
 
-        Started(UiServer server, int port) {
+        Started(UiServer server, int port, String token) {
             this.server = server;
             this.port = port;
+            this.token = token;
         }
     }
 
@@ -49,7 +51,7 @@ final class UiCommand {
                 started.server.stop();
             }
         });
-        if (!o.containsKey("no-open")) open("http://127.0.0.1:" + started.port + "/");
+        if (!o.containsKey("no-open")) open("http://127.0.0.1:" + started.port + "/?token=" + started.token);
         new CountDownLatch(1).await();
         return 0;
     }
@@ -115,16 +117,17 @@ final class UiCommand {
                 return refuse("ui: cannot write " + home.resolve("sessions.json") + ": " + e);
             }
         }
-        UiServer server = new UiServer(new UiApi(list, cliJar, agent), port);
+        String token = UiGuard.newToken();
+        UiServer server = new UiServer(new UiApi(list, cliJar, agent), port, token);
         int bound;
         try {
             bound = server.start();
         } catch (BindException e) {
             return refuse("ui: port " + port + " is in use; give --port");
         }
-        System.out.println("ui: http://127.0.0.1:" + bound + "/");
+        System.out.println("ui: http://127.0.0.1:" + bound + "/?token=" + token);
         System.out.flush();
-        return new Started(server, bound);
+        return new Started(server, bound, token);
     }
 
     private static Started refuse(String message) {

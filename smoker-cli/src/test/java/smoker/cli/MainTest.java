@@ -819,10 +819,12 @@ public class MainTest {
                 "session", s.toString()));
         try {
             assertNotNull(st);
-            assertEquals("ui: http://127.0.0.1:" + st.port + "/\n", out().replace("\r\n", "\n"));
+            assertEquals("ui: http://127.0.0.1:" + st.port + "/?token=" + st.token + "\n", out().replace("\r\n", "\n"));
+            assertTrue(st.token, st.token.matches("[0-9a-f]{32}"));
             assertEquals(err(), "", err());
             java.net.HttpURLConnection c = (java.net.HttpURLConnection)
                     new java.net.URL("http://127.0.0.1:" + st.port + "/api/v1/sessions").openConnection();
+            c.setRequestProperty("X-Smoker-Token", st.token);
             assertEquals(200, c.getResponseCode());
             java.io.InputStream in = c.getInputStream();
             ByteArrayOutputStream body = new ByteArrayOutputStream();

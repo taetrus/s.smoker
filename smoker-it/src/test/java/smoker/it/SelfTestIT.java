@@ -876,9 +876,13 @@ public class SelfTestIT {
 
         Path home = Files.createDirectories(work.resolve("ui-home"));
         int[] port = new int[1];
-        Process ui = startUi(home, session, port);
+        String[] token = new String[1];
+        Process ui = startUi(home, session, port, token);
         try {
-            String[] list = http(port[0], "GET", "/api/v1/sessions", null);
+            String tokenHeader = "X-Smoker-Token: " + token[0];
+            String[] noToken = http(port[0], "GET", "/api/v1/sessions", null);
+            assertEquals(noToken[1], "401", noToken[0]);
+            String[] list = http(port[0], "GET", "/api/v1/sessions", null, tokenHeader);
             assertEquals(list[1], "200", list[0]);
             JsonArray sessions = new com.google.gson.JsonParser().parse(list[1]).getAsJsonArray();
             assertEquals(list[1], 1, sessions.size());
@@ -886,7 +890,7 @@ public class SelfTestIT {
             assertEquals(list[1], "demo", entry.get("name").getAsString());
             assertEquals(list[1], "PASS", entry.getAsJsonObject("lastRun").get("status").getAsString());
 
-            String[] step = http(port[0], "GET", "/api/v1/sessions/demo/scenarios/short/steps/s001", null);
+            String[] step = http(port[0], "GET", "/api/v1/sessions/demo/scenarios/short/steps/s001", null, tokenHeader);
             assertEquals(step[1], "200", step[0]);
             assertEquals(step[1], 2, new com.google.gson.JsonParser().parse(step[1]).getAsJsonObject()
                     .getAsJsonArray("history").size());
@@ -898,13 +902,13 @@ public class SelfTestIT {
             assertTrue(root[1], root[1].contains("id=\"root\""));
             assertEquals(root[1], route[1]);
 
-            String[] foreign = http(port[0], "GET", "/api/v1/sessions", null, "Host: example.org");
+            String[] foreign = http(port[0], "GET", "/api/v1/sessions", null, tokenHeader, "Host: example.org");
             assertEquals(foreign[1], "403", foreign[0]);
 
             String json = "Content-Type: application/json";
-            String[] wrongOrigin = http(port[0], "DELETE", "/api/v1/sessions/demo", null, json, "Origin: http://example.org");
+            String[] wrongOrigin = http(port[0], "DELETE", "/api/v1/sessions/demo", null, tokenHeader, json, "Origin: http://example.org");
             assertEquals(wrongOrigin[1], "403", wrongOrigin[0]);
-            String[] deleted = http(port[0], "DELETE", "/api/v1/sessions/demo", null, json, "Origin: http://127.0.0.1:" + port[0]);
+            String[] deleted = http(port[0], "DELETE", "/api/v1/sessions/demo", null, tokenHeader, json, "Origin: http://127.0.0.1:" + port[0]);
             assertEquals(deleted[1], "204", deleted[0]);
             assertTrue("the folder stays", Files.isRegularFile(session.resolve("session.json")));
             assertTrue("the folder stays", Files.isDirectory(runs));
@@ -960,10 +964,10 @@ public class SelfTestIT {
     }
 
     /**
-     * Starts {@code ui --port 0}, reads the first line {@code ui: http://127.0.0.1:<port>/} and puts the port into
-     * {@code port[0]}. A thread reads the output, so a full pipe cannot block the process.
+     * Starts {@code ui --port 0}, reads the first line {@code ui: http://127.0.0.1:<port>/?token=<token>} and puts the port into
+     * {@code port[0]} and the token into {@code token[0]}. A thread reads the output, so a full pipe cannot block the process.
      */
-    private static Process startUi(Path home, Path session, int[] port) throws Exception {
+    private static Process startUi(Path home, Path session, int[] port, String[] token) throws Exception {
         List<String> cmd = new ArrayList<String>();
         cmd.add(java);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
@@ -991,9 +995,10 @@ public class SelfTestIT {
         try {
             String first = lines.poll(60, TimeUnit.SECONDS);
             assertNotNull("no output line of the ui command: " + cmd, first);
-            java.util.regex.Matcher m = Pattern.compile("ui: http://127\\.0\\.0\\.1:(\\d+)/").matcher(first);
+            java.util.regex.Matcher m = Pattern.compile("ui: http://127\\.0\\.0\\.1:(\\d+)/\\?token=([0-9a-f]{32})").matcher(first);
             assertTrue(first, m.matches());
             port[0] = Integer.parseInt(m.group(1));
+            token[0] = m.group(2);
             return p;
         } catch (Throwable t) {
             p.destroyForcibly();

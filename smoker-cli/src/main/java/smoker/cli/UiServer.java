@@ -49,28 +49,30 @@ final class UiServer {
 
     private final Handler handler;
     private final int requestedPort;
+    private final String token;
     private final ClassLoader loader;
     private HttpServer server;
     private ExecutorService pool;
     private volatile int port;
 
-    UiServer(final UiApi api, int port) {
+    UiServer(final UiApi api, int port, String token) {
         this(new Handler() {
             @Override
             public UiApi.Response handle(String method, String rawPath, byte[] body) {
                 return api.handle(method, rawPath, body);
             }
-        }, port);
+        }, port, token);
     }
 
-    UiServer(Handler handler, int port) {
-        this(handler, port, UiServer.class.getClassLoader());
+    UiServer(Handler handler, int port, String token) {
+        this(handler, port, token, UiServer.class.getClassLoader());
     }
 
     /** The class loader finds the files of the UI. A test gives one that fails. */
-    UiServer(Handler handler, int port, ClassLoader loader) {
+    UiServer(Handler handler, int port, String token, ClassLoader loader) {
         this.handler = handler;
         this.requestedPort = port;
+        this.token = token;
         this.loader = loader;
     }
 
@@ -131,11 +133,14 @@ final class UiServer {
         if (!single || !UiGuard.permits(method, h.getFirst("Host"), h.getFirst("Origin"), h.getFirst("Content-Type"), port)) {
             return errorResponse(403, "ui: request refused");
         }
-        boolean get = "GET".equals(method);
-        boolean known = get || "POST".equals(method) || "PUT".equals(method) || "DELETE".equals(method);
         String raw = x.getRequestURI().getRawPath();
         if (raw == null) raw = "/";
         boolean api = raw.equals("/api") || raw.startsWith("/api/");
+        if (api && !UiGuard.hasToken(token, method, h.getFirst("X-Smoker-Token"), x.getRequestURI().getRawQuery())) {
+            return errorResponse(401, "ui: token needed");
+        }
+        boolean get = "GET".equals(method);
+        boolean known = get || "POST".equals(method) || "PUT".equals(method) || "DELETE".equals(method);
         if (!known || (!get && !api)) return errorResponse(405, "ui: method not allowed");
         if (api) {
             byte[] body = null;
@@ -261,6 +266,7 @@ final class UiServer {
         Headers h = x.getResponseHeaders();
         h.set("Content-Type", r.contentType);
         h.set("X-Content-Type-Options", "nosniff");
+        h.set("Referrer-Policy", "no-referrer");
         String path = x.getRequestURI().getPath();
         String raw = x.getRequestURI().getRawPath();
         if (raw != null && (raw.equals("/api") || raw.startsWith("/api/"))) {

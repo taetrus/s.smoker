@@ -30,8 +30,12 @@ public class UiServerTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
+    private static final String TOKEN = "0123456789abcdef0123456789abcdef";
+
     private UiServer server;
     private int port;
+    /** The helper {@code request} sends the token header, unless a test sets this to false. */
+    private boolean sendToken = true;
 
     private static final class Reply {
         int status;
@@ -50,7 +54,7 @@ public class UiServerTest {
     @Before
     public void startServer() throws Exception {
         UiApi api = new UiApi(new SessionList(tmp.newFolder("home").toPath()), tmp.getRoot().toPath().resolve("cli.jar"), null);
-        server = new UiServer(api, 0);
+        server = new UiServer(api, 0, TOKEN);
         port = server.start();
     }
 
@@ -137,6 +141,7 @@ public class UiServerTest {
             host |= h.toLowerCase(Locale.ROOT).startsWith("host:");
         }
         if (!host) b.append("Host: 127.0.0.1:").append(port).append("\r\n");
+        if (sendToken) b.append("X-Smoker-Token: ").append(TOKEN).append("\r\n");
         if (body != null) b.append("Content-Length: ").append(body.length).append("\r\n");
         b.append("Connection: close\r\n\r\n");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -147,6 +152,43 @@ public class UiServerTest {
 
     private String[] json() {
         return new String[] {"Content-Type: application/json", "Origin: http://127.0.0.1:" + port};
+    }
+
+    @Test
+    public void anApiRequestWithoutTheTokenGets401() throws Exception {
+        sendToken = false;
+        for (String path : new String[] {"/api", "/api/", "/api/v1/sessions"}) {
+            Reply r = request("GET", path);
+            assertEquals(path, 401, r.status);
+            assertTrue(r.text(), r.text().replaceAll("\\s", "").equals("{\"error\":\"ui:tokenneeded\"}"));
+        }
+        assertEquals(401, request("POST", "/api/v1/sessions", "{}".getBytes(StandardCharsets.UTF_8), json()).status);
+        assertEquals(401, request("GET", "/api/v1/sessions", "X-Smoker-Token: wrong").status);
+        assertEquals(200, request("GET", "/api/v1/sessions?token=" + TOKEN).status);
+        assertEquals(200, request("GET", "/api/v1/sessions", "X-Smoker-Token: " + TOKEN).status);
+    }
+
+    @Test
+    public void aStaticFileNeedsNoToken() throws Exception {
+        sendToken = false;
+        assertEquals(200, request("GET", "/").status);
+    }
+
+    @Test
+    public void aWrongHostStillGets403BeforeTheTokenRule() throws Exception {
+        sendToken = false;
+        assertEquals(403, request("GET", "/api/v1/sessions", "Host: example.org").status);
+    }
+
+    @Test
+    public void eachResponseHasNoReferrer() throws Exception {
+        assertEquals("no-referrer", request("GET", "/api/v1/sessions").header("Referrer-Policy"));
+        assertEquals("no-referrer", request("GET", "/").header("Referrer-Policy"));
+        Reply refused = request("GET", "/api/v1/sessions", "Host: example.org");
+        assertEquals(403, refused.status);
+        assertEquals("no-referrer", refused.header("Referrer-Policy"));
+        sendToken = false;
+        assertEquals("no-referrer", request("GET", "/api/v1/sessions").header("Referrer-Policy"));
     }
 
     @Test
@@ -314,7 +356,7 @@ public class UiServerTest {
      */
     @Test
     public void aDeclaredLengthOverOneMegabyteGives413WithoutReadingTheBody() throws Exception {
-        String raw = "POST /api/v1/sessions HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\n"
+        String raw = "POST /api/v1/sessions HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nX-Smoker-Token: " + TOKEN + "\r\nContent-Type: application/json\r\n"
                 + "Origin: http://127.0.0.1:" + port + "\r\nContent-Length: " + (UiServer.MAX_BODY + 1)
                 + "\r\n\r\n";
         Reply r = send(raw.getBytes(StandardCharsets.ISO_8859_1), true);
@@ -333,7 +375,7 @@ public class UiServerTest {
     @Test
     public void aChunkedBodyOverTheLimitGives413() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        out.write(("POST /api/v1/sessions HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nContent-Type: application/json\r\n"
+        out.write(("POST /api/v1/sessions HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nX-Smoker-Token: " + TOKEN + "\r\nContent-Type: application/json\r\n"
                 + "Origin: http://127.0.0.1:" + port + "\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
                 .getBytes(StandardCharsets.ISO_8859_1));
         byte[] chunk = new byte[64 * 1024];
@@ -355,7 +397,7 @@ public class UiServerTest {
 
     private void restartWith(UiServer.Handler h) throws Exception {
         server.stop();
-        server = new UiServer(h, 0);
+        server = new UiServer(h, 0, TOKEN);
         port = server.start();
     }
 
@@ -420,7 +462,7 @@ public class UiServerTest {
             Socket s = new Socket("127.0.0.1", port);
             try {
                 s.setSoLinger(true, 0);
-                s.getOutputStream().write(("GET /api/v1/big HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n\r\n")
+                s.getOutputStream().write(("GET /api/v1/big HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nX-Smoker-Token: " + TOKEN + "\r\n\r\n")
                         .getBytes(StandardCharsets.ISO_8859_1));
                 s.getOutputStream().flush();
                 assertTrue("the handler was not called", handled.await(10, java.util.concurrent.TimeUnit.SECONDS));
@@ -475,7 +517,7 @@ public class UiServerTest {
             public UiApi.Response handle(String m, String p, byte[] b) {
                 return new UiApi.Response(200, "text/plain", new byte[0], null);
             }
-        }, 0, new BrokenLoader());
+        }, 0, TOKEN, new BrokenLoader());
         port = server.start();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         java.io.PrintStream old = System.err;
@@ -498,7 +540,7 @@ public class UiServerTest {
             public UiApi.Response handle(String m, String p, byte[] b) {
                 return null;
             }
-        }, port);
+        }, port, TOKEN);
         try {
             second.start();
             org.junit.Assert.fail("no BindException");
