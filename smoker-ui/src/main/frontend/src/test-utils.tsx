@@ -1,4 +1,5 @@
 import { act, render } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
@@ -30,6 +31,17 @@ export function open(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(<RouterProvider router={router} />)
   return router
+}
+
+/** Like `open`, in `<StrictMode>` (effects run twice at the start), and with the `unmount` of the page. */
+export function openStrict(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const { unmount } = render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  )
+  return { router, unmount }
 }
 
 export function summary(extra: Partial<SessionSummary> = {}): SessionSummary {

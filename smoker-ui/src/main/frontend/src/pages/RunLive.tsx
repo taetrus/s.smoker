@@ -27,14 +27,12 @@ function clock(ms: number): string {
   return h > 0 ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`
 }
 
-const STEP_TEXTS: Record<string, string> = { startup: 'application start', reset: 'reset' }
-
 function stepText(s: LiveScenario): string {
   const step = s.currentStep
   if (!step) return plural(s.steps, 'step')
-  const special = STEP_TEXTS[step.id]
-  if (special) return special
   const name = nameOf(step.name, '')
+  // The server names the application start and the reset itself; they have no count. Without a known count there is no `step 1 of 0`.
+  if (step.id === 'startup' || step.id === 'reset' || s.steps === 0) return name === '' ? step.id : name
   return `step ${s.doneSteps + 1} of ${s.steps}${name === '' ? '' : `: ${name}`}`
 }
 
@@ -144,18 +142,27 @@ export function RunLivePage() {
   const [failure, setFailure] = useState<unknown>(null)
   const [stopSent, setStopSent] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const mounted = useRef(false)
+  const newestLoad = useRef(0)
+  const statesSeen = useRef(0)
   const line = useRef<HTMLParagraphElement>(null)
 
   // The run is loaded one time. In progress: the page stays. Not in progress: the route loads the run and shows the normal page.
   // No answer: the page keeps its state and says so. Each other failure (status 401: the token state) shows its page.
+  // Only the newest load counts, and a load that started before the last `state` cannot say `no connection`: the stream was alive after it.
   async function check() {
+    const load = ++newestLoad.current
+    const statesAtStart = statesSeen.current
     try {
       const run = await getRun(session.id, runId)
+      if (!mounted.current || load !== newestLoad.current) return
       setOffline(false)
       if (!run.summary.running) void reload.current()
     } catch (error) {
-      if (error instanceof ApiFailure && error.status === 0) setOffline(true)
-      else setFailure(error)
+      if (!mounted.current || load !== newestLoad.current) return
+      if (error instanceof ApiFailure && error.status === 0) {
+        if (statesSeen.current === statesAtStart) setOffline(true)
+      } else setFailure(error)
     }
   }
   const checkRef = useRef(check)
@@ -163,11 +170,14 @@ export function RunLivePage() {
 
   // One stream while this page shows. The browser connects again by itself after an error; each error loads the run once.
   useEffect(() => {
+    mounted.current = true
     const source = new EventSource(runEventsUrl(session.id, runId))
     source.addEventListener('state', (event) => {
       try {
         setLive(JSON.parse((event as MessageEvent<string>).data) as RunLive)
+        statesSeen.current += 1
         setClosed(false)
+        setOffline(false)
       } catch {
         // a line that is not JSON: keep the last state
       }
@@ -181,31 +191,44 @@ export function RunLivePage() {
       if (source.readyState === EventSource.CLOSED) setClosed(true)
       void checkRef.current()
     })
-    return () => source.close()
+    return () => {
+      mounted.current = false
+      source.close()
+    }
   }, [session.id, runId])
 
-  // After `end`: load the run until it is not in progress. The page then shows the normal run page and this component ends.
+  // After `end`: load the run until it is not in progress, one load after the other, 1 s apart. The page then shows the normal
+  // run page and this component ends. After the limit it gives up.
   useEffect(() => {
     if (!ended) return
-    let loads = 0
-    void reload.current()
-    const timer = window.setInterval(() => {
-      loads += 1
-      if (loads >= LOADS_AFTER_END) {
-        window.clearInterval(timer)
-        setGaveUp(true)
-        return
+    let cancelled = false
+    let timer: number | undefined
+    void (async () => {
+      for (let loads = 0; loads < LOADS_AFTER_END; loads++) {
+        await reload.current()
+        if (cancelled) return
+        await new Promise<void>((resolve) => {
+          timer = window.setTimeout(resolve, 1000)
+        })
+        if (cancelled) return
       }
-      void reload.current()
-    }, 1000)
-    return () => window.clearInterval(timer)
+      setGaveUp(true)
+    })()
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [ended])
 
   // The time counts here, from the start of the run.
+  // It stops while the state is old (no connection, or the stream is closed for good).
+  const stale = offline || (closed && !ended)
   useEffect(() => {
+    if (stale) return
+    setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [stale])
 
   if (failure !== null) throw failure
 
@@ -217,7 +240,7 @@ export function RunLivePage() {
   return (
     <>
       <TopBar crumbs={crumbs}>
-        {stopping ? null : (
+        {stopping || ended ? null : (
           <StopControl
             sessionId={session.id}
             runId={runId}
@@ -234,12 +257,20 @@ export function RunLivePage() {
           {text.clock && startedAt !== undefined ? <span className="runline__clock"> · {clock(now - startedAt)}</span> : null}
         </p>
         {offline ? (
-          <p className="tint-warn">No connection to the server. The page shows the last state it got.</p>
+          <p className="tint-warn runsign" role="alert">
+            No connection to the server. The rows and the time are old: they are from the last state the page got.
+          </p>
         ) : null}
-        {closed && !ended ? (
-          <p className="tint-warn">The live state is not available. Reload this page to look again.</p>
+        {closed && !ended && !offline ? (
+          <p className="tint-warn runsign" role="alert">
+            The live state is not available. The rows and the time are old. Reload this page to look again.
+          </p>
         ) : null}
-        {gaveUp ? <p className="tint-warn">The run did not end yet. Reload this page to look again.</p> : null}
+        {gaveUp ? (
+          <p className="tint-warn runsign" role="alert">
+            The run did not end yet. Reload this page to look again.
+          </p>
+        ) : null}
         {scenarios.length > 0 ? (
           <Rows boxed>
             {scenarios.map((s) => {

@@ -94,7 +94,7 @@ test('aNoGoldenScenarioIsARowOutsideTheFold', async () => {
 test('noResultShowsTheHint', async () => {
   run(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 } }, []))
   expect(await screen.findByRole('heading', { level: 1, name: 'No result' })).toBeInTheDocument()
-  expect(screen.getByText('The run did not end, or it is still in operation. Reload this page to look again.')).toBeInTheDocument()
+  expect(screen.getByText('The run has no result. If it has a log, the end of it shows below.')).toBeInTheDocument()
 })
 
 test('runDetailsAreInAFold', async () => {
@@ -159,7 +159,9 @@ test('aRunWithoutAResultShowsTheCliOutput', async () => {
   const heading = await screen.findByRole('heading', { level: 1, name: 'No result' })
   const output = screen.getByText(/suite: broken/)
   expect(output.tagName).toBe('PRE')
-  expect(output).toHaveClass('longtext')
+  expect(output).toHaveClass('longtext', 'scroll')
+  expect(output).toHaveAttribute('tabindex', '0')
+  expect(output).toHaveAccessibleName('End of the log of the run')
   expect(heading.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 

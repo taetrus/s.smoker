@@ -8,6 +8,7 @@ import {
   liveState,
   mockApi,
   open,
+  openStrict,
   RUN_ID,
   runDetail,
   runningDetail,
@@ -79,13 +80,14 @@ test('theRowsShowAnEmptyStepNameTheStartupAndAnUnknownKey', async () => {
   const es = await stream()
   es.state(
     liveState([
-      liveScenario('a', { state: 'running', steps: 5, doneSteps: 0, currentStep: { id: 'startup', name: '' } }),
+      liveScenario('a', { state: 'running', steps: 5, doneSteps: 0, currentStep: { id: 'startup', name: 'application start' } }),
       liveScenario('b', { state: 'running', steps: 5, doneSteps: 2, currentStep: { id: 's003', name: '' } }),
       liveScenario('new-one', { name: '' }),
     ]),
   )
   const a = (await screen.findByText('a')).closest('li') as HTMLElement
   expect(a).toHaveTextContent('application start')
+  expect(a).not.toHaveTextContent('step 1 of 5')
   expect(screen.getByText('b').closest('li')).toHaveTextContent('step 3 of 5')
   expect(screen.getByText('b').closest('li')).not.toHaveTextContent('undefined')
   expect(screen.getByText('new-one')).toBeInTheDocument()
@@ -208,17 +210,17 @@ test('endClosesTheStreamAndLoadsTheRunAgain', async () => {
 })
 
 test('aRunThatStaysInProgressAfterEndIsLoadedAgainOnlyAFewTimes', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const { fetchMock } = live()
   const es = await stream()
   es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' })]))
   await screen.findByText('Finishing…')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   es.end()
-  for (let i = 0; i < 40; i++) await act(async () => void vi.advanceTimersByTime(1000))
+  for (let i = 0; i < 40; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   const loads = runLoads(fetchMock)
   expect(loads).toBeLessThanOrEqual(12)
-  expect(await screen.findByText(/did not end/)).toBeInTheDocument()
-  for (let i = 0; i < 20; i++) await act(async () => void vi.advanceTimersByTime(1000))
+  expect(screen.getByText(/did not end/)).toBeInTheDocument()
+  for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   expect(runLoads(fetchMock)).toBe(loads)
   expect(streams).toHaveLength(1)
 })
@@ -248,14 +250,13 @@ test('afterAnErrorARunThatIsNotInProgressGivesTheNormalPage', async () => {
 })
 
 test('afterAnErrorStatus401GivesTheTokenStateAndClosesTheStream', async () => {
-  const { state, fetchMock } = live()
+  const { fetchMock } = live()
   const es = await stream()
   es.state(liveState([liveScenario('a', { state: 'running' })]))
   await screen.findByText('a')
   fetchMock.mockImplementation((url: string) =>
     Promise.resolve(url === RUN ? json({ error: 'ui: token needed' }, 401) : json(detail())),
   )
-  void state
   es.error()
   expect(await screen.findByRole('heading', { level: 1, name: 'This page needs the link of the server' })).toBeInTheDocument()
   expect(es.closed).toBe(true)
@@ -274,7 +275,7 @@ test('aServerThatIsGoneKeepsTheLastStateAndShowsNoConnection', async () => {
   expect(es.closed).toBe(false)
   // One load for one error, no loop.
   await new Promise((r) => setTimeout(r, 100))
-  expect(fetchMock.mock.calls.length - before).toBeLessThanOrEqual(2)
+  expect(fetchMock.mock.calls.length - before).toBe(1)
 })
 
 test('aPermanentFailureOfTheStreamShowsThatTheLiveStateIsNotAvailable', async () => {
@@ -320,6 +321,123 @@ test('aDoneRowOpensItsPageAndTheWayBackGivesALiveStreamAgain', async () => {
   await waitFor(() => expect(es.closed).toBe(true))
   await screen.findByRole('heading', { level: 1 })
   await act(() => router.navigate(-1))
-  await waitFor(() => expect(streams.length).toBeGreaterThanOrEqual(2))
+  await waitFor(() => expect(streams).toHaveLength(2))
   expect(streams.at(-1)?.closed).toBe(false)
+})
+
+const gone = () => Promise.reject(new TypeError('Failed to fetch'))
+
+test('theConnectionSignGoesWhenTheStreamDeliversAgain', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await screen.findByText('a')
+  fetchMock.mockImplementation(gone)
+  es.error()
+  expect(await screen.findByText(/no connection to the server/i)).toBeInTheDocument()
+  es.state(liveState([liveScenario('a', { state: 'running', doneSteps: 1 })]))
+  expect(screen.queryByText(/no connection to the server/i)).toBeNull()
+})
+
+/** A fetch whose RUN answers wait for the test. */
+function slowRun() {
+  const waiting: { resolve: (r: Response) => void; reject: (e: unknown) => void }[] = []
+  return {
+    waiting,
+    answer: (url: string) =>
+      url === RUN
+        ? new Promise<Response>((resolve, reject) => waiting.push({ resolve, reject }))
+        : Promise.resolve(json(detail())),
+  }
+}
+
+test('aSlowFailedLoadThatEndsAfterANewerSuccessShowsNoSign', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await screen.findByText('a')
+  const slow = slowRun()
+  fetchMock.mockImplementation(slow.answer)
+  es.error()
+  es.error()
+  await waitFor(() => expect(slow.waiting).toHaveLength(2))
+  await act(async () => slow.waiting[1].resolve(json(runningDetail())))
+  await act(async () => slow.waiting[0].reject(new TypeError('Failed to fetch')))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(/no connection to the server/i)).toBeNull()
+})
+
+test('aLoadThatStartedBeforeTheLastStateShowsNoSign', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await screen.findByText('a')
+  const slow = slowRun()
+  fetchMock.mockImplementation(slow.answer)
+  es.error()
+  await waitFor(() => expect(slow.waiting).toHaveLength(1))
+  es.state(liveState([liveScenario('a', { state: 'running', doneSteps: 1 })]))
+  await act(async () => slow.waiting[0].reject(new TypeError('Failed to fetch')))
+  await new Promise((r) => setTimeout(r, 20))
+  expect(screen.queryByText(/no connection to the server/i)).toBeNull()
+})
+
+test('theSignsAreAlertsAndTheClockStopsWhileTheStateIsOld', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  vi.setSystemTime(longAgo + 42_000)
+  live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  expect(screen.getByTestId('runline')).toHaveTextContent('0:42')
+  es.error(true)
+  const sign = await screen.findByRole('alert')
+  expect(sign).toHaveTextContent(/live state is not available/i)
+  expect(sign).toHaveTextContent(/old/i)
+  act(() => void vi.advanceTimersByTime(5000))
+  expect(screen.getByTestId('runline')).toHaveTextContent('0:42')
+})
+
+test('noStopButtonAfterEnd', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' })]))
+  await screen.findByText('Finishing…')
+  expect(screen.getByRole('button', { name: 'Stop run' })).toBeInTheDocument()
+  fetchMock.mockImplementation(() => new Promise(() => {}))
+  es.end()
+  expect(screen.queryByRole('button', { name: 'Stop run' })).toBeNull()
+})
+
+test('loadsAfterEndDoNotOverlap', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' })]))
+  await screen.findByText('Finishing…')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const slow = slowRun()
+  fetchMock.mockImplementation(slow.answer)
+  es.end()
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(slow.waiting).toHaveLength(1)
+  await act(async () => slow.waiting[0].resolve(json(runningDetail())))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+  expect(slow.waiting).toHaveLength(2)
+})
+
+test('aStepWithoutAKnownCountShowsNoStepOneOfZero', async () => {
+  live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running', steps: 0, currentStep: { id: 's001', name: 'CLICK Save' } })]))
+  const row = (await screen.findByText('a')).closest('li') as HTMLElement
+  expect(row).toHaveTextContent('CLICK Save')
+  expect(row).not.toHaveTextContent('of 0')
+})
+
+test('strictModeKeepsOneOpenStreamAndTheUnmountClosesIt', async () => {
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), [RUN]: () => json(runningDetail()) })
+  const { unmount } = openStrict(`/sessions/s/runs/${RUN_ID}`)
+  await screen.findByText('Starting…')
+  expect(streams.filter((s) => !s.closed)).toHaveLength(1)
+  unmount()
+  expect(streams.filter((s) => !s.closed)).toHaveLength(0)
 })

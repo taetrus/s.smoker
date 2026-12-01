@@ -108,9 +108,11 @@ function FinishedRunPage() {
       <TopBar crumbs={crumbs} />
       <Page title={title} meta={meta}>
         {runStatus(summary) === 'NO_RESULT' ? (
-          <p className="hint">The run did not end, or it is still in operation. Reload this page to look again.</p>
+          <p className="hint">The run has no result. If it has a log, the end of it shows below.</p>
         ) : null}
-        {run.cliOutput ? <pre className="longtext mono cli-output">{run.cliOutput}</pre> : null}
+        {run.cliOutput ? <pre className="longtext mono scroll" role="region" aria-label="End of the log of the run" tabIndex={0}>
+            {run.cliOutput}
+          </pre> : null}
         {failed.length + noGolden.length + passed.length > 0 ? (
           <Rows boxed>
             {failed.map((s) => (
