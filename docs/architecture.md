@@ -196,8 +196,8 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   4. `POST /sessions` writes into an empty or a missing folder. It can also add a folder that has `session.json` or `suite.json`. It overwrites no file.
   5. Each response has `X-Content-Type-Options: nosniff`. API responses have `Cache-Control: no-store`.
 
-  There is no login. The server answers on the local address only. Another user of the same PC can reach the port and change a session; a changed `app`
-  runs when the owner runs the session. Each API request needs a start token (WP-11, R-57; header `X-Smoker-Token`).
+  There is no login. The server answers on the local address only. Another user of the same PC can reach the port,
+  but each API request needs the start token (WP-11, R-57; header `X-Smoker-Token`; 401 without it).
   A client that has the token can change the `app` command of a session and start it (WP-11), so the token is as strong as a login of the PC user for this. Another user of the PC without the token gets 401 (from the code; no test shows this chain). Details and tests: README section "Web UI".
 - **New empty session.** `SuiteFile.read` throws `SuiteFile.NoScenario` (a subclass of `IllegalArgumentException`, same text) when the suite file is right and names no scenario.
   `SessionData.summary` then keeps the state `invalid` and sets `noScenario` to true. The UI shows a hint for this case and an alert for each other `invalid` state.

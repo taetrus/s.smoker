@@ -502,13 +502,17 @@ public class UiRunsTest {
 
     @Test
     public void stopOfARunThatIsDeletedAfterTheCheckIsRefusedNotAnError() throws Exception {
-        String id = runs.start(entry("s1"));
-        Path runFolder = folder.resolve("runs").resolve(id);
-        starter.last().end();
-        // the folder is gone: the run is not in progress
+        // With the real path, the key of the deleted folder is still the key of the live child: is() stays true.
+        Path real = folder.toRealPath();
+        SessionList other = new SessionList(root.resolve("home2"));
+        other.add(real, "R");
+        UiRuns realRuns = new UiRuns(other, agent, starter);
+        String id = realRuns.start(other.find("r"));
+        Path runFolder = real.resolve("runs").resolve(id);
         Files.delete(runFolder);
+        assertTrue("the check of the stop passes", realRuns.is(runFolder));
         try {
-            runs.stop(folder.resolve("runs"), id);
+            realRuns.stop(real.resolve("runs"), id);
             fail("Refused expected");
         } catch (UiRuns.Refused e) {
             assertEquals("run: the run is not in progress", e.getMessage());

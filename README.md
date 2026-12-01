@@ -444,11 +444,11 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
-Each user of the same PC can reach the port, because the port is open on the PC. That user can change a session: the name, `keepRuns` and the `app` command.
-The server does not ask who sends the request. A changed `app` command runs when the owner runs the session with `run --session`.
-From WP-11 on, a client that has the token can also change the `app` command of a session and start it. For this, the token is as strong as a login of the PC user.
+Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
+A client that has the token can change a session: the name, `keepRuns` and the `app` command. It can also start the session, so a changed `app` command runs.
+For this, the token is as strong as a login of the PC user. The server does not ask who sends the request; it asks only for the token.
 Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
-On a PC that other people use, stop `ui` when you do not use it. Each API request needs the start token (rule 6 below).
+On a PC that other people use, stop `ui` when you do not use it.
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
 Protection (the server reads and writes files; a request for a run starts one child process, see "Run from the UI"):
@@ -491,12 +491,12 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
-  (a run of another process, for example a `run --session` in a terminal). A listed session that is missing or damaged does not stop the check.
+  (a run of another process, for example a `run --session` in a terminal). The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
   Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
   `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
 - Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
   A read error of `sessions.json` gives status 500 and starts no run.
-- A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. A run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run.
+- A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
   If the run folder cannot be made (for example `runs` is a file), the start gives 500 with a text that starts with `run: `.
 - A stop makes the file `stop-request` in the run folder when the run is in progress (the child of this server, or a lock held by another process). It makes no other change.
 - When `ui` ends, the server does not stop the child. The run goes on. When a terminal sends Ctrl+C to both processes, the child stops as `run` stops after Ctrl+C.
@@ -504,7 +504,8 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   a start gives 201 and a second start gives 409; the detail shows `active`; a stop gives 202 and the run ends with a `job-result.json` (the scenarios that did not run are ERROR);
   a stop after the end gives 409; a start after the end gives 201; the child ran on after `SIGTERM` to `ui` (no terminal) until a `stop-request` file was made by hand;
   a request without the token gives 401 and with a foreign `Origin` gives 403. A real child process through the production starter gets an empty input and writes its output to the file.
-  Not tested: Windows, Ctrl+C in a terminal with a run in progress, a run of another process in a real second JVM (the test holds the lock in the same JVM).
+  A run whose lock a real second JVM holds refuses a start (`aRunOfARealSecondJvmRefusesTheStart`).
+  Not tested: Windows, Ctrl+C in a terminal with a run in progress.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
