@@ -262,4 +262,18 @@ public class SuitePlanTest {
         assertSame(b, p.verdict("b"));
         assertEquals("failed in a shared JVM; the run was stopped during the retry", b.note);
     }
+
+    /** A retry whose start failed did not run in the new JVM: the shared result stays. */
+    @Test
+    public void aRetryWithAFailedStartInAStoppedLaunchKeepsTheSharedResult() {
+        SuitePlan p = new SuitePlan(l("a", "b"));
+        RunResult shared = res("b", RunResult.Status.FAIL, true);
+        p.record(p.launchList(), map(res("a", RunResult.Status.PASS, false), shared));
+        assertTrue(p.recordStopped(p.launchList(), map(startupFailure("b")), set()).isEmpty());
+        assertFalse(p.done());
+        assertTrue(p.giveUp("not run: x", "failed in a shared JVM; not run again: x").isEmpty());
+        assertSame(shared, p.verdict("b"));
+        assertEquals("failed in a shared JVM; not run again: x", shared.note);
+        assertEquals(2, p.attempts("b"));
+    }
 }

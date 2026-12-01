@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * A command for the tests of the suite runner. Arguments: {@code exit <n>}, {@code sleep <ms>}, {@code touch <file>},
  * {@code sleeptouch <ms> <file>}, {@code results -javaagent:...=config=<file>},
- * {@code touchexit <file> <n>}, {@code play <token>... -javaagent:...=config=<file>} (see {@link #play}).
+ * {@code touchexit <file> <n>}, {@code absent <file>}, {@code play <token>... -javaagent:...=config=<file>} (see {@link #play}).
  */
 public final class FakeCommand {
 
@@ -53,6 +53,8 @@ public final class FakeCommand {
         } else if ("touchexit".equals(op)) {
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
             System.exit(Integer.parseInt(args[2]));
+        } else if ("absent".equals(op)) { // exit code 1 when the file exists
+            System.exit(Files.exists(new File(args[1]).toPath()) ? 1 : 0);
         } else if ("results".equals(op)) {
             results(args[1].substring(args[1].indexOf("=config=") + "=config=".length()));
         } else if ("play".equals(op)) {
@@ -66,7 +68,7 @@ public final class FakeCommand {
      * final result; {@code begin:<name>} writes the result of a scenario with one closed step and the step s002 in work;
      * {@code startup:<name>} the result of an application that starts; {@code request} makes the stop file; {@code await} waits
      * for it (30 s at most); {@code hang} stays until it is killed (60 s at most, or until the output folder is gone);
-     * {@code exit:<n>} ends. {@code next} starts the tokens of the next application start.
+     * {@code pause:<ms>} waits; {@code exit:<n>} ends. {@code next} starts the tokens of the next application start.
      */
     private static void play(String[] args, Path cfgFile) throws Exception {
         Map<String, String> cfg = ConfigFile.read(cfgFile);
@@ -87,6 +89,8 @@ public final class FakeCommand {
         String arg = token.substring(colon + 1);
         if ("exit".equals(op)) {
             System.exit(Integer.parseInt(arg));
+        } else if ("pause".equals(op)) {
+            Thread.sleep(Long.parseLong(arg));
         } else if ("request".equals(op)) {
             Files.write(stop, new ArrayList<String>());
         } else if ("await".equals(op)) {

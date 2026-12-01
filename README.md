@@ -336,7 +336,7 @@ gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-progress.json` holds the verdicts so far.
 The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
 It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
-The tool deletes the file after it wrote `job-result.json`. A file that cannot be written gives a `suite:` warning and does not change the run.
+The tool deletes the file after it wrote `job-result.json`. It also deletes an old file of a hard-ended run with the same id, before the first command. A file that cannot be written gives a `suite:` warning and does not change the run.
 
 #### Stop of a session run
 
@@ -359,7 +359,7 @@ When the file exists:
 | the scenario in work, and the application did not end | ERROR `run stopped by the user; the application did not end and was stopped with force` |
 | a scenario without a result | ERROR `not run: the run was stopped` |
 | a scenario that finished, also after the request | its result; it can be PASS |
-| a scenario that waits for its retry | its result of the shared JVM, with the note `failed in a shared JVM; not run again: the run was stopped` |
+| a scenario that waits for its retry, or whose retry did not start | its result of the shared JVM, with the note `failed in a shared JVM; not run again: the run was stopped` |
 | a retry in work | as the scenario in work, with the note `failed in a shared JVM; the run was stopped during the retry` |
 
 `job-result.json` then has `"stopped": true`. The entries of the first three rows and of a retry in work have `"stopped": true` too.

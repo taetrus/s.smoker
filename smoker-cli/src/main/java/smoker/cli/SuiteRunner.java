@@ -186,6 +186,7 @@ final class SuiteRunner {
         try {
             try {
                 Files.createDirectories(out);
+                deleteProgress(); // of a run with the same id that ended hard
                 for (String n : names) {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
@@ -462,11 +463,15 @@ final class SuiteRunner {
                 int before = inWork;
                 while (inWork < launched.size() && isFinal(out.resolve(launched.get(inWork)))) inWork++;
                 if (inWork != before) workStart = now;
-                if (stopRequested() && inWork < launched.size() && (stopAt == 0 || inWork != before)) {
+                if (stopRequested() && (stopAt == 0 || inWork != before)) {
                     if (stopAt == 0) stopAt = now;
-                    // The agent can start the next scenario at the moment of the request: the later end applies.
-                    long end = stopAt + stopLimitMs(scenarioOf(launched.get(inWork)), inWork == 0, suite, stopTimeoutMs);
-                    stopEnd = stopEnd == Long.MAX_VALUE ? end : Math.max(stopEnd, end);
+                    // A scenario that the stop ended is the last one: the next one never runs, so its limit does not count.
+                    int last = inWork > 0 && endedByStop(out.resolve(launched.get(inWork - 1))) ? inWork - 1 : inWork;
+                    if (last < launched.size()) { // else the run ended: the limit of limitOf applies
+                        // The agent can start the next scenario at the moment of the request: the later end applies.
+                        long end = stopAt + stopLimitMs(scenarioOf(launched.get(last)), last == 0, suite, stopTimeoutMs);
+                        stopEnd = stopEnd == Long.MAX_VALUE ? end : Math.max(stopEnd, end);
+                    }
                 }
             }
             if (now - workStart > limitOf(launched, inWork) || now > stopEnd) {
@@ -487,6 +492,15 @@ final class SuiteRunner {
     private long limitOf(List<String> launched, int inWork) {
         if (inWork >= launched.size()) return 3 * stopTimeoutMs; // the run ended: the application stops itself
         return limitMs(scenarioOf(launched.get(inWork)), inWork == 0, suite, stopTimeoutMs, timeoutS);
+    }
+
+    /** True when the agent ended the scenario because of the stop file. */
+    private static boolean endedByStop(Path runDir) {
+        try {
+            return BY_USER.equals(Json.read(runDir.resolve("run-result.json"), RunResult.class).error);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isFinal(Path runDir) {

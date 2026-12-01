@@ -88,7 +88,7 @@ final class SuitePlan {
 
     /**
      * As {@link #record}, for a launch that a stop request ended (WP-11): a missing result or a stop during the start is
-     * no start failure, and the first scenario with a result gets its verdict. The caller gives up after it.
+     * no start failure, and the first scenario with a result gets its verdict, except a retry whose start failed. The caller gives up after it.
      *
      * @param stopped the names whose scenario the stop ended: they get their verdict, also in a shared JVM
      */
@@ -100,6 +100,7 @@ final class SuitePlan {
             if (r == null) continue; // did not run
             attempts.put(n, attempts(n) + 1);
             if (n.equals(retryName)) {
+                if (!stopped.contains(n) && startupFailed(r)) continue; // did not run in the new JVM: the shared result stays
                 r.note = stopped.contains(n) ? NOTE_STOPPED_IN_RETRY : retryNote(r);
                 retryName = null;
                 retryShared = null;

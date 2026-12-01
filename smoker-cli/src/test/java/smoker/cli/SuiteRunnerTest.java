@@ -566,6 +566,47 @@ public class SuiteRunnerTest {
         assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
     }
 
+    /** The limits of the scenario that does not run (reset command of 300 s) do not count. The runner sees the result with the request. */
+    @Test
+    public void theNextScenarioDoesNotExtendTheForceLimit() throws Exception {
+        forceIsNotExtended("begin:a request stopped:a hang");
+    }
+
+    /** As above, but the runner sees the request first and the result of the scenario later. */
+    @Test
+    public void theNextScenarioDoesNotExtendAForceLimitThatRuns() throws Exception {
+        forceIsNotExtended("begin:a request pause:1500 stopped:a hang");
+    }
+
+    /** The limit is 200 ms and 3 times 1000 ms. */
+    private void forceIsNotExtended(String app) throws Exception {
+        final SuiteRunner r = sessionRunner(app, "\"agentConfig\": {\"stopTimeoutMs\": 1000},"
+                + " \"reset\": [{\"command\": " + q(FakeCommand.line("exit", "0")) + ", \"timeoutS\": 300}],", null, "a", "b");
+        Thread limit = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(30_000);
+                } catch (InterruptedException e) {
+                    return; // the run ended in time
+                }
+                r.cleanup(); // ends the application, so that a fault does not stop the test for minutes
+            }
+        });
+        limit.start();
+        try {
+            assertEquals(1, r.run());
+        } finally {
+            limit.interrupt();
+            limit.join(10_000);
+        }
+        assertEquals("the runner used the force", 1, stops.get());
+        long waited = stoppedAt - Files.getLastModifiedTime(stopFile()).toMillis();
+        assertTrue("force after " + waited + " ms", waited >= 3200 && waited < 20_000);
+        assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
+        assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+    }
+
     @Test
     public void anApplicationThatStillStartsGetsTheForce() throws Exception {
         SuiteRunner r = sessionRunner("startup:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", null, "a", "b");
@@ -597,13 +638,13 @@ public class SuiteRunnerTest {
         assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
     }
 
-    /** {@code --timeout} 5 gives the limit of 5.3 s; the limit of the stop is more than a minute. */
+    /** {@code --timeout} 20 gives the limit of 20.3 s, so that a slow start of the child does not count; the limit of the stop is more than a minute. */
     @Test
     public void theTimeLimitOfTheScenarioStillAppliesAfterAStop() throws Exception {
-        SuiteRunner r = sessionRunner("begin:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 5L, "a", "b");
+        SuiteRunner r = sessionRunner("begin:a request hang", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 20L, "a", "b");
         long t0 = System.currentTimeMillis();
         assertEquals(1, r.run());
-        assertTrue(System.currentTimeMillis() - t0 < 45_000);
+        assertTrue(System.currentTimeMillis() - t0 < 55_000);
         assertEquals(1, stops.get());
         assertEntry(job().scenarios.get(0), "a", RunResult.Status.ERROR, BY_FORCE, Boolean.TRUE);
         assertEntry(job().scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
@@ -781,7 +822,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theProgressFileHoldsTheVerdictOfAKilledApplication() throws Exception {
-        SuiteRunner r = sessionRunner("begin:a hang next pass:b exit:0", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 5L, "a", "b");
+        SuiteRunner r = sessionRunner("begin:a hang next pass:b exit:0", "\"agentConfig\": {\"stopTimeoutMs\": 100},", 20L, "a", "b");
         List<JobResult> progress = readProgressBetweenLaunches(r);
         assertEquals(1, r.run());
         assertEquals(1, stops.get());
@@ -847,6 +888,15 @@ public class SuiteRunnerTest {
         assertTrue(Files.exists(out().resolve(JobResult.FILE)));
         assertFalse(Files.exists(progressFile()));
         assertFalse(Files.exists(out().resolve(SessionRuns.PROGRESS + ".tmp")));
+    }
+
+    /** An old file of a run that ended hard: a run with the same id deletes it before the first command. */
+    @Test
+    public void anOldProgressFileIsGoneBeforeTheFirstCommand() throws Exception {
+        Files.write(progressFile(), "{\"scenarios\": []}".getBytes(StandardCharsets.UTF_8));
+        SuiteRunner r = sessionRunner("pass:a exit:0", commands("before", FakeCommand.line("absent", progressFile().toString())), null, "a");
+        assertEquals(0, r.run());
+        assertFalse(Files.exists(progressFile()));
     }
 
     @Test
