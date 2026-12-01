@@ -88,4 +88,108 @@ public class JUnitXmlWriterTest {
         assertEquals(1, out.getLength());
         assertEquals("failed in a shared JVM <&> x", out.item(0).getTextContent());
     }
+
+    // ---- F-30: the error of a scenario that has steps
+
+    @Test
+    public void theErrorOfAScenarioWithPassedStepsIsAnErrorOfTheTestCaseScenario() throws Exception {
+        Element suite = suiteOf(run(RunResult.Status.ERROR, "the application stopped during step s002; exit code 3 <x>",
+                step("startup", RunResult.Status.PASS, null), step("s001", RunResult.Status.PASS, null)));
+        assertCounts(suite, 3, 0, 1);
+        Element tc = last(suite);
+        assertEquals("scenario", tc.getAttribute("name"));
+        assertEquals("greet", tc.getAttribute("classname"));
+        Element error = (Element) tc.getElementsByTagName("error").item(0);
+        assertEquals("the application stopped during step s002; exit code 3 <x>", error.getAttribute("message"));
+        assertEquals("the application stopped during step s002; exit code 3 <x>", error.getTextContent());
+    }
+
+    @Test
+    public void aHangOfAScenarioWithPassedStepsIsAFailure() throws Exception {
+        Element suite = suiteOf(run(RunResult.Status.HANG, "the application stopped during step s002; killed after 9 ms",
+                step("s001", RunResult.Status.PASS, null)));
+        assertCounts(suite, 2, 1, 0);
+        Element failure = (Element) last(suite).getElementsByTagName("failure").item(0);
+        assertEquals("HANG: the application stopped during step s002; killed after 9 ms", failure.getAttribute("message"));
+    }
+
+    @Test
+    public void anErrorThatAStepShowsGivesNoSecondTestCase() throws Exception {
+        String e = "the application exited during step s001";
+        assertCounts(suiteOf(run(RunResult.Status.ERROR, e, step("s001", RunResult.Status.ERROR, e))), 1, 0, 1);
+        assertCounts(suiteOf(run(RunResult.Status.ERROR, e + "; exit code 4", step("s001", RunResult.Status.ERROR, e))), 1, 0, 1);
+    }
+
+    @Test
+    public void anotherErrorBesideAFailedStepIsShown() throws Exception {
+        Element suite = suiteOf(run(RunResult.Status.ERROR, "run stopped by the user",
+                step("s001", RunResult.Status.FAIL, "a difference"), step("s002", RunResult.Status.PASS, null)));
+        assertCounts(suite, 3, 1, 1);
+        assertEquals("scenario", last(suite).getAttribute("name"));
+    }
+
+    @Test
+    public void aBadStatusWithoutAnErrorAndWithoutABadStepIsShown() throws Exception {
+        Element suite = suiteOf(run(RunResult.Status.ERROR, null, step("s001", RunResult.Status.PASS, null)));
+        assertCounts(suite, 2, 0, 1);
+        assertEquals("ERROR", ((Element) last(suite).getElementsByTagName("error").item(0)).getAttribute("message"));
+    }
+
+    @Test
+    public void aScenarioWhoseStepsGiveItsStatusHasNoExtraTestCase() throws Exception {
+        assertCounts(suiteOf(run(RunResult.Status.PASS, null, step("s001", RunResult.Status.PASS, null))), 1, 0, 0);
+        assertCounts(suiteOf(run(RunResult.Status.FAIL, null, step("s001", RunResult.Status.FAIL, null))), 1, 1, 0);
+        assertCounts(suiteOf(run(RunResult.Status.HANG, null, step("s001", RunResult.Status.HANG, "x"))), 1, 1, 0);
+        assertCounts(suiteOf(run(RunResult.Status.NO_GOLDEN, null, step("s001", RunResult.Status.NO_GOLDEN, null))), 1, 0, 0);
+    }
+
+    @Test
+    public void aScenarioWithoutStepsHasTheTestCaseStartupAndRightCounts() throws Exception {
+        Element suite = suiteOf(run(RunResult.Status.ERROR, "no run-result.json produced"));
+        assertCounts(suite, 1, 0, 1);
+        assertEquals("startup", last(suite).getAttribute("name"));
+        suite = suiteOf(run(RunResult.Status.HANG, "application did not exit within 5 ms (killed)"));
+        assertCounts(suite, 1, 1, 0);
+        assertEquals("startup", last(suite).getAttribute("name"));
+    }
+
+    private static RunResult run(RunResult.Status status, String error, RunResult.StepResult... steps) {
+        RunResult r = new RunResult();
+        r.scenarioName = "greet";
+        r.status = status;
+        r.error = error;
+        r.steps.addAll(Arrays.asList(steps));
+        return r;
+    }
+
+    private static RunResult.StepResult step(String id, RunResult.Status status, String error) {
+        RunResult.StepResult s = new RunResult.StepResult();
+        s.stepId = id;
+        s.stepName = id;
+        s.status = status;
+        s.error = error;
+        return s;
+    }
+
+    private Element suiteOf(RunResult r) throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("junit.xml");
+        JUnitXmlWriter.write(f, Arrays.asList(r));
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f.toFile());
+        return (Element) doc.getElementsByTagName("testsuite").item(0);
+    }
+
+    private static Element last(Element suite) {
+        NodeList all = suite.getElementsByTagName("testcase");
+        return (Element) all.item(all.getLength() - 1);
+    }
+
+    /** The attributes of the test suite agree with its elements. */
+    private static void assertCounts(Element suite, int tests, int failures, int errors) {
+        assertEquals("testcase", tests, suite.getElementsByTagName("testcase").getLength());
+        assertEquals("failure", failures, suite.getElementsByTagName("failure").getLength());
+        assertEquals("error", errors, suite.getElementsByTagName("error").getLength());
+        assertEquals("tests", String.valueOf(tests), suite.getAttribute("tests"));
+        assertEquals("failures", String.valueOf(failures), suite.getAttribute("failures"));
+        assertEquals("errors", String.valueOf(errors), suite.getAttribute("errors"));
+    }
 }

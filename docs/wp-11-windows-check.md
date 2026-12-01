@@ -5,7 +5,7 @@ You start a run from the web UI, watch it on the second screen, stop it, and sta
 Then you write the test report `docs/wp-11-windows-report.md`.
 
 WP-11 is code complete: the three jobs of the Windows workflow pass (run 46612996721). WP-11 is complete only after this check passes.
-The branch `wp-11-run-from-ui` is pushed (PR #37).
+WP-11 is merged to `master` (PR #37). The branch `wp-11-run-from-ui` does not exist any more.
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`, section 9).
 Not tested before this check: the web UI in a browser on Windows, a product application, Ctrl+C in a terminal with a run in progress.
 
@@ -50,15 +50,14 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
 
 ## Procedure
 
-1. In window A, set the variables, go to your clone, and get the branch of WP-11. Change `$Repo` to the folder of your clone.
-   If the branch is merged, use `master`:
+1. In window A, set the variables, go to your clone, and get `master`. Change `$Repo` to the folder of your clone.
    ```powershell
    $Repo = 'D:\dev\s.smoker'
    $Session = 'C:\smoke\wp11\session'
    $Home11 = "$Repo\local\wp11-home"
    Set-Location $Repo
    git fetch origin
-   git checkout wp-11-run-from-ui
+   git checkout master
    git pull
    git log --oneline -3
    ```
