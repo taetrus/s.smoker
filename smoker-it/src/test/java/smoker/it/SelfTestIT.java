@@ -151,6 +151,30 @@ public class SelfTestIT {
         for (String id : Arrays.asList("s003", "s004", "s006")) assertStepRan(r3, id);
         assertJUnitXmlIsValid(dir.resolve("run3/junit.xml"));
 
+        // R-58: with stopOnFail no step runs after s002, and approve keeps the goldens of the steps that did not run.
+        Path guarded = dir.resolve("greet-guarded.json");
+        Files.copy(regressed, guarded);
+        Files.copy(golden, ScenarioFiles.goldenPath(guarded));
+        Cli stop = runWithOptions(null, new String[] {"--stopOnFail", "true"}, guarded, dir.resolve("run-stop"), log);
+        assertEquals(stop.output, 1, stop.exit);
+        RunResult rs = result(dir.resolve("run-stop/greet-guarded"));
+        assertEquals(stop.output, RunResult.Status.FAIL, rs.status);
+        assertStepStatus(rs, "s002", RunResult.Status.FAIL);
+        assertEquals("startup, s001, s002", 3, rs.steps.size());
+        String warning = "stopOnFail: stopped at s002, 3 step(s) did not run";
+        assertTrue(rs.warnings.toString(), rs.warnings.contains(warning));
+        assertTrue(stop.output, stop.output.contains("warning: " + warning));
+        assertTrue(read(dir.resolve("run-stop/report.html")).contains(warning));
+        assertTrue(read(dir.resolve("run-stop/job-result.json")).contains(warning));
+        assertJUnitXmlIsValid(dir.resolve("run-stop/junit.xml"));
+        Cli approveStop = cli("approve", "--run", dir.resolve("run-stop/greet-guarded").toString(), "--scenario", guarded.toString());
+        assertEquals(approveStop.output, 0, approveStop.exit);
+        LinkedHashMap<String, Snapshot> kept = ScenarioFiles.readGolden(guarded);
+        assertEquals(keys(before), keys(kept));
+        for (String id : Arrays.asList("s003", "s004", "s006")) {
+            assertEquals("golden of " + id, Json.toString(before.get(id)), Json.toString(kept.get(id)));
+        }
+
         // approve --steps s002: only the golden of s002 changes.
         Cli approve3 = cli("approve", "--run", dir.resolve("run3/greet-regressed").toString(),
                 "--scenario", regressed.toString(), "--steps", "s002");

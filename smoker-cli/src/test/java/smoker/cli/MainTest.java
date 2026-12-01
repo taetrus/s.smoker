@@ -209,6 +209,20 @@ public class MainTest {
     }
 
     @Test
+    public void stopOnFailOption() throws Exception {
+        List<Path> scenarios = Arrays.asList(tmp.getRoot().toPath());
+        assertEquals("true", Main.agentConfig(options("stopOnFail", "true"), scenarios, null).get("stopOnFail"));
+        assertFalse(Main.agentConfig(options(), scenarios, null).containsKey("stopOnFail"));
+        // An option without a value has the value true.
+        assertEquals("true", Main.agentConfig(Main.parse(new String[] {"--stopOnFail"}), scenarios, null).get("stopOnFail"));
+        String agent = tmp.getRoot().toPath().resolve("none.jar").toString();
+        assertEquals(2, Main.run(options("agent", agent, "app", "x", "scenarios", "s", "stopOnFail", "yes")));
+        assertTrue(err(), err().contains("run: stopOnFail: 'yes' is not true or false"));
+        assertEquals(2, Main.run(options("agent", agent, "suite", "s.json", "stopOnFail", "true")));
+        assertTrue(err(), err().contains("stopOnFail"));
+    }
+
+    @Test
     public void wrongWindowSizeGives2() throws Exception {
         String agent = tmp.getRoot().toPath().resolve("none.jar").toString();
         assertEquals(2, Main.run(options("agent", agent, "app", "x", "scenarios", "s", "windowSize", "big")));

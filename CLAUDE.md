@@ -135,9 +135,13 @@ after every change to `smoker-agent` or `smoker-core`.
   Windows check on `p2.product` (2026-12-01, JRE 8, real clicks of the owner): 8 steps as expected (`SELECT` for each pick, `SET_TEXT` on the combo box, no step for the arrow, `CLOSE_WINDOW` for the X of `Settings`).
   Two replays: the picks and the close replay as recorded. Five steps FAIL, all on the model combo box: its filter uses a `KeyListener`, and the replay sets the text without keys. Known limit, not corrected.
   Not tested: a pick with the keyboard (gives no `SELECT`).
-- F-34 (the replay acted behind a modal dialog) is corrected: `ModalGuard` gives ERROR. Six of the 12 tests in `ModalGuardTest` fail on the old code.
+- F-34 (the replay acted behind a modal dialog) is corrected (PR #41, merged 2026-12-01, commit 5a04e58): `ModalGuard` gives ERROR. Six of the 12 tests in `ModalGuardTest` fail on the old code.
   `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 456 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
-  Not tested: `p2.product`. Open: a `FAIL` step does not stop the scenario (proposal `stopOnFail`, not designed).
+  Not tested: `p2.product`. `stopOnFail` (R-58) came after it, see below.
+- R-58 (`stopOnFail`, design `docs/superpowers/specs/2026-12-01-stop-on-fail-design.md`) is on the branch `stop-on-fail`. An agent key, off by default.
+  `SelfTestIT` checks it in the greet test (`run-stop`): 3 steps, FAIL, the warning in the console, `report.html` and `job-result.json`, kept goldens after `approve`.
+  `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 463 (7 skipped), `smoker-cli` 597 (3 skipped), `smoker-ui` 332, IT 23.
+  Not tested: `p2.product`, a suite or a session with the key (only the reading of the suite file is tested).
 - F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected (PR #38).
   Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
 - Not tested: Linux, Ctrl+C on `ui` during a run in a terminal on macOS and Linux, the pages in a visible browser on Windows beyond the opening page, a browser other than Chromium, a screen reader, a product with the simulator.

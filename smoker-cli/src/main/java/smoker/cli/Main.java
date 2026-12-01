@@ -344,13 +344,14 @@ public final class Main {
     }
 
     /**
-     * The error text for a wrong {@code --locale} or {@code --windowSize}, else null (WP-07, R-34). The CLI does not
+     * The error text for a wrong {@code --locale}, {@code --windowSize} or {@code --stopOnFail}, else null (WP-07, R-34). The CLI does not
      * check {@code timeZone} and {@code lookAndFeel}: the JRE of the application can know other IDs and classes.
      */
     static String checkConditions(Map<String, String> o, String command) {
         try {
             if (o.containsKey("locale")) ConditionValues.locale(o.get("locale"));
             if (o.containsKey("windowSize")) ConditionValues.windowSize(o.get("windowSize"));
+            if (o.containsKey("stopOnFail")) ConditionValues.flag("stopOnFail", o.get("stopOnFail"));
             return null;
         } catch (IllegalArgumentException e) {
             return command + ": " + e.getMessage();
@@ -383,7 +384,7 @@ public final class Main {
             for (int i = 0; i < files.length; i++) c.put("log." + (i + 1), files[i].trim());
         }
         for (String k : new String[] {"screenshots", "failRegex", "allowRegex", "logPattern", "failLevel", "logCharset",
-                "stopTimeoutMs", "label", "locale", "timeZone", "lookAndFeel", "windowSize"}) {
+                "stopTimeoutMs", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize"}) {
             if (o.containsKey(k)) c.put(k, o.get(k));
         }
         return c;
@@ -770,7 +771,7 @@ public final class Main {
     static void usage(int code) {
         System.err.println("usage:\n"
                 + "  run     --agent smoker-agent.jar --app \"<cmd>\" --scenarios <dir|file> --out <dir> [--log <file>] [--screenshots off] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>]\n"
+                + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>] [--stopOnFail true|false]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"

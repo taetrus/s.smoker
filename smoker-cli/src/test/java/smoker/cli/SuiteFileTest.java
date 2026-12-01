@@ -203,6 +203,10 @@ public class SuiteFileTest {
         refused(suite(head + "{'edtHangMs': '1.5'}}"), "agentConfig.edtHangMs");
         refused(suite(head + "{'screenshots': false}}"), "agentConfig.screenshots");
         refused(suite(head + "{'screenshots': 'maybe'}}"), "agentConfig.screenshots");
+        refused(suite(head + "{'stopOnFail': 'true'}}"), "suite: 'agentConfig.stopOnFail' must be true or false");
+        refused(suite(head + "{'stopOnFail': 1}}"), "suite: 'agentConfig.stopOnFail' must be true or false");
+        assertEquals("true", SuiteFile.read(suite(head + "{'stopOnFail': true}}")).agentConfig.get("stopOnFail"));
+        assertEquals("false", SuiteFile.read(suite(head + "{'stopOnFail': false}}")).agentConfig.get("stopOnFail"));
         assertEquals("off", SuiteFile.read(suite(head + "{'screenshots': 'off', 'stopTimeoutMs': 0}}"))
                 .agentConfig.get("screenshots"));
     }

@@ -154,7 +154,7 @@ The CLI deletes an old `run-result.json` before it starts the application. After
 - There is no file: ERROR `no run-result.json produced; app exit code <n>`, or HANG after a kill.
 
 `run` passes `--log`, `--screenshots`, `--failRegex`, `--allowRegex`, `--logPattern`, `--failLevel`, `--logCharset`,
-`--stopTimeoutMs`, `--label`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize` to the agent. `record` passes
+`--stopTimeoutMs`, `--stopOnFail`, `--label`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize` to the agent. `record` passes
 `--log`, `--logPattern`, `--failLevel`, `--logCharset`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize`.
 `--log a.log,b.log` becomes `log.1` and `log.2`.
 `run` writes the agent configuration file `<out>/agent-<k>.cfg` for scenario *k*. `record` writes a temporary file.
@@ -199,13 +199,14 @@ Format rules:
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see "Stop of the application") | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see "Suite file") | — |
 | `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see "Stop of a session run"). Tested in the unit tests, and on macOS in a `run --session` with the demo application | — |
+| `stopOnFail` | `true`: no step of a scenario runs after a `FAIL` step (see "A replay acts on the application") | false |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see "Matrix report") | — |
 | `locale` | default locale of the application: a language tag, `en-US` or `en_US` (see "Stable conditions") | the locale of the PC |
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |
 | `lookAndFeel` | look and feel: a class name, `system` or `crossplatform` | the default of the JRE |
 | `windowSize` | size of the main window in pixels: `<width>x<height>`, `1280x800` | the size that the application sets |
 
-An unknown `failLevel`, an unknown `logCharset`, an unsupported part of `logPattern`, a wrong value of `locale`,
+An unknown `failLevel`, an unknown `logCharset`, an unsupported part of `logPattern`, a wrong value of `stopOnFail`, `locale`,
 `timeZone`, `lookAndFeel` or `windowSize`, or a wrong key stops the application at start with exit code 2.
 System.err then has one line `[smoker] fatal: <message>`. `run` then gives ERROR for the scenario.
 
@@ -628,7 +629,7 @@ before the scenarios, a reset between them, a clean-up after them. The demo has 
 |---|---|---|
 | `app` | command line of the application, as `--app`, with the token `{agent}` | required |
 | `workDir` | working directory of the application and of all commands | the current directory of the CLI (for a run from the UI, the current directory of the `ui` command: the child process inherits it) |
-| `agentConfig` | agent keys: `log` (a string or an array of strings), `logPattern`, `failLevel`, `failRegex`, `allowRegex`, `logCharset`, `screenshots`, `edtHangMs`, `stopTimeoutMs`, `locale`, `timeZone`, `lookAndFeel`, `windowSize` | none |
+| `agentConfig` | agent keys: `log` (a string or an array of strings), `logPattern`, `failLevel`, `failRegex`, `allowRegex`, `logCharset`, `screenshots`, `edtHangMs`, `stopTimeoutMs`, `stopOnFail`, `locale`, `timeZone`, `lookAndFeel`, `windowSize` | none |
 | `before` | commands that run before the first application start, in sequence | none |
 | `reset` | commands that run between two scenarios and before each later application start | none |
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot | none |
@@ -652,7 +653,7 @@ Rules:
   The CLI resolves the first word of a command against `workDir` only when it is a regular file. Write the file
   extension: `sim\stop-sim.bat`, not `sim\stop-sim`.
 - `app` and each `command` must not be empty and must not contain a line break. `stopTimeoutMs` and `edtHangMs` are
-  whole numbers, 0 or more. `screenshots` is `"evidence"` or `"off"`. `locale` is a language tag and
+  whole numbers, 0 or more. `screenshots` is `"evidence"` or `"off"`. `stopOnFail` is `true` or `false`, without quotes. `locale` is a language tag and
   `windowSize` is `<width>x<height>` (see "Stable conditions"); a wrong value gives `suite: <message>`.
 - The names of the scenarios are compared without regard to case: `Login.json` and `login.json` are the same name.
 - The file names of the scenarios, without the extension, must be different. Each name is the name of a result folder.
@@ -1252,7 +1253,7 @@ The Maven example and the pipeline example are not tested.
 
 `PASS` · `FAIL` (snapshot diff or log hit) · `HANG` (EDT blocked / action timed out, thread dump attached) ·
 `ERROR` (component not found, exception thrown by the action, window blocked by a modal dialog) · `NO_GOLDEN` (nothing to compare yet).
-The player continues after a `FAIL` step and stops after a `HANG` or `ERROR` step. The scenario status is the
+The player continues after a `FAIL` step (not with `stopOnFail`) and stops after a `HANG` or `ERROR` step. The scenario status is the
 worst step status: `ERROR` > `HANG` > `FAIL` > `NO_GOLDEN` > `PASS`. One `approve` then covers all steps of the run.
 The next scenario starts a fresh JVM.
 
@@ -1261,8 +1262,19 @@ The next scenario starts a fresh JVM.
 - A step on a window that a modal dialog blocks gives `ERROR` with `blocked by the dialog "<title>"` (F-34). The action does
   not run, and the scenario stops. `WAIT` and `WAIT_FOR` do not check this. When two modal dialogs have the same owner and
   none is active, the tool does not know which one is in front. Then it allows the step.
-- **After a `FAIL` step, the player runs the steps that remain.** It can thus press `Save` or `Send` in a wrong state.
+- **After a `FAIL` step, the player runs the steps that remain**, unless `stopOnFail` is set. It can thus press `Save` or `Send` in a wrong state.
   A step without a golden never gives a `FAIL` for a difference, so a first run has no such check at all.
+- `stopOnFail` ends the scenario after a `FAIL` step (R-58). Set `"stopOnFail": true` in `agentConfig` of the suite, or use
+  `run --stopOnFail true`. The option without a value also means `true`. The scenario status stays `FAIL`, and the result has the
+  warning `stopOnFail: stopped at s002, 3 step(s) did not run`. `NO_GOLDEN` does not stop a scenario.
+- `stopOnFail` also stops at a harmless difference. Make the scenario stable first: use `ignore` for parts that always change
+  and `WAIT_FOR` for parts that come late. Set the key when the scenario gives `PASS` two times or more with no change of the application.
+- `stopOnFail` is not an undo: the actions up to the `FAIL` step ran. The step before a `WAIT_FOR` has no snapshot, so only a
+  log hit stops there.
+- With `stopOnFail`, `approve` takes the steps that ran and keeps the goldens of the others. After a wanted change of the
+  application, each run stops at the next changed step.
+- A suite runs a scenario again in a new JVM when it failed in a shared JVM (see "Suite file"). The steps before the `FAIL` step
+  then act two times, also with `stopOnFail`.
 - For an application that saves settings or controls hardware, use a simulator, or save and restore the settings with
   the `before`, `reset` and `after` commands of the suite. Do not put a step such as `Save` or `Send` into a first recording.
 

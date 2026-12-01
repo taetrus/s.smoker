@@ -40,4 +40,11 @@ public final class ConditionValues {
         }
         throw new IllegalArgumentException("windowSize: '" + value + "' is not <width>x<height> (example: 1280x800)");
     }
+
+    /** A value that is {@code true} or {@code false}. A typing error must not switch a protection off. */
+    public static boolean flag(String key, String value) {
+        if ("true".equals(value)) return true;
+        if ("false".equals(value)) return false;
+        throw new IllegalArgumentException(key + ": '" + value + "' is not true or false");
+    }
 }

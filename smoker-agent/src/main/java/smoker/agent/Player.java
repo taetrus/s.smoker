@@ -119,9 +119,13 @@ final class Player {
                 RunResult.StepResult sr = runStep(scenario.steps.get(i), !skipsSnapshot(scenario, i), scenario.steps.get(i).id, scenario);
                 if (stopped) break; // a WAIT_FOR that the stop ended is no step: it did not pass and did not fail
                 addStep(sr);
-                // Continue after FAIL, so that one approve covers all steps (F-21).
+                // Continue after FAIL, so that one approve covers all steps (F-21). The key stopOnFail changes that.
                 // After HANG or ERROR the state of the UI is not known: stop (R-35).
                 if (sr.status == RunResult.Status.HANG || sr.status == RunResult.Status.ERROR) break;
+                if (cfg.stopOnFail && sr.status == RunResult.Status.FAIL) { // R-58
+                    warnStopOnFail(sr.stepId, scenario.steps.size() - i - 1);
+                    break;
+                }
             }
         } catch (Throwable t) {
             failure = t;
@@ -170,6 +174,20 @@ final class Player {
         } finally {
             resultLock.unlock();
         }
+    }
+
+    /** The steps after the FAIL step did not run (R-58). Ignored after the hook took the result. */
+    private void warnStopOnFail(String stepId, int left) {
+        if (left == 0) return;
+        String w = "stopOnFail: stopped at " + stepId + ", " + left + " step(s) did not run";
+        resultLock.lock();
+        try {
+            if (exiting) return;
+            result.warnings.add(w);
+        } finally {
+            resultLock.unlock();
+        }
+        SmokerAgent.log("warning: " + w);
     }
 
     /** Writes the result with the closed steps and {@code currentStep}, before startup and each action (F-22). */
