@@ -50,7 +50,8 @@ Open: one `mvn clean` failed once on macOS with `Failed to delete .../smoker-ui/
 npm prints a warning about the install script of `fsevents`; the plugin shows it as `[ERROR]`, and the build still passes.
 For UI work: `cd smoker-ui/src/main/frontend && npm run dev` starts the Vite dev server.
 It proxies `/api` to `http://127.0.0.1:8765` (start `ui --port 8765` first). The proxy sets the `Host` and `Origin` headers of the target,
-because the server refuses the headers of the dev server (see "Protection").
+because the server refuses the headers of the dev server (see "Protection"). The proxy passes the token header through:
+open the dev page with `?token=<token>` (not tested).
 Tested before the token (macOS, WP-10; not repeated with the token): with the Vite dev server on port 5199 and the jar on port 8765, `curl` got 200 for a `GET`, 201 for a session `POST` and 200 for a `PUT`
 through the proxy, each with the browser `Origin` `http://localhost:5199`. The same `PUT` sent to the jar directly got 403.
 
@@ -405,7 +406,12 @@ Protection (the server reads and writes files, and starts no process; a later wo
 6. A request to `/api` or below `/api/` needs the start token (WP-11, R-57). The token is the header `X-Smoker-Token`.
    A `GET` request can send it as the query parameter `token` instead. A request without the right token gets status 401 with `{"error": "ui: token needed"}`.
    Rules 1 and 2 come first: a wrong `Host` gives 403, not 401. The static files need no token.
-   The pages of the UI do not send the token yet (WP-11 Task 2), so the API gives 401 to them.
+   The page reads `token` from its address, keeps it in `localStorage` (key `smoker.token`; in memory when the browser gives no storage),
+   removes it from the address, and sends the header on each `fetch` request. The screenshot and the `names.patch` download are loaded by the browser:
+   their addresses have `?token=`. After a new start of `ui` the stored token is wrong: the API gives 401 and the page says
+   `This page needs the link of the server`. Open the new link of the terminal to replace the stored token.
+   Tested (macOS, Chromium via Playwright, 2026-12-01): the link with the token opens Home, the address has no `token` after the load,
+   and an empty `localStorage` gives the token state. Not tested in a browser: the screenshot address, the `names.patch` link, a browser without storage (Vitest only), the dev server with a token.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).

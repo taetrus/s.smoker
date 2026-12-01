@@ -9,6 +9,7 @@ import { TopBar } from '../components/TopBar.tsx'
 import { firstLine, nameOf } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { paths } from '../lib/paths.ts'
+import { withToken } from '../lib/token.ts'
 import type { RunStep } from '../types.ts'
 import { useRun, useRunCrumbs, useRunId } from './RunRoute.tsx'
 import { useSession } from './SessionLayout.tsx'
@@ -48,8 +49,8 @@ function Screenshot({ step }: { step: RunStep }) {
   if (!step.screenshot) return <p className="hint">This step has no screenshot.</p>
   if (failed) return <p className="hint">The screenshot could not be loaded.</p>
   return (
-    <a className="shot" href={step.screenshot} target="_blank" rel="noreferrer">
-      <img src={step.screenshot} alt={`Screenshot of step ${step.id}`} onError={() => setFailed(true)} />
+    <a className="shot" href={withToken(step.screenshot)} target="_blank" rel="noreferrer">
+      <img src={withToken(step.screenshot)} alt={`Screenshot of step ${step.id}`} onError={() => setFailed(true)} />
     </a>
   )
 }

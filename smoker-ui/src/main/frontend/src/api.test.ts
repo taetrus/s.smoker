@@ -95,3 +95,34 @@ test('aNetworkFailureGivesAnApiFailureWithAPlainMessage', async () => {
   expect((failure as ApiFailure).status).toBe(0)
   expect((failure as ApiFailure).message).toBe('The server did not answer. Check that the ui command still runs.')
 })
+
+test('eachRequestSendsTheToken', async () => {
+  vi.resetModules()
+  localStorage.setItem('smoker.token', 'abc')
+  const fresh = await import('./api.ts')
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await fresh.getSession('s')
+  await fresh.createSession({ name: 'x' })
+  const headers = (i: number) => new Headers(fetchMock.mock.calls[i][1].headers)
+  expect(headers(0).get('X-Smoker-Token')).toBe('abc')
+  expect(headers(1).get('X-Smoker-Token')).toBe('abc')
+  expect(headers(1).get('Content-Type')).toBe('application/json')
+  localStorage.clear()
+})
+
+test('aRequestWithoutATokenSendsNoHeader', async () => {
+  vi.resetModules()
+  localStorage.clear()
+  const fresh = await import('./api.ts')
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await fresh.getSession('s')
+  expect(new Headers(fetchMock.mock.calls[0][1].headers).has('X-Smoker-Token')).toBe(false)
+})
+
+test('theNamesPatchAddressHasTheToken', async () => {
+  vi.resetModules()
+  localStorage.setItem('smoker.token', 'abc')
+  const fresh = await import('./api.ts')
+  expect(fresh.namesPatchUrl('s')).toBe('/api/v1/sessions/s/names/patch?token=abc')
+  localStorage.clear()
+})

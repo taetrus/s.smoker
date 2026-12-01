@@ -144,6 +144,19 @@ test('screenshotIsAnImageInALink', async () => {
   expect(image.closest('a')).toHaveAttribute('href', '/api/v1/sessions/s/files/a%20b.png')
 })
 
+test('theScreenshotAddressHasTheToken', async () => {
+  localStorage.setItem('smoker.token', 'abc')
+  try {
+    step({ screenshot: '/api/v1/sessions/s/files/a.png', differences: [changed] })
+    await userEvent.click(await screen.findByRole('tab', { name: 'Screenshot' }))
+    const image = screen.getByRole('img', { name: 'Screenshot of step s004' })
+    expect(image).toHaveAttribute('src', '/api/v1/sessions/s/files/a.png?token=abc')
+    expect(image.closest('a')).toHaveAttribute('href', '/api/v1/sessions/s/files/a.png?token=abc')
+  } finally {
+    localStorage.clear()
+  }
+})
+
 test('aFailedImageSaysSo', async () => {
   step({ screenshot: '/x.png', differences: [changed] })
   await userEvent.click(await screen.findByRole('tab', { name: 'Screenshot' }))
