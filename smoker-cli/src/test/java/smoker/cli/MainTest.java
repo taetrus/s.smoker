@@ -793,12 +793,13 @@ public class MainTest {
         Path folder = tmp.newFolder("rf1").toPath();
         Files.write(folder.resolve(SessionRuns.LOCK), new byte[0]);
         Files.write(folder.resolve("other.txt"), new byte[0]);
-        Main.removeIfOnlyLock(folder);
+        assertTrue(Main.removeIfOnlyLock(folder));
         assertTrue(Files.exists(folder.resolve(SessionRuns.LOCK)));
         assertTrue(Files.exists(folder.resolve("other.txt")));
         Files.delete(folder.resolve("other.txt"));
-        Main.removeIfOnlyLock(folder);
+        assertTrue(Main.removeIfOnlyLock(folder));
         assertFalse(Files.exists(folder));
+        assertTrue("a missing folder is finished", Main.removeIfOnlyLock(folder));
     }
 
     @Test
@@ -827,6 +828,151 @@ public class MainTest {
         } finally {
             p.destroyForcibly();
         }
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            assertEquals(0, l.count());
+        }
+    }
+
+    // ---- WP-11: fix round 2 (R-54) ---------------------------------------------------------------
+
+    private static String q(String text) {
+        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /** Puts a {@code before} command into the suite of a session made by {@link #validSession}. */
+    private static void beforeCommand(Path session, String command) throws Exception {
+        Files.write(session.resolve("suite.json"), ("{\"app\": \"java {agent} -version\","
+                + " \"before\": [{\"command\": " + q(command) + ", \"timeoutS\": 60}],"
+                + " \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void theLockIsHeldWhileOldRunsAreDeleted() throws Exception {
+        org.junit.Assume.assumeTrue(java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        final Path s = validSession("s-prune", "a");
+        beforeCommand(s, FakeCommand.line("exit", "1"));
+        Path sub = s.resolve("runs").resolve("20250101-000000").resolve("sub");
+        Files.createDirectories(sub);
+        Files.write(sub.resolve("f.txt"), new byte[0]);
+        org.junit.Assume.assumeTrue(sub.toFile().setWritable(false));
+        org.junit.Assume.assumeFalse("a user that ignores permissions", Files.isWritable(sub));
+        final java.util.List<String> answers = new java.util.ArrayList<String>();
+        PrintStream watching = new PrintStream(err, true, "UTF-8") {
+            @Override
+            public void println(String line) {
+                super.println(line);
+                if (line.startsWith("run: cannot delete")) {
+                    try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+                        for (Path p : l.collect(java.util.stream.Collectors.<Path>toList())) {
+                            if (!p.getFileName().toString().equals("20250101-000000")) answers.add(SessionRunsTest.answerOfAChild(p));
+                        }
+                    } catch (Exception e) {
+                        answers.add(e.toString());
+                    }
+                }
+            }
+        };
+        System.setErr(watching);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+        } finally {
+            sub.toFile().setWritable(true);
+        }
+        assertTrue(err(), err().contains("run: cannot delete"));
+        assertEquals(Arrays.asList("running=true"), answers);
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            for (Path p : l.collect(java.util.stream.Collectors.<Path>toList())) assertFalse(SessionRuns.isRunning(p));
+        }
+    }
+
+    /** Runs {@code Main.run} of a session in a thread, with a before command that waits; interrupts it; returns what the thread threw. */
+    private Throwable interruptedRun(Path session, String... extra) throws Exception {
+        final Path started = tmp.getRoot().toPath().resolve("started-" + session.getFileName());
+        final Path end = tmp.getRoot().toPath().resolve("end-" + session.getFileName());
+        beforeCommand(session, FakeCommand.line("waitfile", started.toString(), end.toString()));
+        String[] kv = new String[4 + extra.length];
+        kv[0] = "session";
+        kv[1] = session.toString();
+        kv[2] = "agent";
+        kv[3] = "a.jar";
+        System.arraycopy(extra, 0, kv, 4, extra.length);
+        final Map<String, String> o = options(kv);
+        final Throwable[] thrown = new Throwable[1];
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Main.run(o);
+                } catch (Throwable e) {
+                    thrown[0] = e;
+                }
+            }
+        });
+        t.start();
+        try {
+            for (int i = 0; i < 600 && !Files.exists(started); i++) Thread.sleep(50);
+            assertTrue("the before command started", Files.exists(started));
+            t.interrupt();
+            t.join(30000);
+            assertFalse("the run ended", t.isAlive());
+        } finally {
+            Files.write(end, new byte[0]);
+            if (t.isAlive()) t.interrupt();
+        }
+        return thrown[0];
+    }
+
+    @Test
+    public void anInterruptedRunReleasesTheLockAndKeepsOldRunsAndTheCallersFolder() throws Exception {
+        Path s = validSession("s-int1", "a");
+        Path old = s.resolve("runs").resolve("20250101-000000");
+        Files.createDirectories(old);
+        Path run = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(run);
+        Throwable t = interruptedRun(s, "run-id", "20260101-000001");
+        assertTrue(String.valueOf(t), t instanceof InterruptedException);
+        assertFalse(SessionRuns.isRunning(run));
+        assertEquals("running=false", SessionRunsTest.answerOfAChild(run));
+        SessionRuns.lock(run, 0).close();
+        assertTrue(Files.isDirectory(old));
+        assertTrue(Files.isDirectory(run));
+    }
+
+    @Test
+    public void anInterruptedRunKeepsAFolderWithMoreThanTheLockFile() throws Exception {
+        Path s = validSession("s-int2", "a");
+        Throwable t = interruptedRun(s);
+        assertTrue(String.valueOf(t), t instanceof InterruptedException);
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            java.util.List<Path> made = l.collect(java.util.stream.Collectors.<Path>toList());
+            assertEquals(1, made.size());
+            assertTrue(Files.exists(made.get(0).resolve(SessionRuns.LOCK)));
+            assertTrue("the log of the before command stays", Files.exists(made.get(0).resolve("before-1.log")));
+            assertFalse(SessionRuns.isRunning(made.get(0)));
+        }
+    }
+
+    @Test
+    public void oldRunsStayWhenTheRunLeavesNoResult() throws Exception {
+        Path s = validSession("s-nores", "a");
+        beforeCommand(s, FakeCommand.line("exit", "1"));
+        Path old = s.resolve("runs").resolve("20250101-000000");
+        Files.createDirectories(old);
+        Path run = s.resolve("runs").resolve("20260101-000001");
+        // a folder in place of the result file: the reports cannot be written
+        Files.createDirectories(run.resolve("job-result.json").resolve("x"));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001")));
+        assertTrue(err(), err().contains("cannot write the reports"));
+        assertTrue("the old run stays", Files.isDirectory(old));
+        assertTrue(Files.isDirectory(run));
+    }
+
+    @Test
+    public void theResetScenarioNameIsReservedToo() throws Exception {
+        Path s = validSession("s-reset", "a", "run.lock");
+        Files.write(s.resolve("suite.json"), ("{\"app\": \"java {agent} -version\", \"resetScenario\": \"scenarios/run.lock.json\","
+                + " \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar")));
+        assertTrue(err(), err().contains("run: the scenario name run.lock is reserved"));
         try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
             assertEquals(0, l.count());
         }

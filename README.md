@@ -313,7 +313,7 @@ An unknown field is an error. An error text starts with `session: `, and the exi
    It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
    The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
    The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
-   It does this while it holds the lock. On Windows an open file cannot be deleted, so there it deletes after the release (a short window; not tested).
+   It first tries this while it holds the lock. If that delete fails (on Windows it can fail while the file is open; not tested), it tries again after the release.
 4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
 5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
    This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
@@ -343,7 +343,10 @@ Tested (macOS): a full `run --session` with the demo application in `SelfTestIT`
 Tested (macOS, `SessionRunsTest`, `MainTest`): folders with foreign names stay and do not count; a broken suite file deletes no old run.
 Tested (macOS, `SessionRunsTest`, `MainTest`): the lock of a run is seen as running by the same JVM and by a child process; a second lock gives `in use`;
 a check in the same JVM does not release the lock (a test with a child process; it fails on code that opens the file in the same JVM); `prune` skips a run in progress;
-`--run-id` checks. Not tested: the lock on Windows (the Windows CI has not run it yet), and a lock on a network drive.
+`--run-id` checks.
+Tested (macOS, `MainTest`): the lock is held while `prune` runs (a child process sees it) and is free after the call; an interrupted run (`InterruptedException`) releases the lock,
+keeps old runs and keeps a folder that has more than the lock file; a run without `job-result.json` deletes no old run; the reset scenario name is reserved too.
+Not tested: the lock on Windows (the Windows CI has not run it yet), and a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
 ### Web UI

@@ -182,7 +182,7 @@ final class SessionRuns {
      * A folder that is not a link and not another special entry. A Windows junction is a directory and also {@code isOther}
      * (JDK 8 {@code WindowsFileAttributes}: {@code isOther} is true for a reparse point that is not a symbolic link).
      */
-    private static boolean isPlainDirectory(Path p) {
+    static boolean isPlainDirectory(Path p) {
         try {
             BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             return a.isDirectory() && !a.isOther();

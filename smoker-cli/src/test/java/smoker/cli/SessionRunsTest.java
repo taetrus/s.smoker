@@ -303,7 +303,7 @@ public class SessionRunsTest {
         return p.waitFor(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
-    private static String answerOfAChild(Path run) throws Exception {
+    static String answerOfAChild(Path run) throws Exception {
         Process c = child("check", run.toString());
         try {
             assertTrue("the check child ends", ends(c, 30000));

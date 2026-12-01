@@ -185,7 +185,7 @@ public final class Main {
         }
         Path folder = runs.resolve(id);
         boolean exists = Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-        if (exists && !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (exists && !SessionRuns.isPlainDirectory(folder)) {
             System.err.println("run: runs/" + id + " is not a folder");
             return 2;
         }
@@ -194,19 +194,20 @@ public final class Main {
             return 2;
         }
         boolean created = !exists;
-        Closeable lock;
-        try {
-            Files.createDirectories(folder);
-            lock = SessionRuns.lock(folder, 2000);
-        } catch (SessionRuns.InUse e) {
-            System.err.println("run: the run " + id + " is in use");
-            return 2;
-        } catch (IOException e) {
-            System.err.println("run: cannot make the run " + id + ": " + e);
-            return 2;
-        }
+        Closeable lock = null;
         int code = 2;
         try {
+            try {
+                Files.createDirectories(folder);
+                lock = SessionRuns.lock(folder, 2000);
+            } catch (SessionRuns.InUse e) {
+                created = false; // another run holds the folder: this call removes nothing
+                System.err.println("run: the run " + id + " is in use");
+                return 2;
+            } catch (IOException e) {
+                System.err.println("run: cannot make the run " + id + ": " + e);
+                return 2;
+            }
             // The holder of the lock can write its result and release it while this call waits.
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 System.err.println("run: the run " + id + " exists");
@@ -214,37 +215,43 @@ public final class Main {
             }
             suiteOptions.put("out", folder.toString());
             code = runSuite(suiteOptions);
-            // No result means that the run did not start (a broken suite file): old runs stay.
+            // No result means that the run did not start: old runs stay.
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
             }
         } finally {
+            boolean done = false;
             try {
-                // The file is deleted while this call still holds the lock, so no other process can lock a file that is deleted a moment later.
-                if (created) removeIfOnlyLock(folder);
+                // First try while this call holds the lock. This keeps the window short: a process that opened the file
+                // before the delete can still lock it after the release. On Windows the delete of the open file can fail
+                // (not tested); then the second try runs after the release.
+                if (created) done = removeIfOnlyLock(folder);
             } finally {
-                lock.close();
+                if (lock != null) lock.close();
             }
-            // On Windows an open file cannot be deleted: the delete in the first try fails and this one runs after the lock is released.
-            // A short window stays there, in which another process can lock the file.
-            if (created) removeIfOnlyLock(folder);
+            if (created && !done) removeIfOnlyLock(folder);
         }
         return code;
     }
 
     /**
-     * Deletes {@code run.lock} and the folder when the folder has no other entry and no result: the run did not start.
+     * Deletes {@code run.lock} and the folder when the folder has no other entry: the run did not start.
      * A folder with another entry stays whole.
+     *
+     * @return true when nothing is left to do (the folder is removed, missing, or has another entry); false after an I/O error
      */
-    static void removeIfOnlyLock(Path folder) {
+    static boolean removeIfOnlyLock(Path folder) {
         try (java.nio.file.DirectoryStream<Path> d = Files.newDirectoryStream(folder)) {
             for (Path p : d) {
-                if (!SessionRuns.LOCK.equals(p.getFileName().toString())) return;
+                if (!SessionRuns.LOCK.equals(p.getFileName().toString())) return true;
             }
             Files.deleteIfExists(folder.resolve(SessionRuns.LOCK));
             Files.deleteIfExists(folder);
+            return true;
+        } catch (java.nio.file.NoSuchFileException e) {
+            return true;
         } catch (IOException e) {
-            // The folder stays.
+            return false;
         }
     }
 

@@ -37,6 +37,10 @@ public final class FakeCommand {
         } else if ("sleeptouch".equals(op)) {
             Thread.sleep(Long.parseLong(args[1]));
             Files.write(new File(args[2]).toPath(), new ArrayList<String>());
+        } else if ("waitfile".equals(op)) {
+            // waitfile <started> <end>: makes <started>, then waits until the file <end> exists (30 s at most)
+            Files.write(new File(args[1]).toPath(), new ArrayList<String>());
+            for (int i = 0; i < 600 && !new File(args[2]).exists(); i++) Thread.sleep(50);
         } else if ("touch".equals(op)) {
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
         } else if ("results".equals(op)) {
