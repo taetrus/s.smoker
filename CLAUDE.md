@@ -99,7 +99,7 @@ It checks the WP-11 criterion (R-54 to R-57) with `uiStartsARunShowsItLiveAndSto
 `POST .../runs` gives 201 and the folder `runs/<id>/`; a second `POST` at once gives 409 `run: a run is in progress`.
 The stream gives a `state` with a scenario `running` and a `currentStep`, then `end`. The result has NO_GOLDEN for the three scenarios, `run.lock` is free and `job-progress.json` is gone.
 A second run gets `POST .../stop` while `wait` has one finished step: 202; the application output has `stop request; stopping the application`;
-`wait` has ERROR with `run stopped by the user` and the finished step `s001`; `xtail` did not run and has ERROR with `not run: the run was stopped`; `job-result.json` has `"stopped": true`; the `after` marker exists; `GET .../runs` gives `stopped`;
+`wait` has ERROR with `run stopped by the user` and the finished step `s001`; `junit.xml` shows the two errors of `wait` and `xtail` (F-30); `xtail` did not run and has ERROR with `not run: the run was stopped`; `job-result.json` has `"stopped": true`; the `after` marker exists; `GET .../runs` gives `stopped`;
 `GET .../scenarios` still gives NO_GOLDEN (the status of the run before) for each scenario.
 A third run from the command line (`run --session`) shows `running` in `GET .../runs`; its stream gives a `state` and `end`; its statuses equal those of the first run.
 The demo application holds an exclusive lock on `app.lock` while its JVM lives (`-Ddemo.holdLock`). The test sees with `tryLock` that it is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each run.
@@ -129,7 +129,8 @@ after every change to `smoker-agent` or `smoker-core`.
   Open P3: the Overview shows two links `Open run` while a run is in progress (the card and the section). A stopped run shows the status `Error` on the scenario rows and `Stopped` in the title (the design says so).
   Not done: keyboard use of the live page beyond the unit tests, a screen reader, a touch test, a saved audit report.
 - Known and accepted: the live page counts the steps of the scenario; the finished run counts also the startup entry (3 steps after 2 steps live). A scenario that did not run shows its key in the result.
-- Open: F-30 (`junit.xml` shows the error of a scenario only when the scenario has no steps; from before WP-11).
+- F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected on the branch `fix-f30-junit-scenario-error`.
+  Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
 - Not tested: the web UI in a browser on Windows, Linux, Ctrl+C on `ui` during a run on a terminal, a browser other than Chromium, a screen reader, `p2.product`.
 
 ## State on 2026-11-30 (WP-10)

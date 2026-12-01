@@ -11,7 +11,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
-/** JUnit XML for GitLab's test-report widget (R-40). One testsuite per scenario, one testcase per step. */
+/**
+ * JUnit XML for GitLab's test-report widget (R-40). One testsuite per scenario, one testcase per step, and one for the error of the
+ * scenario when no step shows it (F-30).
+ */
 public final class JUnitXmlWriter {
 
     private JUnitXmlWriter() {}
@@ -27,14 +30,13 @@ public final class JUnitXmlWriter {
                     if (s.status == RunResult.Status.FAIL || s.status == RunResult.Status.HANG) failures++;
                     else if (s.status == RunResult.Status.ERROR) errors++;
                 }
-                if (r.status == RunResult.Status.ERROR && r.steps.isEmpty()) errors++;
+                boolean own = scenarioTestCase(r);
+                boolean ownError = r.status != RunResult.Status.HANG && r.status != RunResult.Status.FAIL;
+                if (own && ownError) errors++;
+                else if (own) failures++;
                 w.write(String.format(Locale.ROOT, "  <testsuite name=\"%s\" tests=\"%d\" failures=\"%d\" errors=\"%d\" time=\"%.3f\">\n",
-                        esc(r.scenarioName), Math.max(r.steps.size(), 1), failures, errors,
+                        esc(r.scenarioName), r.steps.size() + (own ? 1 : 0), failures, errors,
                         (r.finishedAt - r.startedAt) / 1000.0));
-                if (r.steps.isEmpty()) {
-                    w.write("    <testcase name=\"startup\" classname=\"" + esc(r.scenarioName) + "\">\n");
-                    w.write("      <error message=\"" + esc(r.error) + "\"/>\n    </testcase>\n");
-                }
                 for (RunResult.StepResult s : r.steps) {
                     w.write(String.format(Locale.ROOT, "    <testcase name=\"%s\" classname=\"%s\" time=\"%.3f\">\n",
                             esc(s.stepId + " " + s.stepName), esc(r.scenarioName), s.durationMs / 1000.0));
@@ -59,6 +61,13 @@ public final class JUnitXmlWriter {
                     }
                     w.write("    </testcase>\n");
                 }
+                if (own) {
+                    String text = r.error != null ? r.error : String.valueOf(r.status);
+                    w.write("    <testcase name=\"" + (r.steps.isEmpty() ? "startup" : "scenario") + "\" classname=\"" + esc(r.scenarioName) + "\">\n");
+                    if (ownError) w.write("      <error message=\"" + esc(firstLine(text)) + "\">" + esc(text) + "</error>\n");
+                    else w.write("      <failure message=\"" + esc(r.status + ": " + firstLine(text)) + "\">" + esc(text) + "</failure>\n");
+                    w.write("    </testcase>\n");
+                }
                 if (r.note != null) w.write("    <system-out>" + esc(r.note) + "</system-out>\n");
                 w.write("  </testsuite>\n");
             }
@@ -68,8 +77,27 @@ public final class JUnitXmlWriter {
         }
     }
 
-    private static String firstLine(StringBuilder sb) {
-        String s = sb.toString().trim();
+    /**
+     * True when the steps do not show why the scenario did not pass: no step, an error of the scenario that no bad step has
+     * (the CLI can add the exit code to the error of the step), or a bad status without a bad step.
+     */
+    private static boolean scenarioTestCase(RunResult r) {
+        if (r.steps.isEmpty()) return true;
+        boolean badStep = false;
+        for (RunResult.StepResult s : r.steps) {
+            if (!bad(s.status)) continue;
+            badStep = true;
+            if (r.error != null && s.error != null && !s.error.isEmpty() && r.error.startsWith(s.error)) return false;
+        }
+        return r.error != null || bad(r.status) && !badStep;
+    }
+
+    private static boolean bad(RunResult.Status s) {
+        return s == RunResult.Status.FAIL || s == RunResult.Status.HANG || s == RunResult.Status.ERROR;
+    }
+
+    private static String firstLine(CharSequence text) {
+        String s = text.toString().trim();
         int i = s.indexOf('\n');
         return i < 0 ? s : s.substring(0, i);
     }

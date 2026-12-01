@@ -1065,6 +1065,10 @@ public class SelfTestIT {
             assertEquals(tailEntry.toString(), "ERROR", tailEntry.get("status").getAsString());
             assertEquals(tailEntry.toString(), "not run: the run was stopped", tailEntry.get("error").getAsString());
             assertTrue(tailEntry.toString(), tailEntry.get("stopped").getAsBoolean());
+            // F-30: junit.xml shows the error of a scenario that has finished steps.
+            assertJUnitXmlIsValid(folder2.resolve("junit.xml"));
+            String junit2 = read(folder2.resolve("junit.xml"));
+            assertEquals(junit2, 2, junit2.split("<error message=\"run stopped by the user\"|<error message=\"not run: the run was stopped\"", -1).length - 1);
             JsonObject summary2 = runEntry(listRuns(port[0], tokenHeader), run2);
             assertTrue(summary2.toString(), summary2.has("stopped") && summary2.get("stopped").getAsBoolean());
             assertFalse(summary2.toString(), summary2.has("running"));

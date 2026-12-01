@@ -368,7 +368,7 @@ When the file exists:
 A run that was not stopped has no such field. A request that comes when no scenario is left changes nothing.
 The exit code of a stopped run is 1, or 2 when a command failed.
 The last status of a scenario and the history of a step in the UI do not count an entry with `"stopped": true`.
-`junit.xml` shows the error of a scenario that has no steps. It does not show the error of a stopped scenario that has finished steps, as for each other error of a scenario.
+`junit.xml` shows the error of a stopped scenario: in the step that has it, else in the test case `scenario` (with steps) or `startup` (without steps). This is so for each error of a scenario (F-30).
 
 Tested (macOS): `SuiteRunnerTest`, `SuitePlanTest` and `MainTest` with a child process in place of the application (all rows, the limits, the exit codes, the progress file);
 `SessionDataTest` and `SessionDataRunsTest`; and by hand `run --session` with the demo application and the agent: a stop in a `WAIT_FOR` step and a stop during the application start
