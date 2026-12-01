@@ -192,8 +192,9 @@ child finishes the run.
 The stop is gentle: the agent closes the application after the step in work (section 6.1). The page shows the run as
 in progress until the application ended, the `after` commands ran and the reports are written.
 
-When the user ends `ui` with Ctrl+C, the terminal sends the signal to the child too. The run then ends as `run` ends
-after Ctrl+C today: the application stops and the `after` commands run (`README.md`, suite sequence, item 6). From the
+On Windows, Ctrl+C on `ui` ends `ui` only: the child has its own console, and the run goes on and ends normally with its
+reports (tested on `p2.product`, F-31; accepted by the owner on 2026-12-01). On macOS and Linux (not tested), the terminal
+sends the signal to the child too. The run then ends as `run` ends after Ctrl+C today: the application stops and the `after` commands run (`README.md`, suite sequence, item 6). From the
 code, the CLI then writes no report, so the run shows `No result` with the CLI output (section 6.5). The server adds
 no stop of its own. When only the server process ends, the run goes on. To get the reports, click `Stop run` first.
 
@@ -382,7 +383,8 @@ report `docs/wp-11-windows-report.md`).
 6. A stop is a file (`stop-request`). It works for a run of each process.
 7. A stopped run is a finished run with reports: ERROR in the files for the scenario in work and for the scenarios
    after it. The pages show the run as `Stopped`, and these scenarios keep their last status of the run before.
-8. Ctrl+C on `ui` ends the run as Ctrl+C on `run` does today: no report, the run shows `No result`. The server adds no
+8. On Windows, Ctrl+C on `ui` ends `ui` only, and the run goes on (changed on 2026-12-01, F-31). On macOS and Linux (not
+   tested), it ends the run as Ctrl+C on `run` does today: no report, the run shows `No result`. The server adds no
    stop of its own. An end of the server process alone does not stop the run.
 9. The stream always sends the full state. One thread serves all streams. The limit is 16.
 10. `Stop run` asks in place before it stops.
@@ -408,7 +410,7 @@ report `docs/wp-11-windows-report.md`).
 - The JDK `HttpServer` lets another thread write to an exchange after the handler returned. From the documentation of
   `HttpExchange`, not tested. If not, the stream needs its own threads.
 - A shared `tryLock` of a reader against the exclusive lock of the CLI on Windows and on macOS. Not tested.
-- Ctrl+C in the terminal of `ui` also reaches the child CLI (Windows, macOS, Linux), and the child then writes no
+- Ctrl+C in the terminal of `ui` also reaches the child CLI (macOS, Linux; on Windows it does not, F-31), and the child then writes no
   report. From the code (`SuiteRunner.run` and its shutdown hook), not tested.
 - `java.class.path` as the class path of the child when `ui` runs from `java -jar`. Not tested.
 - `EventSource` with a token in the address through the Vite dev proxy. Not tested.
