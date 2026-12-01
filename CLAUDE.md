@@ -137,11 +137,13 @@ after every change to `smoker-agent` or `smoker-core`.
   Not tested: a pick with the keyboard (gives no `SELECT`).
 - F-34 (the replay acted behind a modal dialog) is corrected (PR #41, merged 2026-12-01, commit 5a04e58): `ModalGuard` gives ERROR. Six of the 12 tests in `ModalGuardTest` fail on the old code.
   `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 456 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
-  Not tested: `p2.product`. `stopOnFail` (R-58) came after it, see below.
-- R-58 (`stopOnFail`, design `docs/superpowers/specs/2026-12-01-stop-on-fail-design.md`) is on the branch `stop-on-fail`. An agent key, off by default.
+  Windows check on `p2.product` (2026-12-01, commit 770b6ca, JRE 8, scripted): a click on the main window behind `Settings` gives ERROR `blocked by the dialog "Settings"`, and the next step does not run. The close and a new opening of `Settings` are allowed.
+- R-58 (`stopOnFail`, design `docs/superpowers/specs/2026-12-01-stop-on-fail-design.md`) is merged (PR #42, 2026-12-01, commit 770b6ca). An agent key, off by default.
   `SelfTestIT` checks it in the greet test (`run-stop`): 3 steps, FAIL, the warning in the console, `report.html` and `job-result.json`, kept goldens after `approve`.
   `mvn -B verify` and `-Plocale-tr` on macOS: `smoker-core` 136, `smoker-agent` 463 (7 skipped), `smoker-cli` 597 (3 skipped), `smoker-ui` 332, IT 23.
-  Not tested: `p2.product`, a suite or a session with the key (only the reading of the suite file is tested).
+  Windows check on `p2.product` (2026-12-01, commit 770b6ca, JRE 8, scripted): a wrong golden in s001 of four steps. Without the key four steps run; with the key one step, FAIL, and the warning with 3 steps.
+  The same in a suite (2 application starts, the retry stops at s001 too) and in a session run. A stable scenario gives PASS with and without the key. `--stopOnFail yes` gives exit code 2. `chatbot.properties` did not change.
+  Not tested: a run from the UI with the key, a log hit or a `WAIT_FOR` timeout on `p2.product` (unit tests only).
 - F-30 (`junit.xml` did not show the error of a scenario with finished steps; from before WP-11) is corrected (PR #38).
   Tests on macOS, default locale and `-Plocale-tr`: `smoker-core` 136, the other counts as above. A real stopped run of the IT has the test case `scenario` with `run stopped by the user`.
 - Not tested: Linux, Ctrl+C on `ui` during a run in a terminal on macOS and Linux, the pages in a visible browser on Windows beyond the opening page, a browser other than Chromium, a screen reader, a product with the simulator.
