@@ -111,13 +111,13 @@ after every change to `smoker-agent` or `smoker-core`.
 
 - WP-11 (web UI, part 2: `Run`, `Stop run`, live status, token; R-54 to R-57) is built on the local branch `wp-11-run-from-ui`.
   The commits are local: not pushed, no pull request, no Windows CI yet. WP-11 is not code complete (the three Windows jobs must pass) and not complete (the owner's check on `p2.product` is open).
-  Procedure: `docs/wp-11-windows-check.md` (V-1 to V-10). The report `docs/wp-11-windows-report.md` does not exist yet.
+  Procedure: `docs/wp-11-windows-check.md` (V-1 to V-12; V-12 is optional). The report `docs/wp-11-windows-report.md` does not exist yet.
 - Built: the token (header `X-Smoker-Token`, rule 6); `run --session --run-id`, `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`; the key `stopFile` of the agent;
   `SessionLive` and the event stream (`UiStreams`, 16 streams, a guard thread for a write over 5 s); `UiRuns` (start, stop, one run at a time); `Run` on the Overview; the live page with `Stop run`;
   the statuses `Running`, `Waiting` and `Stopped`. README sections "Run from the UI", "Live state of a run", "Live page of a run". `docs/architecture.md` section 3c.
 - Tests: `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (Maven on JDK 27, last commit; the documents changed after the builds only in the counts): both pass.
-  `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 592 (3 skipped), `smoker-ui` 332, IT 23.
-  `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 3 runs of 22.4 to 23.0 s each, all passed.
+  `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, IT 23.
+  `SelfTestIT#uiStartsARunShowsItLiveAndStopsIt` alone: 3 runs of 22.4 to 23.0 s each, all passed (also after the final-review fixes, 2026-12-01).
 - Audit (2026-12-01), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark: no P0 and no P1 finding. The scores (18 of 20 in the report file of the task) are the judgment of the auditor; no scored report of the tool was saved.
   Pages: Overview (ready, run in progress, no agent jar), run page (in progress, stop question, `Stopping…`, stopped, no result with log).
   Measured contrast (computed styles of all text): the lowest value is 6.12 to 1 (light) and 7.00 to 1 (dark); the new elements measure 6.39 to 1 or more. No horizontal scroll.

@@ -415,6 +415,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   A bookmark of the page needs the new link after each start of `ui`.
 - The command runs until you stop it (Ctrl+C). It starts a process only when a client asks for a run (section "Run from the UI" below).
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
+  On a PC that other users share (Linux), the link with the token can be visible in the command line of the browser that `ui` opens. Use `--no-open` there (not tested).
 - Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
   - an unknown option, or a `--port` that is not a number from 0 to 65535;
   - a missing value of `--home`, `--session` or `--agent`;
@@ -493,7 +494,7 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
-  (a run of another process, for example a `run --session` in a terminal). The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
+  (a run of another process, for example a `run --session` in a terminal). The check has a gap: two `ui` servers of one home that get a start at the same moment (before the first child has the lock) can both start a run. An experiment on macOS (2026-12-01) gave two 201 answers and two applications. Use one `ui` server for one home. The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
   Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
   `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
 - Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
@@ -530,7 +531,7 @@ A run folder that does not exist gives 404. The protection rules apply before th
 - When the state cannot be read (for example, the run folder was deleted), the stream ends without `end`. The other streams go on.
 - A write that takes longer than 5 s ends that stream: the client does not read. The other streams wait for that time.
   The server sees a client that went away at the next write, so its place can stay in use until a `: keep` (from the code: at most about 30 s).
-- A read of a file that blocks, for example on a dead network drive, stops all streams (from the code, not tested). The other requests do not use this thread.
+- A read of a file that blocks, for example on a dead network drive, stops all streams (from the code, not tested). The other requests do not use this thread, but `SessionRuns.isRunning` holds one global monitor while it opens `run.lock`. A file open that blocks also blocks each request that tests a run (from the code, not tested).
 - The end of `ui` closes the open streams without `end`.
 - Tested (macOS, `UiStreamsTest`, `UiServerTest` on JDK 8, 21 and 27): the events, the limit of 16, a source that throws, a client that went away, a client that does not read (with a shorter limit),
   a normal request with 5 open streams, the end of the server. With the packaged jar and the demo application (JDK 21), `curl -N` showed 11 `state` events of a run of 4 scenarios and one `end`.
@@ -598,7 +599,7 @@ Pages (all data comes from the files of the session folder; the page shows new d
 Data of a run in progress (WP-11, R-55; tested with unit tests; the live page showed it in Chromium, see "Live page of a run"). A run folder whose `run.lock` is held
 has `running: true` in the run list and in the run summary, also after `job-result.json` is written. Without `job-result.json` its status is `NO_RESULT`. The API also gives the scenario and the step of a scenario that is done
 in a run in progress, from `job-progress.json` or from the final `run-result.json` of the scenario folder. A scenario that is not done gives 404
-(`the scenario is still in work`). A run without a result that is not in progress has `cliOutput`: the last 40 lines (8 KB at most) of `cli-output.log`.
+(`the scenario is still in work`). A run without a result that is not in progress has `cliOutput`: the last 40 lines (8 KB at most) of `cli-output.log`. The child writes this file in the native charset of its platform. The server decodes it with the system property `native.encoding` when the JVM has it and knows the charset, else with the default charset of the JVM (unit tests with a given charset; the property on a JDK 21 on Windows is not tested).
 
 The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01): a click opened the run page, and during the run the Overview and the Runs page showed `Running`. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
 
@@ -626,7 +627,7 @@ before the scenarios, a reset between them, a clean-up after them. The demo has 
 | field | meaning | default |
 |---|---|---|
 | `app` | command line of the application, as `--app`, with the token `{agent}` | required |
-| `workDir` | working directory of the application and of all commands | the current directory of the CLI |
+| `workDir` | working directory of the application and of all commands | the current directory of the CLI (for a run from the UI, the current directory of the `ui` command: the child process inherits it) |
 | `agentConfig` | agent keys: `log` (a string or an array of strings), `logPattern`, `failLevel`, `failRegex`, `allowRegex`, `logCharset`, `screenshots`, `edtHangMs`, `stopTimeoutMs`, `locale`, `timeZone`, `lookAndFeel`, `windowSize` | none |
 | `before` | commands that run before the first application start, in sequence | none |
 | `reset` | commands that run between two scenarios and before each later application start | none |

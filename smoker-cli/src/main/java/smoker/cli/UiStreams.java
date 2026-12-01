@@ -58,6 +58,9 @@ final class UiStreams {
     private boolean writing;
     private long writeStart;
 
+    /** Test hook: runs at the start of each round of the thread, outside the guard of one stream. Null in production. */
+    volatile Runnable roundHook;
+
     UiStreams(long tickMs, long keepMs) {
         this(tickMs, keepMs, WRITE_LIMIT_MS);
     }
@@ -68,10 +71,10 @@ final class UiStreams {
         this.writeLimit = TimeUnit.MILLISECONDS.toNanos(writeLimitMs);
     }
 
-    /** @return false when {@value #MAX_OPEN} streams are open or the streams are closed; then {@code out} is not touched */
+    /** @return false when {@value #MAX_OPEN} streams are open or the streams are closed or the thread ended; then {@code out} is not touched */
     boolean add(OutputStream out, Source source) {
         synchronized (lock) {
-            if (closed || streams.size() >= MAX_OPEN) return false;
+            if (closed || done || streams.size() >= MAX_OPEN) return false;
             if (thread == null) start();
             streams.add(new Stream(out, source));
             fresh = true;
@@ -104,7 +107,7 @@ final class UiStreams {
     }
 
     private void start() {
-        thread = daemon("smoker-ui-streams", new Runnable() {
+        Thread t = daemon("smoker-ui-streams", new Runnable() {
             @Override
             public void run() {
                 try {
@@ -123,8 +126,10 @@ final class UiStreams {
                 guard();
             }
         });
-        thread.start();
+        t.start();
         guard.start();
+        // Both threads run: only now the fields change (a failed start leaves them null, and the next add tries again).
+        thread = t;
     }
 
     private static Thread daemon(String name, Runnable r) {
@@ -155,6 +160,8 @@ final class UiStreams {
                 fresh = false;
                 now = new ArrayList<Stream>(streams);
             }
+            Runnable hook = roundHook;
+            if (hook != null) hook.run();
             for (Stream s : now) {
                 if (isClosed()) break;
                 try {
@@ -220,8 +227,8 @@ final class UiStreams {
         beginWrite();
         try {
             s.out.close();
-        } catch (IOException | RuntimeException e) {
-            // The client went away.
+        } catch (Throwable e) {
+            // The client went away, or the close failed: the thread must go on for the other streams.
         } finally {
             endWrite();
         }

@@ -408,4 +408,46 @@ public class UiStreamsTest {
         assertFalse(t.isAlive());
         assertEquals(0, streams.open());
     }
+
+    @Test
+    public void anErrorOnTheCloseOfOneStreamDoesNotEndTheThread() throws Exception {
+        java.io.OutputStream bad = new java.io.OutputStream() {
+            @Override
+            public void write(int b) {
+                // discard
+            }
+
+            @Override
+            public void close() {
+                throw new AssertionError("close failed");
+            }
+        };
+        FakeSource over = new FakeSource();
+        over.running = false;
+        assertTrue(streams.add(bad, over));
+        awaitOpen(0);
+        Sink next = new Sink();
+        assertTrue(streams.add(next, new FakeSource()));
+        awaitText(next, state("{\"n\":1}"));
+    }
+
+    @Test
+    public void aStreamIsRefusedAfterTheThreadEnded() throws Exception {
+        streams.roundHook = new Runnable() {
+            @Override
+            public void run() {
+                throw new AssertionError("the thread dies");
+            }
+        };
+        assertTrue(streams.add(new Sink(), new FakeSource()));
+        await("the thread ended", new Condition() {
+            public boolean holds() {
+                return streamThread() == null;
+            }
+        });
+        Sink late = new Sink();
+        assertFalse(streams.add(late, new FakeSource()));
+        assertFalse(late.closed);
+        assertEquals("", late.text());
+    }
 }

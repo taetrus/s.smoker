@@ -981,6 +981,7 @@ public class SelfTestIT {
 
             Events events1 = new Events("run 1", port[0], "/api/v1/sessions/demo/runs/" + run1 + "/events?token=" + token[0], 180);
             boolean sawRunning = false;
+            boolean held1 = false;
             boolean ended = false;
             try {
                 String[] ev;
@@ -994,8 +995,9 @@ public class SelfTestIT {
                     JsonObject live = new com.google.gson.JsonParser().parse(ev[1]).getAsJsonObject();
                     assertEquals(run1, live.get("id").getAsString());
                     JsonObject current = runningScenario(live);
-                    if (current != null && current.has("currentStep") && !sawRunning) {
-                        sawRunning = true;
+                    if (current != null && current.has("currentStep")) sawRunning = true;
+                    if (current != null && !held1 && stepsAreInWork(current)) {
+                        held1 = true;
                         assertFalse("the application JVM holds app.lock while a scenario is in work", lockIsFree(appLock));
                     }
                 }
@@ -1004,6 +1006,7 @@ public class SelfTestIT {
             }
             assertTrue("the stream ends with an end event", ended);
             assertTrue("a state shows a scenario that runs, with its current step", sawRunning);
+            assertTrue("the lock was probed at least one time, after the startup", held1);
             Path folder1 = runs.resolve(run1);
             Map<String, String> statuses1 = statuses(folder1);
             assertEquals(statuses1.toString(), "NO_GOLDEN", statuses1.get("short"));
@@ -1068,7 +1071,9 @@ public class SelfTestIT {
             // The Scenarios data keep the status of the run before for a scenario that a stop ended or that did not run.
             String[] scenarios = http(port[0], "GET", "/api/v1/sessions/demo/scenarios", null, tokenHeader);
             assertEquals(scenarios[1], "200", scenarios[0]);
-            for (JsonElement e : new com.google.gson.JsonParser().parse(scenarios[1]).getAsJsonArray()) {
+            JsonArray scenarioList = new com.google.gson.JsonParser().parse(scenarios[1]).getAsJsonArray();
+            assertEquals(scenarios[1], 3, scenarioList.size());
+            for (JsonElement e : scenarioList) {
                 JsonObject o = e.getAsJsonObject();
                 assertEquals(o.toString(), "NO_GOLDEN", o.get("lastStatus").getAsString());
             }
@@ -1101,7 +1106,8 @@ public class SelfTestIT {
                     if ("state".equals(ev[0])) {
                         state3 = true;
                         JsonObject live = new com.google.gson.JsonParser().parse(ev[1]).getAsJsonObject();
-                        if (!held3 && runningScenario(live) != null) {
+                        JsonObject current3 = runningScenario(live);
+                        if (!held3 && current3 != null && stepsAreInWork(current3)) {
                             held3 = true;
                             assertFalse("the application JVM holds app.lock while a scenario is in work", lockIsFree(appLock));
                         }
@@ -1125,6 +1131,13 @@ public class SelfTestIT {
         } finally {
             cleanUpLive(port[0], token[0], runs, appLock, cliRun, ui);
         }
+    }
+
+    /** True when the scenario has a done step or a current step that is not the startup: the application holds its lock then. */
+    private static boolean stepsAreInWork(JsonObject scenario) {
+        if (scenario.get("doneSteps").getAsInt() >= 1) return true;
+        return scenario.has("currentStep")
+                && !"startup".equals(scenario.getAsJsonObject("currentStep").get("id").getAsString());
     }
 
     /** The scenario of a live state that runs, or null. */
@@ -1294,10 +1307,19 @@ public class SelfTestIT {
             }
         }
 
+        private String readLine() throws IOException {
+            try {
+                return in.readLine();
+            } catch (java.net.SocketTimeoutException e) {
+                fail(what + ": the stream did not end in time (no data for 30 s); the last state: " + lastState);
+                return null;
+            }
+        }
+
         String[] next() throws IOException {
             String event = null;
             String line;
-            while ((line = in.readLine()) != null) {
+            while ((line = readLine()) != null) {
                 if (System.nanoTime() > deadline) fail(what + ": the stream did not end in time; the last state: " + lastState);
                 if (line.startsWith("event: ")) {
                     event = line.substring(7);

@@ -210,9 +210,26 @@ final class SessionLive {
     /**
      * The last lines of {@code cli-output.log} of a run folder: at most 40 lines of the last 8 KB, or null when the file is
      * missing or empty. A cut inside a line starts at the next line. The bytes decode in the charset of this JVM, which
-     * replaces what it cannot read, so a wrong charset gives no exception.
+     * replaces what it cannot read, so a wrong charset gives no exception. The child writes its redirected output in the native
+     * charset ({@code native.encoding}); the default charset of this JVM is UTF-8 on JDK 18 and later.
      */
     static String cliTail(Path runFolder) {
+        return cliTail(runFolder, logCharset(System.getProperty("native.encoding")));
+    }
+
+    /** The charset {@code nativeEncoding} when it names a supported charset, else the default charset. */
+    static Charset logCharset(String nativeEncoding) {
+        if (nativeEncoding != null && !nativeEncoding.trim().isEmpty()) {
+            try {
+                return Charset.forName(nativeEncoding.trim());
+            } catch (IllegalArgumentException e) {
+                // an unknown or illegal name: the default charset
+            }
+        }
+        return Charset.defaultCharset();
+    }
+
+    static String cliTail(Path runFolder, Charset charset) {
         Path file = runFolder.resolve(SessionRuns.CLI_OUTPUT);
         byte[] bytes;
         boolean cut;
@@ -242,7 +259,7 @@ final class SessionLive {
                 }
             }
         }
-        String text = new String(bytes, from, bytes.length - from, Charset.defaultCharset());
+        String text = new String(bytes, from, bytes.length - from, charset);
         if (cut && !lineBreak) {
             // The window starts inside a character: the decoder gives U+FFFD for its rest. Skip it.
             int skip = 0;

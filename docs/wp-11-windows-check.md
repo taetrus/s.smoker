@@ -23,6 +23,8 @@ Not tested before this check: Windows (the child process, the lock, the stream, 
 | V-8 | Ctrl+C on `ui` during a run ends the run as Ctrl+C on `run` does. | step 10 |
 | V-9 | After a new start of `ui` with `--no-open`, a tab with the old token shows the token state when you reload it before you open the new link. | step 11 |
 | V-10 | At the end, no application JVM stays and no process has a `run.lock` open. | step 12 |
+| V-11 | No `app-output*.log` of the runs has a line `cannot write result` or `cannot write progress`. | step 12 |
+| V-12 | Optional, with a JDK 21: the log tail of a run without a result shows a path or a text with a Turkish letter without damage. | step 13 |
 
 ## Windows and variables
 
@@ -30,8 +32,8 @@ You use two PowerShell windows (Windows PowerShell 5.1). A variable of one windo
 
 | Window | Use | Steps |
 |---|---|---|
-| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 10 to 12 |
-| B | commands while `ui` runs: look at files and processes, `run --session` | 5, 7 to 10, 12 |
+| A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 10 to 13 |
+| B | commands while `ui` runs: look at files and processes, `run --session` | 5, 7 to 10, 12, 13 |
 
 The browser steps need no PowerShell window. Use two screens when you can: the browser on the second screen.
 
@@ -94,6 +96,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    $Repo = 'D:\dev\s.smoker'
    $Session = 'C:\smoke\wp11\session'
    $Home11 = "$Repo\local\wp11-home"
+   $Port = 8765   # the port of the address in window A (step 4); with --port 0, write the port that the command printed
    Get-ChildItem -Force $Session
    ```
    Expected: no folder `runs`. In the browser, open `Sessions`, then the session. Expected: the Overview with the section `Run this session` and the button `Run`.
@@ -125,7 +128,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    2. In window B, start a second run through the API. The token is in the address of window A (the 32 characters after `token=`):
       ```powershell
       $Token = '<token>'
-      curl.exe -s -i -X POST -H "X-Smoker-Token: $Token" -H "Content-Type: application/json" -H "Origin: http://127.0.0.1:8765" -d "{}" http://127.0.0.1:8765/api/v1/sessions/p2-product/runs
+      curl.exe -s -i -X POST -H "X-Smoker-Token: $Token" -H "Content-Type: application/json" -H "Origin: http://127.0.0.1:$Port" -d "{}" http://127.0.0.1:$Port/api/v1/sessions/p2-product/runs
       ```
       Expected: status 409 and the text `run: a run is in progress`. The session id in the path is `p2-product`. If your session has another name, use the id that the address of the Overview shows.
    3. Click `Stop run`, then `Stop`, and wait for `Stopped`.
@@ -154,9 +157,9 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
 11. Check the token after a new start (V-9). `ui` ended in step 10. Keep a browser tab of the UI open from before (it holds the old token), or open one with the old link now.
     1. In window A, start `ui` again with `--no-open`, so that it opens no new link:
        ```powershell
-       java -jar C:\tools\smoker-cli.jar ui --no-open --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
+       java -jar C:\tools\smoker-cli.jar ui --no-open --port <port of step 4> --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
        ```
-       Expected: the first line is `ui: http://127.0.0.1:8765/?token=<new token>`.
+       Expected: the first line is `ui: http://127.0.0.1:<port of step 4>/?token=<new token>`. Use the same port as in step 4, also when step 4 used `--port 0`: the old tab needs it.
     2. In the browser, reload the old tab now, before you open the new link. All tabs of this address share one stored token, so a tab that opens the new link replaces the old token for the other tabs too.
        Expected: the title `This page needs the link of the server` and the text `Start the ui command again, or copy the line that starts with "ui:" from its terminal.`
     3. Copy the new link from window A into the browser. Expected: the Overview. Click `Runs`.
@@ -173,21 +176,38 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
        Get-ChildItem $Session\runs -Directory | ForEach-Object {
          $f = Join-Path $_.FullName 'run.lock'
          if (Test-Path $f) {
-           try { $s = [System.IO.File]::Open($f, 'Open', 'ReadWrite', 'None'); $s.Close(); "$($_.Name): free" }
-           catch { "$($_.Name): HELD" }
+           $n = $_.Name
+           try { $s = [System.IO.File]::Open($f, 'Open', 'ReadWrite', 'None'); $s.Close(); "${n}: free" }
+           catch { "${n}: HELD" }
          }
        }
        ```
        Expected: each run folder that has a `run.lock` shows `free`. Write each `HELD`. (Not tested on Windows: this open test.)
-13. Write `docs/wp-11-windows-report.md`. Use the structure of `docs/wp-10-windows-report.md`. It has these parts:
+    4. In window B, look for the two error texts of the agent in the output files of all runs (V-11):
+       ```powershell
+       Get-ChildItem $Session\runs -Recurse -Filter 'app-output*.log' | Select-String -Pattern 'cannot write result', 'cannot write progress'
+       ```
+       Expected: no line. Write each line that shows, with the file name.
+13. Optional (V-12). Do this step only when the PC has a JDK 21. Write "not done" in the report when it has none.
+    1. In window B, set the path of the JDK 21 `java.exe`, for example `$Java21 = 'C:\Program Files\Java\jdk-21\bin\java.exe'`, and check `& $Java21 -version`.
+    2. In window A, start `ui` with it, with the port of step 4:
+       ```powershell
+       & '<path of the JDK 21 java.exe>' -jar C:\tools\smoker-cli.jar ui --no-open --port <port of step 4> --home $Home11 --session $Session --agent C:\tools\smoker-agent.jar
+       ```
+    3. In the browser, open the new link. Click `Overview`, then `Run`, and click `Stop run` at once, so that a run ends without a result when you can.
+       Otherwise start a run whose child fails with a text that has a Turkish letter in a path or a message. For example, set `app` of the session to a file name with the letters `ş` or `ı` that does not exist, and click `Run`.
+    4. Open the run in `Runs`. Expected: the log tail shows the letters of the path or the text without the replacement sign. Write what shows.
+       Expected from the design (not tested): the server decodes the log in `native.encoding`, which is Cp1254 or Cp1252 on a Windows PC, so the letters show right.
+    5. In window A, press Ctrl+C. Put `app` of the session back if you changed it.
+14. Write `docs/wp-11-windows-report.md`. Use the structure of `docs/wp-10-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
-    - A table with the checks V-1 to V-10. Give the expected result, the actual result, and "Pass" or "Fail".
+    - A table with the checks V-1 to V-12. Give the expected result, the actual result, and "Pass" or "Fail".
     - For each failed check: the first lines of the output, and the path `C:\smoke\wp11`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-14. In `CLAUDE.md`, section "State on 2026-12-01 (WP-11)", write the result and a link to the report.
-15. Give the table of step 13 to the person who asked for the check.
+15. In `CLAUDE.md`, section "State on 2026-12-01 (WP-11)", write the result and a link to the report.
+16. Give the table of step 14 to the person who asked for the check.
 
 ## Clean up
 

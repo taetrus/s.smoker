@@ -327,4 +327,20 @@ public class SessionLiveTest {
         assertTrue(state(true).running);
         assertFalse(state(false).running);
     }
+
+    @Test
+    public void logCharsetTakesTheNativeEncodingWhenItIsSupported() {
+        assertEquals(java.nio.charset.Charset.forName("windows-1252"), SessionLive.logCharset("windows-1252"));
+        assertEquals(java.nio.charset.Charset.forName("windows-1254"), SessionLive.logCharset(" windows-1254 "));
+        assertEquals(java.nio.charset.Charset.defaultCharset(), SessionLive.logCharset(null));
+        assertEquals(java.nio.charset.Charset.defaultCharset(), SessionLive.logCharset(""));
+        assertEquals(java.nio.charset.Charset.defaultCharset(), SessionLive.logCharset("no-such-charset"));
+        assertEquals(java.nio.charset.Charset.defaultCharset(), SessionLive.logCharset("bad name!"));
+    }
+
+    @Test
+    public void theLogTailDecodesWithTheGivenCharset() throws Exception {
+        Files.write(run.resolve(SessionRuns.CLI_OUTPUT), "path \u00fc\u015f\n".getBytes(java.nio.charset.Charset.forName("windows-1254")));
+        assertEquals("path \u00fc\u015f", SessionLive.cliTail(run, java.nio.charset.Charset.forName("windows-1254")));
+    }
 }

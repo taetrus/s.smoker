@@ -297,7 +297,7 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 8. OPEN: the check on the Windows PC with `p2.product`: `docs/wp-11-windows-check.md`, then the report `docs/wp-11-windows-report.md`.
 
 State (2026-12-01): items 1 to 6 are done on branch `wp-11-run-from-ui`. WP-11 is not code complete: the Windows CI has not run. WP-11 is not complete: the owner has not done the check.
-On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 592 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
+On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27): `smoker-core` 129, `smoker-agent` 432 (7 skipped), `smoker-cli` 596 (3 skipped), `smoker-ui` 332, `smoker-it` 23.
 Known and accepted: the live page counts the steps of the scenario, and the finished run counts also the startup entry (so `wait1` shows 2 steps live and 3 steps after the end).
 A scenario that did not run shows its key in the result, not its name. F-30 is open.
 

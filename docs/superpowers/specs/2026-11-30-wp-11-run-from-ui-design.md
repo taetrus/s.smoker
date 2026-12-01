@@ -145,7 +145,9 @@ server of another user on another port would receive it. `localStorage` belongs 
   1. It starts no application and no other `before` or `reset` command.
   2. It waits for the end of the application. If the application is still alive after the `stepTimeoutMs` of the
      scenario in work plus 3 times `stopTimeoutMs`, the CLI stops it with force (`Processes.stopTree`), as at a time
-     limit. The scenario in work then gets ERROR with `run stopped by the user; the application did not end and was
+     limit. For a scenario that is not the first of an application start, the limit also holds the `timeoutS` of each
+     `reset` command and the `stepTimeoutMs` of the reset scenario (`SuiteRunner.stopLimitMs`). Reason: the agent does
+     not look at the stop file while a reset command runs, so the application cannot stop before these commands end. The scenario in work then gets ERROR with `run stopped by the user; the application did not end and was
      stopped with force`. An application that still starts can get this stop with force.
   3. Each scenario that did not run gets ERROR with `not run: the run was stopped`. No scenario runs again in a new JVM.
   4. The `after` commands run, and the CLI writes the reports, as after each run.
