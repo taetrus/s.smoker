@@ -205,4 +205,53 @@ public class SessionUndoTest {
             // ok
         }
     }
+
+    @Test
+    public void aFailedSecondWriteOfAnUndoChangesNoFileAndKeepsTheSlot() throws Exception {
+        Files.write(a, bytes("A0"));
+        Files.write(b, bytes("B0"));
+        change("scenario-greet", bytes("A1"), bytes("B1"));
+        Path block = Files.createDirectory(b.resolveSibling(b.getFileName() + ".tmp"));
+        try {
+            store.undo("s1", "scenario-greet");
+            fail("IOException expected");
+        } catch (IOException expected) {
+            // ok
+        }
+        assertArrayEquals(bytes("A1"), Files.readAllBytes(a));
+        assertArrayEquals(bytes("B1"), Files.readAllBytes(b));
+        assertFalse(Files.exists(a.resolveSibling(a.getFileName() + ".tmp")));
+        assertTrue(store.info("s1", "scenario-greet").can);
+        Files.delete(block);
+        store.undo("s1", "scenario-greet");
+        assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
+        assertArrayEquals(bytes("B0"), Files.readAllBytes(b));
+    }
+
+    @Test
+    public void aCommitThatCannotMoveTheNewSlotKeepsTheOldSlot() throws Exception {
+        Files.write(a, bytes("A0"));
+        Files.write(b, bytes("B0"));
+        change("scenario-greet", bytes("A1"), bytes("B1"));
+        SessionUndo failing = new SessionUndo(home) {
+            @Override
+            void move(Path from, Path to) throws IOException {
+                if (from.getFileName().toString().endsWith(".new")) throw new IOException("no move");
+                super.move(from, to);
+            }
+        };
+        SessionUndo.Pending p = failing.begin("s1", "scenario-greet", "approve", "x", Arrays.asList(a, b));
+        Files.write(a, bytes("A2"));
+        try {
+            p.commit();
+            fail("IOException expected");
+        } catch (IOException expected) {
+            // ok
+        }
+        p.rollback();
+        assertTrue(store.info("s1", "scenario-greet").can);
+        assertEquals("edit", store.info("s1", "scenario-greet").what);
+        store.undo("s1", "scenario-greet");
+        assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
+    }
 }

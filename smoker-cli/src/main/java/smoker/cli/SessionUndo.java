@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -22,7 +23,7 @@ import java.util.Locale;
  * (WP-12, R-62). A slot holds the last change of one scenario or of the baseline: {@code change.json} and the bytes
  * of each file before the change (files {@code 0}, {@code 1}). The caller holds the lock {@code changes}.
  */
-final class SessionUndo {
+class SessionUndo {
 
     static final String BASELINE = "baseline";
 
@@ -105,15 +106,32 @@ final class SessionUndo {
                 c.files.add(e);
             }
             Json.write(fresh.resolve(CHANGE), c);
-            deleteTree(slot);
+            Path old = slot.resolveSibling(slot.getFileName() + ".old");
+            deleteTree(old);
+            boolean hadOld = Files.exists(slot, LinkOption.NOFOLLOW_LINKS);
+            if (hadOld) move(slot, old);
             try {
-                Files.move(fresh, slot, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(fresh, slot);
+                move(fresh, slot);
+            } catch (IOException | RuntimeException e) {
+                if (hadOld) {
+                    try {
+                        move(old, slot);
+                    } catch (IOException | RuntimeException ignored) {
+                        // best effort: the old slot stays as <slot>.old
+                    }
+                }
+                throw e;
+            }
+            if (hadOld) {
+                try {
+                    deleteTree(old);
+                } catch (IOException | RuntimeException ignored) {
+                    // the new slot is in place; a stale .old is deleted by the next commit
+                }
             }
         }
 
-        /** Puts back the bytes of {@code begin} and drops the new copy. The old slot stays. Best effort. */
+        /** Puts back the bytes of {@code begin} and drops the new copy. The old slot stays, as long as {@code commit} was not reached. Best effort. */
         void rollback() {
             for (int i = 0; i < files.size(); i++) {
                 try {
@@ -190,23 +208,71 @@ final class SessionUndo {
         Path dir = slotDir(sessionId, slot);
         if (!Files.isRegularFile(dir.resolve(CHANGE))) throw new SessionData.NotFound("undo: no change to take back");
         Change c = Json.read(dir.resolve(CHANGE), Change.class);
+        if (c == null || c.files == null) throw new SessionData.NotFound("undo: no change to take back");
         String changed = changedFile(c);
         if (changed != null) throw new SessionWrite.Refused("undo: " + changed + " changed after this change");
-        for (int i = 0; i < c.files.size(); i++) {
-            Path target = Paths.get(c.files.get(i).path);
-            if (c.files.get(i).present) {
-                Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-                Files.write(tmp, Files.readAllBytes(dir.resolve(String.valueOf(i))));
-                try {
-                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
-                } catch (AtomicMoveNotSupportedException e) {
-                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-            } else {
-                Files.deleteIfExists(target);
+        int n = c.files.size();
+        Path[] target = new Path[n];
+        Path[] tmp = new Path[n];
+        byte[][] now = new byte[n][];
+        List<Path> made = new ArrayList<Path>();
+        try {
+            // Step 1: write every .tmp. A failure here changes no session file.
+            for (int i = 0; i < n; i++) {
+                target[i] = Paths.get(c.files.get(i).path);
+                if (Files.isRegularFile(target[i])) now[i] = Files.readAllBytes(target[i]);
+                if (!c.files.get(i).present) continue;
+                tmp[i] = target[i].resolveSibling(target[i].getFileName() + ".tmp");
+                Files.write(tmp[i], Files.readAllBytes(dir.resolve(String.valueOf(i))));
+                made.add(tmp[i]);
             }
+        } catch (IOException | RuntimeException e) {
+            removeAll(made);
+            throw e;
+        }
+        // Step 2: move. A failure puts the files that are already done back.
+        int done = 0;
+        try {
+            for (; done < n; done++) {
+                if (tmp[done] != null) {
+                    move(tmp[done], target[done]);
+                    made.remove(tmp[done]);
+                } else {
+                    Files.deleteIfExists(target[done]);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            for (int i = 0; i < done; i++) {
+                try {
+                    if (now[i] == null) Files.deleteIfExists(target[i]);
+                    else Files.write(target[i], now[i]);
+                } catch (IOException | RuntimeException ignored) {
+                    // best effort
+                }
+            }
+            removeAll(made);
+            throw e;
         }
         deleteTree(dir);
+    }
+
+    private static void removeAll(List<Path> files) {
+        for (Path f : files) {
+            try {
+                Files.deleteIfExists(f);
+            } catch (IOException | RuntimeException ignored) {
+                // best effort
+            }
+        }
+    }
+
+    /** A move that replaces the target. Atomic when the file system can. A seam for the tests. */
+    void move(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /** The name of the first file that differs from its hash after the change, or null. */
