@@ -128,6 +128,11 @@ public final class ScenarioFiles {
         Json.write(goldenPath(scenario), GoldenCodec.encode(name, byStep));
     }
 
+    /** Writes the same bytes as {@link #writeGolden}, through a temporary file and an atomic move (WP-12). */
+    public static void writeGoldenAtomic(Path scenario, String name, LinkedHashMap<String, Snapshot> byStep) throws IOException {
+        Json.writeAtomic(goldenPath(scenario), GoldenCodec.encode(name, byStep));
+    }
+
     private static JsonObject checkedRoot(Path file) throws IOException {
         JsonElement tree = Json.readTree(file);
         if (!tree.isJsonObject()) throw new IllegalArgumentException(file + ": not a JSON object.");

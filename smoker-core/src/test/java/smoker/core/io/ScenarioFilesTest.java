@@ -111,6 +111,32 @@ public class ScenarioFilesTest {
     }
 
     @Test
+    public void writeGoldenAtomicGivesTheBytesOfWriteGolden() throws Exception {
+        LinkedHashMap<String, Snapshot> m = new LinkedHashMap<String, Snapshot>();
+        m.put("s001", snap(node("[W]/#a", "one"), node("[W]/#b", "\u0130")));
+        m.put("s002", snap(node("[W]/#a", "two")));
+        Path plain = tmp.getRoot().toPath().resolve("plain.json");
+        Path atomic = tmp.getRoot().toPath().resolve("atomic.json");
+        ScenarioFiles.writeGolden(plain, "greet", m);
+        ScenarioFiles.writeGoldenAtomic(atomic, "greet", m);
+        assertEquals(new String(Files.readAllBytes(ScenarioFiles.goldenPath(plain)), StandardCharsets.UTF_8),
+                new String(Files.readAllBytes(ScenarioFiles.goldenPath(atomic)), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void writeGoldenAtomicLeavesNoTmpFile() throws Exception {
+        LinkedHashMap<String, Snapshot> m = new LinkedHashMap<String, Snapshot>();
+        m.put("s001", snap(node("[W]/#a", "one")));
+        Path f = tmp.getRoot().toPath().resolve("greet.json");
+        ScenarioFiles.writeGoldenAtomic(f, "greet", m);
+        assertTrue(Files.isRegularFile(ScenarioFiles.goldenPath(f)));
+        assertFalse(Files.exists(ScenarioFiles.goldenPath(f).resolveSibling("greet.golden.json.tmp")));
+        try (java.util.stream.Stream<Path> files = Files.list(tmp.getRoot().toPath())) {
+            assertEquals(1, files.count());
+        }
+    }
+
+    @Test
     public void goldenPathIsBesideTheScenario() {
         assertEquals(Paths.get("dir", "greet.golden.json"), ScenarioFiles.goldenPath(Paths.get("dir", "greet.json")));
         assertEquals(Paths.get("greet.golden.json"), ScenarioFiles.goldenPath(Paths.get("greet.json")));

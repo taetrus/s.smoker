@@ -748,6 +748,44 @@ public class UiApiTest {
     }
 
     @Test
+    public void aStartWaitsForAWriteRequest() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        final CountDownLatch held = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            pool.submit(new Callable<Void>() {
+                public Void call() throws Exception {
+                    synchronized (api.changesLock()) {
+                        held.countDown();
+                        release.await();
+                    }
+                    return null;
+                }
+            });
+            assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            Future<UiApi.Response> start = pool.submit(new Callable<UiApi.Response>() {
+                public UiApi.Response call() {
+                    return post("/sessions/s1/runs");
+                }
+            });
+            try {
+                start.get(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                org.junit.Assert.fail("the start must wait for the lock");
+            } catch (java.util.concurrent.TimeoutException expected) {
+                assertEquals(0, starter.count());
+            }
+            release.countDown();
+            assertEquals(201, start.get(10, java.util.concurrent.TimeUnit.SECONDS).status);
+            assertEquals(1, starter.count());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
+    }
+
+    @Test
     public void postRunsGives201WithTheId() throws Exception {
         UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
         try {

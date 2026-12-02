@@ -60,6 +60,11 @@ final class UiApi {
 
     /** One lock for POST, PUT and DELETE: a change reads, edits and writes the files of a session. Reads need none. */
     private final Object changes = new Object();
+    /** The lock {@code changes}, for a test that holds it. */
+    Object changesLock() {
+        return changes;
+    }
+
     private final SessionList list;
     private final Path cliJar;
     private final Path agentJar;
@@ -83,6 +88,8 @@ final class UiApi {
             return error(404, e.getMessage(), "ui: not found");
         } catch (UiRuns.Refused e) {
             return error(409, e.getMessage(), "run: refused");
+        } catch (SessionWrite.Refused e) {
+            return error(409, e.getMessage(), "write: refused");
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
@@ -153,7 +160,11 @@ final class UiApi {
         }
         if (route.equals("runs") && "POST".equals(method)) {
             object(body);
-            return json(201, idOf(runs.start(entry(r.get(1)))));
+            SessionList.Entry e = entry(r.get(1));
+            // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
+            synchronized (changes) {
+                return json(201, idOf(runs.start(e)));
+            }
         }
         if (route.equals("runStop") && "POST".equals(method)) {
             object(body);
