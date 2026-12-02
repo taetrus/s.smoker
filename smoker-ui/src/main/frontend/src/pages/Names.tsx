@@ -1,5 +1,9 @@
-import { useLoaderData } from 'react-router'
-import { namesPatchUrl } from '../api.ts'
+import { useState } from 'react'
+import { useLoaderData, useRevalidator } from 'react-router'
+import { ApiFailure, namesPatchUrl, undoBaseline, writeBaseline } from '../api.ts'
+import { Ask } from '../components/Ask.tsx'
+import { UndoLine } from '../components/UndoLine.tsx'
+import { plural } from '../lib/text.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
@@ -52,6 +56,81 @@ function Facts({ names }: { names: Names }) {
   )
 }
 
+/** The question of `Write baseline`: what the write changes in the file. */
+function baselineQuestion({ baseline }: Names): string {
+  if (!baseline.present) return `Write the baseline? It gets ${plural(baseline.results, 'result')}.`
+  const parts = [
+    baseline.newCount > 0 ? `${plural(baseline.newCount, 'new result')} ${baseline.newCount === 1 ? 'joins' : 'join'} it.` : '',
+    baseline.notFound > 0
+      ? `${baseline.notFound === 1 ? '1 entry that was' : `${baseline.notFound} entries that were`} not found ${baseline.notFound === 1 ? 'leaves' : 'leave'} it.`
+      : '',
+  ].filter(Boolean)
+  return ['Write the baseline?', ...(parts.length > 0 ? parts : ['Nothing in it changes.'])].join(' ')
+}
+
+function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
+  const { revalidate } = useRevalidator()
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function write() {
+    setBusy(true)
+    setError(null)
+    try {
+      await writeBaseline(sessionId)
+      setAsking(false)
+      await revalidate()
+    } catch (failure) {
+      setError(failure instanceof ApiFailure || failure instanceof Error ? failure.message : 'The baseline was not written.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="baseline">
+      {asking ? (
+        <Ask
+          question={baselineQuestion(names)}
+          label="Write the baseline"
+          confirm="Write"
+          cancel="Cancel"
+          busy={busy}
+          error={error}
+          onConfirm={() => void write()}
+          onCancel={() => setAsking(false)}
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            className="btn btn--plain"
+            disabled={!names.canWrite}
+            onClick={() => {
+              setError(null)
+              setAsking(true)
+            }}
+          >
+            Write baseline
+          </button>
+          {!names.canWrite ? <p className="hint">No lint data yet. Record a scenario or run the session.</p> : null}
+        </>
+      )}
+      {names.undo ? (
+        <UndoLine
+          key={names.undo.at}
+          undo={names.undo}
+          onUndo={async () => {
+            await undoBaseline(sessionId)
+            await revalidate()
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
 function Entry({ item, baseline }: { item: LintRow; baseline: boolean }) {
   const entry = safe(item)
   const fields = fieldsOf(entry).filter((f): f is [string, string] => f[1] !== undefined && f[1] !== '')
@@ -85,6 +164,7 @@ export function NamesPage() {
   const { summary } = useSession()
   return (
     <Page title="Names">
+      <Baseline names={names} sessionId={summary.id} />
       {names.entries.length === 0 ? (
         <PageState.Empty title="No component to show">
           The names come from the scenarios. Record a scenario and save it, and its components show here.

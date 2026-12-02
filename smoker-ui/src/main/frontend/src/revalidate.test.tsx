@@ -32,7 +32,7 @@ test('opening the run from the step loads the run again', async () => {
     '/api/v1/sessions/s': () => json(detail()),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('k')])),
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/k/steps/s001`]: () =>
-      json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [] }),
+      json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }),
   })
   const router = open(paths.runStep('s', RUN_ID, 'k', 's001'))
   await screen.findByRole('heading', { level: 1, name: /first/ })
@@ -49,7 +49,7 @@ test('a tab change makes no request', async () => {
     '/api/v1/sessions/s': () => json(detail()),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('k')])),
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/k/steps/s001`]: () =>
-      json({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [] }),
+      json({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [], approve: { state: 'none' } }),
   })
   open(paths.runStep('s', RUN_ID, 'k', 's001'))
   await screen.findByRole('tab', { name: /Differences/ })

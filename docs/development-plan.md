@@ -96,6 +96,10 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-56 | M | The UI shall stop a run. The application closes, the `after` commands run and the reports are written. | A stop gives 202. `job-result.json` has `"stopped": true` and the `after` marker exists. |
 | R-57 | M | The server shall refuse each API request that has no token of this server start. | A request without the token gives 401. |
 | R-58 | M | With the key `stopOnFail`, no step of a scenario shall run after a step with the status `FAIL`. The default is off. | With the key, a `FAIL` in step 2 of 5 gives 2 steps in the result, the status `FAIL` and a warning with the number of steps that did not run. Without the key, 5 steps run. |
+| R-59 | M | The UI shall approve the state of a run as the golden: one step, or all steps of one scenario that need it. Before the approve, the page shows what the golden will be. | An approve of a `NO_GOLDEN` step gives 200, and the next run gives PASS. |
+| R-60 | M | The UI shall change a scenario: the name, the group and the action of a step, the order of the steps, the removal of a step, a new step on a component that a snapshot shows, the description, the time limits and the ignore rules. | A save with a changed action removes the golden of that step. A new step on a selected component runs. |
+| R-61 | M | The UI shall write the lint baseline of a session. | The written file equals the file of `lint --session --write-baseline`. |
+| R-62 | M | The UI shall take back its last change of a scenario (an approve or a save of the editor) and its last write of the baseline. | After an undo, the files equal the files before the change, byte for byte. |
 
 ## 4. Development plan
 
@@ -141,7 +145,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-09 | Naming assistant | Risk: components without a name | 6 | Lint with proposed names. Patch lines. Automatic names at run time. |
 | WP-10 | Web UI, part 1: sessions and data views | R-50 to R-53 | not estimated | Session folder, `run --session`, `lint --session`, `ui` command, UI with the 12 routes of spec section 8. No change to the agent. |
 | WP-11 | Web UI, part 2: start a run, live status | R-54 to R-57 | not estimated | `Run` and `Stop run` in the UI. Live state from the result files with server-sent events. A token for each API request. A small change to the agent: it reads the stop file. Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. |
-| WP-12 | Web UI, part 3: approve, editor, names | not designed | not estimated | Approve for each step. Scenario editor. Name and baseline handling. |
+| WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
 | WP-13 | Web UI, part 4: record from the UI | not designed | not estimated | A control channel to the agent. It changes decision 3 of `docs/architecture.md`. |
 | WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
 | WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the channel of WP-13. |
@@ -308,6 +312,29 @@ A scenario that did not run shows its key in the result, not its name. F-30 is c
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass. An Impeccable audit of the changed pages gives no P0 and no P1 finding.
 On the Windows PC with `p2.product`, the owner clicks `Run`, sees the progress on the second screen, and stops a run (`docs/wp-11-windows-check.md`).
+
+**WP-12 Web UI, part 3: approve, editor, names (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. Plan: `docs/superpowers/plans/2026-12-02-wp-12-approve-editor-names.md`.
+
+1. DONE: the base of each write: the run rule of a session, the write lock for a start, the atomic write of the golden file (R-59 to R-62).
+2. DONE: `Approve` as a class that the CLI and the server call; the output of `approve` did not change (R-59).
+3. DONE: the undo store in the home folder of `ui` (R-62).
+4. DONE: the approve request of the server and the approve state of a run (R-59).
+5. DONE: the approve on the step page and the scenario page of a run (R-59).
+6. DONE: the baseline and undo requests of the server (R-61, R-62).
+7. DONE: `Write baseline`, the undo line and the mark `no golden` in the pages (R-61, R-62).
+8. DONE: `ScenarioCheck`, the check of a changed scenario (R-60).
+9. DONE: the editor requests of the server with the golden rule (R-60).
+10. DONE: the editor page: the step list, move, remove, restore and save (R-60).
+11. DONE: the editor page: the form of a step and the component list (R-60).
+12. DONE: `SelfTestIT` (`uiApprovesEditsAndWritesTheBaseline`), the documents, the audit and the two verify builds on macOS (2026-12-02). The audit found one P1 (a check problem of a new step did not show at its field); it is corrected. On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 158, `smoker-agent` 463 (7 skipped), `smoker-cli` 714 (3 skipped), `smoker-ui` 462, `smoker-it` 24.
+13. OPEN: the three jobs of the Windows workflow.
+14. OPEN: `docs/wp-12-windows-report.md` after the owner did `docs/wp-12-windows-check.md` on `p2.product`.
+
+Completion criterion: the unit tests and `SelfTestIT` pass in `mvn -B verify` and `mvn -B verify -Plocale-tr` and in the three Windows CI jobs. An Impeccable audit of the changed pages and of the editor page gives no P0 and no P1 finding.
+On the Windows PC with `p2.product`, the owner changes a step of `walk` in the editor, adds a step with a component from the list, runs the session, approves in the UI, sees PASS in the next run, writes the baseline and takes one change back (`docs/wp-12-windows-check.md`, report `docs/wp-12-windows-report.md`).
+WP-12 is code complete when items 1 to 13 are done. It is complete when item 14 is done too.
 
 **WP-08 Extensions (10 pd)**
 

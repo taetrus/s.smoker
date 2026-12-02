@@ -1,4 +1,5 @@
 import type {
+  ApproveResult,
   Names,
   RunDetail,
   RunScenario,
@@ -9,6 +10,11 @@ import type {
   SessionDetail,
   SessionSummary,
   ApiError,
+  FieldProblem,
+  SaveBody,
+  SaveResult,
+  ScenarioEdit,
+  Components,
   RunSummary,
 } from './types.ts'
 
@@ -19,10 +25,13 @@ const base = '/api/v1'
 /** A response that is not 2xx. The message is the `error` text of the server. */
 export class ApiFailure extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** The problems of a refused save (status 400), each with its step and field. */
+  readonly fields?: FieldProblem[]
+  constructor(status: number, message: string, fields?: FieldProblem[]) {
     super(message)
     this.name = 'ApiFailure'
     this.status = status
+    this.fields = fields
   }
 }
 
@@ -44,13 +53,15 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   }
   if (!response.ok) {
     let message = `The server answered with status ${response.status}.`
+    let fields: FieldProblem[] | undefined
     try {
-      const data = (await response.json()) as Partial<ApiError>
+      const data = (await response.json()) as Partial<ApiError> & { fields?: unknown }
       if (typeof data.error === 'string' && data.error !== '') message = data.error
+      if (Array.isArray(data.fields)) fields = data.fields as FieldProblem[]
     } catch {
       // not JSON: keep the generic message
     }
-    throw new ApiFailure(response.status, message)
+    throw new ApiFailure(response.status, message, fields)
   }
   if (response.status === 204) return undefined as T
   try {
@@ -89,3 +100,23 @@ export const getRunScenario = (id: string, runId: string, key: string) =>
   request<RunScenario>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}`)
 export const getRunStep = (id: string, runId: string, key: string, stepId: string) =>
   request<RunStep>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/steps/${e(stepId)}`)
+
+/** Writes the golden of the steps of a scenario of a run. No `steps`: each step that needs an approve. A refusal (409) throws with the text of the server. */
+export const approveSteps = (id: string, runId: string, key: string, steps?: string[]) =>
+  request<ApproveResult>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/approve`, 'POST', steps ? { steps } : {})
+
+/** Writes the baseline file of the session from the lint data. A refusal (409) throws with the text of the server. */
+export const writeBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline`, 'POST', {})
+/** Takes back the last write of the baseline. */
+export const undoBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline/undo`, 'POST', {})
+/** Takes back the last change of a scenario (an approve or a save). */
+export const undoScenario = (id: string, key: string) => request<ScenarioDetail>(`${session(id)}/scenarios/${e(key)}/undo`, 'POST', {})
+
+/** The scenario as a tree (each field of the file), with the version for a save and the ids that have a golden. */
+export const getScenarioEdit = (id: string, key: string) => request<ScenarioEdit>(`${session(id)}/scenarios/${e(key)}/edit`)
+/** Saves the scenario. With `dryRun` nothing is written; the answer lists the goldens that a save removes. A 400 has `fields`. */
+export const saveScenario = (id: string, key: string, body: SaveBody) =>
+  request<SaveResult>(`${session(id)}/scenarios/${e(key)}`, 'PUT', body)
+/** The components that show before the step `before` acts. `null` means: after the last step. */
+export const getComponents = (id: string, key: string, before: string | null) =>
+  request<Components>(`${session(id)}/scenarios/${e(key)}/components?before=${e(before ?? '')}`)

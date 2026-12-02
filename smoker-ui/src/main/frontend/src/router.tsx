@@ -4,6 +4,7 @@ import {
   getRun,
   getRunScenario,
   getRunStep,
+  getScenarioEdit,
   getRuns,
   getScenario,
   getScenarioStep,
@@ -14,6 +15,7 @@ import {
 import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import { NamesPage } from './pages/Names.tsx'
+import { ScenarioEditPage } from './pages/ScenarioEdit.tsx'
 import { ScenarioPage } from './pages/Scenario.tsx'
 import { ScenariosPage } from './pages/Scenarios.tsx'
 import { ScenarioStepPage } from './pages/ScenarioStep.tsx'
@@ -110,6 +112,13 @@ export const routes: RouteObject[] = [
             loader: (a: Args) => getScenario(p(a, 'id'), p(a, 'key')),
             shouldRevalidate: freshOnNewPath,
             element: <ScenarioPage />,
+            errorElement: <RouteError />,
+          },
+          {
+            path: 'scenarios/:key/edit',
+            loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
+            shouldRevalidate: freshOnNewPath,
+            element: <ScenarioEditPage />,
             errorElement: <RouteError />,
           },
           {

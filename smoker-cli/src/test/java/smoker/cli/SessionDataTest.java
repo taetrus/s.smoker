@@ -295,7 +295,7 @@ public class SessionDataTest {
         List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
         assertEquals(1, list.size());
         assertEquals(1, list.get(0).steps);
-        assertEquals(folder.resolve("one").resolve("a.json").toString(), SessionData.scenario(session(), "a").file);
+        assertEquals(folder.resolve("one").resolve("a.json").toString(), SessionData.scenario(session(), "a", null).file);
     }
 
     @Test
@@ -310,7 +310,7 @@ public class SessionDataTest {
         final SessionFile sf = session();
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenario(sf, "bad");
+                SessionData.scenario(sf, "bad", null);
             }
         });
     }
@@ -320,7 +320,7 @@ public class SessionDataTest {
         final SessionFile s = session();
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenario(s, "none");
+                SessionData.scenario(s, "none", null);
             }
         });
         assertNotFound(new Runnable() {
@@ -342,7 +342,7 @@ public class SessionDataTest {
         st.group = "G";
         sc.steps.add(st);
         Json.write(scenarios.resolve("n.json"), sc);
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "n");
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "n", null);
         assertEquals("n", d.key);
         assertEquals(scenarios.resolve("n.json").toString(), d.file);
         assertEquals(123L, d.quietMs);
@@ -490,7 +490,7 @@ public class SessionDataTest {
         LintEntry fresh = lint("saveButton", "main.save");
         lintFile(f, old, fresh);
         Json.write(folder.resolve("lint-baseline.json"), LintBaseline.of(Arrays.asList(old, lint("gone", "main.gone"))));
-        SessionData.Names n = SessionData.names(session());
+        SessionData.Names n = SessionData.names(session(), null);
         assertEquals(2, n.counts.unnamed);
         assertEquals(2, n.counts.proposed);
         assertTrue(n.baseline.present);
@@ -513,7 +513,7 @@ public class SessionDataTest {
         Path fresh = folder.resolve("runs").resolve("20250102-000000");
         Files.createDirectories(fresh);
         Files.write(fresh.resolve(SessionRuns.LOCK), new byte[0]);
-        SessionData.Names n = SessionData.names(session());
+        SessionData.Names n = SessionData.names(session(), null);
         assertEquals(1, n.entries.size());
         assertEquals("oldButton", n.entries.get(0).field);
     }
@@ -522,7 +522,7 @@ public class SessionDataTest {
     public void namesWithoutBaselineFile() throws Exception {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
-        SessionData.Names n = SessionData.names(session());
+        SessionData.Names n = SessionData.names(session(), null);
         assertFalse(n.baseline.present);
         assertEquals(0, n.baseline.newCount);
         assertEquals("none", n.entries.get(0).state);
@@ -533,11 +533,11 @@ public class SessionDataTest {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
         text(folder.resolve("lint-baseline.json"), "{\"entries\":");
-        assertFalse(SessionData.names(session()).baseline.present);
+        assertFalse(SessionData.names(session(), null).baseline.present);
         text(folder.resolve("lint-baseline.json"), "[]");
-        assertFalse(SessionData.names(session()).baseline.present);
+        assertFalse(SessionData.names(session(), null).baseline.present);
         text(folder.resolve("lint-baseline.json"), "{\"version\":1}");
-        assertFalse(SessionData.names(session()).baseline.present);
+        assertFalse(SessionData.names(session(), null).baseline.present);
     }
 
     @Test
@@ -665,9 +665,55 @@ public class SessionDataTest {
         SessionFile s = session();
         SessionData.scenarios(s);
         SessionData.scenarioStep(s, "a", "s001");
-        SessionData.names(s);
+        SessionData.names(s, null);
         SessionData.namesPatch(s);
         detail(entry, Paths.get("c.jar"), null);
         SessionData.summary(entry, SessionRuns.LOCKED);
+    }
+
+    // ---- WP-12: undo, canWrite, golden, beforeWait ----
+
+    @Test
+    public void namesHasCanWriteFalseWithoutLintData() throws Exception {
+        assertFalse(SessionData.names(session(), null).canWrite);
+        Path f = scenario(scenarios, "a", "s001");
+        lintFile(f, lint("okButton", "main.ok"));
+        assertTrue(SessionData.names(session(), null).canWrite);
+    }
+
+    @Test
+    public void aScenarioStepSaysIfItHasAGolden() throws Exception {
+        Path f = scenario(scenarios, "a", "s001", "s002");
+        golden(f, "s001", "x");
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "a", null);
+        assertTrue(d.steps.get(0).golden);
+        assertFalse(d.steps.get(1).golden);
+    }
+
+    @Test
+    public void theStepBeforeAWaitForSaysBeforeWait() throws Exception {
+        Scenario sc = new Scenario();
+        Locator l = new Locator();
+        l.name = "demo.x";
+        sc.steps.add(new Step("s001", "one", Action.click(l)));
+        sc.steps.add(new Step("s002", "two", Action.waitFor(l, "text", "x", null)));
+        sc.steps.add(new Step("s003", "three", Action.click(l)));
+        Json.write(scenarios.resolve("w.json"), sc);
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "w", null);
+        assertTrue(d.steps.get(0).beforeWait);
+        assertFalse(d.steps.get(1).beforeWait);
+        assertFalse(d.steps.get(2).beforeWait);
+    }
+
+    @Test
+    public void theScenarioHasTheUndoOfItsSlot() throws Exception {
+        scenario(scenarios, "a", "s001");
+        assertNull(SessionData.scenario(session(), "a", null).undo);
+        SessionUndo.Info i = new SessionUndo.Info();
+        i.what = "approve";
+        i.text = "approved s001";
+        i.can = true;
+        assertEquals("approved s001", SessionData.scenario(session(), "a", i).undo.text);
+        assertEquals("approved s001", SessionData.names(session(), i).undo.text);
     }
 }

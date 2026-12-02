@@ -43,7 +43,7 @@ final class Lint {
     }
 
     static Loaded load(Path outDir) throws IOException {
-        return join(runResultAndLintFiles(outDir));
+        return join(runResultAndLintFiles(outDir), false);
     }
 
     /**
@@ -58,7 +58,24 @@ final class Lint {
         }
         Path newest = SessionRuns.newestWithResult(session.runs());
         if (newest != null) files.addAll(runResultAndLintFiles(newest));
-        return join(files);
+        return join(files, false);
+    }
+
+    /**
+     * Like {@link #loadSession}, but a file that cannot be read stops the load (WP-12): a baseline must not be
+     * written from a part of the data.
+     *
+     * @throws IOException for a lint file or run result that cannot be read
+     */
+    static Loaded loadSessionStrict(SessionFile session) throws IOException {
+        List<Path> files = new ArrayList<Path>();
+        for (Path scenario : session.scenarioFiles()) {
+            Path lint = ScenarioFiles.lintPath(scenario);
+            if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
+        }
+        Path newest = SessionRuns.newestWithResult(session.runs());
+        if (newest != null) files.addAll(runResultAndLintFiles(newest));
+        return join(files, true);
     }
 
     private static List<Path> runResultAndLintFiles(Path dir) throws IOException {
@@ -75,7 +92,7 @@ final class Lint {
         }
     }
 
-    private static Loaded join(List<Path> files) {
+    private static Loaded join(List<Path> files, boolean strict) throws IOException {
         Set<String> seen = new HashSet<String>();
         Loaded loaded = new Loaded();
         List<LintEntry> out = loaded.entries;
@@ -85,6 +102,7 @@ final class Lint {
             try {
                 entries = ScenarioFiles.isLintFile(f) ? lintOf(Json.read(f, LintFile.class)) : lintOf(Json.read(f, RunResult.class));
             } catch (Exception e) {
+                if (strict) throw new IOException("lint: cannot read " + f + ": " + e.getMessage(), e);
                 System.err.println("lint: cannot read " + f + ": " + e.getMessage());
                 continue;
             }

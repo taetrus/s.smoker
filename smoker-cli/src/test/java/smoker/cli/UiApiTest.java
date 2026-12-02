@@ -16,6 +16,7 @@ import smoker.core.model.RunResult;
 import smoker.core.model.Scenario;
 import smoker.core.model.Step;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,7 +87,7 @@ public class UiApiTest {
         Json.write(folder.resolve("runs").resolve("r 1").resolve(JobResult.FILE), job);
         list = new SessionList(home);
         list.add(folder, "S1");
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE), new SessionUndo(home));
     }
 
     private static String esc(String s) {
@@ -417,7 +418,8 @@ public class UiApiTest {
     @Test
     public void wrongMethodIs405() {
         String[][] cases = {{"DELETE", "/sessions"}, {"PUT", "/sessions"}, {"POST", "/sessions/s1"}, {"PATCH", "/sessions/s1"},
-            {"POST", "/sessions/s1/names"}, {"PUT", "/sessions/s1/scenarios/a"}, {"DELETE", "/sessions/s1/runs"},
+            {"POST", "/sessions/s1/names"}, {"POST", "/sessions/s1/scenarios/a"}, {"DELETE", "/sessions/s1/runs"},
+            {"PUT", "/sessions/s1/scenarios/a/edit"}, {"POST", "/sessions/s1/scenarios/a/components"},
             {"POST", "/sessions/s1/runs/r%201/files/d/x.png"}, {"GET2", "/sessions"}};
         for (String[] c : cases) {
             UiApi.Response r = api.handle(c[0], BASE + c[1], null);
@@ -735,7 +737,7 @@ public class UiApiTest {
 
     private UiRunsTest.FakeStarter withRuns(Path agent) throws Exception {
         UiRunsTest.FakeStarter starter = new UiRunsTest.FakeStarter();
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter), new SessionUndo(home));
         return starter;
     }
 
@@ -745,6 +747,44 @@ public class UiApiTest {
 
     private static JsonObject runPart(UiApi.Response r) {
         return tree(r).getAsJsonObject().getAsJsonObject("run");
+    }
+
+    @Test
+    public void aStartWaitsForAWriteRequest() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        final CountDownLatch held = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            pool.submit(new Callable<Void>() {
+                public Void call() throws Exception {
+                    synchronized (api.changesLock()) {
+                        held.countDown();
+                        release.await();
+                    }
+                    return null;
+                }
+            });
+            assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            Future<UiApi.Response> start = pool.submit(new Callable<UiApi.Response>() {
+                public UiApi.Response call() {
+                    return post("/sessions/s1/runs");
+                }
+            });
+            try {
+                start.get(200, java.util.concurrent.TimeUnit.MILLISECONDS);
+                org.junit.Assert.fail("the start must wait for the lock");
+            } catch (java.util.concurrent.TimeoutException expected) {
+                assertEquals(0, starter.count());
+            }
+            release.countDown();
+            assertEquals(201, start.get(10, java.util.concurrent.TimeUnit.SECONDS).status);
+            assertEquals(1, starter.count());
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+        }
     }
 
     @Test
@@ -871,5 +911,284 @@ public class UiApiTest {
         } finally {
             for (UiRunsTest.FakeProcess p : starter.processes) p.end();
         }
+    }
+
+    // ---- approve (WP-12, R-59) ----
+
+    private static final String APPROVE = "/sessions/s1/runs/r%201/scenarios/a/approve";
+
+    /** The result of the run "r 1" for the key a gets a snapshot and the status NO_GOLDEN. */
+    private void withSnapshot() throws Exception {
+        Path d = folder.resolve("runs").resolve("r 1").resolve("d-" + Integer.toHexString("a".hashCode()));
+        RunResult rr = Json.read(d.resolve("run-result.json"), RunResult.class);
+        rr.compare = "all";
+        rr.steps.get(0).status = RunResult.Status.NO_GOLDEN;
+        rr.steps.get(0).actual = new smoker.core.model.Snapshot();
+        Json.write(d.resolve("run-result.json"), rr);
+    }
+
+    @Test
+    public void postApproveGives200WithTheResult() throws Exception {
+        withSnapshot();
+        JsonObject o = tree(ok(api.handle("POST", BASE + APPROVE, bytes("{}")))).getAsJsonObject();
+        assertEquals("s001", o.getAsJsonArray("approved").get(0).getAsString());
+        assertEquals(0, o.getAsJsonArray("changed").size());
+        assertEquals(0, o.getAsJsonArray("warnings").size());
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+        JsonObject again = tree(ok(api.handle("POST", BASE + APPROVE, bytes("{\"steps\":[]}")))).getAsJsonObject();
+        assertEquals(0, again.getAsJsonArray("approved").size());
+        UiApi.Response bad = api.handle("POST", BASE + APPROVE, bytes("{\"steps\":[\"s001\"]}"));
+        assertEquals(409, bad.status);
+        assertEquals("approve: step s001 needs no approve", errorOf(bad));
+        assertEquals(400, api.handle("POST", BASE + APPROVE, bytes("{\"steps\":\"s001\"}")).status);
+        assertEquals(404, api.handle("POST", BASE + "/sessions/s1/runs/r%201/scenarios/zz/approve", bytes("{}")).status);
+    }
+
+    @Test
+    public void postApproveDuringARunGives409() throws Exception {
+        withSnapshot();
+        Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            UiApi.Response r = api.handle("POST", BASE + APPROVE, bytes("{}"));
+            assertEquals(409, r.status);
+            assertEquals("approve: a run of this session is in progress", errorOf(r));
+        } finally {
+            lock.close();
+        }
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    @Test
+    public void getIsNotAllowedOnApprove() {
+        assertEquals(405, get(APPROVE).status);
+    }
+
+    // ---- baseline and undo (WP-12, R-61, R-62) ----
+
+    private void lintData() throws Exception {
+        smoker.core.model.LintFile f = new smoker.core.model.LintFile();
+        smoker.core.model.LintEntry e = new smoker.core.model.LintEntry();
+        e.window = "w";
+        e.runtimeClass = "app.Main";
+        e.field = "okButton";
+        e.type = "JButton";
+        e.proposedName = "main.ok";
+        e.source = "field";
+        f.lint.add(e);
+        Json.write(smoker.core.io.ScenarioFiles.lintPath(folder.resolve("scenarios").resolve("a.json")), f);
+    }
+
+    private UiApi.Response postBody(String path) {
+        return api.handle("POST", BASE + path, bytes("{}"));
+    }
+
+    @Test
+    public void postBaselineGivesTheNamesData() throws Exception {
+        lintData();
+        JsonObject o = tree(ok(postBody("/sessions/s1/names/baseline"))).getAsJsonObject();
+        assertTrue(o.getAsJsonObject("baseline").get("present").getAsBoolean());
+        assertTrue(o.get("canWrite").getAsBoolean());
+        assertEquals("wrote the baseline", o.getAsJsonObject("undo").get("text").getAsString());
+        assertTrue(Files.isRegularFile(folder.resolve("lint-baseline.json")));
+        JsonObject back = tree(ok(postBody("/sessions/s1/names/baseline/undo"))).getAsJsonObject();
+        assertFalse(back.getAsJsonObject("baseline").get("present").getAsBoolean());
+        assertFalse(back.has("undo"));
+        assertFalse(Files.exists(folder.resolve("lint-baseline.json")));
+        assertEquals(405, get("/sessions/s1/names/baseline").status);
+        assertEquals(404, postBody("/sessions/s2/names/baseline").status);
+    }
+
+    @Test
+    public void postScenarioUndoGivesTheScenarioData() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        JsonObject d = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertEquals("approved s001", d.getAsJsonObject("undo").get("text").getAsString());
+        assertTrue(d.getAsJsonArray("steps").get(0).getAsJsonObject().get("golden").getAsBoolean());
+        JsonObject back = tree(ok(postBody("/sessions/s1/scenarios/a/undo"))).getAsJsonObject();
+        assertFalse(back.has("undo"));
+        assertFalse(back.getAsJsonArray("steps").get(0).getAsJsonObject().get("golden").getAsBoolean());
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("a.golden.json")));
+        assertEquals(405, get("/sessions/s1/scenarios/a/undo").status);
+    }
+
+    @Test
+    public void anUndoOfAnEmptySlotGives404() throws Exception {
+        UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+        assertEquals(404, r.status);
+        assertEquals("undo: no change to take back", errorOf(r));
+        assertEquals(404, postBody("/sessions/s1/names/baseline/undo").status);
+        assertEquals(404, postBody("/sessions/s1/scenarios/zz/undo").status);
+    }
+
+    @Test
+    public void aSlotOfAnotherFolderWithTheSameIdGivesNoLineAnd404() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        lintData();
+        ok(postBody("/sessions/s1/names/baseline"));
+        // A second folder gets the id s1: the list changed outside this server, the store stays.
+        Path other = root.resolve("other");
+        copyTree(folder, other);
+        assertTrue(list.remove("s1"));
+        assertEquals("s1", list.add(other, "S1").id);
+        JsonObject d = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertFalse(d.has("undo"));
+        assertFalse(tree(ok(get("/sessions/s1/names"))).getAsJsonObject().has("undo"));
+        UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+        assertEquals(404, r.status);
+        assertEquals("undo: no change to take back", errorOf(r));
+        assertEquals(404, postBody("/sessions/s1/names/baseline/undo").status);
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+        assertTrue(Files.isRegularFile(other.resolve("scenarios").resolve("a.golden.json")));
+        assertTrue(Files.isRegularFile(other.resolve("lint-baseline.json")));
+    }
+
+    private static void copyTree(final Path from, final Path to) throws IOException {
+        Files.walkFileTree(from, new java.nio.file.SimpleFileVisitor<Path>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes a)
+                    throws IOException {
+                Files.createDirectories(to.resolve(from.relativize(dir).toString()));
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes a)
+                    throws IOException {
+                Files.copy(file, to.resolve(from.relativize(file).toString()));
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    @Test
+    public void deleteOfASessionDeletesItsUndoStore() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        Path store = home.resolve("undo").resolve("s1");
+        assertTrue(Files.isDirectory(store));
+        assertEquals(204, api.handle("DELETE", BASE + "/sessions/s1", null).status);
+        assertFalse(Files.exists(store));
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    @Test
+    public void aNewListEntryDeletesAnOldStoreOfItsId() throws Exception {
+        Path stale = Files.createDirectories(home.resolve("undo").resolve("new-2").resolve("baseline"));
+        Files.write(stale.resolve("change.json"), bytes("{}"));
+        SessionUndo store = new SessionUndo(home);
+        list.idAdded = store::forget; // as UiCommand does
+        Path created = root.resolve("new one");
+        String body = "{\"mode\":\"create\",\"path\":\"" + esc(created.toString()) + "\",\"name\":\"New\",\"app\":\"java -jar x.jar\"}";
+        assertEquals(201, api.handle("POST", BASE + "/sessions", bytes(body)).status);
+        assertFalse(Files.exists(home.resolve("undo").resolve("new-2")));
+    }
+
+    @Test
+    public void anUndoDuringARunGives409() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+            assertEquals(409, r.status);
+            assertEquals("undo: a run of this session is in progress", errorOf(r));
+        } finally {
+            lock.close();
+        }
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    // ---- editor (WP-12, R-60) ----
+
+    @Test
+    public void getEditGivesTheTreeAndTheVersion() throws Exception {
+        for (String key : KEYS) {
+            JsonObject o = tree(ok(get("/sessions/s1/scenarios/" + enc(key) + "/edit"))).getAsJsonObject();
+            assertEquals(64, o.get("version").getAsString().length());
+            assertTrue(o.get("canSave").getAsBoolean());
+            assertFalse(o.has("reason"));
+            assertEquals(0, o.getAsJsonArray("golden").size());
+            assertEquals("s001", o.getAsJsonObject("scenario").getAsJsonArray("steps").get(0).getAsJsonObject().get("id").getAsString());
+        }
+        assertEquals(404, get("/sessions/s1/scenarios/zz/edit").status);
+    }
+
+    @Test
+    public void getComponentsReadsTheQuery() throws Exception {
+        java.util.LinkedHashMap<String, smoker.core.model.Snapshot> g = new java.util.LinkedHashMap<String, smoker.core.model.Snapshot>();
+        smoker.core.model.Snapshot snap = new smoker.core.model.Snapshot();
+        smoker.core.model.NodeSnapshot w = new smoker.core.model.NodeSnapshot();
+        w.path = "[Main]";
+        w.type = "JFrame";
+        w.title = "Main";
+        snap.nodes.add(w);
+        g.put("s001", snap);
+        smoker.core.io.ScenarioFiles.writeGolden(folder.resolve("scenarios").resolve("a b#c%.json"), "x", g);
+        String path = BASE + "/sessions/s1/scenarios/" + enc("a b#c%") + "/components";
+        JsonObject after = tree(ok(api.handle("GET", path, "before=s001", null))).getAsJsonObject();
+        assertEquals("golden", after.get("source").getAsString());
+        assertEquals("after", after.get("position").getAsString());
+        assertEquals("Main", after.getAsJsonArray("windows").get(0).getAsString());
+        JsonObject last = tree(ok(api.handle("GET", path, "token=x&before=", null))).getAsJsonObject();
+        assertEquals("before", last.get("position").getAsString());
+        assertEquals("s001", last.get("step").getAsString());
+        assertEquals(404, api.handle("GET", path, "before=s999", null).status);
+        assertEquals("before", tree(ok(get("/sessions/s1/scenarios/" + enc("a b#c%") + "/components"))).getAsJsonObject()
+                .get("position").getAsString());
+    }
+
+    @Test
+    public void putScenarioGives400WithFields() throws Exception {
+        JsonObject edit = tree(ok(get("/sessions/s1/scenarios/a/edit"))).getAsJsonObject();
+        JsonObject sc = new JsonObject();
+        JsonArray steps = edit.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy();
+        JsonObject bad = new JsonObject();
+        JsonObject action = new JsonObject();
+        action.addProperty("type", "SET_TEXT");
+        JsonObject l = new JsonObject();
+        l.addProperty("name", "demo.text");
+        action.add("locator", l);
+        bad.add("action", action);
+        steps.add(bad);
+        sc.add("steps", steps);
+        JsonObject body = new JsonObject();
+        body.addProperty("version", edit.get("version").getAsString());
+        body.addProperty("dryRun", false);
+        body.add("scenario", sc);
+        byte[] before = Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"));
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString()));
+        assertEquals(400, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertTrue(o.get("error").getAsString().startsWith("scenario: "));
+        JsonObject f = o.getAsJsonArray("fields").get(0).getAsJsonObject();
+        assertEquals("value", f.get("field").getAsString());
+        // The new step has no id in the request: the problem gives its place.
+        assertFalse(f.has("step"));
+        assertEquals(steps.size() - 1, f.get("index").getAsInt());
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"))));
+        // a good body saves
+        action.addProperty("value", "hello");
+        body.getAsJsonObject("scenario").add("steps", steps);
+        JsonObject saved = tree(ok(api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString())))).getAsJsonObject();
+        assertTrue(saved.get("saved").getAsBoolean());
+        assertEquals("s002", saved.getAsJsonArray("ids").get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals(1, saved.getAsJsonArray("ids").get(0).getAsJsonObject().get("index").getAsInt());
+        assertEquals(2, saved.getAsJsonObject("edit").getAsJsonObject("scenario").getAsJsonArray("steps").size());
+        UiApi.Response old = api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString()));
+        assertEquals(409, old.status);
+        assertEquals("scenario: the file changed on the disk. Load the page again.", errorOf(old));
+        assertEquals(400, api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes("{\"version\":\"x\"}")).status);
+    }
+
+    @Test
+    public void aFileThatReadScenarioRefusesGives409OnEdit() throws Exception {
+        text(folder.resolve("scenarios").resolve("a.json"), "{\"schemaVersion\": 1, \"steps\": []}");
+        UiApi.Response r = get("/sessions/s1/scenarios/a/edit");
+        assertEquals(409, r.status);
+        assertTrue(errorOf(r), errorOf(r).contains("old scenario format"));
     }
 }

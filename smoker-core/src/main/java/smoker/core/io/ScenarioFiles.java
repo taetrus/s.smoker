@@ -29,21 +29,31 @@ public final class ScenarioFiles {
 
     /** @throws IllegalArgumentException for the old format, a newer schemaVersion, a wrong compare or window key */
     public static Scenario readScenario(Path file) throws IOException {
-        JsonObject root = checkedRoot(file);
+        return scenarioOf(checkedRoot(file), file);
+    }
+
+    /**
+     * The rules of {@link #readScenario} after the check of {@code schemaVersion}, for a tree (WP-12: the editor checks
+     * a new tree before it writes it). {@code where} starts each message.
+     *
+     * @throws IllegalArgumentException for the old format, a wrong compare or window key
+     * @throws RuntimeException of Gson when a field has the wrong form for the model
+     */
+    public static Scenario scenarioOf(JsonObject root, Object where) {
         JsonElement steps = root.get("steps");
         if (steps != null && steps.isJsonArray()) {
             for (JsonElement step : steps.getAsJsonArray()) {
-                if (step.isJsonObject() && step.getAsJsonObject().has("expected")) throw oldFormat(file);
+                if (step.isJsonObject() && step.getAsJsonObject().has("expected")) throw oldFormat(where);
             }
         }
         Scenario sc = Json.fromTree(root, Scenario.class);
         if (!"all".equals(sc.compare) && !"named".equals(sc.compare)) {
-            throw new IllegalArgumentException(file + ": compare must be \"all\" or \"named\", not \"" + sc.compare + "\".");
+            throw new IllegalArgumentException(where + ": compare must be \"all\" or \"named\", not \"" + sc.compare + "\".");
         }
         try {
             WindowKey.compile(sc.windowKeys);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(file + ": " + e.getMessage(), e);
+            throw new IllegalArgumentException(where + ": " + e.getMessage(), e);
         }
         return sc;
     }
@@ -128,6 +138,11 @@ public final class ScenarioFiles {
         Json.write(goldenPath(scenario), GoldenCodec.encode(name, byStep));
     }
 
+    /** Writes the same bytes as {@link #writeGolden}, through a temporary file and an atomic move (WP-12). */
+    public static void writeGoldenAtomic(Path scenario, String name, LinkedHashMap<String, Snapshot> byStep) throws IOException {
+        Json.writeAtomic(goldenPath(scenario), GoldenCodec.encode(name, byStep));
+    }
+
     private static JsonObject checkedRoot(Path file) throws IOException {
         JsonElement tree = Json.readTree(file);
         if (!tree.isJsonObject()) throw new IllegalArgumentException(file + ": not a JSON object.");
@@ -148,7 +163,7 @@ public final class ScenarioFiles {
         return root;
     }
 
-    private static IllegalArgumentException oldFormat(Path file) {
+    private static IllegalArgumentException oldFormat(Object file) {
         return new IllegalArgumentException(file
                 + ": old scenario format (schemaVersion 1). Convert it: see README, section Scenario file.");
     }

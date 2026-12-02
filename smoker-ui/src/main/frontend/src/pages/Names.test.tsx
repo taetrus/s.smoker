@@ -16,6 +16,7 @@ function names(entries: LintRow[], extra: Partial<Names> = {}) {
     counts: { unnamed: 5, proposed: 4, fromFields: 1, fromText: 2, fromLabels: 1, autoNames: 0 },
     baseline: { present: true, results: 5, inBaseline: 3, newCount: 2, notFound: 0 },
     entries,
+    canWrite: true,
     ...extra,
   }
   mockApi({ '/api/v1/sessions/s': () => json(detail()), '/api/v1/sessions/s/names': () => json(body) })
@@ -168,4 +169,68 @@ test('aTextOf2000CharactersWrapsAndCrashesNothing', async () => {
   expect(within(summaryOf(group)).getByText(long)).toHaveClass('nrow__component')
   await userEvent.click(summaryOf(group))
   expect(within(group).getAllByText(long).length).toBeGreaterThan(0)
+})
+
+const zero = { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }
+
+test('theQuestionOfWriteBaselineHasTheCounts', async () => {
+  names([row({})], { baseline: { present: true, results: 9, inBaseline: 5, newCount: 4, notFound: 2 } })
+  await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
+  expect(screen.getByText('Write the baseline? 4 new results join it. 2 entries that were not found leave it.')).toBeInTheDocument()
+})
+
+test('theQuestionUsesTheSingularForOne', async () => {
+  names([row({})], { baseline: { present: true, results: 9, inBaseline: 8, newCount: 1, notFound: 1 } })
+  await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
+  expect(screen.getByText('Write the baseline? 1 new result joins it. 1 entry that was not found leaves it.')).toBeInTheDocument()
+})
+
+test('withoutABaselineFileTheQuestionHasTheNumberOfResults', async () => {
+  names([row({})], { baseline: { present: false, results: 14, inBaseline: 0, newCount: 0, notFound: 0 } })
+  await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
+  expect(screen.getByText('Write the baseline? It gets 14 results.')).toBeInTheDocument()
+})
+
+test('withoutLintDataTheButtonIsNotAvailableAndThePageSaysWhy', async () => {
+  names([], { counts: zero, canWrite: false })
+  expect(await screen.findByText('No lint data yet. Record a scenario or run the session.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Write baseline' })).toBeDisabled()
+})
+
+function writable(post: () => Response) {
+  const before: Names = {
+    counts: zero, baseline: { present: true, results: 5, inBaseline: 3, newCount: 2, notFound: 0 }, entries: [row({ field: 'a' })], canWrite: true,
+  }
+  const after: Names = { ...before, baseline: { present: true, results: 5, inBaseline: 5, newCount: 0, notFound: 0 }, undo: { what: 'baseline', text: 'wrote the baseline', at: Date.now(), can: true } }
+  let written = false
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions/s/names': () => json(written ? after : before),
+    'POST /api/v1/sessions/s/names/baseline': () => {
+      const response = post()
+      if (response.ok) written = true
+      return response
+    },
+  })
+  open('/sessions/s/names')
+  return fetchMock
+}
+
+test('afterTheWriteThePageShowsTheNewCountsAndTheUndoLine', async () => {
+  const fetchMock = writable(() => json({}))
+  expect(await screen.findByText('2 new since the baseline')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Write baseline' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Write' }))
+  expect(await screen.findByText('Nothing new since the baseline')).toBeInTheDocument()
+  expect(screen.getByText(/Last change in the UI: wrote the baseline · today/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  expect(fetchMock.mock.calls.filter((c) => c[1]?.method === 'POST')).toHaveLength(1)
+})
+
+test('a409ShowsTheTextOfTheServer', async () => {
+  writable(() => json({ error: 'names: a run of this session is in progress' }, 409))
+  await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Write' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('names: a run of this session is in progress')
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
 })

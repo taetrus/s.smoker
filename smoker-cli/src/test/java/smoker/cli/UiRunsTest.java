@@ -566,6 +566,40 @@ public class UiRunsTest {
         }
     }
 
+    @Test
+    public void sessionRunningIsTrueForAnOlderRunFolderWithAHeldLock() throws Exception {
+        Path runsFolder = folder.resolve("runs");
+        Path older = Files.createDirectories(runsFolder.resolve("20240101-000000"));
+        Files.createDirectories(runsFolder.resolve("20240102-000000"));
+        assertFalse(runs.sessionRunning(runsFolder));
+        Closeable lock = SessionRuns.lock(older, 0);
+        try {
+            assertTrue(runs.sessionRunning(runsFolder));
+        } finally {
+            lock.close();
+        }
+        assertFalse(runs.sessionRunning(runsFolder));
+    }
+
+    @Test
+    public void sessionRunningIsTrueBetweenTheStartOfTheChildAndItsLock() throws Exception {
+        Path runsFolder = folder.resolve("runs");
+        String id = runs.start(entry("s1"));
+        assertFalse("the child takes no lock", SessionRuns.isRunning(runsFolder.resolve(id)));
+        assertTrue(runs.sessionRunning(runsFolder));
+        starter.last().end();
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (runs.sessionRunning(runsFolder) && System.nanoTime() < end) Thread.sleep(20);
+        assertFalse(runs.sessionRunning(runsFolder));
+    }
+
+    @Test
+    public void sessionRunningIsFalseForASessionWithoutRuns() throws Exception {
+        assertFalse(runs.sessionRunning(folder.resolve("runs")));
+        Files.createDirectories(folder.resolve("runs").resolve("old"));
+        assertFalse(runs.sessionRunning(folder.resolve("runs")));
+    }
+
     private String refusal(SessionList.Entry e) throws Exception {
         try {
             runs.start(e);

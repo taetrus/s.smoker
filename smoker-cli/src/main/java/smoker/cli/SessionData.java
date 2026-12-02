@@ -9,6 +9,7 @@ import smoker.core.model.JobResult;
 import smoker.core.model.LintEntry;
 import smoker.core.model.RunResult;
 import smoker.core.model.Scenario;
+import smoker.core.model.Action;
 import smoker.core.model.Snapshot;
 import smoker.core.model.Step;
 
@@ -110,6 +111,7 @@ final class SessionData {
         String error;
         List<String> warnings = new ArrayList<String>();
         boolean hasDetails;
+        SessionApprove.State approve;
         List<Step> steps = new ArrayList<Step>();
 
         static final class Step {
@@ -120,6 +122,7 @@ final class SessionData {
             long durationMs;
             int differences;
             int logHits;
+            boolean needsApprove;
         }
     }
 
@@ -137,6 +140,11 @@ final class SessionData {
         String threadDump;
         /** URL path of the file endpoint. Null when the file does not exist. */
         String screenshot;
+        SessionApprove.State approve;
+        /** The lines that the golden of the step will get (WP-12). Null for a step that has a golden. */
+        List<String> newState;
+        /** True for a step with a WAIT_FOR timeout; null otherwise. */
+        Boolean waitTimeout;
     }
 
     static final class SessionSummary {
@@ -204,6 +212,8 @@ final class SessionData {
         long quietMs;
         long stepTimeoutMs;
         Ignore ignore = new Ignore();
+        /** The last change of the scenario that the user can take back, or null (WP-12). */
+        SessionUndo.Info undo;
         List<StepInfo> steps = new ArrayList<StepInfo>();
 
         static final class Ignore {
@@ -217,6 +227,10 @@ final class SessionData {
             String name;
             String group;
             String action;
+            /** The golden file has a snapshot for the step. */
+            boolean golden;
+            /** The next step is a {@code WAIT_FOR} step. */
+            boolean beforeWait;
         }
     }
 
@@ -252,6 +266,10 @@ final class SessionData {
     static final class Names {
         Lint.Counts counts;
         BaselineInfo baseline = new BaselineInfo();
+        /** The last write of the baseline that the user can take back, or null (WP-12). */
+        SessionUndo.Info undo;
+        /** False when the session has no lint file and no run result: a baseline cannot be written. */
+        boolean canWrite;
         List<LintRow> entries = new ArrayList<LintRow>();
     }
 
@@ -336,6 +354,7 @@ final class SessionData {
         o.warnings = warnings(js);
         RunResult rr = singleName(js.dir) ? readRunResult(folder, js.dir) : null;
         o.hasDetails = rr != null;
+        o.approve = SessionApprove.state(s, runId, key, running);
         if (rr != null) {
             for (RunResult.StepResult sr : steps(rr)) {
                 RunScenario.Step st = new RunScenario.Step();
@@ -346,6 +365,7 @@ final class SessionData {
                 st.durationMs = sr.durationMs;
                 st.differences = differences(sr).size();
                 st.logHits = logHits(sr).size();
+                st.needsApprove = o.approve.steps != null && o.approve.steps.contains(sr.stepId);
                 o.steps.add(st);
             }
         }
@@ -372,6 +392,9 @@ final class SessionData {
             o.error = sr.error;
             o.threadDump = sr.threadDump;
             o.action = actionOf(s, key, sr.stepId);
+            o.approve = SessionApprove.stepState(s, runId, key, sr.stepId, running);
+            o.newState = SessionApprove.newState(s, runId, key, sr.stepId);
+            if (Approve.waitTimeout(sr)) o.waitTimeout = Boolean.TRUE;
             String file = bareName(sr.screenshot);
             if (singleName(file) && file.toLowerCase(Locale.ROOT).endsWith(".png") && Files.isRegularFile(folder.resolve(js.dir).resolve(file), LinkOption.NOFOLLOW_LINKS)) {
                 o.screenshot = urlPrefix + "/files/" + encode(js.dir) + "/" + encode(file);
@@ -515,7 +538,7 @@ final class SessionData {
         for (Path f : keyedFiles(s).values()) {
             if (!Files.isRegularFile(ScenarioFiles.goldenPath(f))) d.withoutGolden++;
         }
-        Names n = names(s);
+        Names n = names(s, null);
         d.names.unnamed = n.counts.unnamed;
         d.names.newCount = n.baseline.newCount;
         return d;
@@ -642,19 +665,20 @@ final class SessionData {
             JobResult job = readJob(folders.get(i));
             if (job == null) continue;
             for (JobResult.Scenario js : job.scenarios) {
-                if (usable(js) && !stopped(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
+                if (usableResult(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
             }
         }
         return out;
     }
 
     /** @throws NotFound when the key is not in the suite or the scenario file is not readable */
-    static ScenarioDetail scenario(SessionFile s, String key) {
+    static ScenarioDetail scenario(SessionFile s, String key, SessionUndo.Info undo) {
         Path file = scenarioFile(s, key);
         Scenario sc = readScenario(file);
         if (sc == null) throw new NotFound("scenario " + key + " is not readable");
         ScenarioDetail d = new ScenarioDetail();
         d.key = key;
+        d.undo = undo;
         d.name = sc.name == null || sc.name.trim().isEmpty() ? key : sc.name;
         d.description = sc.description;
         d.file = file.toString();
@@ -666,12 +690,23 @@ final class SessionData {
             d.ignore.attributes = nonNull(sc.ignore.attributes);
             d.ignore.valuePatterns = nonNull(sc.ignore.valuePatterns);
         }
-        for (Step st : steps(sc)) {
+        Map<String, Snapshot> golden;
+        try {
+            golden = ScenarioFiles.readGolden(file);
+        } catch (IOException | RuntimeException e) {
+            golden = Collections.emptyMap();
+        }
+        List<Step> all = steps(sc);
+        for (int i = 0; i < all.size(); i++) {
+            Step st = all.get(i);
             ScenarioDetail.StepInfo o = new ScenarioDetail.StepInfo();
             o.id = st.id;
             o.name = st.name;
             o.group = st.group;
             o.action = ActionText.of(st.action);
+            o.golden = st.id != null && golden.containsKey(st.id);
+            Step next = i + 1 < all.size() ? all.get(i + 1) : null;
+            o.beforeWait = next != null && next.action != null && next.action.type == Action.Type.WAIT_FOR;
             d.steps.add(o);
         }
         return d;
@@ -761,20 +796,27 @@ final class SessionData {
         return "NONE";
     }
 
-    /** The lint entries of the session, without a failure: a wrong file gives no entries. */
-    private static List<LintEntry> lintEntries(SessionFile s) {
+    /** The lint data of the session, without a failure: a wrong file gives no entries. */
+    private static Lint.Loaded lintLoaded(SessionFile s) {
         try {
-            return Lint.loadSession(s).entries;
+            return Lint.loadSession(s);
         } catch (IOException e) {
-            return new ArrayList<LintEntry>();
+            return new Lint.Loaded();
         } catch (RuntimeException e) {
-            return new ArrayList<LintEntry>();
+            return new Lint.Loaded();
         }
     }
 
-    static Names names(SessionFile s) {
-        List<LintEntry> entries = lintEntries(s);
+    private static List<LintEntry> lintEntries(SessionFile s) {
+        return lintLoaded(s).entries;
+    }
+
+    static Names names(SessionFile s, SessionUndo.Info undo) {
+        Lint.Loaded loaded = lintLoaded(s);
+        List<LintEntry> entries = loaded.entries;
         Names n = new Names();
+        n.undo = undo;
+        n.canWrite = loaded.files > 0;
         n.counts = Lint.counts(entries);
         Set<String> keys = null;
         if (Files.isRegularFile(s.lintBaseline)) {
@@ -924,6 +966,11 @@ final class SessionData {
 
     private static boolean usable(JobResult.Scenario js) {
         return js != null && js.key != null;
+    }
+
+    /** A result that counts for the last status and for an approve: a key, and no stop request (WP-12). */
+    static boolean usableResult(JobResult.Scenario js) {
+        return usable(js) && !stopped(js);
     }
 
     private static boolean stopped(JobResult.Scenario js) {

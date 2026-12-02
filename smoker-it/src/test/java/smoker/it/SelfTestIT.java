@@ -1161,6 +1161,236 @@ public class SelfTestIT {
         }
     }
 
+    /**
+     * WP-12 (R-59 to R-62): the ui command approves a run, saves the editor with the golden rule, adds a step on a component of
+     * the list, writes the lint baseline and takes changes back. Each run starts with {@code POST .../runs}.
+     */
+    @Test
+    public void uiApprovesEditsAndWritesTheBaseline() throws Exception {
+        Path session = Files.createDirectories(work.resolve("session-edit"));
+        Path scenario = Files.createDirectories(session.resolve("scenarios")).resolve("greet.json");
+        Files.copy(demoDir.resolve("scenarios/greet.json"), scenario);
+        Path golden = ScenarioFiles.goldenPath(scenario);
+        Map<String, Object> suite = suiteBase(session, suiteApp(session), "screenshots", "off");
+        suite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(session.resolve("suite.json"), suite);
+        writeSession(session, 20);
+        Path runs = session.resolve("runs");
+        Path baseline = session.resolve("lint-baseline.json");
+        String base = "/api/v1/sessions/demo";
+
+        Path home = Files.createDirectories(work.resolve("ui-home-edit"));
+        int[] port = new int[1];
+        String[] token = new String[1];
+        Process ui = startUi(home, session, port, token, "--agent", agentJar.toString());
+        try {
+            // 1. Run 1 gives NO_GOLDEN; an approve of the scenario writes the golden of the 5 steps.
+            Path run1 = uiRun(port[0], token[0], runs, "run 1");
+            assertEquals("NO_GOLDEN", statuses(run1).get("greet"));
+            String scenario1 = base + "/runs/" + run1.getFileName() + "/scenarios/greet";
+            JsonObject approve1 = tree(get(port[0], token[0], scenario1)).getAsJsonObject("approve");
+            assertEquals(approve1.toString(), "open", approve1.get("state").getAsString());
+            assertEquals(approve1.toString(), 5, approve1.getAsJsonArray("steps").size());
+            String[] approved1 = send(port[0], token[0], "POST", scenario1 + "/approve", "{}");
+            assertEquals(approved1[1], "200", approved1[0]);
+            assertEquals(approved1[1], 5, tree(approved1[1]).getAsJsonArray("approved").size());
+            assertTrue("the golden file", Files.isRegularFile(golden));
+            JsonObject done1 = tree(get(port[0], token[0], scenario1)).getAsJsonObject("approve");
+            assertEquals(done1.toString(), "done", done1.get("state").getAsString());
+
+            // 2. Run 2 gives PASS. Run 1 is not the newest run now.
+            Path run2 = uiRun(port[0], token[0], runs, "run 2");
+            assertEquals("PASS", statuses(run2).get("greet"));
+            String[] old = send(port[0], token[0], "POST", scenario1 + "/approve", "{}");
+            assertEquals(old[1], "409", old[0]);
+            assertTrue(old[1], old[1].contains("a newer run of this scenario exists"));
+
+            // 3. The editor: a dry run of a changed value names the golden that goes; the save removes it.
+            JsonObject edit1 = tree(get(port[0], token[0], base + "/scenarios/greet/edit"));
+            String version1 = edit1.get("version").getAsString();
+            assertTrue(version1, version1.matches("[0-9a-f]{64}"));
+            JsonArray steps = edit1.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy();
+            JsonObject s001 = steps.get(0).getAsJsonObject();
+            assertEquals("s001", s001.get("id").getAsString());
+            s001.getAsJsonObject("action").addProperty("value", "Ada");
+            byte[] scenarioBytes = Files.readAllBytes(scenario);
+            byte[] goldenBytes = Files.readAllBytes(golden);
+            String[] dry = send(port[0], token[0], "PUT", base + "/scenarios/greet", saveBody(edit1, steps, true));
+            assertEquals(dry[1], "200", dry[0]);
+            JsonObject dryResult = tree(dry[1]);
+            assertEquals(dry[1], "[\"s001\"]", dryResult.getAsJsonArray("goldenRemoved").toString());
+            assertFalse(dry[1], dryResult.get("saved").getAsBoolean());
+            assertTrue("a dry run changes no scenario byte", Arrays.equals(scenarioBytes, Files.readAllBytes(scenario)));
+            assertTrue("a dry run changes no golden byte", Arrays.equals(goldenBytes, Files.readAllBytes(golden)));
+            String[] saved = send(port[0], token[0], "PUT", base + "/scenarios/greet", saveBody(edit1, steps, false));
+            assertEquals(saved[1], "200", saved[0]);
+            assertTrue(saved[1], tree(saved[1]).get("saved").getAsBoolean());
+            assertFalse("the golden of s001 is removed", ScenarioFiles.readGolden(scenario).containsKey("s001"));
+            assertTrue(read(scenario), read(scenario).contains("\"Ada\""));
+
+            // 4. A stale version and a bad regex are refused.
+            String[] stale = send(port[0], token[0], "PUT", base + "/scenarios/greet", saveBody(edit1, steps, false));
+            assertEquals(stale[1], "409", stale[0]);
+            assertTrue(stale[1], stale[1].contains("the file changed on the disk"));
+            JsonObject edit2 = tree(get(port[0], token[0], base + "/scenarios/greet/edit"));
+            JsonArray badSteps = edit2.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy();
+            badSteps.add(tree("{\"name\": \"wait\", \"action\": {\"type\": \"WAIT_FOR\", \"locator\": {\"name\": \"demo.greet\"},"
+                    + " \"attribute\": \"text\", \"matches\": \"(\", \"timeoutMs\": 1000}}"));
+            String[] bad = send(port[0], token[0], "PUT", base + "/scenarios/greet", saveBody(edit2, badSteps, false));
+            assertEquals(bad[1], "400", bad[0]);
+            boolean matchesField = false;
+            for (JsonElement f : tree(bad[1]).getAsJsonArray("fields")) {
+                if ("matches".equals(f.getAsJsonObject().get("field").getAsString())) matchesField = true;
+            }
+            assertTrue(bad[1], matchesField);
+
+            // 5. Run 2 started before the save.
+            String[] changed = send(port[0], token[0], "POST", base + "/runs/" + run2.getFileName() + "/scenarios/greet/approve", "{}");
+            assertEquals(changed[1], "409", changed[0]);
+            assertTrue(changed[1], changed[1].contains("the scenario changed after this run"));
+
+            // 6. Run 3 gives NO_GOLDEN for s001; after an approve, run 4 gives PASS.
+            Path run3 = uiRun(port[0], token[0], runs, "run 3");
+            assertStepStatus(result(run3.resolve("greet")), "s001", RunResult.Status.NO_GOLDEN);
+            String[] approved3 = send(port[0], token[0], "POST", base + "/runs/" + run3.getFileName() + "/scenarios/greet/approve", "{}");
+            assertEquals(approved3[1], "200", approved3[0]);
+            Path run4 = uiRun(port[0], token[0], runs, "run 4");
+            assertEquals("PASS", statuses(run4).get("greet"));
+
+            // 7. The component list before s004 comes from the golden of s003; a new step on demo.greet gets the id s006.
+            JsonObject components = tree(get(port[0], token[0], base + "/scenarios/greet/components?before=s004"));
+            assertEquals(components.toString(), "golden", components.get("source").getAsString());
+            assertEquals(components.toString(), "s003", components.get("step").getAsString());
+            boolean greetButton = false;
+            for (JsonElement c : components.getAsJsonArray("components")) {
+                if ("demo.greet".equals(c.getAsJsonObject().get("name").getAsString())) greetButton = true;
+            }
+            assertTrue(components.toString(), greetButton);
+            JsonObject edit3 = tree(get(port[0], token[0], base + "/scenarios/greet/edit"));
+            JsonArray added = edit3.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy();
+            assertEquals("s003", added.get(2).getAsJsonObject().get("id").getAsString());
+            JsonArray withNew = new JsonArray();
+            for (int i = 0; i < added.size(); i++) {
+                withNew.add(added.get(i));
+                if (i == 2) {
+                    withNew.add(tree("{\"name\": \"greet again\", \"action\": {\"type\": \"CLICK\", \"locator\": {\"name\": \"demo.greet\"}}}"));
+                }
+            }
+            String[] savedNew = send(port[0], token[0], "PUT", base + "/scenarios/greet", saveBody(edit3, withNew, false));
+            assertEquals(savedNew[1], "200", savedNew[0]);
+            JsonArray ids = tree(savedNew[1]).getAsJsonArray("ids");
+            assertEquals(savedNew[1], 1, ids.size());
+            assertEquals(savedNew[1], "s006", ids.get(0).getAsJsonObject().get("id").getAsString());
+
+            // 8. Run 5 gives NO_GOLDEN for s006. An approve of s006 and of each other step that needs it; run 6 gives PASS.
+            Path run5 = uiRun(port[0], token[0], runs, "run 5");
+            assertStepStatus(result(run5.resolve("greet")), "s006", RunResult.Status.NO_GOLDEN);
+            String scenario5 = base + "/runs/" + run5.getFileName() + "/scenarios/greet";
+            JsonObject approve5 = tree(get(port[0], token[0], scenario5)).getAsJsonObject("approve");
+            assertEquals(approve5.toString(), "open", approve5.get("state").getAsString());
+            assertTrue(approve5.toString(), approve5.getAsJsonArray("steps").toString().contains("\"s006\""));
+            String[] approved5 = send(port[0], token[0], "POST", scenario5 + "/approve", "{\"steps\":[\"s006\"]}");
+            assertEquals(approved5[1], "200", approved5[0]);
+            assertEquals(approved5[1], "[\"s006\"]", tree(approved5[1]).getAsJsonArray("approved").toString());
+            // The new step changes the state of the steps after it: s004 and s005 need an approve too.
+            JsonObject rest = tree(get(port[0], token[0], scenario5)).getAsJsonObject("approve");
+            assertEquals(rest.toString(), "open", rest.get("state").getAsString());
+            assertEquals(rest.toString(), "[\"s004\",\"s005\"]", rest.getAsJsonArray("steps").toString());
+            byte[] beforeLast = Files.readAllBytes(golden);
+            String[] approvedRest = send(port[0], token[0], "POST", scenario5 + "/approve",
+                    "{\"steps\":" + rest.getAsJsonArray("steps") + "}");
+            assertEquals(approvedRest[1], "200", approvedRest[0]);
+            Path run6 = uiRun(port[0], token[0], runs, "run 6");
+            assertEquals("PASS", statuses(run6).get("greet"));
+
+            // 9. The undo of the last change puts back the golden file byte for byte.
+            String[] undone = send(port[0], token[0], "POST", base + "/scenarios/greet/undo", "{}");
+            assertEquals(undone[1], "200", undone[0]);
+            assertTrue("the golden has the bytes before the last approve", Arrays.equals(beforeLast, Files.readAllBytes(golden)));
+
+            // 10. The baseline of the UI equals the baseline of lint --session; its undo deletes it.
+            assertFalse(Files.exists(baseline));
+            String[] written = send(port[0], token[0], "POST", base + "/names/baseline", "{}");
+            assertEquals(written[1], "200", written[0]);
+            Path other = work.resolve("session-edit-baseline.json");
+            Cli lint = cli("lint", "--session", session.toString(), "--write-baseline", other.toString());
+            assertEquals(lint.output, 0, lint.exit);
+            assertTrue("the baseline of the UI equals the baseline of lint", Arrays.equals(Files.readAllBytes(other), Files.readAllBytes(baseline)));
+            String[] baselineUndo = send(port[0], token[0], "POST", base + "/names/baseline/undo", "{}");
+            assertEquals(baselineUndo[1], "200", baselineUndo[0]);
+            assertFalse("the undo deletes the baseline", Files.exists(baseline));
+        } finally {
+            cleanUpLive(port[0], token[0], runs, session.resolve("app.lock"), null, ui);
+        }
+    }
+
+    /**
+     * Starts a run of the session {@code demo} with {@code POST .../runs}, follows its stream to the end and waits until the
+     * server starts no run and no child of it lives. @return the run folder
+     */
+    private static Path uiRun(int port, String token, Path runs, String what) throws Exception {
+        String[] start = send(port, token, "POST", "/api/v1/sessions/demo/runs", "{}");
+        assertEquals(start[1], "201", start[0]);
+        String id = tree(start[1]).get("id").getAsString();
+        Events events = new Events(what, port, "/api/v1/sessions/demo/runs/" + id + "/events?token=" + token, 180);
+        boolean ended = false;
+        try {
+            String[] ev;
+            while ((ev = events.next()) != null) {
+                if ("end".equals(ev[0])) {
+                    ended = true;
+                    break;
+                }
+            }
+        } finally {
+            events.close();
+        }
+        assertTrue(what + ": the stream ends with an end event", ended);
+        Path folder = runs.resolve(id);
+        assertTrue(what + ": job-result.json", Files.isRegularFile(folder.resolve("job-result.json")));
+        // The child process of the run can live a short time after its lock is free; a write waits for its end.
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (true) {
+            JsonObject detail = tree(get(port, token, "/api/v1/sessions/demo"));
+            if (detail.getAsJsonObject("run").get("canRun").getAsBoolean()) break;
+            assertTrue(what + ": the run did not end in 60 s: " + detail, System.nanoTime() < end);
+            Thread.sleep(100);
+        }
+        return folder;
+    }
+
+    /** The body of a {@code GET} with the token; the status must be 200. */
+    private static String get(int port, String token, String path) throws IOException {
+        String[] r = http(port, "GET", path, null, "X-Smoker-Token: " + token);
+        assertEquals(path + ": " + r[1], "200", r[0]);
+        return r[1];
+    }
+
+    /** A request that writes, with the token, the JSON type and the own origin. @return status and body */
+    private static String[] send(int port, String token, String method, String path, String body) throws IOException {
+        return http(port, method, path, body, "X-Smoker-Token: " + token, "Content-Type: application/json",
+                "Origin: http://127.0.0.1:" + port);
+    }
+
+    private static JsonObject tree(String json) {
+        return com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    }
+
+    /** The body of {@code PUT .../scenarios/{key}}: the editable fields of the loaded file with {@code steps}. */
+    private static String saveBody(JsonObject edit, JsonArray steps, boolean dryRun) {
+        JsonObject file = edit.getAsJsonObject("scenario");
+        JsonObject scenario = new JsonObject();
+        for (String k : Arrays.asList("description", "startupTimeoutMs", "quietMs", "stepTimeoutMs", "ignore")) {
+            if (file.has(k)) scenario.add(k, file.get(k));
+        }
+        scenario.add("steps", steps);
+        JsonObject body = new JsonObject();
+        body.addProperty("version", edit.get("version").getAsString());
+        body.addProperty("dryRun", dryRun);
+        body.add("scenario", scenario);
+        return body.toString();
+    }
+
     /** True when the scenario has a done step or a current step that is not the startup: the application holds its lock then. */
     private static boolean stepsAreInWork(JsonObject scenario) {
         if (scenario.get("doneSteps").getAsInt() >= 1) return true;

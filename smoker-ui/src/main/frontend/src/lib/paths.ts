@@ -10,6 +10,7 @@ export const paths = {
   session,
   scenarios: (id: string) => `${session(id)}/scenarios`,
   scenario: (id: string, key: string) => `${session(id)}/scenarios/${e(key)}`,
+  scenarioEdit: (id: string, key: string) => `${session(id)}/scenarios/${e(key)}/edit`,
   scenarioStep: (id: string, key: string, stepId: string) => `${session(id)}/scenarios/${e(key)}/${e(stepId)}`,
   names: (id: string) => `${session(id)}/names`,
   runs: (id: string) => `${session(id)}/runs`,

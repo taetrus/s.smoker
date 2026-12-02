@@ -493,63 +493,20 @@ public final class Main {
     static int approve(Map<String, String> o) throws Exception {
         Path runDir = Paths.get(req(o, "run"));
         Path scFile = Paths.get(req(o, "scenario"));
-        if (!Files.exists(runDir.resolve("run-result.json"))) {
-            System.err.println("approve: no run-result.json in " + runDir);
-            return 2;
-        }
-        RunResult r = Json.read(runDir.resolve("run-result.json"), RunResult.class);
-        if (r.sharedJvm) {
-            System.err.println("approve: warning: the run used a shared JVM; the golden holds the state after other scenarios");
-        }
-        Scenario sc;
-        LinkedHashMap<String, Snapshot> old;
+        List<String> only = o.containsKey("steps") ? Arrays.asList(o.get("steps").split(",")) : null;
+        Approve.Result res;
         try {
-            sc = ScenarioFiles.readScenario(scFile);
-            old = ScenarioFiles.readGolden(scFile);
-        } catch (IllegalArgumentException e) {
+            res = Approve.run(runDir, scFile, only, false);
+        } catch (Approve.Refused e) {
+            for (String w : e.warnings) System.err.println("approve: warning: " + w);
             System.err.println(e.getMessage());
             return 2;
         }
-        // A golden of the other compare mode has other nodes: every later run would fail.
-        String runCompare = r.compare != null ? r.compare : "all";
-        if (!runCompare.equals(sc.compare)) {
-            System.err.println("approve: run used compare=" + runCompare + ", scenario has compare=" + sc.compare
-                    + "; golden would not match");
-            return 2;
-        }
-        List<String> only = o.containsKey("steps") ? Arrays.asList(o.get("steps").split(",")) : null;
-        if (only != null) {
-            Set<String> inRun = new HashSet<String>();
-            for (RunResult.StepResult sr : r.steps) inRun.add(sr.stepId);
-            for (String id : only) {
-                if (!inRun.contains(id)) System.err.println("approve: step " + id + " is not in the run");
-            }
-        }
-        Map<String, Snapshot> merged = new HashMap<String, Snapshot>(old);
-        List<String> approved = new ArrayList<String>();
-        for (RunResult.StepResult sr : r.steps) {
-            if (sr.actual == null) continue;
-            if (only != null && !only.contains(sr.stepId)) continue;
-            if (sc.findStep(sr.stepId) == null) continue; // "startup" and steps removed from the scenario
-            merged.put(sr.stepId, sr.actual);
-            approved.add(sr.stepId);
-        }
-        // The golden file has the steps of the scenario, in scenario order. Removed steps drop out.
-        LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
-        for (Step s : sc.steps) {
-            if (merged.containsKey(s.id)) golden.put(s.id, merged.get(s.id));
-        }
-        String name = sc.name != null ? sc.name : stripExt(scFile.getFileName().toString());
-        ScenarioFiles.writeGolden(scFile, name, golden);
-        // Spec 4.5: how many steps changed and, for each step, the number of changed components.
-        Map<String, Integer> changed = new LinkedHashMap<String, Integer>();
-        for (String id : approved) {
-            int k = changedComponents(old.get(id), golden.get(id));
-            if (k > 0) changed.put(id, k);
-        }
-        System.out.println("approved " + approved.size() + " step(s) into " + ScenarioFiles.goldenPath(scFile));
-        System.out.println("changed " + changed.size() + " step(s)");
-        for (Map.Entry<String, Integer> e : changed.entrySet()) {
+        for (String w : res.warnings) System.err.println("approve: warning: " + w);
+        for (String id : res.notInRun) System.err.println("approve: step " + id + " is not in the run");
+        System.out.println("approved " + res.approved.size() + " step(s) into " + res.golden);
+        System.out.println("changed " + res.changed.size() + " step(s)");
+        for (Map.Entry<String, Integer> e : res.changed.entrySet()) {
             System.out.println("  " + e.getKey() + ": " + e.getValue() + " component(s) changed");
         }
         return 0;
@@ -557,17 +514,7 @@ public final class Main {
 
     /** Number of paths that were added, removed or changed. Without an old snapshot, all nodes count. */
     static int changedComponents(Snapshot before, Snapshot after) {
-        Map<String, NodeSnapshot> a = SnapshotDiff.byPath(before);
-        Map<String, NodeSnapshot> b = SnapshotDiff.byPath(after);
-        Set<String> paths = new HashSet<String>(a.keySet());
-        paths.addAll(b.keySet());
-        int n = 0;
-        for (String p : paths) {
-            NodeSnapshot x = a.get(p);
-            NodeSnapshot y = b.get(p);
-            if (x == null || y == null || !Json.toString(x).equals(Json.toString(y))) n++;
-        }
-        return n;
+        return Approve.changedComponents(before, after);
     }
 
     // ---- lint ----------------------------------------------------------------------------------
@@ -650,8 +597,7 @@ public final class Main {
         if (o.containsKey("write-baseline")) {
             Path b = Paths.get(o.get("write-baseline"));
             try {
-                if (b.toAbsolutePath().getParent() != null) Files.createDirectories(b.toAbsolutePath().getParent());
-                Json.writeAtomic(b, LintBaseline.of(entries));
+                LintBaseline.write(b, entries);
             } catch (IOException e) {
                 System.err.println("lint: cannot write " + b + ": " + e.getMessage());
                 return 2;

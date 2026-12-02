@@ -1,8 +1,11 @@
-import { useLoaderData } from 'react-router'
+import { Link, useLoaderData, useLocation, useRevalidator } from 'react-router'
+import { undoScenario } from '../api.ts'
+import { Icon } from '../components/Icon.tsx'
 import { CopyText } from '../components/CopyText.tsx'
 import { Page } from '../components/Page.tsx'
 import { RowLink } from '../components/Rows.tsx'
 import { StepGroups } from '../components/StepGroups.tsx'
+import { UndoLine } from '../components/UndoLine.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural, stepLabel } from '../lib/text.ts'
@@ -63,13 +66,35 @@ export function ScenarioPage() {
   const scenario = useLoaderData() as ScenarioDetail
   const session = useSession()
   const id = session.summary.id
+  const { revalidate } = useRevalidator()
+  const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true
   return (
     <>
-      <TopBar crumbs={[...sessionCrumbs(session), { label: 'Scenarios', to: paths.scenarios(id) }, { label: scenario.name }]} />
+      <TopBar crumbs={[...sessionCrumbs(session), { label: 'Scenarios', to: paths.scenarios(id) }, { label: scenario.name }]}>
+        <Link className="btn btn--plain" to={paths.scenarioEdit(id, scenario.key)}>
+          Edit
+        </Link>
+      </TopBar>
       <Page
         title={scenario.name}
         meta={[plural(scenario.steps.length, 'step'), scenario.description].filter(Boolean).join(' · ')}
       >
+        {saved ? (
+          <p className="approved" role="status">
+            <Icon name="check" />
+            Saved. Run the session and approve the changed steps.
+          </p>
+        ) : null}
+        {scenario.undo ? (
+          <UndoLine
+            key={scenario.undo.at}
+            undo={scenario.undo}
+            onUndo={async () => {
+              await undoScenario(id, scenario.key)
+              await revalidate()
+            }}
+          />
+        ) : null}
         <StepGroups
           steps={scenario.steps}
           row={(step) => (
@@ -78,6 +103,7 @@ export function ScenarioPage() {
               to={paths.scenarioStep(id, scenario.key, step.id)}
               name={stepLabel(step)}
               sub={<span className="mono">{step.action}</span>}
+              fact={!step.golden && !step.beforeWait ? <span className="mark mark--quiet">no golden</span> : undefined}
             />
           )}
         />

@@ -108,6 +108,8 @@ final class UiCommand {
             return refuse("ui: cannot read " + home.resolve("sessions.json") + ": " + e);
         }
         if (list.message() != null) System.err.println(list.message());
+        final SessionUndo undo = new SessionUndo(home);
+        list.idAdded = undo::forget;
         if (folder != null) {
             try {
                 SessionFile session = SessionFile.read(folder);
@@ -119,7 +121,7 @@ final class UiCommand {
             }
         }
         String token = UiGuard.newToken();
-        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS)), port, token);
+        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS), undo), port, token);
         int bound;
         try {
             bound = server.start();

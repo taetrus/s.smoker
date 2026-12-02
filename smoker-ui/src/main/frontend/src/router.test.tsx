@@ -37,7 +37,7 @@ beforeEach(() => {
     if (url === '/api/v1/sessions/s/runs/1')
       return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'FAIL', total: 1, failed: 1 }, commandErrors: [], scenarios: [] }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
-      return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [] }))
+      return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
     if (url.startsWith('/api/v1/sessions/s/scenarios/'))
       return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }))
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
@@ -118,4 +118,30 @@ test('a slow navigation keeps the page, marks it busy and shows a quiet sign', a
   })
   expect(await screen.findByRole('heading', { name: 'No scenario ran' })).toBeInTheDocument()
   expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
+})
+
+test('theEditRouteWinsOverTheStepRoute', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/s/scenarios/k/edit')
+      return Promise.resolve(json({ version: 'v', scenario: { name: 'K', steps: [] }, golden: [], canSave: true }))
+    return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
+  })
+  const router = createMemoryRouter(routes, { initialEntries: ['/sessions/s/scenarios/k/edit'] })
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Edit K' })).toBeInTheDocument()
+})
+
+test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
+  const key = 'orders create ü.json'
+  expect(paths.scenarioEdit('s', key)).toBe('/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
+      return Promise.resolve(json({ version: 'v', scenario: { name: 'Orders', steps: [] }, golden: [], canSave: true }))
+    return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
+  })
+  const router = createMemoryRouter(routes, { initialEntries: [paths.scenarioEdit('s', key)] })
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Edit Orders' })).toBeInTheDocument()
 })

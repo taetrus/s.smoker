@@ -716,4 +716,48 @@ public class SessionDataRunsTest {
         assertFalse(out.contains("\ufffd"));
         assertTrue(out.startsWith("\u20ac"));
     }
+
+    // ---- WP-12, R-59: the approve state in the data of a run ----
+
+    @Test
+    public void aRunScenarioAndItsStepsCarryTheApproveState() throws Exception {
+        suiteWithScenario(null);
+        smoker.core.model.Scenario sc = new smoker.core.model.Scenario();
+        sc.name = "a";
+        sc.steps.add(new smoker.core.model.Step("s001", "s001", smoker.core.model.Action.click(new smoker.core.model.Locator())));
+        sc.steps.add(new smoker.core.model.Step("s002", "s002", smoker.core.model.Action.click(new smoker.core.model.Locator())));
+        Path scFile = folder.resolve("scenarios").resolve("a.json");
+        Json.write(scFile, sc);
+        Files.setLastModifiedTime(scFile, java.nio.file.attribute.FileTime.fromMillis(1000));
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.NO_GOLDEN));
+        RunResult.StepResult s1 = step("s001", RunResult.Status.NO_GOLDEN);
+        s1.actual = new smoker.core.model.Snapshot();
+        RunResult.StepResult s2 = step("s002", RunResult.Status.FAIL);
+        s2.actual = new smoker.core.model.Snapshot();
+        s2.differences.add("WAIT_FOR timed out");
+        runResult(run, "a", RunResult.Status.NO_GOLDEN, s1, s2);
+        SessionFile sf = SessionFile.read(folder);
+        SessionData.RunScenario o = SessionData.runScenario(sf, "r1", "a", SessionRuns.LOCKED);
+        assertEquals("open", o.approve.state);
+        assertEquals(Collections.singletonList("s001"), o.approve.steps);
+        assertTrue(o.steps.get(0).needsApprove);
+        assertFalse(o.steps.get(1).needsApprove);
+        SessionData.RunStep a = SessionData.runStep(sf, "r1", "a", "s001", "/p", SessionRuns.LOCKED);
+        assertEquals("open", a.approve.state);
+        assertEquals(Collections.singletonList("first golden: 0 components in 0 windows"), a.newState);
+        assertNull(a.waitTimeout);
+        SessionData.RunStep b = SessionData.runStep(sf, "r1", "a", "s002", "/p", SessionRuns.LOCKED);
+        assertEquals("none", b.approve.state);
+        assertEquals(Boolean.TRUE, b.waitTimeout);
+    }
+
+    @Test
+    public void aRunWithoutAScenarioFileGivesARefusedApproveState() throws Exception {
+        Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.PASS));
+        runResult(run, "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
+        SessionData.RunScenario o = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        assertEquals("refused", o.approve.state);
+        assertFalse(o.steps.get(0).needsApprove);
+        assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).newState);
+    }
 }

@@ -60,7 +60,8 @@ export type ScenarioDetail = {
   quietMs: number
   stepTimeoutMs: number
   ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
-  steps: { id: string; name?: string; group?: string; action: string }[]
+  undo?: UndoInfo
+  steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean }[]
 }
 
 export type ScenarioStep = {
@@ -98,6 +99,8 @@ export type Names = {
   }
   baseline: { present: boolean; results: number; inBaseline: number; newCount: number; notFound: number }
   entries: LintRow[]
+  undo?: UndoInfo
+  canWrite: boolean
 }
 
 export type RunDetail = {
@@ -123,6 +126,13 @@ export type RunDetail = {
   }[]
 }
 
+/** The last change of the UI that the user can take back (the server omits it for an empty slot). */
+export type UndoInfo = { what: 'approve' | 'edit' | 'baseline'; text: string; at: number; can: boolean; reason?: string }
+
+/** What an approve can do for a scenario or a step of a run (the server decides). */
+export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
+export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
+
 export type RunScenario = {
   key: string
   name?: string
@@ -131,6 +141,7 @@ export type RunScenario = {
   error?: string
   warnings: string[]
   hasDetails: boolean
+  approve: ApproveState
   steps: {
     id: string
     name?: string
@@ -139,6 +150,7 @@ export type RunScenario = {
     durationMs: number
     differences: number
     logHits: number
+    needsApprove: boolean
   }[]
 }
 
@@ -154,6 +166,9 @@ export type RunStep = {
   error?: string
   threadDump?: string
   screenshot?: string // URL path of the file endpoint
+  approve: ApproveState
+  newState?: string[] // the lines of the golden that an approve would write, for a step with no golden
+  waitTimeout?: boolean
 }
 
 export type ApiError = { error: string }
@@ -175,4 +190,53 @@ export type RunLive = {
     firstFailedStep?: string
     attempt: 1 | 2
   }[]
+}
+
+// The editor (WP-12). The server omits null fields; a tree holds each field of the file, also the unknown ones.
+export type StepTree = Record<string, unknown> & {
+  id?: string
+  name?: string
+  group?: string
+  action: Record<string, unknown>
+}
+export type ScenarioTree = Record<string, unknown> & { steps: StepTree[] }
+export type ScenarioEdit = { version: string; scenario: ScenarioTree; golden: string[]; canSave: boolean; reason?: string }
+export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[] }
+export type SaveBody = {
+  version: string
+  dryRun: boolean
+  scenario: {
+    description?: string
+    startupTimeoutMs?: number
+    quietMs?: number
+    stepTimeoutMs?: number
+    ignore?: IgnoreLists
+    steps: StepTree[]
+  }
+}
+export type SaveResult = { saved: boolean; goldenRemoved: string[]; ids: { index: number; id: string }[]; edit?: ScenarioEdit }
+/** `index` is the position of a step without an id in the tree of the request. */
+export type FieldProblem = { step?: string; index?: number; field: string; message: string }
+
+/** One component with a name, from a snapshot. `values` holds the `WAIT_FOR` attributes that the node has, as texts. */
+export type ComponentEntry = {
+  name: string
+  type: string
+  window: string
+  text?: string
+  notUnique?: boolean
+  items?: string[]
+  cells?: string[][]
+  rowCount?: number
+  itemCount?: number
+  values?: Record<string, string>
+}
+/** The components to select before a step. `unnamed` counts the nodes that are not in the list. */
+export type Components = {
+  source: 'golden' | 'run' | 'none'
+  step?: string
+  position: 'before' | 'after'
+  windows: string[]
+  components: ComponentEntry[]
+  unnamed: number
 }

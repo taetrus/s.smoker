@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import smoker.core.io.Json;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The API of the web UI (WP-10, R-52, R-53): a method, the raw path and a body give a response. This class has no
@@ -60,32 +62,52 @@ final class UiApi {
 
     /** One lock for POST, PUT and DELETE: a change reads, edits and writes the files of a session. Reads need none. */
     private final Object changes = new Object();
+    /** The lock {@code changes}, for a test that holds it. */
+    Object changesLock() {
+        return changes;
+    }
+
     private final SessionList list;
     private final Path cliJar;
     private final Path agentJar;
     private final UiRuns runs;
+    private final SessionUndo undo;
 
-    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs) {
+    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo) {
         this.list = list;
         this.cliJar = cliJar;
         this.agentJar = agentJar;
         this.runs = runs;
+        this.undo = undo;
+    }
+
+    /** As {@link #handle(String, String, String, byte[])} without a query. */
+    Response handle(String method, String rawPath, byte[] body) {
+        return handle(method, rawPath, null, body);
     }
 
     /**
      * @param rawPath the path of the request as it came, still percent-encoded, without the query
+     * @param rawQuery the query of the request as it came, still percent-encoded, or null
      * @param body the body of the request, or null
      */
-    Response handle(String method, String rawPath, byte[] body) {
+    Response handle(String method, String rawPath, String rawQuery, byte[] body) {
         try {
-            return dispatch(method, rawPath, body);
+            return dispatch(method, rawPath, rawQuery, body);
         } catch (SessionData.NotFound e) {
             return error(404, e.getMessage(), "ui: not found");
         } catch (UiRuns.Refused e) {
             return error(409, e.getMessage(), "run: refused");
+        } catch (SessionWrite.Refused e) {
+            return error(409, e.getMessage(), "write: refused");
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
+        } catch (SessionScenarioEdit.Invalid e) {
+            JsonObject o = new JsonObject();
+            o.addProperty("error", e.getMessage());
+            o.add("fields", Json.parse(Json.toString(e.fields)));
+            return json(400, o);
         } catch (IllegalArgumentException e) {
             return error(400, e.getMessage(), "ui: bad request");
         } catch (SessionList.ReadError e) {
@@ -114,7 +136,7 @@ final class UiApi {
         return new Response(status, JSON, Json.toString(value).getBytes(StandardCharsets.UTF_8), null);
     }
 
-    private Response dispatch(String method, String rawPath, byte[] body) throws IOException {
+    private Response dispatch(String method, String rawPath, String rawQuery, byte[] body) throws IOException {
         List<String> parts = parts(rawPath);
         if (parts == null || parts.size() < 3 || !"api".equals(parts.get(0)) || !"v1".equals(parts.get(1))) {
             return error(404, "ui: no such path", "");
@@ -146,6 +168,7 @@ final class UiApi {
             if ("DELETE".equals(method)) {
                 synchronized (changes) {
                     if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+                    undo.forget(r.get(1));
                 }
                 return new Response(204, JSON, new byte[0], null);
             }
@@ -153,7 +176,11 @@ final class UiApi {
         }
         if (route.equals("runs") && "POST".equals(method)) {
             object(body);
-            return json(201, idOf(runs.start(entry(r.get(1)))));
+            SessionList.Entry e = entry(r.get(1));
+            // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
+            synchronized (changes) {
+                return json(201, idOf(runs.start(e)));
+            }
         }
         if (route.equals("runStop") && "POST".equals(method)) {
             object(body);
@@ -172,12 +199,24 @@ final class UiApi {
             runs.stop(runsFolder, runId);
             return json(202, new JsonObject());
         }
-        if (!get || route.equals("runStop")) return notAllowed(method);
+        if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
+        if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
+        if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
+        if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
+        if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
+        if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
+                || route.equals("baselineUndo") || route.equals("scenarioUndo")) {
+            return notAllowed(method);
+        }
         SessionFile s = session(r.get(1));
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
-        if (route.equals("scenario")) return json(200, SessionData.scenario(s, r.get(3)));
+        if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
         if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
-        if (route.equals("names")) return json(200, SessionData.names(s));
+        if (route.equals("scenarioEdit")) return json(200, SessionScenarioEdit.load(s, r.get(3), runs));
+        if (route.equals("components")) {
+            return json(200, SessionScenarioEdit.components(s, r.get(3), queryValue(rawQuery, "before"), runs));
+        }
+        if (route.equals("names")) return json(200, namesData(s, r.get(1)));
         if (route.equals("patch")) {
             return new Response(200, "text/plain; charset=utf-8",
                     SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
@@ -204,10 +243,15 @@ final class UiApi {
         if (sub.equals("scenarios")) {
             if (n == 3) return "scenarios";
             if (n == 4) return "scenario";
+            if (n == 5 && r.get(4).equals("undo")) return "scenarioUndo";
+            if (n == 5 && r.get(4).equals("edit")) return "scenarioEdit";
+            if (n == 5 && r.get(4).equals("components")) return "components";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
         } else if (sub.equals("names")) {
             if (n == 3) return "names";
             if (n == 4 && r.get(3).equals("patch")) return "patch";
+            if (n == 4 && r.get(3).equals("baseline")) return "baseline";
+            if (n == 5 && r.get(3).equals("baseline") && r.get(4).equals("undo")) return "baselineUndo";
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";
@@ -216,8 +260,110 @@ final class UiApi {
             if (n == 6 && r.get(4).equals("scenarios")) return "runScenario";
             if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
             if (n == 7 && r.get(4).equals("files")) return "file";
+            if (n == 7 && r.get(4).equals("scenarios") && r.get(6).equals("approve")) return "approve";
         }
         return null;
+    }
+
+    /** {@code POST .../runs/{runId}/scenarios/{key}/approve}, body {@code {}} or {@code {"steps":["s003"]}} (WP-12, R-59). */
+    private Response approve(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        List<String> steps = null;
+        if (o.has("steps")) {
+            JsonElement e = o.get("steps");
+            if (!e.isJsonArray()) throw new IllegalArgumentException("approve: steps must be a list of step ids");
+            steps = new ArrayList<String>();
+            for (JsonElement x : e.getAsJsonArray()) {
+                if (!x.isJsonPrimitive() || !x.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("approve: steps must be a list of step ids");
+                }
+                steps.add(x.getAsString());
+            }
+        }
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            Approve.Result res = SessionApprove.approve(s, r.get(1), r.get(3), r.get(5), steps, undo, runs);
+            JsonObject out = new JsonObject();
+            out.add("approved", strings(res.approved));
+            JsonArray changed = new JsonArray();
+            for (Map.Entry<String, Integer> c : res.changed.entrySet()) {
+                JsonObject one = new JsonObject();
+                one.addProperty("step", c.getKey());
+                one.addProperty("components", c.getValue());
+                changed.add(one);
+            }
+            out.add("changed", changed);
+            out.add("warnings", strings(res.warnings));
+            return json(200, out);
+        }
+    }
+
+    private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
+        return SessionData.scenario(s, key, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key)));
+    }
+
+    private SessionData.Names namesData(SessionFile s, String id) {
+        return SessionData.names(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s)));
+    }
+
+    /** {@code POST .../names/baseline}: writes the lint baseline of the session (WP-12, R-61). */
+    private Response baseline(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionBaseline.write(s, r.get(1), undo, runs);
+            return json(200, namesData(s, r.get(1)));
+        }
+    }
+
+    /** {@code POST .../names/baseline/undo}: takes back the last write of the baseline (WP-12, R-62). */
+    private Response baselineUndo(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionWrite.noRun(s, runs, "undo");
+            undo.undo(r.get(1), SessionUndo.BASELINE, SessionUndo.baselineFiles(s));
+            return json(200, namesData(s, r.get(1)));
+        }
+    }
+
+    /** {@code POST .../scenarios/{key}/undo}: takes back the last change of a scenario (WP-12, R-62). */
+    private Response scenarioUndo(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            String key = r.get(3);
+            if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
+            SessionWrite.noRun(s, runs, "undo");
+            undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
+            return json(200, scenarioData(s, r.get(1), key));
+        }
+    }
+
+    /** {@code PUT .../scenarios/{key}}: saves the scenario of the editor, or a dry run (WP-12, R-60). */
+    private Response saveScenario(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            return json(200, SessionScenarioEdit.save(s, r.get(1), r.get(3), o, undo, runs));
+        }
+    }
+
+    /** The decoded value of a query parameter: null when it is absent, an empty text for {@code name=} or {@code name}. */
+    static String queryValue(String rawQuery, String name) {
+        if (rawQuery == null || rawQuery.isEmpty()) return null;
+        for (String pair : rawQuery.split("&", -1)) {
+            int eq = pair.indexOf('=');
+            String k = decode(eq < 0 ? pair : pair.substring(0, eq));
+            if (k.equals(name)) return eq < 0 ? "" : decode(pair.substring(eq + 1));
+        }
+        return null;
+    }
+
+    private static JsonArray strings(List<String> list) {
+        JsonArray a = new JsonArray();
+        for (String x : list) a.add(x);
+        return a;
     }
 
     /** The live state of a run for an event stream. */

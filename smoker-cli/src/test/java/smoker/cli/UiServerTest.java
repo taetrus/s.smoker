@@ -54,7 +54,7 @@ public class UiServerTest {
     @Before
     public void startServer() throws Exception {
         SessionList sessions = new SessionList(tmp.newFolder("home").toPath());
-        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE));
+        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE), new SessionUndo(tmp.getRoot().toPath().resolve("home")));
         server = new UiServer(api, 0, TOKEN);
         port = server.start();
     }
@@ -417,6 +417,22 @@ public class UiServerTest {
     }
 
     @Test
+    public void theRawQueryReachesTheHandler() throws Exception {
+        restartWith(new UiServer.Handler() {
+            public UiApi.Response handle(String m, String p, byte[] b) {
+                throw new IllegalStateException("the server must call the method with the query");
+            }
+
+            @Override
+            public UiApi.Response handle(String m, String p, String q, byte[] b) {
+                return new UiApi.Response(200, "text/plain; charset=utf-8", String.valueOf(q).getBytes(StandardCharsets.UTF_8), null);
+            }
+        });
+        assertEquals("before=s%2001", request("GET", "/api/v1/x?before=s%2001").text());
+        assertEquals("null", request("GET", "/api/v1/x").text());
+    }
+
+    @Test
     public void anExceptionInTheHandlerGives500AndTheServerGoesOn() throws Exception {
         restartWith(new UiServer.Handler() {
             public UiApi.Response handle(String m, String p, byte[] b) {
@@ -647,7 +663,7 @@ public class UiServerTest {
         SessionList list = new SessionList(root.resolve("home3"));
         list.add(folder, "S1");
         server.stop();
-        server = new UiServer(new UiApi(list, root.resolve("cli.jar"), null, new UiRuns(list, null, UiRunsTest.REFUSE)), 0, TOKEN);
+        server = new UiServer(new UiApi(list, root.resolve("cli.jar"), null, new UiRuns(list, null, UiRunsTest.REFUSE), new SessionUndo(root.resolve("home"))), 0, TOKEN);
         port = server.start();
         return run;
     }
