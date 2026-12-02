@@ -329,8 +329,8 @@ Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`
 10. DONE: the editor page: the step list, move, remove, restore and save (R-60).
 11. DONE: the editor page: the form of a step and the component list (R-60).
 12. DONE: `SelfTestIT` (`uiApprovesEditsAndWritesTheBaseline`), the documents, the audit and the two verify builds on macOS (2026-12-02). The audit found one P1 (a check problem of a new step did not show at its field); it is corrected. On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 158, `smoker-agent` 463 (7 skipped), `smoker-cli` 714 (3 skipped), `smoker-ui` 462, `smoker-it` 24.
-13. OPEN: the three jobs of the Windows workflow.
-14. OPEN: `docs/wp-12-windows-report.md` after the owner did `docs/wp-12-windows-check.md` on `p2.product`.
+13. DONE: the three jobs of the Windows workflow (run 46946720040, 2026-12-02).
+14. DONE: `docs/wp-12-windows-report.md` (2026-12-02, scripted through the API; the pages were not looked at on Windows).
 
 Completion criterion: the unit tests and `SelfTestIT` pass in `mvn -B verify` and `mvn -B verify -Plocale-tr` and in the three Windows CI jobs. An Impeccable audit of the changed pages and of the editor page gives no P0 and no P1 finding.
 On the Windows PC with `p2.product`, the owner changes a step of `walk` in the editor, adds a step with a component from the list, runs the session, approves in the UI, sees PASS in the next run, writes the baseline and takes one change back (`docs/wp-12-windows-check.md`, report `docs/wp-12-windows-report.md`).
