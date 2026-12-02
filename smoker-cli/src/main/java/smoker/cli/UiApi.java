@@ -81,13 +81,19 @@ final class UiApi {
         this.undo = undo;
     }
 
+    /** As {@link #handle(String, String, String, byte[])} without a query. */
+    Response handle(String method, String rawPath, byte[] body) {
+        return handle(method, rawPath, null, body);
+    }
+
     /**
      * @param rawPath the path of the request as it came, still percent-encoded, without the query
+     * @param rawQuery the query of the request as it came, still percent-encoded, or null
      * @param body the body of the request, or null
      */
-    Response handle(String method, String rawPath, byte[] body) {
+    Response handle(String method, String rawPath, String rawQuery, byte[] body) {
         try {
-            return dispatch(method, rawPath, body);
+            return dispatch(method, rawPath, rawQuery, body);
         } catch (SessionData.NotFound e) {
             return error(404, e.getMessage(), "ui: not found");
         } catch (UiRuns.Refused e) {
@@ -97,6 +103,11 @@ final class UiApi {
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
+        } catch (SessionScenarioEdit.Invalid e) {
+            JsonObject o = new JsonObject();
+            o.addProperty("error", e.getMessage());
+            o.add("fields", Json.parse(Json.toString(e.fields)));
+            return json(400, o);
         } catch (IllegalArgumentException e) {
             return error(400, e.getMessage(), "ui: bad request");
         } catch (SessionList.ReadError e) {
@@ -125,7 +136,7 @@ final class UiApi {
         return new Response(status, JSON, Json.toString(value).getBytes(StandardCharsets.UTF_8), null);
     }
 
-    private Response dispatch(String method, String rawPath, byte[] body) throws IOException {
+    private Response dispatch(String method, String rawPath, String rawQuery, byte[] body) throws IOException {
         List<String> parts = parts(rawPath);
         if (parts == null || parts.size() < 3 || !"api".equals(parts.get(0)) || !"v1".equals(parts.get(1))) {
             return error(404, "ui: no such path", "");
@@ -191,6 +202,7 @@ final class UiApi {
         if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
+        if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
                 || route.equals("baselineUndo") || route.equals("scenarioUndo")) {
             return notAllowed(method);
@@ -199,6 +211,10 @@ final class UiApi {
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
         if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
         if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
+        if (route.equals("scenarioEdit")) return json(200, SessionScenarioEdit.load(s, r.get(3), runs));
+        if (route.equals("components")) {
+            return json(200, SessionScenarioEdit.components(s, r.get(3), queryValue(rawQuery, "before"), runs));
+        }
         if (route.equals("names")) return json(200, namesData(s, r.get(1)));
         if (route.equals("patch")) {
             return new Response(200, "text/plain; charset=utf-8",
@@ -227,6 +243,8 @@ final class UiApi {
             if (n == 3) return "scenarios";
             if (n == 4) return "scenario";
             if (n == 5 && r.get(4).equals("undo")) return "scenarioUndo";
+            if (n == 5 && r.get(4).equals("edit")) return "scenarioEdit";
+            if (n == 5 && r.get(4).equals("components")) return "components";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
         } else if (sub.equals("names")) {
             if (n == 3) return "names";
@@ -319,6 +337,26 @@ final class UiApi {
             undo.undo(r.get(1), SessionUndo.scenarioSlot(key));
             return json(200, scenarioData(s, r.get(1), key));
         }
+    }
+
+    /** {@code PUT .../scenarios/{key}}: saves the scenario of the editor, or a dry run (WP-12, R-60). */
+    private Response saveScenario(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            return json(200, SessionScenarioEdit.save(s, r.get(1), r.get(3), o, undo, runs));
+        }
+    }
+
+    /** The decoded value of a query parameter: null when it is absent, an empty text for {@code name=} or {@code name}. */
+    static String queryValue(String rawQuery, String name) {
+        if (rawQuery == null || rawQuery.isEmpty()) return null;
+        for (String pair : rawQuery.split("&", -1)) {
+            int eq = pair.indexOf('=');
+            String k = decode(eq < 0 ? pair : pair.substring(0, eq));
+            if (k.equals(name)) return eq < 0 ? "" : decode(pair.substring(eq + 1));
+        }
+        return null;
     }
 
     private static JsonArray strings(List<String> list) {

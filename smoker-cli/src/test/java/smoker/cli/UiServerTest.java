@@ -417,6 +417,22 @@ public class UiServerTest {
     }
 
     @Test
+    public void theRawQueryReachesTheHandler() throws Exception {
+        restartWith(new UiServer.Handler() {
+            public UiApi.Response handle(String m, String p, byte[] b) {
+                throw new IllegalStateException("the server must call the method with the query");
+            }
+
+            @Override
+            public UiApi.Response handle(String m, String p, String q, byte[] b) {
+                return new UiApi.Response(200, "text/plain; charset=utf-8", String.valueOf(q).getBytes(StandardCharsets.UTF_8), null);
+            }
+        });
+        assertEquals("before=s%2001", request("GET", "/api/v1/x?before=s%2001").text());
+        assertEquals("null", request("GET", "/api/v1/x").text());
+    }
+
+    @Test
     public void anExceptionInTheHandlerGives500AndTheServerGoesOn() throws Exception {
         restartWith(new UiServer.Handler() {
             public UiApi.Response handle(String m, String p, byte[] b) {

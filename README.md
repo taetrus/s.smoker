@@ -553,6 +553,32 @@ The server writes the lint baseline of a session and takes back its last change 
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
 - Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error. Not tested: a browser, Windows.
 
+#### Editor requests
+
+The server gives the data of the scenario editor and saves a scenario file (WP-12, R-60). Each path needs the token. `PUT` needs the own `Origin` and `Content-Type: application/json`.
+
+| Method and path | Answer |
+|---|---|
+| `GET /api/v1/sessions/{id}/scenarios/{key}/edit` | 200 `{"version": "<SHA-256 hex>", "scenario": {...}, "golden": ["s001", ...], "canSave": true}`, or `canSave` false with `reason`; 409 with the text of a scenario file that `run` refuses; 404 for an unknown key |
+| `GET /api/v1/sessions/{id}/scenarios/{key}/components?before=<step id>` | 200 `{"source": "golden" \| "run" \| "none", "step": "s004", "position": "before" \| "after", "windows": [...], "components": [...], "unnamed": 3}`; 404 for an unknown step |
+| `PUT /api/v1/sessions/{id}/scenarios/{key}` with the body `{"version": "...", "dryRun": false, "scenario": {...}}` | 200 `{"saved": true, "goldenRemoved": [...], "ids": [{"index": 3, "id": "s004"}], "edit": {...}}`; 400 `{"error": "...", "fields": [{"step": "s004", "field": "value", "message": "..."}]}`; 409 `scenario: the file changed on the disk. Load the page again.`; 409 `scenario: a run of this session is in progress`; 409 with the text of a damaged golden file |
+
+- `version` is the SHA-256 of the bytes of the file. A file with CRLF line ends or a byte order mark is correct. `scenario` is the JSON of the file with each field, also a field that the tool does not know.
+- `canSave` is false while a run of the session is in progress, or when the golden file is damaged. `reason` then has the text, and a save gets 409 with the same text.
+- `components`: the source is the golden of the nearest step before `before`. Without one, it is the snapshot of that step in the newest run with a result for the scenario (a stopped run does not count).
+  Without one, it is the same two sources for the step itself and the steps after it, with `position` `after`. `before` without a value means: after the last step.
+  A component has `name`, `type`, `window`, `text`, and when the snapshot has them `items`, `cells`, `rowCount`, `itemCount` and `values` (the `WAIT_FOR` attributes of the node as texts).
+  Only a component with a name shows. An automatic name that more than one component of a window has does not show. A real name of more than one component shows one time with `notUnique` true.
+  `unnamed` counts the component nodes that do not show. A window entry is the key of the window title, the form of `windowTitle`. A password field has the text of the snapshot (`***`).
+- The body `scenario` can have only `description`, `startupTimeoutMs`, `quietMs`, `stepTimeoutMs`, `ignore` and `steps`. Another field gives 400 `scenario: the field <name> cannot change here`.
+  An absent `description` removes the field. Each other field of the file stays.
+- A step without `id` gets the next free id `s<number>` (one more than the highest number of the ids of the form `s` and three or more digits). `ids` gives the position and the id of each new step.
+- The server checks the new tree (`ScenarioCheck`). It checks the table of actions only for a step that is new or whose action changed. A problem gives 400 with `fields`.
+- `dryRun` true writes nothing and gives `goldenRemoved`: the steps that lose their golden by the golden rule (section "Scenario file"). A save without a change of the tree writes nothing and gives `saved` false.
+- A save holds the lock of the server for changes. It copies the scenario file and the golden file to the undo store (text `saved the scenario`). It writes the golden file first, then the scenario file, each one atomic. A failed write puts back the two files.
+  The scenario file gets the layout of the tool (LF line ends, no byte order mark). An undo puts back the bytes before the save. When no golden stays, the save deletes the golden file.
+- Tested (macOS, `SessionScenarioEditTest`, `UiApiTest`, `UiServerTest`, default locale and `tr_TR`): the golden rule for each row of the table, the ids, the refusals, a CRLF file with a byte order mark, a damaged golden file, a key with a blank and `ü`, a failed write of the scenario file, the components. Not tested: a browser, Windows.
+
 #### Baseline in the UI
 
 The page `Names` writes the baseline file (WP-12, R-61). It uses the request `POST .../names/baseline`.
@@ -938,6 +964,17 @@ not in the scenario leaves the golden file. `approve` prints the number of appro
 steps and, for each changed step, the number of changed components. `approve` warns about a `--steps` id that is not
 in the run. If the run used another `compare` mode than the scenario, `approve` writes nothing and exits with 2.
 `run` does not read `*.golden.json` as a scenario. Commit the golden file with the scenario.
+
+Editor of the web UI (WP-12, R-60): the server also writes the scenario file (section "Editor requests"). It keeps each field that it does not know.
+Golden rule of the editor: a step keeps its golden only when all of these are true:
+
+1. The step was in the file before and has a golden.
+2. Its `action` did not change.
+3. The steps before it that are in the old and in the new file are the same steps.
+4. The next step is not a `WAIT_FOR` step.
+
+So a change of a name, a group, the description, a time limit or the ignore rules removes no golden. A changed action removes the golden of the step.
+A move removes the goldens of the steps that changed places. A new `WAIT_FOR` step removes the golden of the step before it. The golden of a removed step leaves the file.
 
 Each change entry has the `path` of one component and an `op`. `add` gives the new component in full in `node`.
 `set` gives in `node` only the attributes with a new value. `set` lists in `unset` the attributes that have no value now.

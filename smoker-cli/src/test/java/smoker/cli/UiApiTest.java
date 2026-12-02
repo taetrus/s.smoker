@@ -417,7 +417,8 @@ public class UiApiTest {
     @Test
     public void wrongMethodIs405() {
         String[][] cases = {{"DELETE", "/sessions"}, {"PUT", "/sessions"}, {"POST", "/sessions/s1"}, {"PATCH", "/sessions/s1"},
-            {"POST", "/sessions/s1/names"}, {"PUT", "/sessions/s1/scenarios/a"}, {"DELETE", "/sessions/s1/runs"},
+            {"POST", "/sessions/s1/names"}, {"POST", "/sessions/s1/scenarios/a"}, {"DELETE", "/sessions/s1/runs"},
+            {"PUT", "/sessions/s1/scenarios/a/edit"}, {"POST", "/sessions/s1/scenarios/a/components"},
             {"POST", "/sessions/s1/runs/r%201/files/d/x.png"}, {"GET2", "/sessions"}};
         for (String[] c : cases) {
             UiApi.Response r = api.handle(c[0], BASE + c[1], null);
@@ -1034,5 +1035,94 @@ public class UiApiTest {
             lock.close();
         }
         assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    // ---- editor (WP-12, R-60) ----
+
+    @Test
+    public void getEditGivesTheTreeAndTheVersion() throws Exception {
+        for (String key : KEYS) {
+            JsonObject o = tree(ok(get("/sessions/s1/scenarios/" + enc(key) + "/edit"))).getAsJsonObject();
+            assertEquals(64, o.get("version").getAsString().length());
+            assertTrue(o.get("canSave").getAsBoolean());
+            assertFalse(o.has("reason"));
+            assertEquals(0, o.getAsJsonArray("golden").size());
+            assertEquals("s001", o.getAsJsonObject("scenario").getAsJsonArray("steps").get(0).getAsJsonObject().get("id").getAsString());
+        }
+        assertEquals(404, get("/sessions/s1/scenarios/zz/edit").status);
+    }
+
+    @Test
+    public void getComponentsReadsTheQuery() throws Exception {
+        java.util.LinkedHashMap<String, smoker.core.model.Snapshot> g = new java.util.LinkedHashMap<String, smoker.core.model.Snapshot>();
+        smoker.core.model.Snapshot snap = new smoker.core.model.Snapshot();
+        smoker.core.model.NodeSnapshot w = new smoker.core.model.NodeSnapshot();
+        w.path = "[Main]";
+        w.type = "JFrame";
+        w.title = "Main";
+        snap.nodes.add(w);
+        g.put("s001", snap);
+        smoker.core.io.ScenarioFiles.writeGolden(folder.resolve("scenarios").resolve("a b#c%.json"), "x", g);
+        String path = BASE + "/sessions/s1/scenarios/" + enc("a b#c%") + "/components";
+        JsonObject after = tree(ok(api.handle("GET", path, "before=s001", null))).getAsJsonObject();
+        assertEquals("golden", after.get("source").getAsString());
+        assertEquals("after", after.get("position").getAsString());
+        assertEquals("Main", after.getAsJsonArray("windows").get(0).getAsString());
+        JsonObject last = tree(ok(api.handle("GET", path, "token=x&before=", null))).getAsJsonObject();
+        assertEquals("before", last.get("position").getAsString());
+        assertEquals("s001", last.get("step").getAsString());
+        assertEquals(404, api.handle("GET", path, "before=s999", null).status);
+        assertEquals("before", tree(ok(get("/sessions/s1/scenarios/" + enc("a b#c%") + "/components"))).getAsJsonObject()
+                .get("position").getAsString());
+    }
+
+    @Test
+    public void putScenarioGives400WithFields() throws Exception {
+        JsonObject edit = tree(ok(get("/sessions/s1/scenarios/a/edit"))).getAsJsonObject();
+        JsonObject sc = new JsonObject();
+        JsonArray steps = edit.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy();
+        JsonObject bad = new JsonObject();
+        JsonObject action = new JsonObject();
+        action.addProperty("type", "SET_TEXT");
+        JsonObject l = new JsonObject();
+        l.addProperty("name", "demo.text");
+        action.add("locator", l);
+        bad.add("action", action);
+        steps.add(bad);
+        sc.add("steps", steps);
+        JsonObject body = new JsonObject();
+        body.addProperty("version", edit.get("version").getAsString());
+        body.addProperty("dryRun", false);
+        body.add("scenario", sc);
+        byte[] before = Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"));
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString()));
+        assertEquals(400, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertTrue(o.get("error").getAsString().startsWith("scenario: "));
+        JsonObject f = o.getAsJsonArray("fields").get(0).getAsJsonObject();
+        assertEquals("value", f.get("field").getAsString());
+        assertEquals("s002", f.get("step").getAsString());
+        assertFalse(f.has("index"));
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"))));
+        // a good body saves
+        action.addProperty("value", "hello");
+        body.getAsJsonObject("scenario").add("steps", steps);
+        JsonObject saved = tree(ok(api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString())))).getAsJsonObject();
+        assertTrue(saved.get("saved").getAsBoolean());
+        assertEquals("s002", saved.getAsJsonArray("ids").get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals(1, saved.getAsJsonArray("ids").get(0).getAsJsonObject().get("index").getAsInt());
+        assertEquals(2, saved.getAsJsonObject("edit").getAsJsonObject("scenario").getAsJsonArray("steps").size());
+        UiApi.Response old = api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString()));
+        assertEquals(409, old.status);
+        assertEquals("scenario: the file changed on the disk. Load the page again.", errorOf(old));
+        assertEquals(400, api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes("{\"version\":\"x\"}")).status);
+    }
+
+    @Test
+    public void aFileThatReadScenarioRefusesGives409OnEdit() throws Exception {
+        text(folder.resolve("scenarios").resolve("a.json"), "{\"schemaVersion\": 1, \"steps\": []}");
+        UiApi.Response r = get("/sessions/s1/scenarios/a/edit");
+        assertEquals(409, r.status);
+        assertTrue(errorOf(r), errorOf(r).contains("old scenario format"));
     }
 }

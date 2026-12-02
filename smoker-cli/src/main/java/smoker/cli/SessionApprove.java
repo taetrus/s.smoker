@@ -239,7 +239,7 @@ final class SessionApprove {
     }
 
     /** The one test of a usable result: a key, no stop request, a folder name in {@code dir} and its run-result.json. */
-    private static boolean usableEntry(Path runFolder, JobResult.Scenario js) {
+    static boolean usableEntry(Path runFolder, JobResult.Scenario js) {
         return SessionData.usableResult(js) && SessionData.singleName(js.dir)
                 && SessionData.readRunResult(runFolder, js.dir) != null;
     }

@@ -43,6 +43,11 @@ final class UiServer {
     /** The part of the API that the server needs. A test can give a stub. */
     interface Handler {
         UiApi.Response handle(String method, String rawPath, byte[] body);
+
+        /** The server calls this method. {@code rawQuery} is still percent-encoded, or null (WP-12). */
+        default UiApi.Response handle(String method, String rawPath, String rawQuery, byte[] body) {
+            return handle(method, rawPath, body);
+        }
     }
 
     static final int MAX_BODY = 1024 * 1024;
@@ -67,6 +72,11 @@ final class UiServer {
             @Override
             public UiApi.Response handle(String method, String rawPath, byte[] body) {
                 return api.handle(method, rawPath, body);
+            }
+
+            @Override
+            public UiApi.Response handle(String method, String rawPath, String rawQuery, byte[] body) {
+                return api.handle(method, rawPath, rawQuery, body);
             }
         }, port, token);
     }
@@ -196,7 +206,7 @@ final class UiServer {
                 body = readBody(x);
                 if (body == null) return errorResponse(413, "ui: request body is larger than " + MAX_BODY + " bytes");
             }
-            return handler.handle(method, raw, body);
+            return handler.handle(method, raw, x.getRequestURI().getRawQuery(), body);
         }
         try {
             return staticFile(x.getRequestURI().getPath());
