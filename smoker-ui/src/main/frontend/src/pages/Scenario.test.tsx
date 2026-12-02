@@ -157,3 +157,10 @@ test('undoSendsTheRequestAndLoadsThePageAgain', async () => {
   await vi.waitFor(() => expect(screen.queryByText(/Last change in the UI/)).toBeNull())
   expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(true)
 })
+
+test('theEditLinkLeadsToTheEditorAndTheSaveTextShowsAfterASave', async () => {
+  scenario({ steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/sessions/s/scenarios/orders-create/edit')
+  expect(screen.queryByText(/^Saved\./)).not.toBeInTheDocument()
+})

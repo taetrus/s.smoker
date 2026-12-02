@@ -10,6 +10,8 @@ import {
   startRun,
   stopRun,
   runEventsUrl,
+  getScenarioEdit,
+  saveScenario,
 } from './api.ts'
 
 const fetchMock = vi.fn()
@@ -152,4 +154,22 @@ test('theEventsAddressHasTheToken', async () => {
   expect(fresh.runEventsUrl('s', 'r1')).toBe('/api/v1/sessions/s/runs/r1/events?token=abc')
   localStorage.clear()
   expect(runEventsUrl('s', 'r1')).toBe('/api/v1/sessions/s/runs/r1/events')
+})
+
+test('theEditAndSaveAddressesHaveTheEncodedKey', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await getScenarioEdit('s', 'orders create ü.json')
+  await saveScenario('s', 'orders create ü.json', { version: 'v', dryRun: true, scenario: { startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] } })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/sessions/s/scenarios/orders%20create%20%C3%BC.json')
+  expect(fetchMock.mock.calls[1][1].method).toBe('PUT')
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).dryRun).toBe(true)
+})
+
+test('aRefusedSaveHasTheFieldProblems', async () => {
+  const fields = [{ step: 's002', field: 'name', message: 'name must be one line' }]
+  fetchMock.mockResolvedValue(ok({ error: 'scenario: s002 name: name must be one line', fields }, 400))
+  const error = (await saveScenario('s', 'k', {} as never).catch((e: unknown) => e)) as ApiFailure
+  expect(error.status).toBe(400)
+  expect(error.fields).toEqual(fields)
 })

@@ -191,3 +191,29 @@ export type RunLive = {
     attempt: 1 | 2
   }[]
 }
+
+// The editor (WP-12). The server omits null fields; a tree holds each field of the file, also the unknown ones.
+export type StepTree = Record<string, unknown> & {
+  id?: string
+  name?: string
+  group?: string
+  action: Record<string, unknown>
+}
+export type ScenarioTree = Record<string, unknown> & { steps: StepTree[] }
+export type ScenarioEdit = { version: string; scenario: ScenarioTree; golden: string[]; canSave: boolean; reason?: string }
+export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[] }
+export type SaveBody = {
+  version: string
+  dryRun: boolean
+  scenario: {
+    description?: string
+    startupTimeoutMs: number
+    quietMs: number
+    stepTimeoutMs: number
+    ignore: IgnoreLists
+    steps: StepTree[]
+  }
+}
+export type SaveResult = { saved: boolean; goldenRemoved: string[]; ids: { index: number; id: string }[]; edit?: ScenarioEdit }
+/** `index` is the position of a step without an id in the tree of the request. */
+export type FieldProblem = { step?: string; index?: number; field: string; message: string }

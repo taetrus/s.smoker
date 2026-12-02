@@ -1,0 +1,159 @@
+import type { IgnoreLists, SaveBody, ScenarioEdit, StepTree } from '../types.ts'
+
+/** A step of the page. `origin` is the index in the loaded file; a new step has none. A removed loaded step stays until the save. */
+export type Row = { uid: number; step: StepTree; origin?: number; removed: boolean }
+
+/** Limits and ignore lists as the user typed them: the limits as text, the ignore lists with one entry on each line. */
+export type Draft = {
+  loaded: ScenarioEdit
+  rows: Row[]
+  description: string
+  limits: { startupTimeoutMs: string; quietMs: string; stepTimeoutMs: string }
+  ignore: { paths: string; attributes: string; valuePatterns: string }
+}
+
+/** The values of `smoker.core.model.Scenario` when the file has no such field. */
+const DEFAULT_LIMITS = { startupTimeoutMs: 60_000, quietMs: 400, stepTimeoutMs: 15_000 }
+
+/** The 8 action types of the replay. A step of another type has no form (it may come from a newer version). */
+export const ACTION_TYPES = ['CLICK', 'SET_TEXT', 'SELECT', 'KEY', 'WAIT', 'CLOSE_WINDOW', 'WAIT_FOR', 'SET_CELL']
+
+const lines = (list: unknown) => (Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string').join('\n') : '')
+const splitLines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
+const limitOf = (tree: ScenarioEdit['scenario'], name: keyof Draft['limits']) =>
+  String(typeof tree[name] === 'number' ? tree[name] : DEFAULT_LIMITS[name])
+
+export function draftOf(edit: ScenarioEdit): Draft {
+  const tree = edit.scenario
+  const ignore = (tree.ignore ?? {}) as Partial<IgnoreLists>
+  return {
+    loaded: edit,
+    rows: tree.steps.map((step, index) => ({ uid: index, step, origin: index, removed: false })),
+    description: typeof tree.description === 'string' ? tree.description : '',
+    limits: {
+      startupTimeoutMs: limitOf(tree, 'startupTimeoutMs'),
+      quietMs: limitOf(tree, 'quietMs'),
+      stepTimeoutMs: limitOf(tree, 'stepTimeoutMs'),
+    },
+    ignore: { paths: lines(ignore.paths), attributes: lines(ignore.attributes), valuePatterns: lines(ignore.valuePatterns) },
+  }
+}
+
+/** Swaps the row with the next row in the direction that is not removed. */
+export function move(d: Draft, uid: number, by: -1 | 1): Draft {
+  const at = d.rows.findIndex((r) => r.uid === uid)
+  if (at < 0) return d
+  let to = at + by
+  while (to >= 0 && to < d.rows.length && d.rows[to].removed) to += by
+  if (to < 0 || to >= d.rows.length) return d
+  const rows = d.rows.slice()
+  ;[rows[at], rows[to]] = [rows[to], rows[at]]
+  return { ...d, rows }
+}
+
+/** A new row goes away. A loaded row stays with `removed`, so the page can restore it. */
+export function remove(d: Draft, uid: number): Draft {
+  const row = d.rows.find((r) => r.uid === uid)
+  if (!row) return d
+  if (row.origin === undefined) return { ...d, rows: d.rows.filter((r) => r.uid !== uid) }
+  return { ...d, rows: d.rows.map((r) => (r.uid === uid ? { ...r, removed: true } : r)) }
+}
+
+export function restore(d: Draft, uid: number): Draft {
+  return { ...d, rows: d.rows.map((r) => (r.uid === uid ? { ...r, removed: false } : r)) }
+}
+
+/** A new step after the row with this uid; `null` puts it at the start. */
+export function insertAfter(d: Draft, uid: number | null, step: StepTree): Draft {
+  const uidNew = d.rows.reduce((max, r) => Math.max(max, r.uid), -1) + 1
+  const at = uid === null ? 0 : d.rows.findIndex((r) => r.uid === uid) + 1
+  const rows = d.rows.slice()
+  rows.splice(at, 0, { uid: uidNew, step, removed: false })
+  return { ...d, rows }
+}
+
+export function replaceStep(d: Draft, uid: number, step: StepTree): Draft {
+  return { ...d, rows: d.rows.map((r) => (r.uid === uid ? { ...r, step } : r)) }
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  return ka.every((k) => k in b && deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+
+/**
+ * `new`: not in the file. `changed`: another content. `moved`: the position among the kept loaded rows differs from the
+ * position in the file; the row that was passed has it too.
+ */
+export function markOf(d: Draft, row: Row): 'new' | 'changed' | 'moved' | null {
+  if (row.origin === undefined) return 'new'
+  if (!deepEqual(row.step, d.loaded.scenario.steps[row.origin])) return 'changed'
+  const kept = d.rows.filter((r) => r.origin !== undefined && !r.removed)
+  const byOrigin = kept.map((r) => r.origin as number).sort((a, b) => a - b)
+  return byOrigin.indexOf(row.origin) !== kept.indexOf(row) ? 'moved' : null
+}
+
+export function isChanged(d: Draft): boolean {
+  const base = draftOf(d.loaded)
+  const live = d.rows.filter((r) => !r.removed)
+  return (
+    d.description !== base.description ||
+    !deepEqual(d.limits, base.limits) ||
+    !deepEqual(splitAll(d.ignore), splitAll(base.ignore)) ||
+    live.length !== base.rows.length ||
+    live.some((r, i) => r.origin !== i || !deepEqual(r.step, base.rows[i].step))
+  )
+}
+
+const splitAll = (ignore: Draft['ignore']): IgnoreLists => ({
+  paths: splitLines(ignore.paths),
+  attributes: splitLines(ignore.attributes),
+  valuePatterns: splitLines(ignore.valuePatterns),
+})
+
+/** The limits that are not a whole number above 0 (the check of the server says the same). */
+export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], string>> {
+  const out: Partial<Record<keyof Draft['limits'], string>> = {}
+  for (const name of Object.keys(d.limits) as (keyof Draft['limits'])[]) {
+    if (!/^[0-9]+$/.test(d.limits[name].trim()) || Number(d.limits[name]) <= 0) out[name] = 'Enter a whole number above 0.'
+  }
+  return out
+}
+
+/**
+ * The request body. Each step goes back as it was loaded (each field, also an unknown one). A new step has no id.
+ * The three limits and the ignore lists are always sent: the server keeps the old value of an absent one.
+ */
+export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
+  const steps = d.rows
+    .filter((r) => !r.removed)
+    .map((r) => {
+      if (r.origin !== undefined) return r.step
+      const { id: _id, ...rest } = r.step
+      void _id
+      return rest as StepTree
+    })
+  const scenario: SaveBody['scenario'] = {
+    startupTimeoutMs: Number(d.limits.startupTimeoutMs),
+    quietMs: Number(d.limits.quietMs),
+    stepTimeoutMs: Number(d.limits.stepTimeoutMs),
+    ignore: splitAll(d.ignore),
+    steps,
+  }
+  if (d.description.trim() !== '') scenario.description = d.description
+  return { version: d.loaded.version, dryRun, scenario }
+}
+
+/** True when the form knows the step: a known action type and a locator without `x` and `y`. */
+export function canEdit(step: StepTree): boolean {
+  const action = step.action
+  if (typeof action?.type !== 'string' || !ACTION_TYPES.includes(action.type)) return false
+  const locator = action.locator
+  if (locator && typeof locator === 'object' && ('x' in locator || 'y' in locator)) return false
+  return true
+}
