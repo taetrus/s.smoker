@@ -250,3 +250,15 @@ a.card:hover { border-color: var(--border-strong); }
   .nrow > summary svg { grid-column: 3; grid-row: 1; }
   .nrow__fields .readonly > div, .nrow__fields > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+/* Approve (WP-12): the button or the question under the title, the quiet mark of a step row. */
+.approve { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-4); }
+.approve__note { margin-top: 0; }
+.approved { display: flex; align-items: center; gap: var(--sp-2); color: var(--text); }
+.approved svg { color: var(--pass-fg); }
+.ask { display: grid; gap: var(--sp-2); max-width: 60ch; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-box); }
+.ask__question { font-weight: 600; overflow-wrap: anywhere; }
+.ask__extra { color: var(--muted); }
+.ask__buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.row .fact .mark { margin-left: var(--sp-2); white-space: nowrap; }
+.row .fact .mark:first-child { margin-left: 0; }

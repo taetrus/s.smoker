@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useLoaderData, useParams } from 'react-router'
+import { useLoaderData, useParams, useRevalidator } from 'react-router'
+import { ApproveControl } from '../components/ApproveControl.tsx'
 import { Diffs } from '../components/Diffs.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
@@ -55,8 +56,14 @@ function Screenshot({ step }: { step: RunStep }) {
   )
 }
 
+function NewGolden({ lines }: { lines: string[] }) {
+  if (lines.length === 0) return <p className="hint">The new golden of this step is the same as the step before.</p>
+  return <Diffs lines={lines} first="Before" second="After" neutral />
+}
+
 function tabsOf(step: RunStep): TabItem[] {
   return [
+    ...(step.newState ? [{ id: 'golden', label: `New golden · ${step.newState.length}` }] : []),
     { id: 'differences', label: `Differences · ${step.differences.length}` },
     { id: 'log', label: `Log hits · ${step.logHits.length}` },
     { id: 'screenshot', label: 'Screenshot' },
@@ -67,6 +74,7 @@ function tabsOf(step: RunStep): TabItem[] {
 
 /** No differences: the error, else the log hits, show first. */
 function defaultTab(step: RunStep): string {
+  if (step.newState) return 'golden'
   if (step.differences.length > 0) return 'differences'
   if (step.error) return 'error'
   if (step.logHits.length > 0) return 'log'
@@ -86,6 +94,7 @@ function StepBody({ step }: { step: RunStep }) {
         onChange={select}
       />
       <TabPanel id={active}>
+        {active === 'golden' ? <NewGolden lines={step.newState ?? []} /> : null}
         {active === 'differences' ? <Differences lines={step.differences} /> : null}
         {active === 'log' ? <LogHits hits={step.logHits} /> : null}
         {active === 'screenshot' ? <Screenshot step={step} /> : null}
@@ -97,6 +106,37 @@ function StepBody({ step }: { step: RunStep }) {
         {active === 'error' ? <pre className="mono longtext">{step.error}</pre> : null}
       </TabPanel>
     </>
+  )
+}
+
+/** What an approve does for this step. A step that needs none says why an approve would not repair it. */
+function StepApprove({ step, sessionId, runId, scenarioKey }: { step: RunStep; sessionId: string; runId: string; scenarioKey: string }) {
+  const { revalidate } = useRevalidator()
+  const none = step.approve.state === 'none'
+  const note =
+    none && step.waitTimeout
+      ? 'An approve does not repair this step: the wait condition did not become true.'
+      : none && step.logHits.length > 0
+        ? 'An approve does not repair this step: the log has a hit.'
+        : step.approve.state === 'open' && step.logHits.length > 0
+          ? 'The log hit stays after an approve.'
+          : null
+  if (step.approve.state === 'none' && note === null) return null
+  return (
+    <div className="approve">
+      <ApproveControl
+        state={step.approve}
+        stepIds={[step.id]}
+        sessionId={sessionId}
+        runId={runId}
+        scenarioKey={scenarioKey}
+        label="Approve this step"
+        question={`Make this state the golden of ${step.id}?`}
+        done="Approved. Run the session again to see the new status."
+        onApproved={() => void revalidate()}
+      />
+      {note ? <p className="hint approve__note">{note}</p> : null}
+    </div>
   )
 }
 
@@ -127,6 +167,7 @@ export function RunStepPage() {
         documentTitle={nameOf(step.name, step.id)}
         meta={step.action ? <span className="mono">{step.action}</span> : undefined}
       >
+        <StepApprove key={`approve/${key}/${step.id}`} step={step} sessionId={summary.id} runId={runId} scenarioKey={key} />
         <StepBody key={`${key}/${step.id}`} step={step} />
       </Page>
     </>

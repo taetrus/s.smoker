@@ -1,0 +1,57 @@
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react'
+
+/**
+ * A question in place of the control that raised it (the pattern of `Stop run`). The focus goes to the cancel button, so
+ * a stray Enter does not confirm. Escape cancels. `children` are extra lines below the question; `error` shows below them.
+ */
+export function Ask({
+  label,
+  question,
+  confirm,
+  cancel,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  /** The name of the group for a screen reader. Default: the question. */
+  label?: string
+  question: string
+  confirm: string
+  cancel: string
+  busy?: boolean
+  error?: string | null
+  onConfirm: () => void
+  onCancel: () => void
+  children?: ReactNode
+}) {
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => cancelButton.current?.focus(), [])
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || busy) return
+    event.stopPropagation()
+    onCancel()
+  }
+
+  return (
+    <div className="ask" role="group" aria-label={label ?? question} onKeyDown={onKeyDown}>
+      <p className="ask__question">{question}</p>
+      {children}
+      <div className="ask__buttons">
+        <button type="button" className="btn btn--primary" onClick={onConfirm} disabled={busy}>
+          {confirm}
+        </button>
+        <button type="button" className="btn btn--plain" ref={cancelButton} onClick={onCancel} disabled={busy}>
+          {cancel}
+        </button>
+      </div>
+      {error ? (
+        <p className="field__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}

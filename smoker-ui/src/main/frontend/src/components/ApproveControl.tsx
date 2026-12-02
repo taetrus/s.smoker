@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react'
+import { ApiFailure, approveSteps } from '../api.ts'
+import type { ApproveResult, ApproveState } from '../types.ts'
+import { Ask } from './Ask.tsx'
+import { Icon } from './Icon.tsx'
+
+const SHARED_JVM = 'This run used a shared JVM: the golden holds the state after other scenarios.'
+
+/** The text of the 409 that says the step is approved already (the server text: `approve: step <id> needs no approve`). */
+const needsNoApprove = (failure: unknown) => failure instanceof ApiFailure && failure.status === 409 && /needs no approve$/.test(failure.message)
+
+/**
+ * The approve of a step or of a scenario of a run: the button, the question in place, and the result. The state is the
+ * one that the server gave. After a 200 (or the 409 `needs no approve`) the control shows the result itself and calls
+ * `onApproved`, so the page loads its data again. Nothing is stored here: a new page load shows the state of the server.
+ */
+export function ApproveControl({
+  state,
+  stepIds,
+  sessionId,
+  runId,
+  scenarioKey,
+  label,
+  question,
+  done,
+  doneAfter,
+  onApproved,
+}: {
+  state: ApproveState
+  /** The steps that the request names. */
+  stepIds: string[]
+  sessionId: string
+  runId: string
+  scenarioKey: string
+  label: string
+  question: string
+  /** The text for the state `done`. */
+  done: string
+  /** The text after an approve of this control, with the number of steps. Default: `done`. */
+  doneAfter?: (count: number) => string
+  onApproved: (result: ApproveResult | null) => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [approved, setApproved] = useState<number | null>(null)
+  const sending = useRef(false)
+  const button = useRef<HTMLButtonElement>(null)
+
+  // After a cancel the button has the focus again.
+  const moved = useRef(false)
+  useEffect(() => {
+    if (asking) moved.current = true
+    else if (moved.current) {
+      moved.current = false
+      button.current?.focus()
+    }
+  }, [asking])
+
+  async function send() {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await approveSteps(sessionId, runId, scenarioKey, stepIds)
+      moved.current = false
+      setApproved(result.approved.length)
+      setAsking(false)
+      onApproved(result)
+    } catch (failure) {
+      if (needsNoApprove(failure)) {
+        moved.current = false
+        setApproved(stepIds.length)
+        setAsking(false)
+        onApproved(null)
+      } else setError(failure instanceof Error ? failure.message : 'The approve did not go through.')
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+
+  if (approved !== null || state.state === 'done') {
+    const text = approved !== null && doneAfter ? doneAfter(approved) : done
+    return (
+      <p className="approved" role="status">
+        <Icon name="check" />
+        <span>{text}</span>
+      </p>
+    )
+  }
+  if (state.state === 'refused') return <p className="hint approve__note">{state.reason}</p>
+  if (state.state === 'none') return null
+
+  if (asking) {
+    return (
+      <Ask
+        question={question}
+        confirm="Approve"
+        cancel="Cancel"
+        busy={busy}
+        error={error}
+        onConfirm={() => void send()}
+        onCancel={() => setAsking(false)}
+      >
+        {state.sharedJvm ? <p className="ask__extra">{SHARED_JVM}</p> : null}
+      </Ask>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className="btn btn--plain"
+      ref={button}
+      onClick={() => {
+        setError(null)
+        setAsking(true)
+      }}
+    >
+      {label}
+    </button>
+  )
+}

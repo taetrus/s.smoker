@@ -1,4 +1,5 @@
 import type {
+  ApproveResult,
   Names,
   RunDetail,
   RunScenario,
@@ -89,3 +90,7 @@ export const getRunScenario = (id: string, runId: string, key: string) =>
   request<RunScenario>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}`)
 export const getRunStep = (id: string, runId: string, key: string, stepId: string) =>
   request<RunStep>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/steps/${e(stepId)}`)
+
+/** Writes the golden of the steps of a scenario of a run. No `steps`: each step that needs an approve. A refusal (409) throws with the text of the server. */
+export const approveSteps = (id: string, runId: string, key: string, steps?: string[]) =>
+  request<ApproveResult>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/approve`, 'POST', steps ? { steps } : {})

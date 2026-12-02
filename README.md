@@ -537,6 +537,24 @@ The server writes the golden file of a scenario from the state of a run (WP-12, 
 - The run folder does not change. The statuses and the report of the run stay as they were.
 - Tested (macOS, `SessionApproveTest`, `SessionDataRunsTest`, `UiApiTest`, default locale and `tr_TR`): the five refusals, the states, `newState`, the undo of an approve, a failed write. Not tested: a browser, Windows, a run with a real application through this path.
 
+#### Approve in the UI
+
+The pages of a run have the approve (WP-12, R-59). The pages use the request of the section "Approve from the UI".
+
+1. Open the page of a step of a run. A step that needs an approve has the button `Approve this step`.
+2. Click the button. A question shows in its place: `Make this state the golden of <id>?` with `Approve` and `Cancel`. The focus is on `Cancel`. Escape cancels.
+3. Click `Approve`. The page says `Approved. Run the session again to see the new status.` The run keeps its old status.
+4. On the page of a scenario of a run, the button `Approve <n> steps` approves each step that needs it. The question lists the step ids. After it the page says `Approved <n> steps.` A step row that needs an approve has the mark `needs approve`.
+
+- A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
+- A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
+- A refusal shows the text of the server instead of the button. An error of the request shows below the question, and the question stays.
+- The 409 `approve: step <id> needs no approve` loads the page again and shows `Approved.`
+- A step that needs no approve but has a log hit shows `An approve does not repair this step: the log has a hit.` A step with a `WAIT_FOR` timeout shows `An approve does not repair this step: the wait condition did not become true.` A step that needs an approve and has a log hit shows the button and `The log hit stays after an approve.` These notes are tested with unit tests only.
+- Two clicks on `Approve` while the request is open send one request (unit test).
+- Tested: Vitest (`Ask`, `ApproveControl`, `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
+  Not tested: Windows, a browser other than Chromium, a screen reader, a step with a log hit or a `WAIT_FOR` timeout in a browser, keyboard use in a browser.
+
 #### Live state of a run
 
 `GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.
@@ -615,8 +633,8 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
 | `/sessions/<id>/runs/<run>` while the run is in progress | the live page (see "Live page of a run" above). A run in progress that the `Runs` page lists opens this page |
 | `/sessions/<id>/runs/<run>` of a run without a result | `No result`, and below it the `cliOutput` (the end of `cli-output.log`) in a box (`max-height` 480 px, `overflow: auto`, focus with the Tab key, label `End of the log of the run`; the scroll itself is not tested in a browser). A stopped run shows the title `Stopped`, and its rows show `run stopped by the user` and `not run: the run was stopped` |
-| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run |
-| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error |
+| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run, and `Approve <n> steps` (see "Approve in the UI") |
+| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error; `Approve this step` and the tab `New golden` (see "Approve in the UI") |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
 
 Data of a run in progress (WP-11, R-55; tested with unit tests; the live page showed it in Chromium, see "Live page of a run"). A run folder whose `run.lock` is held

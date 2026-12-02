@@ -123,6 +123,10 @@ export type RunDetail = {
   }[]
 }
 
+/** What an approve can do for a scenario or a step of a run (the server decides). */
+export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
+export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
+
 export type RunScenario = {
   key: string
   name?: string
@@ -131,6 +135,7 @@ export type RunScenario = {
   error?: string
   warnings: string[]
   hasDetails: boolean
+  approve: ApproveState
   steps: {
     id: string
     name?: string
@@ -139,6 +144,7 @@ export type RunScenario = {
     durationMs: number
     differences: number
     logHits: number
+    needsApprove: boolean
   }[]
 }
 
@@ -154,6 +160,9 @@ export type RunStep = {
   error?: string
   threadDump?: string
   screenshot?: string // URL path of the file endpoint
+  approve: ApproveState
+  newState?: string[] // the lines of the golden that an approve would write, for a step with no golden
+  waitTimeout?: boolean
 }
 
 export type ApiError = { error: string }
