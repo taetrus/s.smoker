@@ -1,8 +1,10 @@
-import { useLoaderData } from 'react-router'
+import { useLoaderData, useRevalidator } from 'react-router'
+import { undoScenario } from '../api.ts'
 import { CopyText } from '../components/CopyText.tsx'
 import { Page } from '../components/Page.tsx'
 import { RowLink } from '../components/Rows.tsx'
 import { StepGroups } from '../components/StepGroups.tsx'
+import { UndoLine } from '../components/UndoLine.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural, stepLabel } from '../lib/text.ts'
@@ -63,6 +65,7 @@ export function ScenarioPage() {
   const scenario = useLoaderData() as ScenarioDetail
   const session = useSession()
   const id = session.summary.id
+  const { revalidate } = useRevalidator()
   return (
     <>
       <TopBar crumbs={[...sessionCrumbs(session), { label: 'Scenarios', to: paths.scenarios(id) }, { label: scenario.name }]} />
@@ -70,6 +73,16 @@ export function ScenarioPage() {
         title={scenario.name}
         meta={[plural(scenario.steps.length, 'step'), scenario.description].filter(Boolean).join(' · ')}
       >
+        {scenario.undo ? (
+          <UndoLine
+            key={scenario.undo.at}
+            undo={scenario.undo}
+            onUndo={async () => {
+              await undoScenario(id, scenario.key)
+              await revalidate()
+            }}
+          />
+        ) : null}
         <StepGroups
           steps={scenario.steps}
           row={(step) => (
@@ -78,6 +91,7 @@ export function ScenarioPage() {
               to={paths.scenarioStep(id, scenario.key, step.id)}
               name={stepLabel(step)}
               sub={<span className="mono">{step.action}</span>}
+              fact={!step.golden && !step.beforeWait ? <span className="mark mark--quiet">no golden</span> : undefined}
             />
           )}
         />

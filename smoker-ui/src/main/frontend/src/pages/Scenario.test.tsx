@@ -6,7 +6,7 @@ import type { ScenarioDetail } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const st = (id: string, extra: Partial<ScenarioDetail['steps'][number]> = {}) => ({ id, name: `name ${id}`, action: `CLICK #demo.${id}`, ...extra })
+const st = (id: string, extra: Partial<ScenarioDetail['steps'][number]> = {}) => ({ id, name: `name ${id}`, action: `CLICK #demo.${id}`, golden: true, beforeWait: false, ...extra })
 
 function scenario(extra: Partial<ScenarioDetail> = {}, key = 'orders-create') {
   const body: ScenarioDetail = {
@@ -111,4 +111,49 @@ test('aStepWithoutANameShowsItsIdAndNeverUndefined', async () => {
   const row = screen.getByRole('link', { name: /s001/ })
   expect(row).toHaveTextContent('s001')
   expect(document.body).not.toHaveTextContent('undefined')
+})
+
+test('aStepWithoutAGoldenHasTheMarkNoGolden', async () => {
+  scenario({ steps: [st('s001'), st('s002', { golden: false })] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(within(screen.getByRole('link', { name: /s002/ })).getByText('no golden')).toHaveClass('mark--quiet')
+  expect(within(screen.getByRole('link', { name: /s001/ })).queryByText('no golden')).toBeNull()
+})
+
+test('theStepBeforeAWaitForHasNoMark', async () => {
+  scenario({ steps: [st('s001', { golden: false, beforeWait: true }), st('s002')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.queryByText('no golden')).toBeNull()
+})
+
+test('theScenarioPageShowsTheUndoLine', async () => {
+  const at = new Date()
+  at.setHours(7, 12, 0, 0)
+  scenario({ steps: [st('s001')], undo: { what: 'approve', text: 'approved s003', at: at.getTime(), can: true } })
+  expect(await screen.findByText('Last change in the UI: approved s003 · today 07:12')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+})
+
+test('undoSendsTheRequestAndLoadsThePageAgain', async () => {
+  const key = 'orders-create'
+  let undone = false
+  const step = { id: 's001', action: 'CLICK #x', golden: true, beforeWait: false }
+  const body = () => ({
+    key, name: 'Orders create', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1,
+    ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [step],
+    ...(undone ? {} : { undo: { what: 'approve', text: 'approved s001', at: Date.now(), can: true } }),
+  })
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/scenarios/${key}`]: () => json(body()),
+    [`POST /api/v1/sessions/s/scenarios/${key}/undo`]: () => {
+      undone = true
+      return json(body())
+    },
+  })
+  open(`/sessions/s/scenarios/${key}`)
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
+  await vi.waitFor(() => expect(screen.queryByText(/Last change in the UI/)).toBeNull())
+  expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(true)
 })

@@ -60,7 +60,8 @@ export type ScenarioDetail = {
   quietMs: number
   stepTimeoutMs: number
   ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
-  steps: { id: string; name?: string; group?: string; action: string }[]
+  undo?: UndoInfo
+  steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean }[]
 }
 
 export type ScenarioStep = {
@@ -98,6 +99,8 @@ export type Names = {
   }
   baseline: { present: boolean; results: number; inBaseline: number; newCount: number; notFound: number }
   entries: LintRow[]
+  undo?: UndoInfo
+  canWrite: boolean
 }
 
 export type RunDetail = {
@@ -124,6 +127,9 @@ export type RunDetail = {
 }
 
 /** What an approve can do for a scenario or a step of a run (the server decides). */
+/** The last change of the UI that the user can take back (the server omits it for an empty slot). */
+export type UndoInfo = { what: 'approve' | 'edit' | 'baseline'; text: string; at: number; can: boolean; reason?: string }
+
 export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
 export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
 

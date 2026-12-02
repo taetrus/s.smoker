@@ -29,6 +29,13 @@ export function Ask({
   const cancelButton = useRef<HTMLButtonElement>(null)
   useEffect(() => cancelButton.current?.focus(), [])
 
+  // A disabled button loses the focus. After a failed request the focus goes back to the cancel button, so Escape works.
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (wasBusy.current && !busy && error) cancelButton.current?.focus()
+    wasBusy.current = !!busy
+  }, [busy, error])
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || busy) return
     event.stopPropagation()

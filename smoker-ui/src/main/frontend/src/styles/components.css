@@ -262,3 +262,13 @@ a.card:hover { border-color: var(--border-strong); }
 .ask__buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .row .fact .mark { margin-left: var(--sp-2); white-space: nowrap; }
 .row .fact .mark:first-child { margin-left: 0; }
+
+/* The quiet mark: no tint, the muted text color (`needs approve`, `no golden`). */
+.mark--quiet { background: transparent; color: var(--muted); padding: 0; font-weight: 400; }
+
+/* Baseline and undo (WP-12). */
+.baseline { display: grid; justify-items: start; gap: var(--sp-3); margin-top: var(--sp-4); }
+.undo { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
+.undo__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); color: var(--muted); }
+.undo__reason { margin-top: 0; }
+.baseline .undo { margin-top: 0; }

@@ -44,3 +44,12 @@ test('busyDisablesBothButtonsAndAnErrorShowsBelow', () => {
   expect(screen.getByRole('button', { name: 'Leave' })).toBeDisabled()
   expect(screen.getByRole('alert')).toHaveTextContent('It did not work.')
 })
+
+test('afterAFailedRequestTheFocusGoesBackToTheCancelButton', async () => {
+  const props = { question: 'Take it?', confirm: 'Take', cancel: 'Leave', onConfirm: vi.fn(), onCancel: vi.fn() }
+  const { rerender } = render(<Ask {...props} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Take' }))
+  rerender(<Ask {...props} busy />)
+  rerender(<Ask {...props} busy={false} error="It did not work." />)
+  expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus()
+})

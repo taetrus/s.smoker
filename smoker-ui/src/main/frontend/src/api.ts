@@ -94,3 +94,10 @@ export const getRunStep = (id: string, runId: string, key: string, stepId: strin
 /** Writes the golden of the steps of a scenario of a run. No `steps`: each step that needs an approve. A refusal (409) throws with the text of the server. */
 export const approveSteps = (id: string, runId: string, key: string, steps?: string[]) =>
   request<ApproveResult>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/approve`, 'POST', steps ? { steps } : {})
+
+/** Writes the baseline file of the session from the lint data. A refusal (409) throws with the text of the server. */
+export const writeBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline`, 'POST', {})
+/** Takes back the last write of the baseline. */
+export const undoBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline/undo`, 'POST', {})
+/** Takes back the last change of a scenario (an approve or a save). */
+export const undoScenario = (id: string, key: string) => request<ScenarioDetail>(`${session(id)}/scenarios/${e(key)}/undo`, 'POST', {})

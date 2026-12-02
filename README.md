@@ -553,6 +553,30 @@ The server writes the lint baseline of a session and takes back its last change 
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
 - Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error. Not tested: a browser, Windows.
 
+#### Baseline in the UI
+
+The page `Names` writes the baseline file (WP-12, R-61). It uses the request `POST .../names/baseline`.
+
+1. Open the page `Names` of a session. Click `Write baseline`.
+2. A question shows in its place. With a baseline file: `Write the baseline? 4 new results join it. 2 entries that were not found leave it.` Without one: `Write the baseline? It gets 14 results.` The focus is on `Cancel`.
+3. Click `Write`. The page loads again and shows the new counts.
+
+- With no lint file and no run result, the button is not available. The page says `No lint data yet. Record a scenario or run the session.`
+- A refusal (for example, a run of the session is in progress) shows the text of the server below the question. The question stays.
+- Tested: Vitest (`Names`, `UndoLine`, `Ask`). Not tested: a browser, Windows, a screen reader.
+
+#### Undo
+
+A change of the UI can be taken back (WP-12, R-62). The pages `Names` and `Scenario` show one line when the slot has a change: `Last change in the UI: approved s003 · today 07:12` and the button `Undo`.
+
+1. Click `Undo`. The question is `Take back "approved s003"?` with `Take back` and `Cancel`.
+2. Click `Take back`. The tool puts back the files as they were before the change. The page loads again.
+
+- The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
+- When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
+- A step without a golden shows the quiet mark `no golden` on the page `Scenario`. A step directly before a `WAIT_FOR` step has no mark.
+- Tested: Vitest (`UndoLine`, `Names`, `Scenario`). Not tested: a browser, Windows, a screen reader.
+
 #### Approve in the UI
 
 The pages of a run have the approve (WP-12, R-59). The pages use the request of the section "Approve from the UI".
