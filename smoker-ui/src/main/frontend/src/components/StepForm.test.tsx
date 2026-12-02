@@ -280,3 +280,14 @@ test('aFormThatOpensTakesTheFocusOnTheNameField', () => {
   show(stepOf({ type: 'WAIT', value: '5' }))
   expect(screen.getByLabelText('Name')).toHaveFocus()
 })
+
+test('aModifierCheckBoxKeepsTheOtherBitsOfTheMask', async () => {
+  const { onDone } = show(stepOf({ type: 'KEY', value: 'S', modifiers: 8192 }))
+  const group = screen.getByRole('group', { name: 'Modifiers' })
+  await userEvent.click(within(group).getByLabelText('Ctrl'))
+  await apply()
+  expect(applied(onDone).action.modifiers).toBe(8192 + 128)
+  await userEvent.click(within(group).getByLabelText('Ctrl'))
+  await apply()
+  expect(applied(onDone).action.modifiers).toBe(8192)
+})

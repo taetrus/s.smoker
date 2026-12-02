@@ -146,3 +146,22 @@ test('aListThatDidNotLoadSaysSo', () => {
   render(<ComponentPicker id="c" value="" components={null} onChange={() => {}} />)
   expect(screen.getByText('The list of components did not load. Type the name of the component.')).toBeInTheDocument()
 })
+
+test('escapeIsNotSwallowedWhenTheListShowsNoOption', async () => {
+  const outer = vi.fn()
+  render(
+    <div onKeyDown={(e) => e.key === 'Escape' && outer()}>
+      <Harness components={three} />
+    </div>,
+  )
+  const box = screen.getByRole('combobox')
+  await userEvent.type(box, 'zzz')
+  await userEvent.keyboard('{Escape}')
+  expect(outer).toHaveBeenCalledTimes(1)
+  await userEvent.click(box)
+  await userEvent.clear(box)
+  await userEvent.click(box)
+  expect(screen.getByRole('listbox')).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(outer).toHaveBeenCalledTimes(1)
+})

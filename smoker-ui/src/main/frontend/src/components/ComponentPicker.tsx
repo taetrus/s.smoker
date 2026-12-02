@@ -76,7 +76,8 @@ export function ComponentPicker({
       event.preventDefault()
       pick(options[active])
     } else if (event.key === 'Escape' && open) {
-      event.stopPropagation()
+      // Escape that closes a list with options is for the list; with no option it goes on (for example to a question).
+      if (expanded) event.stopPropagation()
       setOpen(false)
     }
   }

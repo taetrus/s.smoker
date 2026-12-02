@@ -32,6 +32,9 @@ const LOCATOR_TEXTS: [string, string][] = [
   ['text', 'Text'],
 ]
 
+/** Shift 64, Ctrl 128, Meta 256, Alt 512. */
+const MODIFIER_BITS = 960
+
 const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 /** A whole number as a number; any other text stays text, so the check of the server can say what is wrong. */
 const numberOf = (v: string): number | string => (/^[0-9]+$/.test(v) ? Number(v) : v)
@@ -157,14 +160,12 @@ export function StepForm({
     })
 
   function changeType(next: string) {
-    setAction((a) => {
-      const changed = withType(a, next)
-      if ((next === 'SET_TEXT' || next === 'SET_CELL') && changed.value === undefined) changed.value = ''
-      if (next === 'WAIT' && changed.value === undefined) changed.value = '500'
-      if (next === 'WAIT_FOR' && changed.attribute === undefined) changed.attribute = 'text'
-      if (changed.path === undefined) setPathText('')
-      return changed
-    })
+    const changed = withType(action, next)
+    if ((next === 'SET_TEXT' || next === 'SET_CELL') && changed.value === undefined) changed.value = ''
+    if (next === 'WAIT' && changed.value === undefined) changed.value = '500'
+    if (next === 'WAIT_FOR' && changed.attribute === undefined) changed.attribute = 'text'
+    if (changed.path === undefined) setPathText('')
+    setAction(changed)
   }
 
   function submit(event: FormEvent) {
@@ -315,7 +316,9 @@ export function StepForm({
                   type="checkbox"
                   checked={keys[key]}
                   onChange={(e) => {
-                    const mask = maskOf({ ...keys, [key]: e.target.checked })
+                    // The other bits of the mask (not Shift, Ctrl, Meta, Alt) stay as the file has them.
+                    const current = typeof action.modifiers === 'number' ? action.modifiers : 0
+                    const mask = (current & ~MODIFIER_BITS) | maskOf({ ...keys, [key]: e.target.checked })
                     setField('modifiers', mask === 0 ? undefined : mask)
                   }}
                 />

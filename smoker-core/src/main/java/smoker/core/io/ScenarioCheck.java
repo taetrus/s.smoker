@@ -210,7 +210,7 @@ public final class ScenarioCheck {
         boolean locatorOk = true;
         JsonElement loc = a.get("locator");
         boolean needsLocator = type != Action.Type.KEY && type != Action.Type.WAIT;
-        if (loc != null && !loc.isJsonNull() || needsLocator) locatorOk = checkLocator(c, loc, needsLocator);
+        if (loc != null && !loc.isJsonNull() || needsLocator) locatorOk = checkLocator(c, loc, needsLocator, type != Action.Type.CLOSE_WINDOW);
         switch (type) {
             case CLICK:
                 if (a.has("count") && !oneOf(a.get("count"), 1, 2)) c.add("count", "count must be 1 or 2");
@@ -265,7 +265,8 @@ public final class ScenarioCheck {
         }
     }
 
-    private static boolean checkLocator(Ctx c, JsonElement loc, boolean required) {
+    /** {@code identity}: the locator needs a name or a className (not for CLOSE_WINDOW, which reads windowTitle only). */
+    private static boolean checkLocator(Ctx c, JsonElement loc, boolean required, boolean identity) {
         if (loc == null || loc.isJsonNull()) {
             if (required) c.add("locator", c.type() + " needs a locator");
             return !required;
@@ -278,7 +279,7 @@ public final class ScenarioCheck {
         String name = text(l.get("name"));
         String cls = text(l.get("className"));
         boolean ok = true;
-        if ((name == null || name.isEmpty()) && (cls == null || cls.isEmpty())) {
+        if (identity && (name == null || name.isEmpty()) && (cls == null || cls.isEmpty())) {
             c.add("locator", "the locator needs a \"name\" or a \"className\"");
             ok = false;
         }

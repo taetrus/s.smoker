@@ -91,6 +91,7 @@ public class ScenarioCheckTest {
 
     @Test
     public void closeWindowNeedsWindowTitle() {
+        ok("{\"type\":\"CLOSE_WINDOW\",\"locator\":{\"windowTitle\":\"Settings\"}}");
         ok("{\"type\":\"CLOSE_WINDOW\",\"locator\":{\"windowTitle\":\"Settings\",\"className\":\"JDialog\"}}");
         bad("{\"type\":\"CLOSE_WINDOW\",\"locator\":{\"name\":\"a.b\"}}", "locator");
         bad("{\"type\":\"CLOSE_WINDOW\"}", "locator");
