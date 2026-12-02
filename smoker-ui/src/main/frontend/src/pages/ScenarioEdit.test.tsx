@@ -8,7 +8,6 @@ afterEach(() => vi.unstubAllGlobals())
 
 const KEY = 'orders-create'
 const EDIT = `/api/v1/sessions/s/scenarios/${encodeURIComponent(KEY)}/edit`
-const PUT = `PUT /api/v1/sessions/s/scenarios/${encodeURIComponent(KEY)}`
 
 const step = (id: string, extra: Record<string, unknown> = {}): StepTree => ({
   id,
@@ -292,4 +291,3 @@ test('aStepWithABlankAndANonAsciiKeyHasItsEditPath', async () => {
   expect(await ready()).toBeInTheDocument()
 })
 
-void PUT

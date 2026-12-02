@@ -112,16 +112,33 @@ test('bodyOfKeepsEachFieldOfAStepAndLeavesOutRemovedRows', () => {
   expect(body.scenario.ignore).toEqual({ paths: ['a'], attributes: [], valuePatterns: [] })
 })
 
-test('bodyOfLeavesOutAnEmptyDescriptionAndBlankIgnoreLinesAndTakesTheDefaultLimits', () => {
+test('bodyOfLeavesOutAnEmptyDescriptionAndBlankIgnoreLines', () => {
   const e = edit()
-  delete e.scenario.startupTimeoutMs
   delete e.scenario.description
-  delete e.scenario.ignore
   const d = draftOf(e)
   const body = bodyOf({ ...d, ignore: { ...d.ignore, paths: 'a\n\n b \n' } }, false)
   expect('description' in body.scenario).toBe(false)
-  expect(body.scenario.startupTimeoutMs).toBe(60000)
-  expect(body.scenario.ignore.paths).toEqual(['a', 'b'])
+  expect(body.scenario.ignore?.paths).toEqual(['a', 'b'])
+})
+
+test('aFileWithoutLimitsAndIgnoreGetsNoneOfThemFromAMove', () => {
+  const e = edit()
+  delete e.scenario.startupTimeoutMs
+  delete e.scenario.quietMs
+  delete e.scenario.stepTimeoutMs
+  delete e.scenario.ignore
+  let d = draftOf(e)
+  d = move(d, uidOf(d, 's001'), 1)
+  const keys = Object.keys(bodyOf(d, false).scenario)
+  for (const k of ['startupTimeoutMs', 'quietMs', 'stepTimeoutMs', 'ignore']) expect(keys).not.toContain(k)
+  d = { ...d, limits: { ...d.limits, quietMs: '500' } }
+  expect(bodyOf(d, false).scenario.quietMs).toBe(500)
+  expect('startupTimeoutMs' in bodyOf(d, false).scenario).toBe(false)
+})
+
+test('aLimitWithTrailingBlanksIsNoChange', () => {
+  const d = draftOf(edit())
+  expect(isChanged({ ...d, limits: { ...d.limits, quietMs: '300 ' } })).toBe(false)
 })
 
 test('bodyOfGivesNoIdToANewStep', () => {

@@ -207,10 +207,10 @@ export type SaveBody = {
   dryRun: boolean
   scenario: {
     description?: string
-    startupTimeoutMs: number
-    quietMs: number
-    stepTimeoutMs: number
-    ignore: IgnoreLists
+    startupTimeoutMs?: number
+    quietMs?: number
+    stepTimeoutMs?: number
+    ignore?: IgnoreLists
     steps: StepTree[]
   }
 }

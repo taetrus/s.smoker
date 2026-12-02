@@ -103,12 +103,18 @@ export function isChanged(d: Draft): boolean {
   const live = d.rows.filter((r) => !r.removed)
   return (
     d.description !== base.description ||
-    !deepEqual(d.limits, base.limits) ||
+    !deepEqual(trimmed(d.limits), base.limits) ||
     !deepEqual(splitAll(d.ignore), splitAll(base.ignore)) ||
     live.length !== base.rows.length ||
     live.some((r, i) => r.origin !== i || !deepEqual(r.step, base.rows[i].step))
   )
 }
+
+const trimmed = (limits: Draft['limits']): Draft['limits'] => ({
+  startupTimeoutMs: limits.startupTimeoutMs.trim(),
+  quietMs: limits.quietMs.trim(),
+  stepTimeoutMs: limits.stepTimeoutMs.trim(),
+})
 
 const splitAll = (ignore: Draft['ignore']): IgnoreLists => ({
   paths: splitLines(ignore.paths),
@@ -127,7 +133,8 @@ export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], s
 
 /**
  * The request body. Each step goes back as it was loaded (each field, also an unknown one). A new step has no id.
- * The three limits and the ignore lists are always sent: the server keeps the old value of an absent one.
+ * The server keeps a field that is absent from the body. So a limit that the file did not have and the user did not
+ * change is left out (the form shows its default), and so is `ignore` when the file had none and the lists are empty.
  */
 export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
   const steps = d.rows
@@ -138,13 +145,14 @@ export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
       void _id
       return rest as StepTree
     })
-  const scenario: SaveBody['scenario'] = {
-    startupTimeoutMs: Number(d.limits.startupTimeoutMs),
-    quietMs: Number(d.limits.quietMs),
-    stepTimeoutMs: Number(d.limits.stepTimeoutMs),
-    ignore: splitAll(d.ignore),
-    steps,
+  const tree = d.loaded.scenario
+  const base = draftOf(d.loaded)
+  const scenario: SaveBody['scenario'] = { steps }
+  for (const name of Object.keys(d.limits) as (keyof Draft['limits'])[]) {
+    if (typeof tree[name] === 'number' || d.limits[name].trim() !== base.limits[name]) scenario[name] = Number(d.limits[name])
   }
+  const ignore = splitAll(d.ignore)
+  if (tree.ignore || ignore.paths.length + ignore.attributes.length + ignore.valuePatterns.length > 0) scenario.ignore = ignore
   if (d.description.trim() !== '') scenario.description = d.description
   return { version: d.loaded.version, dryRun, scenario }
 }
