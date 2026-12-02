@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { detail, json, mockApi, open } from '../test-utils.tsx'
-import type { SaveResult, ScenarioEdit, StepTree } from '../types.ts'
+import type { Components, SaveResult, ScenarioEdit, StepTree } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -26,6 +26,15 @@ function editData(steps: StepTree[], extra: Partial<ScenarioEdit> = {}, tree: Re
   }
 }
 
+const componentsOf = (before: string): Components => ({
+  source: 'golden',
+  step: before === '' ? 's003' : 's001',
+  position: 'before',
+  windows: ['Demo'],
+  unnamed: 0,
+  components: [{ name: `demo.for-${before || 'end'}`, type: 'JButton', window: 'Demo' }],
+})
+
 const saved: SaveResult = { saved: true, goldenRemoved: [], ids: [] }
 
 type Put = (call: number, body: Record<string, unknown>) => Response | Promise<Response>
@@ -39,6 +48,9 @@ function editor(data: ScenarioEdit, put?: Put, key = KEY) {
     [editUrl]: () => json(data),
     [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}`]: () => json({ key, name: 'Orders create', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }),
     [putUrl]: () => json(saved),
+    ...Object.fromEntries(
+      ['s001', 's002', 's003', ''].map((before) => [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}/components?before=${before}`, () => json(componentsOf(before))]),
+    ),
   })
   if (put) {
     const base = fetchMock.getMockImplementation()!
@@ -291,3 +303,104 @@ test('aStepWithABlankAndANonAsciiKeyHasItsEditPath', async () => {
   expect(await ready()).toBeInTheDocument()
 })
 
+
+const componentCalls = (fetchMock: ReturnType<typeof mockApi>) =>
+  fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/components?')).map((u) => u.split('?before=')[1])
+
+test('onlyOneFormIsOpenAtATime', async () => {
+  editor(editData([step('s001'), step('s002')]))
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s001' }))
+  expect(screen.getAllByRole('form')).toHaveLength(1)
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s002' }))
+  expect(screen.getAllByRole('form')).toHaveLength(1)
+  expect(screen.getByRole('form', { name: 'Edit s002' })).toBeInTheDocument()
+  await userEvent.click(screen.getAllByRole('button', { name: 'Add step here' })[0])
+  expect(screen.getAllByRole('form')).toHaveLength(1)
+  expect(screen.getByRole('form', { name: 'New step' })).toBeInTheDocument()
+})
+
+test('theFormAsksForTheComponentsBeforeItsStep', async () => {
+  const { fetchMock } = editor(editData([step('s001'), step('s002')]))
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s002' }))
+  await screen.findByText('components before this step, from the golden of s001')
+  expect(componentCalls(fetchMock)).toEqual(['s002'])
+  // after s001: the nearest loaded row after the place is s002
+  await userEvent.click(screen.getAllByRole('button', { name: 'Add step here' })[0])
+  await waitFor(() => expect(componentCalls(fetchMock)).toEqual(['s002', 's002']))
+  // after the last row: no value
+  await userEvent.click(screen.getAllByRole('button', { name: 'Add step here' }).at(-1)!)
+  await waitFor(() => expect(componentCalls(fetchMock)).toEqual(['s002', 's002', '']))
+  // at the start: the first row
+  await userEvent.click(screen.getByRole('button', { name: 'Add step at the start' }))
+  await waitFor(() => expect(componentCalls(fetchMock)).toEqual(['s002', 's002', '', 's001']))
+})
+
+test('theListLoadsWhileTheFormIsOpenAndThePickedNameGoesToTheSave', async () => {
+  const { fetchMock } = editor(editData([step('s001'), step('s002')]), () => json(saved))
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s001' }))
+  const box = await screen.findByLabelText('Component')
+  await userEvent.click(box)
+  await userEvent.click(await screen.findByRole('option', { name: /demo\.for-s001/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(2))
+  expect(putBodies(fetchMock)[0].scenario.steps[0].action).toEqual({ type: 'CLICK', locator: { name: 'demo.for-s001' } })
+})
+
+test('aListThatDidNotLoadStillLetsTheUserType', async () => {
+  const { fetchMock } = editor(editData([step('s001'), step('s002')]))
+  const base = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+    String(url).includes('/components?') ? Promise.resolve(json({ error: 'no snapshot' }, 500)) : base(url, init),
+  )
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s001' }))
+  expect(await screen.findByText('The list of components did not load. Type the name of the component.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Component')).toBeEnabled()
+})
+
+test('aSaveProblemOpensTheFormAtItsField', async () => {
+  editor(editData([step('s001'), { ...step('s002'), action: { type: 'SET_TEXT', locator: { name: 'demo.x' } } }]), () =>
+    json({ error: 'scenario: s002 value', fields: [{ step: 's002', field: 'value', message: 'SET_TEXT needs "value"' }] }, 400),
+  )
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s001' }))
+  await userEvent.type(screen.getByLabelText('Name'), 'x')
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const form = await screen.findByRole('form', { name: 'Edit s002' })
+  expect(within(form).getByLabelText('Value')).toHaveAccessibleDescription('SET_TEXT needs "value"')
+  await waitFor(() => expect(within(form).getByLabelText('Value')).toHaveFocus())
+})
+
+test('aStepThatTheFormEditsKeepsItsUnknownFieldsInTheSave', async () => {
+  const odd = step('s001', { future: { a: 1 }, action: { type: 'CLICK', locator: { name: 'demo.x' }, delayMs: 40 } })
+  const { fetchMock } = editor(editData([odd]), () => json(saved))
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s001' }))
+  await userEvent.selectOptions(screen.getByLabelText('Click'), 'double')
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(2))
+  expect(putBodies(fetchMock)[0].scenario.steps[0]).toEqual({
+    ...odd,
+    action: { type: 'CLICK', locator: { name: 'demo.x' }, delayMs: 40, count: 2 },
+  })
+})
+
+test('theFocusGoesToTheFormAndBackToTheButtonThatOpenedIt', async () => {
+  editor(editData([step('s001'), step('s002')]))
+  await ready()
+  const add = screen.getAllByRole('button', { name: 'Add step here' })[0]
+  add.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(screen.getByLabelText('Name')).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(screen.getAllByRole('button', { name: 'Add step here' })[0]).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Edit s002' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(screen.getByRole('button', { name: 'Edit s002' })).toHaveFocus()
+})

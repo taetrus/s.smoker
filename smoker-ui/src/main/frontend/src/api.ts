@@ -14,6 +14,7 @@ import type {
   SaveBody,
   SaveResult,
   ScenarioEdit,
+  Components,
   RunSummary,
 } from './types.ts'
 
@@ -116,3 +117,6 @@ export const getScenarioEdit = (id: string, key: string) => request<ScenarioEdit
 /** Saves the scenario. With `dryRun` nothing is written; the answer lists the goldens that a save removes. A 400 has `fields`. */
 export const saveScenario = (id: string, key: string, body: SaveBody) =>
   request<SaveResult>(`${session(id)}/scenarios/${e(key)}`, 'PUT', body)
+/** The components that show before the step `before` acts. `null` means: after the last step. */
+export const getComponents = (id: string, key: string, before: string | null) =>
+  request<Components>(`${session(id)}/scenarios/${e(key)}/components?before=${e(before ?? '')}`)

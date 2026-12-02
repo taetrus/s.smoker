@@ -1,0 +1,437 @@
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { ACTION_TYPES, type FieldName, fieldsOf, keysOf, maskOf, type Modifiers, regexFor, WAIT_ATTRIBUTES, withType } from '../lib/actionFields.ts'
+import type { ComponentEntry, Components, FieldProblem, StepTree } from '../types.ts'
+import { ComponentPicker } from './ComponentPicker.tsx'
+import { Field } from './Field.tsx'
+import { Icon } from './Icon.tsx'
+
+type Action = Record<string, unknown>
+
+const LABELS: Record<FieldName, string> = {
+  locator: 'Component',
+  value: 'Value',
+  path: 'Path',
+  count: 'Click',
+  button: 'Mouse button',
+  row: 'Row',
+  column: 'Column',
+  modifiers: 'Modifiers',
+  attribute: 'Attribute',
+  matches: 'Matches',
+  timeoutMs: 'Time limit (ms)',
+}
+const MODIFIER_LABELS: [keyof Modifiers, string][] = [
+  ['ctrl', 'Ctrl'],
+  ['shift', 'Shift'],
+  ['alt', 'Alt'],
+  ['meta', 'Meta'],
+]
+const LOCATOR_TEXTS: [string, string][] = [
+  ['windowTitle', 'Window title'],
+  ['className', 'Class name'],
+  ['text', 'Text'],
+]
+
+const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+/** A whole number as a number; any other text stays text, so the check of the server can say what is wrong. */
+const numberOf = (v: string): number | string => (/^[0-9]+$/.test(v) ? Number(v) : v)
+
+/** The rows of a table, a list or a tree of the snapshot, as help for the fields below. */
+function Help({ entry, type }: { entry: ComponentEntry; type: string }) {
+  if (entry.cells && entry.cells.length > 0 && (type === 'CLICK' || type === 'SET_CELL')) {
+    const width = Math.max(...entry.cells.map((r) => r.length))
+    return (
+      <div className="helpbox">
+        <table aria-label={`Cells of ${entry.name}`}>
+          <thead>
+            <tr>
+              <th />
+              {Array.from({ length: width }, (_, c) => (
+                <th key={c} scope="col">{`column ${c}`}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {entry.cells.map((cells, r) => (
+              <tr key={r}>
+                <th scope="row">{`row ${r}`}</th>
+                {cells.map((cell, c) => (
+                  <td key={c}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="field__hint">Type the header text of the column, or its number.</p>
+      </div>
+    )
+  }
+  if (entry.items && entry.items.length > 0 && (type === 'CLICK' || type === 'SELECT' || type === 'SET_CELL')) {
+    const tree = /Tree/.test(entry.type)
+    return (
+      <div className="helpbox">
+        <ul aria-label={`${tree ? 'Rows' : 'Items'} of ${entry.name}`}>
+          {entry.items.map((item, i) => (
+            <li key={i}>{item}</li>
+          ))}
+        </ul>
+        {tree ? <p className="field__hint">The path starts with the root label, also when the tree hides the root.</p> : null}
+      </div>
+    )
+  }
+  return null
+}
+
+/**
+ * The form of one step: name, group, action type, and the fields of that type (the table of the design, section 7.6).
+ * A field that the form does not show stays in the step, also after a change of the type.
+ */
+export function StepForm({
+  step,
+  components,
+  loading,
+  problems,
+  onDone,
+  onCancel,
+}: {
+  step: StepTree | null
+  components: Components | null
+  loading: boolean
+  problems: FieldProblem[]
+  onDone: (step: StepTree) => void
+  onCancel: () => void
+}) {
+  const id = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const [name, setName] = useState(step?.name ?? '')
+  const [group, setGroup] = useState(step?.group ?? '')
+  const [action, setAction] = useState<Action>(() => (step ? step.action : { type: 'CLICK' }))
+  /** The path as typed: a trailing line break must stay while the user types the next label. */
+  const [pathText, setPathText] = useState(() => (Array.isArray(step?.action?.path) ? step.action.path.filter((l) => typeof l === 'string').join('\n') : ''))
+  const [foldUser, setFoldUser] = useState(false)
+  /** A locator without a name shows its other fields as text. The form decides this when it opens. */
+  const [bareLocator] = useState(() => {
+    const l = step?.action?.locator
+    return !!l && typeof l === 'object' && typeof (l as Action).name !== 'string' && Object.keys(l).length > 0
+  })
+
+  const type = text(action.type)
+  const { must, more } = fieldsOf(type)
+  const locator = (action.locator && typeof action.locator === 'object' ? action.locator : {}) as Action
+  const entries = components?.components ?? []
+  const picked = entries.find((c) => c.name === text(locator.name))
+
+  const shownFields = new Set<string>(['name', 'group', 'type', ...must, ...more])
+  const errorOf = (field: string) => problems.find((p) => p.field === field)?.message
+  const leftover = problems.filter((p) => !shownFields.has(p.field))
+  const foldOpen = foldUser || problems.some((p) => more.includes(p.field as FieldName))
+
+  // A form that opens takes the focus (the button that opened it is gone): the name field, or the first problem.
+  useEffect(() => {
+    if (problems.length === 0) form.current?.querySelector<HTMLElement>('input')?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (problems.length > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-form-problem]')?.focus()
+  }, [problems])
+
+  const setField = (field: string, value: unknown) =>
+    setAction((a) => {
+      const next = { ...a }
+      if (value === undefined) delete next[field]
+      else next[field] = value
+      return next
+    })
+  const setLocator = (patch: Action) =>
+    setAction((a) => {
+      const merged: Action = { ...((a.locator && typeof a.locator === 'object' ? a.locator : {}) as Action) }
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || v === '') delete merged[k]
+        else merged[k] = v
+      }
+      const next = { ...a }
+      if (Object.keys(merged).length === 0) delete next.locator
+      else next.locator = merged
+      return next
+    })
+
+  function changeType(next: string) {
+    setAction((a) => {
+      const changed = withType(a, next)
+      if ((next === 'SET_TEXT' || next === 'SET_CELL') && changed.value === undefined) changed.value = ''
+      if (next === 'WAIT' && changed.value === undefined) changed.value = '500'
+      if (next === 'WAIT_FOR' && changed.attribute === undefined) changed.attribute = 'text'
+      if (changed.path === undefined) setPathText('')
+      return changed
+    })
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const next: StepTree = { ...(step ?? {}), action }
+    if (name.trim() !== '') next.name = name
+    else delete next.name
+    if (group.trim() !== '') next.group = group
+    else delete next.group
+    onDone(next)
+  }
+
+  const fid = (field: string) => `${id}-${field}`
+  const password = (type === 'SET_TEXT' || type === 'SET_CELL') && picked !== undefined && /JPasswordField/.test(picked.type)
+
+  function render(field: FieldName): ReactNode {
+    switch (field) {
+      case 'locator':
+        if (type === 'CLOSE_WINDOW') {
+          const listId = fid('windows')
+          return (
+            <Field id={fid('locator')} label="Window" error={errorOf('locator')} hint="The title of the window, as the recorder writes it.">
+              {(p) => (
+                <>
+                  <input {...p} type="text" list={listId} value={text(locator.windowTitle)} onChange={(e) => setLocator({ windowTitle: e.target.value })} />
+                  <datalist id={listId}>
+                    {(components?.windows ?? []).map((w) => (
+                      <option key={w} value={w} />
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </Field>
+          )
+        }
+        return (
+          <div className="stepform__group" key="locator">
+            <Field id={fid('locator')} label="Component" error={errorOf('locator')}>
+              {(p) => (
+                <ComponentPicker
+                  id={p.id}
+                  aria-describedby={p['aria-describedby']}
+                  aria-invalid={p['aria-invalid']}
+                  value={text(locator.name)}
+                  components={components}
+                  loading={loading}
+                  onChange={(n) => setLocator({ name: n })}
+                />
+              )}
+            </Field>
+            {bareLocator ? (
+              <div className="stepform__locator">
+                {LOCATOR_TEXTS.map(([key, label]) => (
+                  <Field key={key} id={fid(`loc-${key}`)} label={label}>
+                    {(p) => <input {...p} type="text" value={text(locator[key])} onChange={(e) => setLocator({ [key]: e.target.value })} />}
+                  </Field>
+                ))}
+                <Field id={fid('loc-index')} label="Index">
+                  {(p) => (
+                    <input {...p} type="text" inputMode="numeric" className="narrow" value={text(locator.index)} onChange={(e) => setLocator({ index: e.target.value === '' ? undefined : numberOf(e.target.value) })} />
+                  )}
+                </Field>
+              </div>
+            ) : null}
+            {picked ? <Help entry={picked} type={type} /> : null}
+          </div>
+        )
+      case 'value': {
+        const label = type === 'KEY' ? 'Key' : type === 'WAIT' ? 'Wait (ms)' : LABELS.value
+        const hint =
+          type === 'KEY' ? (
+            'A key name of KeyEvent, for example ENTER.'
+          ) : type === 'WAIT' ? (
+            'A whole number of milliseconds.'
+          ) : type === 'SELECT' ? (
+            'The item to select. Or give a path.'
+          ) : password ? (
+            'Do not put a real password in a scenario file.'
+          ) : undefined
+        return (
+          <Field id={fid('value')} label={label} error={errorOf('value')} hint={hint}>
+            {(p) => <input {...p} type="text" className={type === 'WAIT' ? 'narrow' : undefined} value={text(action.value)} onChange={(e) => setField('value', e.target.value)} />}
+          </Field>
+        )
+      }
+      case 'path':
+        return (
+          <Field id={fid('path')} label="Path" error={errorOf('path')} hint="One label on each line.">
+            {(p) => (
+              <textarea
+                {...p}
+                className="mono"
+                rows={3}
+                value={pathText}
+                onChange={(e) => {
+                  setPathText(e.target.value)
+                  const labels = e.target.value.split(/\r?\n/).filter((l) => l.trim() !== '')
+                  setField('path', labels.length > 0 ? labels : undefined)
+                }}
+              />
+            )}
+          </Field>
+        )
+      case 'count':
+        return (
+          <Field id={fid('count')} label="Click" error={errorOf('count')}>
+            {(p) => (
+              <select {...p} value={action.count === 2 ? 'double' : 'single'} onChange={(e) => setField('count', e.target.value === 'double' ? 2 : undefined)}>
+                <option value="single">Single click</option>
+                <option value="double">Double click</option>
+              </select>
+            )}
+          </Field>
+        )
+      case 'button':
+        return (
+          <Field id={fid('button')} label="Mouse button" error={errorOf('button')}>
+            {(p) => (
+              <select {...p} value={action.button === 3 ? 'right' : 'left'} onChange={(e) => setField('button', e.target.value === 'right' ? 3 : undefined)}>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            )}
+          </Field>
+        )
+      case 'row':
+        return (
+          <Field id={fid('row')} label="Row" error={errorOf('row')}>
+            {(p) => (
+              <input {...p} type="text" inputMode="numeric" className="narrow" value={text(action.row)} onChange={(e) => setField('row', e.target.value === '' ? undefined : numberOf(e.target.value))} />
+            )}
+          </Field>
+        )
+      case 'column':
+        return (
+          <Field id={fid('column')} label="Column" error={errorOf('column')}>
+            {(p) => <input {...p} type="text" value={text(action.column)} onChange={(e) => setField('column', e.target.value === '' ? undefined : e.target.value)} />}
+          </Field>
+        )
+      case 'modifiers': {
+        const keys = keysOf(typeof action.modifiers === 'number' ? action.modifiers : 0)
+        return (
+          <fieldset className="checks" key="modifiers">
+            <legend>Modifiers</legend>
+            {MODIFIER_LABELS.map(([key, label]) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={keys[key]}
+                  onChange={(e) => {
+                    const mask = maskOf({ ...keys, [key]: e.target.checked })
+                    setField('modifiers', mask === 0 ? undefined : mask)
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+            {errorOf('modifiers') ? (
+              <p className="field__error">
+                <Icon name="alert" />
+                {errorOf('modifiers')}
+              </p>
+            ) : null}
+          </fieldset>
+        )
+      }
+      case 'attribute': {
+        const attribute = text(action.attribute)
+        const present = picked?.values?.[attribute]
+        return (
+          <div className="stepform__group" key="attribute">
+            <Field id={fid('attribute')} label="Attribute" error={errorOf('attribute')}>
+              {(p) => (
+                <select {...p} value={attribute} onChange={(e) => setField('attribute', e.target.value)}>
+                  {attribute !== '' && !WAIT_ATTRIBUTES.includes(attribute) ? <option value={attribute}>{attribute}</option> : null}
+                  {WAIT_ATTRIBUTES.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            {present !== undefined ? (
+              <p className="stepform__present">
+                <span>Present value</span> <code>{present}</code> <span className="mono">{regexFor(present)}</span>
+                <button type="button" className="btn btn--plain" onClick={() => setField('matches', regexFor(present))}>
+                  Use this regex
+                </button>
+              </p>
+            ) : null}
+          </div>
+        )
+      }
+      case 'matches':
+        return (
+          <Field id={fid('matches')} label="Matches" error={errorOf('matches')} hint="A regular expression.">
+            {(p) => <input {...p} type="text" className="mono" value={text(action.matches)} onChange={(e) => setField('matches', e.target.value)} />}
+          </Field>
+        )
+      case 'timeoutMs':
+        return (
+          <Field id={fid('timeoutMs')} label="Time limit (ms)" error={errorOf('timeoutMs')}>
+            {(p) => (
+              <input {...p} type="text" inputMode="numeric" className="narrow" value={text(action.timeoutMs)} onChange={(e) => setField('timeoutMs', e.target.value === '' ? undefined : numberOf(e.target.value))} />
+            )}
+          </Field>
+        )
+    }
+  }
+
+  const types = ACTION_TYPES.includes(type) || type === '' ? ACTION_TYPES : [type, ...ACTION_TYPES]
+  return (
+    <form ref={form} className="stepform" onSubmit={submit} aria-label={step?.id ? `Edit ${step.id}` : step ? 'Edit step' : 'New step'}>
+      <div className="stepform__pair">
+        <Field id={fid('name')} label="Name" error={errorOf('name')}>
+          {(p) => <input {...p} type="text" value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        <Field id={fid('group')} label="Group" error={errorOf('group')}>
+          {(p) => <input {...p} type="text" value={group} onChange={(e) => setGroup(e.target.value)} />}
+        </Field>
+      </div>
+      <Field id={fid('type')} label="Action" error={errorOf('type')}>
+        {(p) => (
+          <select {...p} value={type} onChange={(e) => changeType(e.target.value)}>
+            {types.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {must.map((field) => (
+        <div key={field} className="stepform__field">
+          {render(field)}
+        </div>
+      ))}
+      {more.length > 0 ? (
+        <details className="plain-fold" open={foldOpen} onToggle={(e) => setFoldUser(e.currentTarget.open)}>
+          <summary>More</summary>
+          <div className="stepform__more">
+            {more.map((field) => (
+              <div key={field} className="stepform__field">
+                {render(field)}
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
+      {leftover.length > 0 ? (
+        <ul className="alert alert--fail stepform__leftover" role="alert" data-form-problem tabIndex={-1}>
+          {leftover.map((p, i) => (
+            <li key={i}>
+              <span className="mono">{p.field}</span> <span>{p.message}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="stepform__buttons">
+        <button type="submit" className="btn btn--primary">
+          Apply
+        </button>
+        <button type="button" className="btn btn--plain" onClick={onCancel}>
+          Close
+        </button>
+      </div>
+    </form>
+  )
+}

@@ -217,3 +217,26 @@ export type SaveBody = {
 export type SaveResult = { saved: boolean; goldenRemoved: string[]; ids: { index: number; id: string }[]; edit?: ScenarioEdit }
 /** `index` is the position of a step without an id in the tree of the request. */
 export type FieldProblem = { step?: string; index?: number; field: string; message: string }
+
+/** One component with a name, from a snapshot. `values` holds the `WAIT_FOR` attributes that the node has, as texts. */
+export type ComponentEntry = {
+  name: string
+  type: string
+  window: string
+  text?: string
+  notUnique?: boolean
+  items?: string[]
+  cells?: string[][]
+  rowCount?: number
+  itemCount?: number
+  values?: Record<string, string>
+}
+/** The components to select before a step. `unnamed` counts the nodes that are not in the list. */
+export type Components = {
+  source: 'golden' | 'run' | 'none'
+  step?: string
+  position: 'before' | 'after'
+  windows: string[]
+  components: ComponentEntry[]
+  unnamed: number
+}

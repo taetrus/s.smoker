@@ -1,3 +1,4 @@
+import { ACTION_TYPES } from './actionFields.ts'
 import type { IgnoreLists, SaveBody, ScenarioEdit, StepTree } from '../types.ts'
 
 /** A step of the page. `origin` is the index in the loaded file; a new step has none. A removed loaded step stays until the save. */
@@ -14,9 +15,6 @@ export type Draft = {
 
 /** The values of `smoker.core.model.Scenario` when the file has no such field. */
 const DEFAULT_LIMITS = { startupTimeoutMs: 60_000, quietMs: 400, stepTimeoutMs: 15_000 }
-
-/** The 8 action types of the replay. A step of another type has no form (it may come from a newer version). */
-export const ACTION_TYPES = ['CLICK', 'SET_TEXT', 'SELECT', 'KEY', 'WAIT', 'CLOSE_WINDOW', 'WAIT_FOR', 'SET_CELL']
 
 const lines = (list: unknown) => (Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string').join('\n') : '')
 const splitLines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')

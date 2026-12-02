@@ -621,6 +621,35 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 - Tested: Vitest (`Ask`, `ApproveControl`, `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
   Not tested: Windows, a browser other than Chromium, a screen reader, a step with a log hit or a `WAIT_FOR` timeout in a browser, keyboard use in a browser.
 
+#### Scenario editor
+
+The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a scenario file. It uses the requests of the section "Editor requests".
+
+1. Open the page `Scenario` of a scenario. Click `Edit`.
+2. Change the description, the time limits or the ignore rules. Use `Up`, `Down`, `Remove` and `Restore` on the step rows. A row that changed has the mark `changed`, `new` or `moved`.
+3. Click `Edit` on a step, or `Add step here`. One form shows in place. Only one form is open at a time. The focus goes to the field `Name`. When the form closes, the focus goes back to the button.
+4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
+5. Click `Apply` in the form. Click `Save` on the page. `Save` is not available until something changed.
+6. When the save removes a golden, a question names the steps. Click `Save` to confirm. After the save, the page `Scenario` says `Saved. Run the session and approve the changed steps.`
+
+- Component field: a text field with a list below it. The list comes from `GET .../components?before=<step id>`, when the form opens. Typing filters the list by name, type and text. You can type a name that is not in the list.
+  Keys: `ArrowDown` opens the list and moves down, `ArrowUp` moves up, `Enter` selects, `Escape` closes the list. A line below the list gives the counts, for example `3 of 41 · 12 components have no usable name and do not show`.
+  A name with the mark `not unique: the replay takes the first one` has more than one component in its window.
+- For a table, a list or a tree that you select, the form shows its rows from the snapshot. For a table it shows the row numbers and the column numbers. For a tree it says that the path starts with the root label.
+- `WAIT_FOR`: the form shows the present value of the attribute from the snapshot and a button `Use this regex`. The regex matches this value exactly.
+- `CLICK`: `count` and `button` are in the file only for a double click (`count` 2) and the right button (`button` 3). `KEY`: four check boxes (Ctrl, Shift, Alt, Meta) write the mask in `modifiers`. `CLOSE_WINDOW`: the field `Window` writes `locator.windowTitle`.
+- A step with a locator without `name` shows `windowTitle`, `className`, `text` and `index` as text fields.
+- A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
+- A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
+  A step with an action type that the form does not know has no `Edit` button. A move and a save keep each field of that step.
+- Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
+- Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
+- A problem of the check shows at its field in the form of the step. The first field with a problem gets the focus.
+- Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEdit`).
+  By hand in Chromium on macOS with the demo `greet.json` (2026-12-02), at 1280 px and 480 px, light and dark: the value of `s001` changed. A `CLICK` on `demo.greet` was added after `s003` with the keyboard (Tab, `ArrowDown`, `Enter`). The page `Scenario` said `Saved.` after the question about the golden of `s001`.
+  A run from the UI failed, `Approve 6 steps` approved it, and a second run passed.
+  Not tested: Windows, a browser other than Chromium, a screen reader, the help for a table and a tree in a browser, a password field in a browser.
+
 #### Live state of a run
 
 `GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.

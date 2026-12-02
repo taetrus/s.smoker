@@ -1,10 +1,11 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
-import { ApiFailure, saveScenario } from '../api.ts'
+import { ApiFailure, getComponents, saveScenario } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
 import { Field } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
+import { StepForm } from '../components/StepForm.tsx'
 import { StepGroups } from '../components/StepGroups.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
@@ -24,7 +25,7 @@ import {
   restore,
 } from '../lib/scenarioEdit.ts'
 import { nameOf, plural } from '../lib/text.ts'
-import type { FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
+import type { Components, FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
 import { sessionCrumbs, useSession } from './SessionLayout.tsx'
 
 type LimitName = keyof Draft['limits']
@@ -54,44 +55,19 @@ function actionLine(step: StepTree): string {
 type Problems = { byRow: Map<number, FieldProblem[]>; other: FieldProblem[] }
 const noProblems = (): Problems => ({ byRow: new Map(), other: [] })
 
-/**
- * The form of one step. This one is a placeholder: name and group only. The action of a new step is a wait.
- * The step form of Task 11 takes its place with the same props.
- */
-function StepForm({ step, onApply, onClose }: { step: StepTree | null; onApply: (step: StepTree) => void; onClose: () => void }) {
-  const id = useId()
-  const [name, setName] = useState(step?.name ?? '')
-  const [group, setGroup] = useState(step?.group ?? '')
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const next: StepTree = { ...(step ?? { action: { type: 'WAIT', value: '500' } }) }
-    if (name.trim() !== '') next.name = name
-    else delete next.name
-    if (group.trim() !== '') next.group = group
-    else delete next.group
-    onApply(next)
-  }
-  return (
-    <form className="stepform" onSubmit={submit} aria-label={step ? `Edit ${step.id}` : 'New step'}>
-      <Field id={`${id}-name`} label="Name">
-        {(p) => <input {...p} type="text" value={name} onChange={(e) => setName(e.target.value)} />}
-      </Field>
-      <Field id={`${id}-group`} label="Group">
-        {(p) => <input {...p} type="text" value={group} onChange={(e) => setGroup(e.target.value)} />}
-      </Field>
-      <div className="stepform__buttons">
-        <button type="submit" className="btn btn--primary">
-          Apply
-        </button>
-        <button type="button" className="btn btn--plain" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </form>
-  )
-}
-
 type FormState = { kind: 'edit'; uid: number } | { kind: 'add'; after: number | null } | null
+
+/**
+ * The id of the step that the component list is for: the step itself for `Edit`, else the nearest row after the place
+ * that the file on the disk has. No such row: null, which means after the last step.
+ */
+function beforeOf(draft: Draft, form: NonNullable<FormState>): string | null {
+  const at = form.kind === 'edit' ? draft.rows.findIndex((r) => r.uid === form.uid) : form.after === null ? -1 : draft.rows.findIndex((r) => r.uid === form.after)
+  const own = form.kind === 'edit' ? draft.rows[at] : undefined
+  if (own?.origin !== undefined && own.step.id) return own.step.id
+  for (const row of draft.rows.slice(at + 1)) if (row.origin !== undefined && row.step.id) return row.step.id
+  return null
+}
 
 function Editor({ edit }: { edit: ScenarioEdit }) {
   const session = useSession()
@@ -110,6 +86,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const [problems, setProblems] = useState<Problems>(noProblems)
   const [limitErrors, setLimitErrors] = useState<Partial<Record<LimitName, string>>>({})
   const [foldOpen, setFoldOpen] = useState(false)
+  const [list, setList] = useState<{ components: Components | null; loading: boolean }>({ components: null, loading: false })
   const sending = useRef(false)
   const leaving = useRef(false)
 
@@ -134,6 +111,37 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   useEffect(() => {
     document.querySelector<HTMLElement>('[data-problem]')?.focus()
   }, [problems, limitErrors])
+
+  // The list of components loads when a form opens, not when the page loads.
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const keyOf = (f: NonNullable<FormState>) => (f.kind === 'edit' ? `edit:${f.uid}` : `add:${f.after}`)
+  const formKey = form === null ? '' : keyOf(form)
+  // When a form closes, the focus goes back to the button that opened it (the button is gone while the form shows).
+  const opener = useRef('')
+  useEffect(() => {
+    if (form !== null) return
+    if (opener.current !== '') document.querySelector<HTMLElement>(`[data-form="${opener.current}"]`)?.focus()
+    opener.current = ''
+  }, [form])
+  const open = (next: NonNullable<FormState>) => {
+    opener.current = keyOf(next)
+    setForm(next)
+  }
+  useEffect(() => {
+    if (form === null) return
+    let current = true
+    setList({ components: null, loading: true })
+    getComponents(sessionId, key, beforeOf(draftRef.current, form)).then(
+      (components) => current && setList({ components, loading: false }),
+      () => current && setList({ components: null, loading: false }),
+    )
+    return () => {
+      current = false
+    }
+    // `form` is read for its kind and its row; `formKey` says when that changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formKey, sessionId, key])
 
   const change = (next: Draft) => {
     setDraft(next)
@@ -165,6 +173,10 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         setFoldOpen(true)
       }
       setProblems(next)
+      // The form of the first row with a problem opens, so the problem shows at its field.
+      const first = [...next.byRow.keys()][0]
+      const firstRow = draft.rows.find((r) => r.uid === first)
+      if (firstRow && canEdit(firstRow.step)) setForm({ kind: 'edit', uid: firstRow.uid })
       return
     }
     const message = failure instanceof Error ? failure.message : 'The save did not go through.'
@@ -219,9 +231,9 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
 
   const addButton = (after: number | null, label: string) =>
     form?.kind === 'add' && form.after === after ? (
-      <StepForm step={null} onApply={applyStep} onClose={() => setForm(null)} />
+      <StepForm key={formKey} step={null} components={list.components} loading={list.loading} problems={[]} onDone={applyStep} onCancel={() => setForm(null)} />
     ) : (
-      <button type="button" className="btn btn--plain erow__add" onClick={() => setForm({ kind: 'add', after })}>
+      <button type="button" className="btn btn--plain erow__add" data-form={`add:${after}`} onClick={() => open({ kind: 'add', after })}>
         <Icon name="plus" />
         {label}
       </button>
@@ -233,6 +245,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     const first = live[0]?.uid === row.uid
     const last = live.at(-1)?.uid === row.uid
     const rowProblems = problems.byRow.get(row.uid) ?? []
+    const formOpen = form?.kind === 'edit' && form.uid === row.uid
     return (
       <li key={row.uid} className={row.removed ? 'erow erow--removed' : 'erow'}>
         <div className="erow__line">
@@ -253,7 +266,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             ) : (
               <>
                 {canEdit(row.step) ? (
-                  <button type="button" className="btn btn--plain" aria-label={`Edit ${label}`} onClick={() => setForm({ kind: 'edit', uid: row.uid })}>
+                  <button type="button" className="btn btn--plain" aria-label={`Edit ${label}`} data-form={`edit:${row.uid}`} onClick={() => open({ kind: 'edit', uid: row.uid })}>
                     Edit
                   </button>
                 ) : null}
@@ -270,15 +283,15 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             )}
           </span>
         </div>
-        {rowProblems.map((problem, index) => (
+        {!formOpen && rowProblems.map((problem, index) => (
           <p key={index} className="field__error erow__problem" data-problem tabIndex={-1}>
             <Icon name="alert" />
             <span className="mono">{problem.field}</span>
             <span>{problem.message}</span>
           </p>
         ))}
-        {form?.kind === 'edit' && form.uid === row.uid ? (
-          <StepForm step={row.step} onApply={applyStep} onClose={() => setForm(null)} />
+        {formOpen ? (
+          <StepForm key={formKey} step={row.step} components={list.components} loading={list.loading} problems={rowProblems} onDone={applyStep} onCancel={() => setForm(null)} />
         ) : null}
         {!row.removed ? addButton(row.uid, 'Add step here') : null}
       </li>
