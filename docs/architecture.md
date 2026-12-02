@@ -165,7 +165,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
 
-## 3c. Sessions and the UI server (WP-10, WP-11)
+## 3c. Sessions and the UI server (WP-10, WP-11, WP-12)
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
@@ -195,6 +195,20 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   Each stream reads its own state. An exception of one source or a write error ends that stream only.
   A write to a client that does not read blocks (seen on JDK 8 and 21). A second daemon thread, the guard, interrupts a write after 5 s: the interrupt closes the channel of that client. The guard interrupts only inside a write or a close of a stream, never a file read.
   `UiServer.stop` closes the streams first.
+- **Writes of the server (WP-12, R-59 to R-62).** The server writes files of a session only on a request of the user: `POST` or `PUT`.
+  It writes only these files: a scenario file that `SessionData.keyedFiles` gives for the key of the address, the golden file beside it,
+  the baseline file of `session.json`, and the undo store. The key selects an entry of a map; it is never a part of a path.
+  Each write request holds the lock `changes` of `UiApi` from its first read to its last write. `POST .../runs` takes the same lock for its check and its start.
+  - `SessionWrite.noRun` refuses with 409 `<area>: a run of this session is in progress` (`UiRuns.sessionRunning`: a held `run.lock` in a run folder of the session, or the live child of this server for the session). A run that starts from the command line during a write is not prevented.
+  - `Approve` (from `Main.approve`) writes the golden file from a run. The CLI and the server call it; the output of `approve` did not change. The server path writes only the steps that need an approve.
+  - `SessionApprove` gives the approve state of the pages (`open`, `done`, `none`, `refused`) and the server approve with the refusals in sequence: a run in progress, no usable result, a newer run, a scenario file newer than `startedAt`, another `compare` mode.
+  - `SessionScenarioEdit` gives the editor data (the version is the SHA-256 of the file bytes), the component list from a golden or a run snapshot, and the save: a new tree from the tree of the file (unknown fields stay), new ids, `ScenarioCheck`, the golden rule, a dry run. It writes the golden file first, then the scenario file.
+  - `ScenarioCheck` (`smoker-core`, `smoker.core.io`) checks a new tree: the whole scenario, and the action table for new and changed steps only.
+  - `SessionBaseline` writes `LintBaseline.write` from `Lint.loadSessionStrict` (a read error writes nothing). The bytes equal the file of `lint --session --write-baseline`.
+  - `SessionUndo` is the undo store: `<home>/undo/<session id>/<slot>/` with `change.json` and the bytes of each file before the change. A slot is one scenario or `baseline` and holds the last change only.
+    `begin` copies the bytes before the first write, `commit` replaces the old slot, `rollback` puts back the files after a failed write. An undo refuses when a file does not have the SHA-256 after the change. The store is not in the session folder, so Git does not see it. The CLI does not read it.
+  - Each file is written with `Json.writeAtomic` (`ScenarioFiles.writeGoldenAtomic` for the golden file). The recorder keeps its own write.
+  The agent did not change in WP-12. Tests: the unit tests of each class, and `SelfTestIT#uiApprovesEditsAndWritesTheBaseline` with the demo application.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.

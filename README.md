@@ -302,6 +302,9 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
 
 An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
 
+The web UI writes files of a session only when the user asks for it (WP-12): a scenario file (`Save` of the editor), its golden file (`Approve`, `Save`) and the baseline file (`Write baseline`).
+It writes nothing while a run of the session is in progress. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
+
 `run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
 
 1. It reads `session.json`.
@@ -535,7 +538,9 @@ The server writes the golden file of a scenario from the state of a run (WP-12, 
   `GET .../steps/{stepId}` has `approve`, `waitTimeout` and `newState`: the lines that the new golden of a step without a golden will get (`first golden: <n> components in <m> windows`, or the differences to the snapshot of the step before).
   `done` means that no step needs an approve now, and one or more steps of the run had a difference, `NO_GOLDEN`, or a log hit with a golden file that is newer than the start of the run. An approve in the terminal gives the same state.
 - The run folder does not change. The statuses and the report of the run stay as they were.
-- Tested (macOS, `SessionApproveTest`, `SessionDataRunsTest`, `UiApiTest`, default locale and `tr_TR`): the five refusals, the states, `newState`, the undo of an approve, a failed write. Not tested: a browser, Windows, a run with a real application through this path.
+- Tested (macOS, `SessionApproveTest`, `SessionDataRunsTest`, `UiApiTest`, default locale and `tr_TR`): the five refusals, the states, `newState`, the undo of an approve, a failed write.
+  Tested (macOS, `SelfTestIT`, `uiApprovesEditsAndWritesTheBaseline`, demo `greet.json`, runs started with `POST .../runs`): `state` `open` with 5 steps, an approve with `{}` gives 5 steps and the golden file, then `done`, and the next run gives PASS;
+  the approve of an older run gives 409 `a newer run of this scenario exists`; the approve of a run before a save gives 409 `the scenario changed after this run`; an approve with `{"steps":["s006"]}` writes that step only. Not tested: Windows.
 
 #### Baseline and undo from the UI
 
@@ -551,7 +556,8 @@ The server writes the lint baseline of a session and takes back its last change 
 - `GET .../names` has `canWrite` (false when the session has no lint file and no run result) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
 - `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
-- Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error. Not tested: a browser, Windows.
+- Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error.
+  Tested (macOS, `SelfTestIT`, demo application): the baseline of the server has the same bytes as the file of `lint --session --write-baseline`, and its undo deletes the file; the undo of an approve puts back the bytes of the golden file. Not tested: Windows.
 
 #### Editor requests
 
@@ -578,7 +584,9 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
 - `dryRun` true writes nothing and gives `goldenRemoved`: the steps that lose their golden by the golden rule (section "Scenario file"). A save without a change of the tree writes nothing and gives `saved` false.
 - A save holds the lock of the server for changes. It copies the scenario file and the golden file to the undo store (text `saved the scenario`). It writes the golden file first, then the scenario file, each one atomic. A failed write puts back the two files.
   The scenario file gets the layout of the tool (LF line ends, no byte order mark). An undo puts back the bytes before the save. When no golden stays, the save deletes the golden file.
-- Tested (macOS, `SessionScenarioEditTest`, `UiApiTest`, `UiServerTest`, default locale and `tr_TR`): the golden rule for each row of the table, the ids, the refusals, a CRLF file with a byte order mark, a damaged golden file, a key with a blank and `ü`, a failed write of the scenario file, the components. Not tested: a browser, Windows.
+- Tested (macOS, `SessionScenarioEditTest`, `UiApiTest`, `UiServerTest`, default locale and `tr_TR`): the golden rule for each row of the table, the ids, the refusals, a CRLF file with a byte order mark, a damaged golden file, a key with a blank and `ü`, a failed write of the scenario file, the components.
+  Tested (macOS, `SelfTestIT`, demo `greet.json`): a dry run with a changed value of `s001` gives `goldenRemoved` `["s001"]` and changes no byte; the save removes the golden of `s001`, and the next run gives NO_GOLDEN for it;
+  an old `version` gives 409; `matches` `(` gives 400 with the field `matches`; `components?before=s004` gives the golden of `s003` with `demo.greet`; a new `CLICK` on it gets the id `s006`, the next run gives NO_GOLDEN for it, and after the approve PASS. Not tested: Windows.
 
 #### Baseline in the UI
 
@@ -643,6 +651,9 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 - A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
 - A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
   A step with an action type that the form does not know has no `Edit` button. A move and a save keep each field of that step.
+- Limits of the component list: it shows only the components of one snapshot (a golden or a run) that have a name. A component that no snapshot holds, or that has no name, is not in the list: type its name.
+  A new step cannot use the locator fields without a name (`windowTitle`, `className`, `text`, `index`) from the list. The agent takes no snapshot at the application start, so the list for the first step shows the state after it (`position` `after`).
+  The editor cannot open the reset scenario of a suite when its file is not in a folder of `scenarios` (from the design; not tested). A scenario file of 1 MB or more cannot be saved: the body limit gives 413 (not tested).
 - Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
 - A problem of the check shows at its field in the form of the step. The first field with a problem gets the focus.

@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is built on the branch `wp-12-approve-editor-names`, see the state of 2026-12-02; WP-13 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -17,8 +17,10 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-10-windows-report.md` — WP-10 test report (Windows, pilot application).
    `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-11-windows-report.md` — WP-11 test report (Windows, pilot application).
+   `docs/wp-12-windows-check.md` — WP-12 check procedure for the owner (Windows, `p2.product`).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
+   `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -40,6 +42,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - The web UI is static files in `smoker-cli.jar`. It binds `127.0.0.1` only, has no login, and shows no password (F-19).
   Each API request needs the start token (rule 6, WP-11). The server starts one child process, `run --session`, only when the user asks for a run (`UiRuns`).
   The agent changes in one point: it reads the stop file (key `stopFile`, WP-11). The agent gets no socket. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
+  The server writes scenario, golden and baseline files only on a request of the user (`POST` or `PUT`, WP-12), never while a run of the session is in progress.
+  Before each write it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder.
 
 ## Commands
 
@@ -105,8 +109,37 @@ A second run gets `POST .../stop` while `wait` has one finished step: 202; the a
 A third run from the command line (`run --session`) shows `running` in `GET .../runs`; its stream gives a `state` and `end`; its statuses equal those of the first run.
 The demo application holds an exclusive lock on `app.lock` while its JVM lives (`-Ddemo.holdLock`). The test sees with `tryLock` that it is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each run.
 The clean-up of the test (in `finally`) asks each run without a result to stop, waits, kills its own CLI process if it lives, and ends `ui`.
+It checks the WP-12 criterion (R-59 to R-62) with `uiApprovesEditsAndWritesTheBaseline` (session `session-edit` with a copy of `greet.json`, no golden, each run with `POST .../runs`).
+Run 1 gives NO_GOLDEN; the approve state is `open` with 5 steps; `approve` with `{}` gives 5 ids and the golden file; the state is then `done`. Run 2 gives PASS; the approve of run 1 gives 409 `a newer run of this scenario exists`.
+`GET .../edit` gives a `version` of 64 hex characters. A dry run with the value `Ada` in `s001` gives `goldenRemoved` `["s001"]` and changes no byte; the save gives `saved` true and removes the golden of `s001`.
+The old `version` gives 409 `the file changed on the disk`; `matches` `(` in a new `WAIT_FOR` step gives 400 with the field `matches`. The approve of run 2 gives 409 `the scenario changed after this run`.
+Run 3 gives NO_GOLDEN for `s001`; after the approve, run 4 gives PASS. `components?before=s004` gives `source` `golden`, `step` `s003` and `demo.greet`; a new `CLICK` on it after `s003` gets the id `s006`.
+Run 5 gives NO_GOLDEN for `s006`, and `s004` and `s005` need an approve too; after the approve of `s006` and then of `s004` and `s005`, run 6 gives PASS.
+The undo of the scenario puts back the bytes of the golden file before the last approve. `POST .../names/baseline` writes the bytes of `lint --session --write-baseline`; its undo deletes the file.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-12-02 (WP-12)
+
+- WP-12 (web UI, part 3: approve, scenario editor, baseline, undo; R-59 to R-62) is built on the branch `wp-12-approve-editor-names` (Tasks 1 to 12 of `docs/superpowers/plans/2026-12-02-wp-12-approve-editor-names.md`). It is not pushed and not merged.
+  WP-12 is code complete only after the three jobs of the Windows workflow pass. It is complete only after the owner did `docs/wp-12-windows-check.md` on `p2.product` and `docs/wp-12-windows-report.md` exists.
+- Built: `Approve` (the CLI and the server call it; the output of `approve` did not change), `SessionApprove`, `SessionBaseline`, `SessionScenarioEdit`, `SessionUndo`, `SessionWrite`, `ScenarioCheck` (`smoker-core`), `ScenarioFiles.writeGoldenAtomic`;
+  the requests `POST .../approve`, `GET .../edit`, `GET .../components`, `PUT .../scenarios/{key}`, `POST .../undo`, `POST .../names/baseline` and `.../baseline/undo`; the approve on the step and scenario pages of a run, `Write baseline`, the undo line, the mark `no golden`, the editor page with the step form and the component list.
+  README sections "Approve from the UI", "Baseline and undo from the UI", "Editor requests", "Baseline in the UI", "Undo", "Approve in the UI", "Scenario editor". `docs/architecture.md` section 3c. `docs/development-plan.md` R-59 to R-62 and the WP-12 task list.
+- Tests (macOS, Maven on JDK 27, 2026-12-02, after the last code change): `mvn -B verify` passes: `smoker-core` 158, `smoker-agent` 463 (7 skipped), `smoker-cli` 714 (3 skipped), `smoker-ui` 462 (Vitest, 36 files), IT 24.
+  `mvn -B verify -Plocale-tr` passes with the same counts.
+  `SelfTestIT#uiApprovesEditsAndWritesTheBaseline` alone: 2 runs alone (23.6 s and 22.9 s) and one run in each full build (22.9 s), all passed. The first run passed; no assertion needed a change of the product code.
+  One run of the full build before the IT was written failed once in `RecorderSpinnerTest.typedTextRecordsOnTheSpinner` (`smoker-agent`, not changed in WP-12); the test passed alone and in the two full builds. The cause is not known.
+- Audit (2026-12-02), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark. Pages: the step page and the scenario page of a run (button, question, `Approved`, refused), the scenario page (undo line and question, mark `no golden`),
+  the editor page (list, marks, the form of each of the 8 action types, the component list, a check error, the save question), the Names page (question, undo line and question).
+  One P1, corrected: a check problem of a new step (a `WAIT_FOR` with `matches` `(`) showed only in the alert list, and the focus went to the list. The save gave the step its id before the check, and the page knows a new step only by its place.
+  Now the problem has `index` (commit a7bc603, `SessionScenarioEditTest`, `UiApiTest`); in the browser the form opens and the `Matches` field has the focus and `aria-invalid`. No P0 and no other P1 finding.
+  Measured contrast (computed styles of all text of enabled elements): the lowest value is 6.12 to 1 (light) and 7.00 to 1 (dark) on the static states; the meta text of the active option of the component list is 5.10 to 1 (light) and 4.90 to 1 (dark). No horizontal scroll at 480 px.
+  `impeccable detect` (JSON) on the 17 TypeScript and CSS files that WP-12 changed in `smoker-ui` (without tests): `[]`. On five URLs (editor, scenario, Names, scenario of a run, step of a run, 1280 px): `[]`. The saved report is `.impeccable/audit/2026-12-02T12-50-22Z__smoker-ui-src-main-frontend-src.md` (not in Git); its score (18 of 20) is the judgment of the auditor.
+  Open P2: the folds (`Time limits and ignore rules`, `More`, `Settings and file`) show the native triangle (`plain-fold`, as in WP-10 and WP-11).
+  Open P3: the save question says `The goldens of s001` for one step. The `WAIT_FOR` form shows the present value and the proposed regex side by side without a label (`Kerem Kerem`). The refused text shows the server prefix `approve:`. The description is a one-line field and cuts a long text.
+  Not done: keyboard use beyond the unit tests and the Task 11 check, a screen reader, a touch test, the 409 state `Load again` in a browser.
+- Not tested: Windows (the CI and `docs/wp-12-windows-check.md`), Linux, a browser other than Chromium, a run that starts from the command line during a write of the server, the time of last change on NTFS after a Git checkout (spec section 17).
 
 ## State on 2026-12-01 (WP-11)
 
