@@ -6,7 +6,7 @@ see PASS in the next run, write the baseline and take changes back. Then you wri
 
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`, section 12).
 Do it after the three jobs of the Windows workflow pass on the pull request of WP-12.
-Nobody ran this procedure before. The commands are not tested on Windows.
+Claude Code ran this procedure on 2026-12-02 through the API, without a browser: `docs/wp-12-windows-report.md`. The browser steps are not tested on Windows.
 
 ## What the check proves
 
@@ -98,8 +98,8 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
    1. Click `Scenarios`, then `walk`, then `Edit`. Expected: the editor page with the steps of `walk`, and `Save` not available.
    2. Click `Edit` on the first step (`WAIT_FOR`). Change `timeoutMs` (in the fold `More` when it is there) to a value 5000 higher. Click `Apply`.
       Expected: the row has the mark `changed`. `Save` is available.
-   3. Click `Edit` on the step that clicks `Settings`. Change the name, for example to `open settings`. Click `Apply`.
-      Expected: the row has the mark `changed`.
+   3. Look at the steps that click `Settings` and `Cancel`. Their locators have `x` and `y`, so they have no `Edit`; they can only move.
+      Expected: no `Edit` on these rows, and the arrows to move them (finding of the check of 2026-12-02).
 7. Add a step with a component from the list (W-4):
    1. Click `Add step here` below the last step.
    2. In the form, keep the action `CLICK`. Click in the field `Component`.

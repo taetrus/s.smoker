@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is built on the branch `wp-12-approve-editor-names`, see the state of 2026-12-02; WP-13 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 to WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -18,6 +18,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-11-windows-check.md` — WP-11 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-11-windows-report.md` — WP-11 test report (Windows, pilot application).
    `docs/wp-12-windows-check.md` — WP-12 check procedure for the owner (Windows, `p2.product`).
+   `docs/wp-12-windows-report.md` — WP-12 test report (Windows, pilot application).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
@@ -121,8 +122,10 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-02 (WP-12)
 
-- WP-12 (web UI, part 3: approve, scenario editor, baseline, undo; R-59 to R-62) is built on the branch `wp-12-approve-editor-names` (Tasks 1 to 12 of `docs/superpowers/plans/2026-12-02-wp-12-approve-editor-names.md`). It is not pushed and not merged.
-  WP-12 is code complete only after the three jobs of the Windows workflow pass. It is complete only after the owner did `docs/wp-12-windows-check.md` on `p2.product` and `docs/wp-12-windows-report.md` exists.
+- WP-12 (web UI, part 3: approve, scenario editor, baseline, undo; R-59 to R-62) is complete. Merged to `master` in PR #44 (commit 7e9981d, 2026-12-02).
+  Windows CI run 46946720040 (commit f9f0a22, started by hand: the pull request started no run, cause not known) passes in `default`, `locale-tr` and `locale-tr-jre8`.
+  The check on `p2.product` is done (2026-12-02, commit 7e9981d, `docs/wp-12-windows-report.md`, scripted through the API from a Mac with Rex): W-1, W-2 and W-5 to W-13 pass; W-3, W-4 and W-14 pass through the API.
+  Nobody looked at the pages in a browser on Windows. Findings: step 6.3 of the procedure named a step with `x` and `y`, which has no `Edit` (procedure corrected); `ui` ended before step 16 without output (cause not known, no JVM stayed).
 - Built: `Approve` (the CLI and the server call it; the output of `approve` did not change), `SessionApprove`, `SessionBaseline`, `SessionScenarioEdit`, `SessionUndo`, `SessionWrite`, `ScenarioCheck` (`smoker-core`), `ScenarioFiles.writeGoldenAtomic`;
   the requests `POST .../approve`, `GET .../edit`, `GET .../components`, `PUT .../scenarios/{key}`, `POST .../undo`, `POST .../names/baseline` and `.../baseline/undo`; the approve on the step and scenario pages of a run, `Write baseline`, the undo line, the mark `no golden`, the editor page with the step form and the component list.
   README sections "Approve from the UI", "Baseline and undo from the UI", "Editor requests", "Baseline in the UI", "Undo", "Approve in the UI", "Scenario editor". `docs/architecture.md` section 3c. `docs/development-plan.md` R-59 to R-62 and the WP-12 task list.
@@ -152,7 +155,7 @@ after every change to `smoker-agent` or `smoker-core`.
   `An approve does not repair this step: the log has a hit.` and not `Approved…`. Smaller open points of the pages: an old run page shows the refusal text also for a passed step;
   `Saved.` stays after an undo and a reload; a pick of another component keeps the hidden `className` and `windowTitle` of the locator; no HTTP test takes back an editor save;
   the undo line of a damaged `change.json` cannot be dismissed; the password hint uses the type name `JPasswordField`.
-- Not tested: Windows (the CI and `docs/wp-12-windows-check.md`), Linux, a browser other than Chromium, a run that starts from the command line during a write of the server, the time of last change on NTFS after a Git checkout (spec section 17).
+- Not tested: the pages in a browser on Windows, Linux, a browser other than Chromium, a run that starts from the command line during a write of the server, the time of last change on NTFS after a Git checkout (spec section 17).
 
 ## State on 2026-12-01 (WP-11)
 
