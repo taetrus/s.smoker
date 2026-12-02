@@ -145,6 +145,8 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
 
   const change = (next: Draft) => {
     setDraft(next)
+    // The question of the removed goldens was for the draft before this change.
+    setRemovedGoldens(null)
     setProblems(noProblems())
     setError(null)
     setConflict(false)
@@ -315,7 +317,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         <button type="button" className="btn btn--plain" onClick={() => navigate(paths.scenario(sessionId, key))}>
           Cancel
         </button>
-        <button type="button" className="btn btn--primary" disabled={!changed || !edit.canSave || busy || removedGoldens !== null} onClick={save}>
+        <button type="button" className="btn btn--primary" disabled={!changed || busy || removedGoldens !== null} onClick={save}>
           Save
         </button>
       </TopBar>

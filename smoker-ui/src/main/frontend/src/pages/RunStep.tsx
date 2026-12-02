@@ -113,15 +113,24 @@ function StepBody({ step }: { step: RunStep }) {
 function StepApprove({ step, sessionId, runId, scenarioKey }: { step: RunStep; sessionId: string; runId: string; scenarioKey: string }) {
   const { revalidate } = useRevalidator()
   const none = step.approve.state === 'none'
+  const done = step.approve.state === 'done'
+  // A log hit with a golden that equals this state (`none` or `done`): the note, not `Approved.` (design section 10).
   const note =
     none && step.waitTimeout
       ? 'An approve does not repair this step: the wait condition did not become true.'
-      : none && step.logHits.length > 0
+      : (none || done) && step.logHits.length > 0
         ? 'An approve does not repair this step: the log has a hit.'
         : step.approve.state === 'open' && step.logHits.length > 0
           ? 'The log hit stays after an approve.'
           : null
-  if (step.approve.state === 'none' && note === null) return null
+  if (none && note === null) return null
+  if (done && note !== null) {
+    return (
+      <div className="approve">
+        <p className="hint approve__note">{note}</p>
+      </div>
+    )
+  }
   return (
     <div className="approve">
       <ApproveControl

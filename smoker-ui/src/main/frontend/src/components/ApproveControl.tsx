@@ -11,8 +11,9 @@ const needsNoApprove = (failure: unknown) => failure instanceof ApiFailure && fa
 
 /**
  * The approve of a step or of a scenario of a run: the button, the question in place, and the result. The state is the
- * one that the server gave. After a 200 (or the 409 `needs no approve`) the control shows the result itself and calls
- * `onApproved`, so the page loads its data again. Nothing is stored here: a new page load shows the state of the server.
+ * one that the server gave. After a 200 the control shows the result itself and calls `onApproved`, so the page loads
+ * its data again. After the 409 `needs no approve` nothing was written: the question closes and `onApproved(null)` loads
+ * the page again, with no text of its own. Nothing is stored here: a new page load shows the state of the server.
  */
 export function ApproveControl({
   state,
@@ -70,8 +71,7 @@ export function ApproveControl({
       onApproved(result)
     } catch (failure) {
       if (needsNoApprove(failure)) {
-        moved.current = false
-        setApproved(stepIds.length)
+        // Nothing was written: the page loads again, and the state of the server decides what shows.
         setAsking(false)
         onApproved(null)
       } else setError(failure instanceof Error ? failure.message : 'The approve did not go through.')

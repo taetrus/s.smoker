@@ -291,3 +291,16 @@ test('aModifierCheckBoxKeepsTheOtherBitsOfTheMask', async () => {
   await apply()
   expect(applied(onDone).action.modifiers).toBe(8192)
 })
+
+test('aProblemOfTheIndexShowsAtTheIndexField', () => {
+  show(stepOf({ type: 'CLICK', locator: { className: 'JButton', index: '1a' } }), comps([]), [
+    { step: 's001', field: 'locator.index', message: 'index must be a whole number of 0 or more' },
+  ])
+  const index = screen.getByLabelText('Index')
+  expect(index).toHaveValue('1a')
+  expect(index).toHaveAttribute('aria-invalid', 'true')
+  expect(index).toHaveAccessibleDescription(/index must be a whole number of 0 or more/)
+  // Shown at its field, so not again in the list of other problems.
+  expect(screen.getAllByText('index must be a whole number of 0 or more')).toHaveLength(1)
+})
+

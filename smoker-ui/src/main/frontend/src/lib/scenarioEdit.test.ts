@@ -109,7 +109,22 @@ test('bodyOfKeepsEachFieldOfAStepAndLeavesOutRemovedRows', () => {
   expect(body.scenario.startupTimeoutMs).toBe(30000)
   expect(body.scenario.quietMs).toBe(300)
   expect(body.scenario.stepTimeoutMs).toBe(5000)
-  expect(body.scenario.ignore).toEqual({ paths: ['a'], attributes: [], valuePatterns: [] })
+  // The user did not change the ignore lists: the body has no ignore, so the file keeps its ignore object as it is.
+  expect('ignore' in body.scenario).toBe(false)
+})
+
+test('anEmptiedIgnoreOfAFileThatHadItIsSent', () => {
+  const d = draftOf(edit())
+  const body = bodyOf({ ...d, ignore: { ...d.ignore, paths: '' } }, false)
+  expect(body.scenario.ignore).toEqual({ paths: [], attributes: [], valuePatterns: [] })
+})
+
+test('anUntouchedIgnoreWithAnUnknownFieldIsNotSent', () => {
+  const e = edit()
+  e.scenario.ignore = { paths: ['a'], attributes: [], valuePatterns: [], future: 'k' }
+  let d = draftOf(e)
+  d = move(d, uidOf(d, 's001'), 1)
+  expect('ignore' in bodyOf(d, false).scenario).toBe(false)
 })
 
 test('bodyOfLeavesOutAnEmptyDescriptionAndBlankIgnoreLines', () => {

@@ -193,13 +193,35 @@ test('a409ForAChangedFileShowsTheTextAndLoadAgain', async () => {
   expect(screen.getByText('name s001')).toBeInTheDocument()
 })
 
-test('canSaveFalseShowsTheReasonAndNoSave', async () => {
-  const { fetchMock } = editor(editData([step('s001')], { canSave: false, reason: 'scenario: a run of this session is in progress' }))
+test('canSaveFalseShowsTheReasonAndSaveStaysAvailable', async () => {
+  // The run that made canSave false can end while the page is open: the dry run asks the server again.
+  const { fetchMock } = editor(editData([step('s001'), step('s002')], { canSave: false, reason: 'scenario: a run of this session is in progress' }), () =>
+    json({ error: 'scenario: a run of this session is in progress' }, 409),
+  )
   await ready()
   expect(screen.getByText('scenario: a run of this session is in progress')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Remove s001' }))
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-  expect(putBodies(fetchMock)).toHaveLength(0)
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(1))
+  expect(putBodies(fetchMock)[0].dryRun).toBe(true)
+  expect(await screen.findAllByText('scenario: a run of this session is in progress')).toHaveLength(2)
+  // The draft stays.
+  expect(screen.getByRole('button', { name: 'Restore s001' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+test('aChangeClosesTheQuestionOfTheRemovedGoldens', async () => {
+  const { fetchMock } = editor(editData([step('s001'), step('s002'), step('s005')]), (call) =>
+    json(call === 0 ? { saved: false, goldenRemoved: ['s002'], ids: [] } : saved),
+  )
+  await ready()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove s001' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText(/will be removed/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Restore s001' }))
+  expect(screen.queryByText(/will be removed/)).not.toBeInTheDocument()
+  expect(putBodies(fetchMock)).toHaveLength(1)
 })
 
 test('cancelWithoutChangesLeavesAtOnce', async () => {

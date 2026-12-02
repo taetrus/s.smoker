@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { render } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -93,12 +93,15 @@ test('theButtonDoesNotActWhileTheRequestIsOpen', async () => {
   expect(await screen.findByText(/^Approved\./)).toBeInTheDocument()
 })
 
-test('a409NeedsNoApproveLoadsThePageAgainAndShowsApproved', async () => {
+test('a409NeedsNoApproveClosesTheQuestionAndLoadsThePageAgainWithoutApproved', async () => {
+  // Nothing was written: the state of the server after the new load decides what shows.
   const { onApproved } = setup({ state: 'open', steps: ['s003'] }, () => json({ error: 'approve: step s003 needs no approve' }, 409))
   await userEvent.click(screen.getByRole('button', { name: 'Approve this step' }))
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
-  expect(await screen.findByText('Approved. Run the session again to see the new status.')).toBeInTheDocument()
-  expect(onApproved).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
+  expect(onApproved).toHaveBeenCalledWith(null)
+  expect(screen.queryByRole('group')).toBeNull()
+  expect(screen.queryByText(/Approved/)).toBeNull()
 })
 
 test('anotherErrorShowsItsTextBelowTheQuestion', async () => {

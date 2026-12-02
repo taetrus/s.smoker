@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { detail, json, mockApi, open, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
@@ -154,4 +154,22 @@ test('afterTheApproveThePageSaysApproved3Steps', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(await screen.findByText('Approved 3 steps.')).toBeInTheDocument()
   expect(fetchMock.mock.calls.filter((c) => c[0] === `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create`).length).toBeGreaterThan(1)
+})
+
+test('a409NeedsNoApproveShowsNoApprovedTextAndLoadsThePageAgain', async () => {
+  const body = { key: 'orders-create', name: 'orders-create', status: 'FAIL', warnings: [], hasDetails: true, ...needed(3) }
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('orders-create')])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create`]: () => json(body),
+    [`POST /api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/approve`]: () => json({ error: 'approve: step s001 needs no approve' }, 409),
+  })
+  open(`/sessions/s/runs/${RUN_ID}/orders-create`)
+  await userEvent.click(await screen.findByRole('button', { name: 'Approve 3 steps' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.filter((c) => c[0] === `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create`).length).toBeGreaterThan(1),
+  )
+  expect(screen.queryByText(/Approved/)).toBeNull()
+  expect(screen.queryByRole('group')).toBeNull()
 })

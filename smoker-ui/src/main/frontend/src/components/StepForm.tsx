@@ -124,7 +124,7 @@ export function StepForm({
   const entries = components?.components ?? []
   const picked = entries.find((c) => c.name === text(locator.name))
 
-  const shownFields = new Set<string>(['name', 'group', 'type', ...must, ...more])
+  const shownFields = new Set<string>(['name', 'group', 'type', ...must, ...more, ...(bareLocator ? ['locator.index'] : [])])
   const errorOf = (field: string) => problems.find((p) => p.field === field)?.message
   const leftover = problems.filter((p) => !shownFields.has(p.field))
   const foldOpen = foldUser || problems.some((p) => more.includes(p.field as FieldName))
@@ -223,7 +223,7 @@ export function StepForm({
                     {(p) => <input {...p} type="text" value={text(locator[key])} onChange={(e) => setLocator({ [key]: e.target.value })} />}
                   </Field>
                 ))}
-                <Field id={fid('loc-index')} label="Index">
+                <Field id={fid('loc-index')} label="Index" error={errorOf('locator.index')}>
                   {(p) => (
                     <input {...p} type="text" inputMode="numeric" className="narrow" value={text(locator.index)} onChange={(e) => setLocator({ index: e.target.value === '' ? undefined : numberOf(e.target.value) })} />
                   )}

@@ -126,10 +126,10 @@ export type RunDetail = {
   }[]
 }
 
-/** What an approve can do for a scenario or a step of a run (the server decides). */
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
 export type UndoInfo = { what: 'approve' | 'edit' | 'baseline'; text: string; at: number; can: boolean; reason?: string }
 
+/** What an approve can do for a scenario or a step of a run (the server decides). */
 export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
 export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
 

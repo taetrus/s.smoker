@@ -253,6 +253,13 @@ test('aLogHitWithAnEqualGoldenSaysThatAnApproveDoesNotRepair', async () => {
   expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
 })
 
+test('aLogHitWithTheStateDoneSaysThatAnApproveDoesNotRepair', async () => {
+  step({ approve: { state: 'done' }, logHits: [{ timestamp: longAgo, source: 'stdout', line: 'x' }] })
+  expect(await screen.findByText('An approve does not repair this step: the log has a hit.')).toBeInTheDocument()
+  expect(screen.queryByText(/Approved/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+})
+
 test('aWaitTimeoutSaysSo', async () => {
   step({ approve: { state: 'none' }, waitTimeout: true, differences: ['WAIT_FOR #a text ~ "x" (timeout)'] })
   expect(await screen.findByText('An approve does not repair this step: the wait condition did not become true.')).toBeInTheDocument()

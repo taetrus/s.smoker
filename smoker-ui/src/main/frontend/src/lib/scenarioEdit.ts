@@ -132,7 +132,8 @@ export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], s
 /**
  * The request body. Each step goes back as it was loaded (each field, also an unknown one). A new step has no id.
  * The server keeps a field that is absent from the body. So a limit that the file did not have and the user did not
- * change is left out (the form shows its default), and so is `ignore` when the file had none and the lists are empty.
+ * change is left out (the form shows its default), and so is `ignore` when the user did not change one of its lists.
+ * The server puts the three lists into the `ignore` object of the file, so a field of `ignore` that the page does not know stays.
  */
 export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
   const steps = d.rows
@@ -150,7 +151,7 @@ export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
     if (typeof tree[name] === 'number' || d.limits[name].trim() !== base.limits[name]) scenario[name] = Number(d.limits[name])
   }
   const ignore = splitAll(d.ignore)
-  if (tree.ignore || ignore.paths.length + ignore.attributes.length + ignore.valuePatterns.length > 0) scenario.ignore = ignore
+  if (!deepEqual(ignore, splitAll(base.ignore))) scenario.ignore = ignore
   if (d.description.trim() !== '') scenario.description = d.description
   return { version: d.loaded.version, dryRun, scenario }
 }
