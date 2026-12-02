@@ -208,7 +208,7 @@ public class SessionApproveTest {
         Json.write(r.resolve("d").resolve("run-result.json"), rr);
         refuses("approve: run used compare=named, scenario has compare=all; golden would not match", "20240101-000004", "d");
         assertFalse(Files.exists(goldenOf("d")));
-        assertNull(undo.info("s1", SessionUndo.scenarioSlot("d")));
+        assertNull(undo.info("s1", SessionUndo.scenarioSlot("d"), SessionUndo.scenarioFiles(session, "d")));
     }
 
     @Test
@@ -355,7 +355,21 @@ public class SessionApproveTest {
             assertEquals("approve: step s001 needs no approve", e.getMessage());
         }
         assertArrayEquals(before, read(goldenOf("a")));
-        assertNull(undo.info("s1", SessionUndo.scenarioSlot("a")));
+        assertNull(undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
+    }
+
+    @Test
+    public void anApproveOfAStepThatIsNotInTheRunGives404AndWritesNothing() throws Exception {
+        scenario("a", "s001", "s002");
+        run(R1, "a", NO_GOLDEN, step("s001", NO_GOLDEN, "x"), step("s002", NO_GOLDEN, "y"));
+        try {
+            approve(R1, "a", "s001", "s009");
+            fail("NotFound expected");
+        } catch (SessionData.NotFound e) {
+            assertEquals("approve: no step s009", e.getMessage());
+        }
+        assertFalse(Files.exists(goldenOf("a")));
+        assertNull(undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
     }
 
     @Test
@@ -398,13 +412,13 @@ public class SessionApproveTest {
         run(R1, "a", FAIL, step("s001", FAIL, "new", "CHANGED x"), step("s002", NO_GOLDEN, "b"), step("s003", NO_GOLDEN, "c"),
                 step("s004", NO_GOLDEN, "d"));
         approve(R1, "a", "s003");
-        assertEquals("approved s003", undo.info("s1", SessionUndo.scenarioSlot("a")).text);
-        assertEquals("approve", undo.info("s1", SessionUndo.scenarioSlot("a")).what);
-        undo.undo("s1", SessionUndo.scenarioSlot("a"));
+        assertEquals("approved s003", undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")).text);
+        assertEquals("approve", undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")).what);
+        undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertArrayEquals(old, read(goldenOf("a")));
         approve(R1, "a");
-        assertEquals("approved 4 steps", undo.info("s1", SessionUndo.scenarioSlot("a")).text);
-        undo.undo("s1", SessionUndo.scenarioSlot("a"));
+        assertEquals("approved 4 steps", undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")).text);
+        undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertArrayEquals(old, read(goldenOf("a")));
     }
 
@@ -415,7 +429,7 @@ public class SessionApproveTest {
         byte[] old = read(goldenOf("a"));
         run(R1, "a", FAIL, step("s001", FAIL, "new", "CHANGED x"), step("s002", NO_GOLDEN, "b"));
         approve(R1, "a", "s002");
-        SessionUndo.Info slot = undo.info("s1", SessionUndo.scenarioSlot("a"));
+        SessionUndo.Info slot = undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         byte[] afterFirst = read(goldenOf("a"));
         // the atomic write needs the file "<golden>.tmp": a folder with a file in it makes the write fail
         Path tmpFolder = goldenOf("a").resolveSibling(goldenOf("a").getFileName() + ".tmp");
@@ -431,7 +445,7 @@ public class SessionApproveTest {
         }
         assertArrayEquals(afterFirst, read(goldenOf("a")));
         assertFalse(java.util.Arrays.equals(old, afterFirst));
-        SessionUndo.Info after = undo.info("s1", SessionUndo.scenarioSlot("a"));
+        SessionUndo.Info after = undo.info("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertEquals(slot.text, after.text);
         assertEquals(slot.at, after.at);
         assertTrue(after.can);

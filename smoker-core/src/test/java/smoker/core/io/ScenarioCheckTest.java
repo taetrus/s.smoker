@@ -218,6 +218,29 @@ public class ScenarioCheckTest {
     }
 
     @Test
+    public void theLocatorIndexIsAWholeNumberOf0OrMore() {
+        ok("{\"type\":\"CLICK\",\"locator\":{\"className\":\"JButton\",\"index\":1}}");
+        ok("{\"type\":\"CLICK\",\"locator\":{\"className\":\"JButton\",\"index\":0}}");
+        bad("{\"type\":\"CLICK\",\"locator\":{\"className\":\"JButton\",\"index\":\"1a\"}}", "locator.index");
+        bad("{\"type\":\"CLICK\",\"locator\":{\"className\":\"JButton\",\"index\":-1}}", "locator.index");
+        bad("{\"type\":\"CLICK\",\"locator\":{\"className\":\"JButton\",\"index\":1.5}}", "locator.index");
+    }
+
+    @Test
+    public void aTreeThatReadScenarioRefusesIsAProblem() {
+        JsonObject n = tree(EMPTY);
+        n.add("ignore", new com.google.gson.JsonArray());
+        List<ScenarioCheck.Problem> p = ScenarioCheck.check(tree(EMPTY), n);
+        assertEquals(p.toString(), 1, p.size());
+        assertEquals("ignore", p.get(0).field);
+        JsonObject d = tree(EMPTY);
+        d.add("description", new com.google.gson.JsonObject());
+        p = ScenarioCheck.check(tree(EMPTY), d);
+        assertEquals(p.toString(), 1, p.size());
+        assertEquals("description", p.get(0).field);
+    }
+
+    @Test
     public void theCheckDoesNotDependOnTheLocale() {
         Locale saved = Locale.getDefault();
         Locale.setDefault(new Locale("tr", "TR"));

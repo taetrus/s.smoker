@@ -1,13 +1,15 @@
 package smoker.cli;
 
 import smoker.core.io.Json;
+import smoker.core.io.ScenarioFiles;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -15,7 +17,11 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -177,16 +183,24 @@ class SessionUndo {
         return p;
     }
 
-    /** The last change of a slot, or null for an empty slot. */
-    Info info(String sessionId, String slot) {
-        Path dir = slotDir(sessionId, slot);
-        if (!Files.isRegularFile(dir.resolve(CHANGE))) return null;
-        Change c;
-        try {
-            c = Json.read(dir.resolve(CHANGE), Change.class);
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
+    /** The files that the scenario slot of a key can hold: the scenario file and its golden. Empty for an unknown key. */
+    static List<Path> scenarioFiles(SessionFile s, String key) {
+        Path f = SessionData.keyedFiles(s).get(key);
+        if (f == null) return Collections.<Path>emptyList();
+        return Arrays.asList(f, ScenarioFiles.goldenPath(f));
+    }
+
+    /** The file that the baseline slot can hold. */
+    static List<Path> baselineFiles(SessionFile s) {
+        return Collections.singletonList(s.lintBaseline);
+    }
+
+    /**
+     * The last change of a slot, or null for an empty slot. A slot that names a file outside {@code expected} (a slot
+     * of another folder with the same session id) counts as empty.
+     */
+    Info info(String sessionId, String slot, List<Path> expected) {
+        Change c = read(sessionId, slot, expected);
         if (c == null) return null;
         Info i = new Info();
         i.what = c.what;
@@ -204,11 +218,10 @@ class SessionUndo {
      * @throws SessionWrite.Refused when a file changed after the change
      * @throws SessionData.NotFound for an empty slot
      */
-    void undo(String sessionId, String slot) throws IOException {
+    void undo(String sessionId, String slot, List<Path> expected) throws IOException {
         Path dir = slotDir(sessionId, slot);
-        if (!Files.isRegularFile(dir.resolve(CHANGE))) throw new SessionData.NotFound("undo: no change to take back");
-        Change c = Json.read(dir.resolve(CHANGE), Change.class);
-        if (c == null || c.files == null) throw new SessionData.NotFound("undo: no change to take back");
+        Change c = read(sessionId, slot, expected);
+        if (c == null) throw new SessionData.NotFound("undo: no change to take back");
         String changed = changedFile(c);
         if (changed != null) throw new SessionWrite.Refused("undo: " + changed + " changed after this change");
         int n = c.files.size();
@@ -254,6 +267,41 @@ class SessionUndo {
             throw e;
         }
         deleteTree(dir);
+    }
+
+    /** The change of a slot, or null when the slot is empty, damaged or names a file outside {@code expected}. */
+    private Change read(String sessionId, String slot, List<Path> expected) {
+        Path dir = slotDir(sessionId, slot);
+        if (!Files.isRegularFile(dir.resolve(CHANGE))) return null;
+        Change c;
+        try {
+            c = Json.read(dir.resolve(CHANGE), Change.class);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+        if (c == null || c.files == null || c.files.isEmpty()) return null;
+        Set<Path> allowed = new HashSet<Path>();
+        for (Path p : expected) allowed.add(p.toAbsolutePath().normalize());
+        for (Entry e : c.files) {
+            if (e == null || e.path == null) return null;
+            try {
+                if (!allowed.contains(Paths.get(e.path).toAbsolutePath().normalize())) return null;
+            } catch (InvalidPathException ex) {
+                return null;
+            }
+        }
+        return c;
+    }
+
+    /** Deletes the store of a session id: a new list entry with this id, or a removed entry. Best effort. */
+    void forget(String sessionId) {
+        try {
+            Path dir = store.resolve(sessionId).normalize();
+            if (!dir.startsWith(store) || dir.getNameCount() != store.getNameCount() + 1) return;
+            deleteTree(dir);
+        } catch (IOException | RuntimeException e) {
+            System.err.println("ui: cannot delete the undo store of " + sessionId + ": " + e);
+        }
     }
 
     private static void removeAll(List<Path> files) {
@@ -320,7 +368,7 @@ class SessionUndo {
             DirectoryStream<Path> ds = Files.newDirectoryStream(n);
             try {
                 for (Path c : ds) deleteTree(c);
-            } catch (UncheckedIOException e) {
+            } catch (DirectoryIteratorException e) {
                 throw e.getCause();
             } finally {
                 ds.close();

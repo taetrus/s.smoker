@@ -16,6 +16,7 @@ import smoker.core.model.RunResult;
 import smoker.core.model.Scenario;
 import smoker.core.model.Step;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1019,6 +1020,70 @@ public class UiApiTest {
         assertEquals("undo: no change to take back", errorOf(r));
         assertEquals(404, postBody("/sessions/s1/names/baseline/undo").status);
         assertEquals(404, postBody("/sessions/s1/scenarios/zz/undo").status);
+    }
+
+    @Test
+    public void aSlotOfAnotherFolderWithTheSameIdGivesNoLineAnd404() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        lintData();
+        ok(postBody("/sessions/s1/names/baseline"));
+        // A second folder gets the id s1: the list changed outside this server, the store stays.
+        Path other = root.resolve("other");
+        copyTree(folder, other);
+        assertTrue(list.remove("s1"));
+        assertEquals("s1", list.add(other, "S1").id);
+        JsonObject d = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertFalse(d.has("undo"));
+        assertFalse(tree(ok(get("/sessions/s1/names"))).getAsJsonObject().has("undo"));
+        UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+        assertEquals(404, r.status);
+        assertEquals("undo: no change to take back", errorOf(r));
+        assertEquals(404, postBody("/sessions/s1/names/baseline/undo").status);
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+        assertTrue(Files.isRegularFile(other.resolve("scenarios").resolve("a.golden.json")));
+        assertTrue(Files.isRegularFile(other.resolve("lint-baseline.json")));
+    }
+
+    private static void copyTree(final Path from, final Path to) throws IOException {
+        Files.walkFileTree(from, new java.nio.file.SimpleFileVisitor<Path>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes a)
+                    throws IOException {
+                Files.createDirectories(to.resolve(from.relativize(dir).toString()));
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes a)
+                    throws IOException {
+                Files.copy(file, to.resolve(from.relativize(file).toString()));
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    @Test
+    public void deleteOfASessionDeletesItsUndoStore() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        Path store = home.resolve("undo").resolve("s1");
+        assertTrue(Files.isDirectory(store));
+        assertEquals(204, api.handle("DELETE", BASE + "/sessions/s1", null).status);
+        assertFalse(Files.exists(store));
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    @Test
+    public void aNewListEntryDeletesAnOldStoreOfItsId() throws Exception {
+        Path stale = Files.createDirectories(home.resolve("undo").resolve("new-2").resolve("baseline"));
+        Files.write(stale.resolve("change.json"), bytes("{}"));
+        SessionUndo store = new SessionUndo(home);
+        list.idAdded = store::forget; // as UiCommand does
+        Path created = root.resolve("new one");
+        String body = "{\"mode\":\"create\",\"path\":\"" + esc(created.toString()) + "\",\"name\":\"New\",\"app\":\"java -jar x.jar\"}";
+        assertEquals(201, api.handle("POST", BASE + "/sessions", bytes(body)).status);
+        assertFalse(Files.exists(home.resolve("undo").resolve("new-2")));
     }
 
     @Test

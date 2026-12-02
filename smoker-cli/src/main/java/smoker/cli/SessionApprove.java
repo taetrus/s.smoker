@@ -14,9 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Approve for the web UI (WP-12, R-59): the state of a scenario or a step of a run, the lines of a new golden and the
@@ -115,6 +117,13 @@ final class SessionApprove {
         if (steps == null) {
             ids.addAll(t.needed);
         } else {
+            Set<String> inRun = new HashSet<String>();
+            for (RunResult.StepResult sr : t.rr.steps) {
+                if (sr != null && sr.stepId != null) inRun.add(sr.stepId);
+            }
+            for (String id : steps) {
+                if (!inRun.contains(id)) throw new SessionData.NotFound("approve: no step " + id);
+            }
             for (String id : steps) {
                 if (!t.needed.contains(id)) throw new SessionWrite.Refused("approve: step " + id + " needs no approve");
                 if (!ids.contains(id)) ids.add(id);

@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The list of the known sessions, {@code <home>/sessions.json}, and the command text that the UI shows (WP-10, R-52).
@@ -63,6 +64,8 @@ final class SessionList {
     private boolean known;
     /** Called before each wait of a retry. A test uses it to change the file at that moment. */
     Runnable beforeRetry;
+    /** Called with the id of each new entry after the write (WP-12: {@code ui} deletes an old undo store of the id). */
+    Consumer<String> idAdded;
 
     /**
      * The list is the file, not a copy in memory: each call reads the file again, so a second process or a hand edit
@@ -209,6 +212,7 @@ final class SessionList {
         Entry added = new Entry(idOf(name, used), path);
         now.add(added);
         write(now);
+        if (idAdded != null) idAdded.accept(added.id);
         return added;
     }
 

@@ -351,7 +351,7 @@ public class SessionScenarioEditTest {
             assertEquals("scenario: the file changed on the disk. Load the page again.", e.getMessage());
         }
         assertArrayEquals(before, read(file("a")));
-        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a")));
+        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
     }
 
     @Test
@@ -452,6 +452,88 @@ public class SessionScenarioEditTest {
     }
 
     @Test
+    public void anIndexThatIsNotAWholeNumberGives400AndWritesNothing() throws Exception {
+        write("a", tree(clicks("s001")));
+        byte[] before = read(file("a"));
+        JsonObject b = body(load("a"), false);
+        JsonObject bare = step(null, "CLICK");
+        JsonObject l = new JsonObject();
+        l.addProperty("className", "JButton");
+        l.addProperty("index", "1a");
+        bare.getAsJsonObject("action").add("locator", l);
+        stepsOf(b).add(bare);
+        try {
+            save("a", b);
+            fail("400 expected");
+        } catch (SessionScenarioEdit.Invalid e) {
+            assertEquals("locator.index", e.fields.get(0).field);
+            assertEquals(Integer.valueOf(1), e.fields.get(0).index);
+        }
+        assertArrayEquals(before, read(file("a")));
+        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
+    }
+
+    @Test
+    public void aChangedIgnoreKeepsAnUnknownFieldOfIgnore() throws Exception {
+        JsonObject t = tree(clicks("s001"));
+        JsonObject ig = new JsonObject();
+        JsonArray paths = new JsonArray();
+        paths.add("x");
+        ig.add("paths", paths);
+        ig.addProperty("future", "k");
+        t.add("ignore", ig);
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        JsonObject sent = new JsonObject();
+        JsonArray p2 = new JsonArray();
+        p2.add("y");
+        sent.add("paths", p2);
+        sent.add("attributes", new JsonArray());
+        sent.add("valuePatterns", new JsonArray());
+        b.getAsJsonObject("scenario").add("ignore", sent);
+        assertTrue(save("a", b).saved);
+        JsonObject now = Json.parse(new String(read(file("a")), StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("ignore");
+        assertEquals("k", now.get("future").getAsString());
+        assertEquals("y", now.getAsJsonArray("paths").get(0).getAsString());
+        assertEquals(0, now.getAsJsonArray("attributes").size());
+    }
+
+    @Test
+    public void anIgnoreThatIsAListGives400AndWritesNothing() throws Exception {
+        write("a", tree(clicks("s001")));
+        byte[] before = read(file("a"));
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").add("ignore", new JsonArray());
+        try {
+            save("a", b);
+            fail("400 expected");
+        } catch (SessionScenarioEdit.Invalid e) {
+            assertEquals("ignore", e.fields.get(0).field);
+        }
+        assertArrayEquals(before, read(file("a")));
+        assertFalse(Files.exists(goldenOf("a")));
+    }
+
+    @Test
+    public void aLoadThatFailsAfterTheWriteStillGivesSaved() throws Exception {
+        write("a", tree(clicks("s001", "s002")));
+        JsonObject b = body(load("a"), false);
+        changeAction(stepsOf(b), 1, "f.other");
+        // Another process deletes the file directly after the write: the reload of the answer fails.
+        SessionUndo racing = new SessionUndo(root.resolve("home")) {
+            @Override
+            void move(Path from, Path to) throws IOException {
+                super.move(from, to);
+                if (from.getFileName().toString().endsWith(".new")) Files.delete(file("a"));
+            }
+        };
+        SessionScenarioEdit.Saved r = SessionScenarioEdit.save(session, S1, "a", b, racing, runs);
+        assertTrue(r.saved);
+        assertNull(r.edit);
+        assertEquals("saved the scenario", racing.info(S1, SessionUndo.scenarioSlot("a"), Arrays.asList(file("a"), goldenOf("a"))).text);
+    }
+
+    @Test
     public void theDryRunWritesNothingAndGivesTheRemovedGoldens() throws Exception {
         write("a", tree(clicks("s001", "s002", "s003")));
         golden("a", "s001", "one", "s002", "two", "s003", "three");
@@ -470,7 +552,7 @@ public class SessionScenarioEditTest {
         assertNull(r.edit);
         assertArrayEquals(scenario, read(file("a")));
         assertArrayEquals(golden, read(goldenOf("a")));
-        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a")));
+        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
     }
 
     @Test
@@ -485,7 +567,7 @@ public class SessionScenarioEditTest {
         assertEquals(Collections.<SessionScenarioEdit.NewId>emptyList(), r.ids);
         assertEquals(1000000000000L, Files.getLastModifiedTime(file("a")).toMillis());
         assertEquals(1000000000000L, Files.getLastModifiedTime(goldenOf("a")).toMillis());
-        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a")));
+        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
     }
 
     @Test
@@ -516,7 +598,7 @@ public class SessionScenarioEditTest {
         changeAction(stepsOf(b), 1, "f.other");
         assertEquals(Arrays.asList("s002"), save("a", b).goldenRemoved);
         assertFalse(Files.exists(goldenOf("a")));
-        undo.undo(S1, SessionUndo.scenarioSlot("a"));
+        undo.undo(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertTrue(Files.isRegularFile(goldenOf("a")));
     }
 
@@ -542,7 +624,7 @@ public class SessionScenarioEditTest {
         }
         assertArrayEquals(scenario, read(file("a")));
         assertArrayEquals(golden, read(goldenOf("a")));
-        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a")));
+        assertNull(undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a")));
     }
 
     @Test
@@ -568,11 +650,11 @@ public class SessionScenarioEditTest {
         byte[] written = read(file("a"));
         assertEquals('{', written[0]);
         assertFalse(new String(written, StandardCharsets.UTF_8).contains("\r"));
-        SessionUndo.Info info = undo.info(S1, SessionUndo.scenarioSlot("a"));
+        SessionUndo.Info info = undo.info(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertEquals("saved the scenario", info.text);
         assertEquals("edit", info.what);
         assertTrue(info.can);
-        undo.undo(S1, SessionUndo.scenarioSlot("a"));
+        undo.undo(S1, SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertArrayEquals(crlf, read(file("a")));
         assertArrayEquals(golden, read(goldenOf("a")));
     }
@@ -607,8 +689,8 @@ public class SessionScenarioEditTest {
         JsonObject b = body(e, false);
         stepsOf(b).get(0).getAsJsonObject().addProperty("name", "x");
         assertTrue(save(key, b).saved);
-        assertEquals("saved the scenario", undo.info(S1, SessionUndo.scenarioSlot(key)).text);
-        undo.undo(S1, SessionUndo.scenarioSlot(key));
+        assertEquals("saved the scenario", undo.info(S1, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(session, key)).text);
+        undo.undo(S1, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(session, key));
         assertArrayEquals(before, read(file(key)));
     }
 

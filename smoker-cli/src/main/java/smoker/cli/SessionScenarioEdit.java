@@ -185,7 +185,12 @@ final class SessionScenarioEdit {
         JsonObject next = old.deepCopy();
         for (String name : EDITABLE) {
             JsonElement e = edited.get(name);
-            if (e != null && !e.isJsonNull()) next.add(name, e.deepCopy());
+            if (e != null && name.equals("ignore") && e.isJsonObject() && old.get(name) != null && old.get(name).isJsonObject()) {
+                // The lists of the page go into the ignore object of the file: a field that the page does not know stays.
+                JsonObject merged = old.getAsJsonObject(name).deepCopy();
+                for (Map.Entry<String, JsonElement> list : e.getAsJsonObject().entrySet()) merged.add(list.getKey(), list.getValue().deepCopy());
+                next.add(name, merged);
+            } else if (e != null && !e.isJsonNull()) next.add(name, e.deepCopy());
             else if (name.equals("description")) next.remove(name);
         }
         JsonArray oldSteps = stepsOf(old);
@@ -248,9 +253,13 @@ final class SessionScenarioEdit {
             }
             throw e;
         }
-        // 10. the answer
+        // 10. the answer. The write is done: a reload that fails (the file changed again) gives the answer without the page data.
         out.saved = true;
-        out.edit = load(s, key, runs);
+        try {
+            out.edit = load(s, key, runs);
+        } catch (IOException | RuntimeException e) {
+            out.edit = null;
+        }
         return out;
     }
 

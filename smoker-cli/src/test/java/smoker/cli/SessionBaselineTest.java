@@ -89,13 +89,13 @@ public class SessionBaselineTest {
         lintFile(lint("okButton", "main.ok"));
         write();
         assertTrue(Files.isRegularFile(session.lintBaseline));
-        SessionUndo.Info i = undo.info("s1", SessionUndo.BASELINE);
+        SessionUndo.Info i = undo.info("s1", SessionUndo.BASELINE, SessionUndo.baselineFiles(session));
         assertEquals("baseline", i.what);
         assertEquals("wrote the baseline", i.text);
         assertTrue(i.can);
-        undo.undo("s1", SessionUndo.BASELINE);
+        undo.undo("s1", SessionUndo.BASELINE, SessionUndo.baselineFiles(session));
         assertFalse(Files.exists(session.lintBaseline));
-        assertNull(undo.info("s1", SessionUndo.BASELINE));
+        assertNull(undo.info("s1", SessionUndo.BASELINE, SessionUndo.baselineFiles(session)));
     }
 
     @Test
@@ -106,7 +106,7 @@ public class SessionBaselineTest {
         lintFile(lint("okButton", "main.ok"), lint("saveButton", "main.save"));
         write();
         assertFalse(Arrays.equals(first, Files.readAllBytes(session.lintBaseline)));
-        undo.undo("s1", SessionUndo.BASELINE);
+        undo.undo("s1", SessionUndo.BASELINE, SessionUndo.baselineFiles(session));
         assertArrayEquals(first, Files.readAllBytes(session.lintBaseline));
     }
 
@@ -119,7 +119,7 @@ public class SessionBaselineTest {
             assertEquals("names: no lint data. Record a scenario or run the session.", e.getMessage());
         }
         assertFalse(Files.exists(session.lintBaseline));
-        assertNull(undo.info("s1", SessionUndo.BASELINE));
+        assertNull(undo.info("s1", SessionUndo.BASELINE, SessionUndo.baselineFiles(session)));
     }
 
     @Test

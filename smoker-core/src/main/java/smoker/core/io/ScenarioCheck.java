@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -49,6 +50,9 @@ public final class ScenarioCheck {
 
     private static final List<String> ATTRIBUTES = Arrays.asList(
             "text", "title", "visible", "enabled", "selected", "rowCount", "itemCount", "selectedIndex");
+
+    /** The path of Gson for a field of the root: {@code $.ignore} at the end of the message. */
+    private static final Pattern TOP_FIELD = Pattern.compile("path \\$\\.([A-Za-z]+)$");
 
     private static volatile Set<String> keyNames;
 
@@ -111,7 +115,20 @@ public final class ScenarioCheck {
             }
             if (actionChanged) checkAction(s, id, index, out);
         }
+        if (out.isEmpty()) readable(next, out);
         return out;
+    }
+
+    /** The rules of {@link ScenarioFiles#readScenario}: a tree that the reader refuses is never written. */
+    private static void readable(JsonObject next, List<Problem> out) {
+        try {
+            ScenarioFiles.scenarioOf(next, "scenario");
+        } catch (RuntimeException e) {
+            String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().replaceFirst("^[a-z.]+\\.[A-Za-z]+Exception: ", "");
+            Matcher top = TOP_FIELD.matcher(m);
+            out.add(new Problem(null, null, top.find() ? top.group(1) : "scenario",
+                    m.startsWith("scenario: ") ? m.substring("scenario: ".length()) : "the file reader refuses the scenario: " + m));
+        }
     }
 
     private static void checkRoot(JsonObject next, List<Problem> out) {
@@ -285,6 +302,11 @@ public final class ScenarioCheck {
         }
         if (name != null && hasBreak(name)) {
             c.add("locator", "the name of the locator must be one line");
+            ok = false;
+        }
+        JsonElement index = l.get("index");
+        if (index != null && !index.isJsonNull() && (!isWhole(index) || index.getAsBigDecimal().signum() < 0)) {
+            c.add("locator.index", "index must be a whole number of 0 or more");
             ok = false;
         }
         return ok;

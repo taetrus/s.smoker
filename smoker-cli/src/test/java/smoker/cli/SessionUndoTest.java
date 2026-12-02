@@ -57,11 +57,11 @@ public class SessionUndoTest {
         Files.write(a, bytes("A0"));
         Files.write(b, bytes("B0"));
         change("scenario-greet", bytes("A1"), bytes("B1"));
-        SessionUndo.Info i = store.info("s1", "scenario-greet");
+        SessionUndo.Info i = store.info("s1", "scenario-greet", Arrays.asList(a, b));
         assertTrue(i.can);
         assertEquals("edit", i.what);
         assertEquals("saved", i.text);
-        store.undo("s1", "scenario-greet");
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
         assertArrayEquals(bytes("B0"), Files.readAllBytes(b));
     }
@@ -70,7 +70,7 @@ public class SessionUndoTest {
     public void undoDeletesAFileThatWasNotPresent() throws Exception {
         Files.write(a, bytes("A0"));
         change("scenario-greet", bytes("A1"), bytes("B1"));
-        store.undo("s1", "scenario-greet");
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
         assertFalse(Files.exists(b));
     }
@@ -82,7 +82,7 @@ public class SessionUndoTest {
         change("scenario-greet", bytes("A1"), bytes("B1"));
         Files.write(a, bytes("A2"));
         try {
-            store.undo("s1", "scenario-greet");
+            store.undo("s1", "scenario-greet", Arrays.asList(a, b));
             fail("Refused expected");
         } catch (SessionWrite.Refused e) {
             assertEquals("undo: greet.json changed after this change", e.getMessage());
@@ -96,7 +96,7 @@ public class SessionUndoTest {
         Files.write(a, bytes("A0"));
         change("scenario-greet", bytes("A1"), bytes("B1"));
         Files.write(b, bytes("B2"));
-        SessionUndo.Info i = store.info("s1", "scenario-greet");
+        SessionUndo.Info i = store.info("s1", "scenario-greet", Arrays.asList(a, b));
         assertFalse(i.can);
         assertEquals("undo: greet.golden.json changed after this change", i.reason);
     }
@@ -105,10 +105,10 @@ public class SessionUndoTest {
     public void anUndoEmptiesTheSlot() throws Exception {
         Files.write(a, bytes("A0"));
         change("scenario-greet", bytes("A1"), bytes("B1"));
-        store.undo("s1", "scenario-greet");
-        assertNull(store.info("s1", "scenario-greet"));
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
+        assertNull(store.info("s1", "scenario-greet", Arrays.asList(a, b)));
         try {
-            store.undo("s1", "scenario-greet");
+            store.undo("s1", "scenario-greet", Arrays.asList(a, b));
             fail("NotFound expected");
         } catch (SessionData.NotFound e) {
             assertEquals("undo: no change to take back", e.getMessage());
@@ -120,10 +120,10 @@ public class SessionUndoTest {
         Files.write(a, bytes("A0"));
         change("scenario-greet", bytes("A1"), bytes("B1"));
         change("scenario-greet", bytes("A2"), bytes("B2"));
-        store.undo("s1", "scenario-greet");
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(bytes("A1"), Files.readAllBytes(a));
         assertArrayEquals(bytes("B1"), Files.readAllBytes(b));
-        assertNull(store.info("s1", "scenario-greet"));
+        assertNull(store.info("s1", "scenario-greet", Arrays.asList(a, b)));
     }
 
     @Test
@@ -136,7 +136,7 @@ public class SessionUndoTest {
         p.rollback();
         assertArrayEquals(bytes("A1"), Files.readAllBytes(a));
         assertArrayEquals(bytes("B1"), Files.readAllBytes(b));
-        assertEquals("edit", store.info("s1", "scenario-greet").what);
+        assertEquals("edit", store.info("s1", "scenario-greet", Arrays.asList(a, b)).what);
         assertFalse(Files.exists(home.resolve("undo").resolve("s1").resolve("scenario-greet.new")));
     }
 
@@ -170,7 +170,7 @@ public class SessionUndoTest {
         byte[] first = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '{', '\r', '\n', '}', '\r', '\n'};
         Files.write(a, first);
         change("scenario-greet", bytes("{}\n"), bytes("{}\n"));
-        store.undo("s1", "scenario-greet");
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(first, Files.readAllBytes(a));
     }
 
@@ -180,8 +180,8 @@ public class SessionUndoTest {
         assertEquals("scenario-orders%20create%20%C3%BC", slot);
         Files.write(a, bytes("A0"));
         change(slot, bytes("A1"), bytes("B1"));
-        assertNotNull(store.info("s1", slot));
-        store.undo("s1", slot);
+        assertNotNull(store.info("s1", slot, Arrays.asList(a, b)));
+        store.undo("s1", slot, Arrays.asList(a, b));
         assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
     }
 
@@ -191,8 +191,38 @@ public class SessionUndoTest {
         SessionUndo.Pending p = store.begin("s1", SessionUndo.BASELINE, "baseline", "x", Arrays.asList(a));
         Files.write(a, bytes("A1"));
         p.commit();
-        assertNotNull(store.info("s1", SessionUndo.BASELINE));
-        assertNull(store.info("s2", SessionUndo.BASELINE));
+        assertNotNull(store.info("s1", SessionUndo.BASELINE, Arrays.asList(a, b)));
+        assertNull(store.info("s2", SessionUndo.BASELINE, Arrays.asList(a, b)));
+    }
+
+    @Test
+    public void aSlotWithAFileOutsideTheExpectedFilesIsEmpty() throws Exception {
+        Files.write(a, bytes("A0"));
+        change("scenario-greet", bytes("A1"), bytes("B1"));
+        Path elsewhere = a.getParent().resolveSibling("t").resolve("greet.json");
+        assertNull(store.info("s1", "scenario-greet", Arrays.asList(elsewhere, b)));
+        try {
+            store.undo("s1", "scenario-greet", Arrays.asList(elsewhere, b));
+            fail("NotFound expected");
+        } catch (SessionData.NotFound e) {
+            assertEquals("undo: no change to take back", e.getMessage());
+        }
+        assertArrayEquals(bytes("A1"), Files.readAllBytes(a));
+        // a path with "." parts is the same file
+        assertNotNull(store.info("s1", "scenario-greet", Arrays.asList(a.getParent().resolve(".").resolve("greet.json"), b)));
+    }
+
+    @Test
+    public void forgetDeletesTheStoreOfASessionOnly() throws Exception {
+        Files.write(a, bytes("A0"));
+        change("scenario-greet", bytes("A1"), bytes("B1"));
+        SessionUndo.Pending p = store.begin("s2", "scenario-greet", "edit", "saved", Arrays.asList(a, b));
+        p.commit();
+        store.forget("s1");
+        assertFalse(Files.exists(home.resolve("undo").resolve("s1")));
+        assertNotNull(store.info("s2", "scenario-greet", Arrays.asList(a, b)));
+        store.forget("..");
+        assertTrue(Files.isDirectory(home.resolve("undo")));
     }
 
     @Test
@@ -213,7 +243,7 @@ public class SessionUndoTest {
         change("scenario-greet", bytes("A1"), bytes("B1"));
         Path block = Files.createDirectory(b.resolveSibling(b.getFileName() + ".tmp"));
         try {
-            store.undo("s1", "scenario-greet");
+            store.undo("s1", "scenario-greet", Arrays.asList(a, b));
             fail("IOException expected");
         } catch (IOException expected) {
             // ok
@@ -221,9 +251,9 @@ public class SessionUndoTest {
         assertArrayEquals(bytes("A1"), Files.readAllBytes(a));
         assertArrayEquals(bytes("B1"), Files.readAllBytes(b));
         assertFalse(Files.exists(a.resolveSibling(a.getFileName() + ".tmp")));
-        assertTrue(store.info("s1", "scenario-greet").can);
+        assertTrue(store.info("s1", "scenario-greet", Arrays.asList(a, b)).can);
         Files.delete(block);
-        store.undo("s1", "scenario-greet");
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
         assertArrayEquals(bytes("B0"), Files.readAllBytes(b));
     }
@@ -249,9 +279,9 @@ public class SessionUndoTest {
             // ok
         }
         p.rollback();
-        assertTrue(store.info("s1", "scenario-greet").can);
-        assertEquals("edit", store.info("s1", "scenario-greet").what);
-        store.undo("s1", "scenario-greet");
+        assertTrue(store.info("s1", "scenario-greet", Arrays.asList(a, b)).can);
+        assertEquals("edit", store.info("s1", "scenario-greet", Arrays.asList(a, b)).what);
+        store.undo("s1", "scenario-greet", Arrays.asList(a, b));
         assertArrayEquals(bytes("A0"), Files.readAllBytes(a));
     }
 }

@@ -168,6 +168,7 @@ final class UiApi {
             if ("DELETE".equals(method)) {
                 synchronized (changes) {
                     if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+                    undo.forget(r.get(1));
                 }
                 return new Response(204, JSON, new byte[0], null);
             }
@@ -298,11 +299,11 @@ final class UiApi {
     }
 
     private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
-        return SessionData.scenario(s, key, undo.info(id, SessionUndo.scenarioSlot(key)));
+        return SessionData.scenario(s, key, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key)));
     }
 
     private SessionData.Names namesData(SessionFile s, String id) {
-        return SessionData.names(s, undo.info(id, SessionUndo.BASELINE));
+        return SessionData.names(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s)));
     }
 
     /** {@code POST .../names/baseline}: writes the lint baseline of the session (WP-12, R-61). */
@@ -321,7 +322,7 @@ final class UiApi {
         synchronized (changes) {
             SessionFile s = session(r.get(1));
             SessionWrite.noRun(s, runs, "undo");
-            undo.undo(r.get(1), SessionUndo.BASELINE);
+            undo.undo(r.get(1), SessionUndo.BASELINE, SessionUndo.baselineFiles(s));
             return json(200, namesData(s, r.get(1)));
         }
     }
@@ -334,7 +335,7 @@ final class UiApi {
             String key = r.get(3);
             if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
             SessionWrite.noRun(s, runs, "undo");
-            undo.undo(r.get(1), SessionUndo.scenarioSlot(key));
+            undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
             return json(200, scenarioData(s, r.get(1), key));
         }
     }
