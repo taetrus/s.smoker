@@ -110,6 +110,7 @@ final class SessionData {
         String error;
         List<String> warnings = new ArrayList<String>();
         boolean hasDetails;
+        SessionApprove.State approve;
         List<Step> steps = new ArrayList<Step>();
 
         static final class Step {
@@ -120,6 +121,7 @@ final class SessionData {
             long durationMs;
             int differences;
             int logHits;
+            boolean needsApprove;
         }
     }
 
@@ -137,6 +139,11 @@ final class SessionData {
         String threadDump;
         /** URL path of the file endpoint. Null when the file does not exist. */
         String screenshot;
+        SessionApprove.State approve;
+        /** The lines that the golden of the step will get (WP-12). Null for a step that has a golden. */
+        List<String> newState;
+        /** True for a step with a WAIT_FOR timeout; null otherwise. */
+        Boolean waitTimeout;
     }
 
     static final class SessionSummary {
@@ -336,6 +343,7 @@ final class SessionData {
         o.warnings = warnings(js);
         RunResult rr = singleName(js.dir) ? readRunResult(folder, js.dir) : null;
         o.hasDetails = rr != null;
+        o.approve = SessionApprove.state(s, runId, key, running);
         if (rr != null) {
             for (RunResult.StepResult sr : steps(rr)) {
                 RunScenario.Step st = new RunScenario.Step();
@@ -346,6 +354,7 @@ final class SessionData {
                 st.durationMs = sr.durationMs;
                 st.differences = differences(sr).size();
                 st.logHits = logHits(sr).size();
+                st.needsApprove = o.approve.steps != null && o.approve.steps.contains(sr.stepId);
                 o.steps.add(st);
             }
         }
@@ -372,6 +381,9 @@ final class SessionData {
             o.error = sr.error;
             o.threadDump = sr.threadDump;
             o.action = actionOf(s, key, sr.stepId);
+            o.approve = SessionApprove.stepState(s, runId, key, sr.stepId, running);
+            o.newState = SessionApprove.newState(s, runId, key, sr.stepId);
+            if (Approve.waitTimeout(sr)) o.waitTimeout = Boolean.TRUE;
             String file = bareName(sr.screenshot);
             if (singleName(file) && file.toLowerCase(Locale.ROOT).endsWith(".png") && Files.isRegularFile(folder.resolve(js.dir).resolve(file), LinkOption.NOFOLLOW_LINKS)) {
                 o.screenshot = urlPrefix + "/files/" + encode(js.dir) + "/" + encode(file);
@@ -642,7 +654,7 @@ final class SessionData {
             JobResult job = readJob(folders.get(i));
             if (job == null) continue;
             for (JobResult.Scenario js : job.scenarios) {
-                if (usable(js) && !stopped(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
+                if (usableResult(js) && !out.containsKey(js.key)) out.put(js.key, statusOf(js));
             }
         }
         return out;
@@ -924,6 +936,11 @@ final class SessionData {
 
     private static boolean usable(JobResult.Scenario js) {
         return js != null && js.key != null;
+    }
+
+    /** A result that counts for the last status and for an approve: a key, and no stop request (WP-12). */
+    static boolean usableResult(JobResult.Scenario js) {
+        return usable(js) && !stopped(js);
     }
 
     private static boolean stopped(JobResult.Scenario js) {

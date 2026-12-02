@@ -119,7 +119,7 @@ final class UiCommand {
             }
         }
         String token = UiGuard.newToken();
-        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS)), port, token);
+        UiServer server = new UiServer(new UiApi(list, cliJar, agent, new UiRuns(list, agent, UiRuns.PROCESS), new SessionUndo(home)), port, token);
         int bound;
         try {
             bound = server.start();

@@ -72,11 +72,8 @@ final class Approve {
             throw new Refused(e.getMessage(), res.warnings);
         }
         // A golden of the other compare mode has other nodes: every later run would fail.
-        String runCompare = r.compare != null ? r.compare : "all";
-        if (!runCompare.equals(sc.compare)) {
-            throw new Refused("approve: run used compare=" + runCompare + ", scenario has compare=" + sc.compare
-                    + "; golden would not match", res.warnings);
-        }
+        String compareText = compareRefusal(r, sc);
+        if (compareText != null) throw new Refused(compareText, res.warnings);
         if (only != null) {
             Set<String> inRun = new HashSet<String>();
             for (RunResult.StepResult sr : r.steps) inRun.add(sr.stepId);
@@ -109,6 +106,14 @@ final class Approve {
             if (k > 0) res.changed.put(id, k);
         }
         return res;
+    }
+
+    /** The text of the refusal for another compare mode, or null. */
+    static String compareRefusal(RunResult r, Scenario sc) {
+        String runCompare = r.compare != null ? r.compare : "all";
+        if (runCompare.equals(sc.compare)) return null;
+        return "approve: run used compare=" + runCompare + ", scenario has compare=" + sc.compare
+                + "; golden would not match";
     }
 
     /** The ids of the steps that need an approve (spec section 6.3), in scenario order. */

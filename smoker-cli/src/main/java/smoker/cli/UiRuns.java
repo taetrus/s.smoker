@@ -234,7 +234,8 @@ final class UiRuns implements SessionRuns.Running {
      * True when a run of the session is in progress: a folder of the runs folder holds a run lock (or is the folder of the live
      * child), or the live child of this server for this runs folder has no folder yet. Writes of a session need false (WP-12).
      */
-    boolean sessionRunning(Path runsFolder) {
+    @Override
+    public boolean sessionRunning(Path runsFolder) {
         for (Path f : SessionRuns.list(runsFolder)) {
             if (is(f)) return true;
         }

@@ -162,6 +162,14 @@ final class SessionRuns {
     /** Tells whether a run is in progress in a run folder. The server adds its own child process to the lock test (WP-11). */
     interface Running {
         boolean is(Path runFolder);
+
+        /** True when {@link #is} is true for one run folder of the runs folder. {@link UiRuns} adds its child process (WP-12). */
+        default boolean sessionRunning(Path runsFolder) {
+            for (Path f : list(runsFolder)) {
+                if (is(f)) return true;
+            }
+            return false;
+        }
     }
 
     /** The test of the lock: {@link #isRunning}. */

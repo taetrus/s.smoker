@@ -515,6 +515,28 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
   The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Tested on Windows with `p2.product` (scripted clicks, headless Chrome): `docs/wp-11-windows-report.md`. Not tested: Ctrl+C on `ui` during a run in a terminal on macOS and Linux.
 
+#### Approve from the UI
+
+The server writes the golden file of a scenario from the state of a run (WP-12, R-59).
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/approve` with the body `{}` or `{"steps":["s003"]}` | 200 `{"approved": [...], "changed": [{"step": "s003", "components": 2}], "warnings": [...]}`; 409 `{"error": "..."}`; 404 for an unknown session, run or scenario; 400 for a wrong `steps` |
+
+- The path needs the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`. `GET` on the path gives 405.
+- The body `{}` approves each step that needs an approve. A step needs one when the run has a snapshot for it, the step has no `WAIT_FOR` timeout, and the golden file has no golden for it or a golden that differs from the snapshot.
+  So `{}` writes fewer steps than `approve` without `--steps` in the terminal. A step in `steps` that needs none gives 409 `approve: step <id> needs no approve`.
+- The server gives 409 and writes nothing in this order: `approve: a run of this session is in progress`; `approve: this run has no result for the scenario`;
+  `approve: a newer run of this scenario exists (<run id>)`; `approve: the scenario changed after this run. Run the session again.` (the scenario file is newer than the start of the run);
+  the `compare` text of the terminal; the text of a damaged scenario or golden file. A run that a stop request ended does not count.
+- A run of a shared JVM does not give 409. The answer has the warning `the run used a shared JVM; the golden holds the state after other scenarios`.
+- The write is atomic and holds the lock of the server for changes. A start from the UI waits for it. Before the write, the server copies the golden file to the undo store of the home folder (`<home>/undo/<session id>/scenario-<key>/`). The text of the change is `approved <id>` or `approved <n> steps`.
+- `GET .../runs/{runId}/scenarios/{key}` has `approve` (`state` `open`, `done`, `none` or `refused`, with `steps`, `sharedJvm` or `reason`), and each step has `needsApprove`.
+  `GET .../steps/{stepId}` has `approve`, `waitTimeout` and `newState`: the lines that the new golden of a step without a golden will get (`first golden: <n> components in <m> windows`, or the differences to the snapshot of the step before).
+  `done` means that no step needs an approve now, and one or more steps of the run had a difference, `NO_GOLDEN`, or a log hit with a golden file that is newer than the start of the run. An approve in the terminal gives the same state.
+- The run folder does not change. The statuses and the report of the run stay as they were.
+- Tested (macOS, `SessionApproveTest`, `SessionDataRunsTest`, `UiApiTest`, default locale and `tr_TR`): the five refusals, the states, `newState`, the undo of an approve, a failed write. Not tested: a browser, Windows, a run with a real application through this path.
+
 #### Live state of a run
 
 `GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.

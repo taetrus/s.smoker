@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import smoker.core.io.Json;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The API of the web UI (WP-10, R-52, R-53): a method, the raw path and a body give a response. This class has no
@@ -69,12 +71,14 @@ final class UiApi {
     private final Path cliJar;
     private final Path agentJar;
     private final UiRuns runs;
+    private final SessionUndo undo;
 
-    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs) {
+    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo) {
         this.list = list;
         this.cliJar = cliJar;
         this.agentJar = agentJar;
         this.runs = runs;
+        this.undo = undo;
     }
 
     /**
@@ -183,7 +187,8 @@ final class UiApi {
             runs.stop(runsFolder, runId);
             return json(202, new JsonObject());
         }
-        if (!get || route.equals("runStop")) return notAllowed(method);
+        if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
+        if (!get || route.equals("runStop") || route.equals("approve")) return notAllowed(method);
         SessionFile s = session(r.get(1));
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
         if (route.equals("scenario")) return json(200, SessionData.scenario(s, r.get(3)));
@@ -227,8 +232,48 @@ final class UiApi {
             if (n == 6 && r.get(4).equals("scenarios")) return "runScenario";
             if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
             if (n == 7 && r.get(4).equals("files")) return "file";
+            if (n == 7 && r.get(4).equals("scenarios") && r.get(6).equals("approve")) return "approve";
         }
         return null;
+    }
+
+    /** {@code POST .../runs/{runId}/scenarios/{key}/approve}, body {@code {}} or {@code {"steps":["s003"]}} (WP-12, R-59). */
+    private Response approve(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        List<String> steps = null;
+        if (o.has("steps")) {
+            JsonElement e = o.get("steps");
+            if (!e.isJsonArray()) throw new IllegalArgumentException("approve: steps must be a list of step ids");
+            steps = new ArrayList<String>();
+            for (JsonElement x : e.getAsJsonArray()) {
+                if (!x.isJsonPrimitive() || !x.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("approve: steps must be a list of step ids");
+                }
+                steps.add(x.getAsString());
+            }
+        }
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            Approve.Result res = SessionApprove.approve(s, r.get(1), r.get(3), r.get(5), steps, undo, runs);
+            JsonObject out = new JsonObject();
+            out.add("approved", strings(res.approved));
+            JsonArray changed = new JsonArray();
+            for (Map.Entry<String, Integer> c : res.changed.entrySet()) {
+                JsonObject one = new JsonObject();
+                one.addProperty("step", c.getKey());
+                one.addProperty("components", c.getValue());
+                changed.add(one);
+            }
+            out.add("changed", changed);
+            out.add("warnings", strings(res.warnings));
+            return json(200, out);
+        }
+    }
+
+    private static JsonArray strings(List<String> list) {
+        JsonArray a = new JsonArray();
+        for (String x : list) a.add(x);
+        return a;
     }
 
     /** The live state of a run for an event stream. */

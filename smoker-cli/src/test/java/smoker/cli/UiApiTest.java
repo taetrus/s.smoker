@@ -86,7 +86,7 @@ public class UiApiTest {
         Json.write(folder.resolve("runs").resolve("r 1").resolve(JobResult.FILE), job);
         list = new SessionList(home);
         list.add(folder, "S1");
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE), new SessionUndo(home));
     }
 
     private static String esc(String s) {
@@ -735,7 +735,7 @@ public class UiApiTest {
 
     private UiRunsTest.FakeStarter withRuns(Path agent) throws Exception {
         UiRunsTest.FakeStarter starter = new UiRunsTest.FakeStarter();
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter), new SessionUndo(home));
         return starter;
     }
 
@@ -909,5 +909,56 @@ public class UiApiTest {
         } finally {
             for (UiRunsTest.FakeProcess p : starter.processes) p.end();
         }
+    }
+
+    // ---- approve (WP-12, R-59) ----
+
+    private static final String APPROVE = "/sessions/s1/runs/r%201/scenarios/a/approve";
+
+    /** The result of the run "r 1" for the key a gets a snapshot and the status NO_GOLDEN. */
+    private void withSnapshot() throws Exception {
+        Path d = folder.resolve("runs").resolve("r 1").resolve("d-" + Integer.toHexString("a".hashCode()));
+        RunResult rr = Json.read(d.resolve("run-result.json"), RunResult.class);
+        rr.compare = "all";
+        rr.steps.get(0).status = RunResult.Status.NO_GOLDEN;
+        rr.steps.get(0).actual = new smoker.core.model.Snapshot();
+        Json.write(d.resolve("run-result.json"), rr);
+    }
+
+    @Test
+    public void postApproveGives200WithTheResult() throws Exception {
+        withSnapshot();
+        JsonObject o = tree(ok(api.handle("POST", BASE + APPROVE, bytes("{}")))).getAsJsonObject();
+        assertEquals("s001", o.getAsJsonArray("approved").get(0).getAsString());
+        assertEquals(0, o.getAsJsonArray("changed").size());
+        assertEquals(0, o.getAsJsonArray("warnings").size());
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+        JsonObject again = tree(ok(api.handle("POST", BASE + APPROVE, bytes("{\"steps\":[]}")))).getAsJsonObject();
+        assertEquals(0, again.getAsJsonArray("approved").size());
+        UiApi.Response bad = api.handle("POST", BASE + APPROVE, bytes("{\"steps\":[\"s001\"]}"));
+        assertEquals(409, bad.status);
+        assertEquals("approve: step s001 needs no approve", errorOf(bad));
+        assertEquals(400, api.handle("POST", BASE + APPROVE, bytes("{\"steps\":\"s001\"}")).status);
+        assertEquals(404, api.handle("POST", BASE + "/sessions/s1/runs/r%201/scenarios/zz/approve", bytes("{}")).status);
+    }
+
+    @Test
+    public void postApproveDuringARunGives409() throws Exception {
+        withSnapshot();
+        Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            UiApi.Response r = api.handle("POST", BASE + APPROVE, bytes("{}"));
+            assertEquals(409, r.status);
+            assertEquals("approve: a run of this session is in progress", errorOf(r));
+        } finally {
+            lock.close();
+        }
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    @Test
+    public void getIsNotAllowedOnApprove() {
+        assertEquals(405, get(APPROVE).status);
     }
 }
