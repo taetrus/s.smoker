@@ -1101,8 +1101,9 @@ public class UiApiTest {
         assertTrue(o.get("error").getAsString().startsWith("scenario: "));
         JsonObject f = o.getAsJsonArray("fields").get(0).getAsJsonObject();
         assertEquals("value", f.get("field").getAsString());
-        assertEquals("s002", f.get("step").getAsString());
-        assertFalse(f.has("index"));
+        // The new step has no id in the request: the problem gives its place.
+        assertFalse(f.has("step"));
+        assertEquals(steps.size() - 1, f.get("index").getAsInt());
         assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"))));
         // a good body saves
         action.addProperty("value", "hello");

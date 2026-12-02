@@ -442,7 +442,9 @@ public class SessionScenarioEditTest {
         } catch (SessionScenarioEdit.Invalid e) {
             assertEquals(1, e.fields.size());
             assertEquals("value", e.fields.get(0).field);
-            assertEquals("s004", e.fields.get(0).step);
+            // The page sent the step without an id, so the problem names its place, not the id that the save gave it.
+            assertNull(e.fields.get(0).step);
+            assertEquals(Integer.valueOf(3), e.fields.get(0).index);
             assertTrue(e.getMessage(), e.getMessage().startsWith("scenario: "));
             assertTrue(e.getMessage(), e.getMessage().contains(e.fields.get(0).message));
         }

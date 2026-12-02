@@ -197,7 +197,18 @@ final class SessionScenarioEdit {
 
         // 5. the check; 6. the golden rule
         List<ScenarioCheck.Problem> problems = ScenarioCheck.check(old, next);
-        if (!problems.isEmpty()) throw new Invalid(problems);
+        if (!problems.isEmpty()) {
+            // The page knows a new step by its place: it sent the step without an id.
+            for (ScenarioCheck.Problem p : problems) {
+                for (NewId n : out.ids) {
+                    if (n.id.equals(p.step)) {
+                        p.step = null;
+                        p.index = n.index;
+                    }
+                }
+            }
+            throw new Invalid(problems);
+        }
         Set<String> keep = keeps(oldSteps, steps, golden.keySet());
         LinkedHashMap<String, Snapshot> nextGolden = new LinkedHashMap<String, Snapshot>();
         Set<String> nextIds = new HashSet<String>();
