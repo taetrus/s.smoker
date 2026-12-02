@@ -147,6 +147,11 @@ after every change to `smoker-agent` or `smoker-core`.
 - Known limits (README "Editor requests" and "Scenario editor"): the root time limits are checked on each save (a limit of 0 or a limit as text blocks a save until it changes);
   a damaged golden gives `no golden` on each step of the page `Scenario`; the page does not say the limits of the component list (`compare` `named`, the first `maxRows` rows, a window that was not open);
   a step page of a run reads `run-result.json` about 4 times (the load time is a part of the Windows check, W-14); `SELECT` with `value` and `path` uses `path` for a `JTree` and `value` else (from the code, not tested).
+- Open after the final review (accepted, not corrected): a `SELECT` step with only `path` on a combo box, a list or a tab pane passes the check of the editor;
+  from the code, the replay then fails, on a combo box or a list with a `NullPointerException` (not tested). After an approve, a step with a log hit shows
+  `An approve does not repair this step: the log has a hit.` and not `Approved…`. Smaller open points of the pages: an old run page shows the refusal text also for a passed step;
+  `Saved.` stays after an undo and a reload; a pick of another component keeps the hidden `className` and `windowTitle` of the locator; no HTTP test takes back an editor save;
+  the undo line of a damaged `change.json` cannot be dismissed; the password hint uses the type name `JPasswordField`.
 - Not tested: Windows (the CI and `docs/wp-12-windows-check.md`), Linux, a browser other than Chromium, a run that starts from the command line during a write of the server, the time of last change on NTFS after a Git checkout (spec section 17).
 
 ## State on 2026-12-01 (WP-11)
