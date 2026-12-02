@@ -529,6 +529,7 @@ The server writes the golden file of a scenario from the state of a run (WP-12, 
 - The path needs the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`. `GET` on the path gives 405.
 - The body `{}` approves each step that needs an approve. A step needs one when the run has a snapshot for it, the step has no `WAIT_FOR` timeout, and the golden file has no golden for it or a golden that differs from the snapshot.
   So `{}` writes fewer steps than `approve` without `--steps` in the terminal. A step in `steps` that needs none gives 409 `approve: step <id> needs no approve`.
+  A step in `steps` that the run result does not have gives 404 `approve: no step <id>`. Both write nothing.
 - The server gives 409 and writes nothing in this order: `approve: a run of this session is in progress`; `approve: this run has no result for the scenario`;
   `approve: a newer run of this scenario exists (<run id>)`; `approve: the scenario changed after this run. Run the session again.` (the scenario file is newer than the start of the run);
   the `compare` text of the terminal; the text of a damaged scenario or golden file. A run that a stop request ended does not count.
@@ -556,6 +557,8 @@ The server writes the lint baseline of a session and takes back its last change 
 - `GET .../names` has `canWrite` (false when the session has no lint file and no run result) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
 - `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
+- A slot belongs to the files of its address: the scenario file of the key and its golden file, or the baseline file of `session.json`. A slot that names another file is empty: no `undo`, and an undo gives 404.
+  So a slot of an old session folder does not apply to a new folder with the same session id. `DELETE /api/v1/sessions/{id}` deletes `<home>/undo/<id>/`. A new list entry deletes an old store of its id.
 - Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error.
   Tested (macOS, `SelfTestIT`, demo application): the baseline of the server has the same bytes as the file of `lint --session --write-baseline`, and its undo deletes the file; the undo of an approve puts back the bytes of the golden file. Not tested: Windows.
 
@@ -571,6 +574,7 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
 
 - `version` is the SHA-256 of the bytes of the file. A file with CRLF line ends or a byte order mark is correct. `scenario` is the JSON of the file with each field, also a field that the tool does not know.
 - `canSave` is false while a run of the session is in progress, or when the golden file is damaged. `reason` then has the text, and a save gets 409 with the same text.
+  The time limits of the root are checked on each save. A file with a limit of 0, or a limit as text, cannot be saved until the limit changes.
 - `components`: the source is the golden of the nearest step before `before`. Without one, it is the snapshot of that step in the newest run with a result for the scenario (a stopped run does not count).
   Without one, it is the same two sources for the step itself and the steps after it, with `position` `after`. `before` without a value means: after the last step.
   A component has `name`, `type`, `window`, `text`, and when the snapshot has them `items`, `cells`, `rowCount`, `itemCount` and `values` (the `WAIT_FOR` attributes of the node as texts).
@@ -578,12 +582,16 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
   `unnamed` counts the component nodes that do not show. A window entry is the key of the window title, the form of `windowTitle`. A password field has the text of the snapshot (`***`).
 - The body `scenario` can have only `description`, `startupTimeoutMs`, `quietMs`, `stepTimeoutMs`, `ignore` and `steps`. Another field gives 400 `scenario: the field <name> cannot change here`.
   An absent `description` removes the field. Each other field of the file stays.
+  `ignore`: the server puts the lists of the body into the `ignore` object of the file. A field of `ignore` that the body does not have stays.
 - A step without `id` gets the next free id `s<number>` (one more than the highest number of the ids of the form `s` and three or more digits). `ids` gives the position and the id of each new step.
 - The server checks the new tree (`ScenarioCheck`). It checks the table of actions only for a step that is new or whose action changed. A problem gives 400 with `fields`.
+  `locator.index` must be a whole number of 0 or more (field `locator.index`). Then the tree must pass the rules of the file reader of `run` (`ScenarioFiles.scenarioOf`, the same code as `readScenario`).
+  A tree that the reader refuses gives 400 and writes nothing. The field is the field of the root that the reader names (for example `ignore` for `"ignore": []`), else `scenario`.
   A problem of a step that the request sent without `id` has `index` (its place in `steps`) and no `step`, so the page can show it at its row.
 - `dryRun` true writes nothing and gives `goldenRemoved`: the steps that lose their golden by the golden rule (section "Scenario file"). A save without a change of the tree writes nothing and gives `saved` false.
 - A save holds the lock of the server for changes. It copies the scenario file and the golden file to the undo store (text `saved the scenario`). It writes the golden file first, then the scenario file, each one atomic. A failed write puts back the two files.
   The scenario file gets the layout of the tool (LF line ends, no byte order mark). An undo puts back the bytes before the save. When no golden stays, the save deletes the golden file.
+  When the server cannot read the file again after the write (for example, another program deleted it), the answer is still 200 with `saved` true, without `edit`.
 - Tested (macOS, `SessionScenarioEditTest`, `UiApiTest`, `UiServerTest`, default locale and `tr_TR`): the golden rule for each row of the table, the ids, the refusals, a CRLF file with a byte order mark, a damaged golden file, a key with a blank and `ü`, a failed write of the scenario file, the components.
   Tested (macOS, `SelfTestIT`, demo `greet.json`): a dry run with a changed value of `s001` gives `goldenRemoved` `["s001"]` and changes no byte; the save removes the golden of `s001`, and the next run gives NO_GOLDEN for it;
   an old `version` gives 409; `matches` `(` gives 400 with the field `matches`; `components?before=s004` gives the golden of `s003` with `demo.greet`; a new `CLICK` on it gets the id `s006`, the next run gives NO_GOLDEN for it, and after the approve PASS. Not tested: Windows.
@@ -624,8 +632,8 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 - A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
 - A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
 - A refusal shows the text of the server instead of the button. An error of the request shows below the question, and the question stays.
-- The 409 `approve: step <id> needs no approve` loads the page again and shows `Approved.`
-- A step that needs no approve but has a log hit shows `An approve does not repair this step: the log has a hit.` A step with a `WAIT_FOR` timeout shows `An approve does not repair this step: the wait condition did not become true.` A step that needs an approve and has a log hit shows the button and `The log hit stays after an approve.` These notes are tested with unit tests only.
+- The 409 `approve: step <id> needs no approve` closes the question and loads the page again. Nothing was written, so the page shows no `Approved` text of its own: the state of the server after the load decides what shows.
+- A step that needs no approve but has a log hit (state `none` or `done`) shows `An approve does not repair this step: the log has a hit.`, not `Approved.` A step with a `WAIT_FOR` timeout shows `An approve does not repair this step: the wait condition did not become true.` A step that needs an approve and has a log hit shows the button and `The log hit stays after an approve.` These notes are tested with unit tests only.
 - Two clicks on `Approve` while the request is open send one request (unit test).
 - Tested: Vitest (`Ask`, `ApproveControl`, `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
   Not tested: Windows, a browser other than Chromium, a screen reader, a step with a log hit or a `WAIT_FOR` timeout in a browser, keyboard use in a browser.
@@ -639,6 +647,7 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 3. Click `Edit` on a step, or `Add step here`. One form shows in place. Only one form is open at a time. The focus goes to the field `Name`. When the form closes, the focus goes back to the button.
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
 5. Click `Apply` in the form. Click `Save` on the page. `Save` is not available until something changed.
+   When the page loaded with `canSave` false, it shows the reason, and `Save` stays available: a run can end while the page is open. The dry run then gets the 409 of the server, the page shows its text, and the changes stay.
 6. When the save removes a golden, a question names the steps. Click `Save` to confirm. After the save, the page `Scenario` says `Saved. Run the session and approve the changed steps.`
 
 - Component field: a text field with a list below it. The list comes from `GET .../components?before=<step id>`, when the form opens. Typing filters the list by name, type and text. You can type a name that is not in the list.
@@ -647,13 +656,19 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 - For a table, a list or a tree that you select, the form shows its rows from the snapshot. For a table it shows the row numbers and the column numbers. For a tree it says that the path starts with the root label.
 - `WAIT_FOR`: the form shows the present value of the attribute from the snapshot and a button `Use this regex`. The regex matches this value exactly.
 - `CLICK`: `count` and `button` are in the file only for a double click (`count` 2) and the right button (`button` 3). `KEY`: four check boxes (Ctrl, Shift, Alt, Meta) write the mask in `modifiers`. `CLOSE_WINDOW`: the field `Window` writes `locator.windowTitle`.
-- A step with a locator without `name` shows `windowTitle`, `className`, `text` and `index` as text fields.
+- A step with a locator without `name` shows `windowTitle`, `className`, `text` and `index` as text fields. A problem of `index` shows at the field `Index`.
+- Ignore rules: one entry on each line. The save sends the three lists only when you changed one of them. A changed list is written trimmed: one entry for each line that is not empty.
+- A change of the page closes the question about the goldens. Click `Save` again to get a new question.
 - A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
 - A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
   A step with an action type that the form does not know has no `Edit` button. A move and a save keep each field of that step.
 - Limits of the component list: it shows only the components of one snapshot (a golden or a run) that have a name. A component that no snapshot holds, or that has no name, is not in the list: type its name.
   A new step cannot use the locator fields without a name (`windowTitle`, `className`, `text`, `index`) from the list. The agent takes no snapshot at the application start, so the list for the first step shows the state after it (`position` `after`).
+  The list shows what the snapshot holds, and the page does not say these limits (from the code of the agent): with `compare` `named`, only windows and components with a name are in a snapshot.
+  A table, a list or a tree has only its first `maxRows` rows (default 20). A window that was not open at that step is not in the list: type the name.
   The editor cannot open the reset scenario of a suite when its file is not in a folder of `scenarios` (from the design; not tested). A scenario file of 1 MB or more cannot be saved: the body limit gives 413 (not tested).
+- `SELECT` with `value` and `path`: from the code of the agent (not tested), the replay uses `path` for a `JTree` and `value` for each other component. The form and the check accept both fields.
+- A damaged golden file gives the mark `no golden` on each step of the page `Scenario`. The editor page shows the text of the file reader.
 - Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
 - A problem of the check shows at its field in the form of the step. The first field with a problem gets the focus.
@@ -734,7 +749,7 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>` | Overview: last run, scenarios, names, the button `Run` and the command to copy (`or in a terminal:`). `Run` posts to `/api/v1/sessions/<id>/runs` and opens the page of the new run; a second click while the request is open sends nothing, and a refused start (409) shows the text of the server below the button. While a run is in progress the button does not show: the page says `A run is in progress.` (or `A run of <name> is in progress.`) with the link `Open run`. Without an agent jar it says `The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.`. A damaged session has no button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error. When the scenario list then gives no file, Scenarios and Names show `Not known: the session files are damaged.` |
 | `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps. When a damaged suite gives no scenario, the page shows an alert with the error |
 | `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
-| `/sessions/<id>/scenarios/<key>/edit` | the page `Edit` (WP-12, R-60): the step list with `Up`, `Down`, `Remove`, `Restore`, a save that sends a dry run first, and a question when a save removes goldens. The step form is a placeholder (name and group) until the next task. Tested: Vitest only. Not tested: a browser. The full description comes with the documentation of WP-12 |
+| `/sessions/<id>/scenarios/<key>/edit` | the page `Edit` (WP-12, R-60): the description, the time limits, the ignore rules, the step list with `Up`, `Down`, `Remove`, `Restore`, the form of a step with the component list, and a save that sends a dry run first. See the section "Scenario editor" |
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR). Home and the Overview show the same words; these pages do not open a stream |

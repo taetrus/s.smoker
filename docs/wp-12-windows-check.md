@@ -17,7 +17,7 @@ Nobody ran this procedure before. The commands are not tested on Windows.
 | W-3 | The editor shows the steps of `walk`. A changed step gets the mark `changed`. | step 6 |
 | W-4 | The component list of a new step shows components of `p2.product` from a golden. A step with a component from the list gets the mark `new`. | step 7 |
 | W-5 | `Save` asks about the goldens that go, writes `walk.json` with a new id, keeps each other field, and the page `Scenario` shows `Saved.` and the undo line. | step 8 |
-| W-6 | The next run runs the new step. The changed steps give `No golden` (or `Failed`), not `Passed`. | step 9 |
+| W-6 | The next run runs the new step. The steps that the question of step 8 named give `No golden` (or `Failed`). A step with only a new name keeps its golden. | step 9 |
 | W-7 | `Approve <n> steps` on the scenario page of the run writes the golden. The page says `Approved <n> steps.` | step 10 |
 | W-8 | The next run gives PASS for `walk`. | step 11 |
 | W-9 | `Write baseline` writes `lint-baseline.json`. It has the same bytes as the file of `lint --session --write-baseline`. | step 12 |
@@ -25,6 +25,7 @@ Nobody ran this procedure before. The commands are not tested on Windows.
 | W-11 | `Undo` on the page `Scenario` takes the last approve back: `walk.golden.json` has the bytes from before the approve. | step 14 |
 | W-12 | After a Git checkout of `walk.json`, the approve of the run before it is refused with `approve: the scenario changed after this run. Run the session again.` | step 15 |
 | W-13 | At the end, no application JVM stays. | step 16 |
+| W-14 | The page of a step of a run shows in an acceptable time. You write the time. | step 10 |
 
 ## Windows and variables
 
@@ -114,9 +115,11 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
       Get-Content $Session\scenarios\walk.json
       Compare-Object (Get-Content C:\smoke\wp12\backup\scenarios\walk.json) (Get-Content $Session\scenarios\walk.json)
       ```
-      Expected: the new step has a new id (one more than the highest id) and your component. The differences are only the three changes. Each other field stays.
+      Expected: the new step has a new id (one more than the highest id) and your component. The save writes the file in the layout of the tool, so lines can differ in their line breaks and indents too.
+      Apart from the layout, the differences are only the three changes. Each other field stays.
 9. In the browser, click `Overview`, then `Run`. Wait for the result (W-6).
-   Expected: `walk` is `No golden` or `Failed`. The new step ran: its status is `No golden`, not `Error`. The changed steps are not `Passed`. Write the status of each step.
+   Expected: `walk` is `No golden` or `Failed`. The new step ran: its status is `No golden`, not `Error`.
+   The steps that the question of step 8 named are `No golden` (or `Failed`). The step with only a new name keeps its golden: it can be `Passed`. Write the status of each step.
 10. Approve in the UI (W-7):
     1. In window B, keep the hash of the golden file before the approve:
        ```powershell
@@ -126,6 +129,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
     2. In the browser, click the scenario `walk` of the run. Expected: the button `Approve <n> steps`, and the mark `needs approve` on these step rows.
     3. Click the button. Expected: the question lists the step ids. Click `Approve`. Expected: `Approved <n> steps.`
     4. Click a step that you approved. Expected: `Approved. Run the session again to see the new status.` and no button.
+       Write how long the page takes to show, in seconds (about). The page reads `run-result.json` about 4 times (W-14).
 11. Click `Overview`, then `Run`. Wait for the result (W-8). Expected: `walk` is `Passed`.
 12. Write the baseline (W-9):
     1. Click `Names`, then `Write baseline`. Expected: the question `Write the baseline? It gets <n> results.` (no baseline file),
@@ -163,7 +167,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
        git init -q
        git config core.autocrlf false
        git add scenarios/walk.json
-       git commit -q -m "walk before the checkout"
+       git -c user.name=check -c user.email=check@example.invalid commit -q -m "walk before the checkout"
        Add-Content scenarios\walk.json ' '
        git checkout -- scenarios/walk.json
        git status --short
@@ -192,7 +196,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
 17. Write `docs/wp-12-windows-report.md`. Use the structure of `docs/wp-11-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version.
-    - A table with the checks W-1 to W-13. Give the expected result, the actual result, and "Pass" or "Fail".
+    - A table with the checks W-1 to W-14. Give the expected result, the actual result, and "Pass" or "Fail".
     - For each failed check: the first lines of the output, and the path `C:\smoke\wp12`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.

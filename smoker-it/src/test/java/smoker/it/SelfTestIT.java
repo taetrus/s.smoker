@@ -1289,7 +1289,6 @@ public class SelfTestIT {
             JsonObject approve5 = tree(get(port[0], token[0], scenario5)).getAsJsonObject("approve");
             assertEquals(approve5.toString(), "open", approve5.get("state").getAsString());
             assertTrue(approve5.toString(), approve5.getAsJsonArray("steps").toString().contains("\"s006\""));
-            byte[] beforeLast = Files.readAllBytes(golden);
             String[] approved5 = send(port[0], token[0], "POST", scenario5 + "/approve", "{\"steps\":[\"s006\"]}");
             assertEquals(approved5[1], "200", approved5[0]);
             assertEquals(approved5[1], "[\"s006\"]", tree(approved5[1]).getAsJsonArray("approved").toString());
@@ -1297,7 +1296,7 @@ public class SelfTestIT {
             JsonObject rest = tree(get(port[0], token[0], scenario5)).getAsJsonObject("approve");
             assertEquals(rest.toString(), "open", rest.get("state").getAsString());
             assertEquals(rest.toString(), "[\"s004\",\"s005\"]", rest.getAsJsonArray("steps").toString());
-            beforeLast = Files.readAllBytes(golden);
+            byte[] beforeLast = Files.readAllBytes(golden);
             String[] approvedRest = send(port[0], token[0], "POST", scenario5 + "/approve",
                     "{\"steps\":" + rest.getAsJsonArray("steps") + "}");
             assertEquals(approvedRest[1], "200", approvedRest[0]);

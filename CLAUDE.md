@@ -139,6 +139,14 @@ after every change to `smoker-agent` or `smoker-core`.
   Open P2: the folds (`Time limits and ignore rules`, `More`, `Settings and file`) show the native triangle (`plain-fold`, as in WP-10 and WP-11).
   Open P3: the save question says `The goldens of s001` for one step. The `WAIT_FOR` form shows the present value and the proposed regex side by side without a label (`Kerem Kerem`). The refused text shows the server prefix `approve:`. The description is a one-line field and cuts a long text.
   Not done: keyboard use beyond the unit tests and the Task 11 check, a screen reader, a touch test, the 409 state `Load again` in a browser.
+- Final review fix wave (2026-12-02): an undo slot is bound to the files of its address, and `DELETE` of a session or a new list entry deletes its store;
+  a save checks the rules of the file reader before it writes (400, no write) and `locator.index`; a failed reload after a write still gives `saved`; `ignore` is merged into the object of the file and sent only when changed;
+  an approve of a step that is not in the run gives 404; `Save` stays available with `canSave` false; the 409 `needs no approve` shows no `Approved`; a log-hit step with the state `done` shows the log note.
+  The README and `docs/wp-12-windows-check.md` (W-6, the layout of the file, the Git author, W-14) are corrected.
+  Tests after the wave (macOS, Maven on JDK 27, 2026-12-02): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 160, `smoker-agent` 463 (7 skipped), `smoker-cli` 724 (3 skipped), `smoker-ui` 468 (Vitest, 36 files), IT 24.
+- Known limits (README "Editor requests" and "Scenario editor"): the root time limits are checked on each save (a limit of 0 or a limit as text blocks a save until it changes);
+  a damaged golden gives `no golden` on each step of the page `Scenario`; the page does not say the limits of the component list (`compare` `named`, the first `maxRows` rows, a window that was not open);
+  a step page of a run reads `run-result.json` about 4 times (the load time is a part of the Windows check, W-14); `SELECT` with `value` and `path` uses `path` for a `JTree` and `value` else (from the code, not tested).
 - Not tested: Windows (the CI and `docs/wp-12-windows-check.md`), Linux, a browser other than Chromium, a run that starts from the command line during a write of the server, the time of last change on NTFS after a Git checkout (spec section 17).
 
 ## State on 2026-12-01 (WP-11)
