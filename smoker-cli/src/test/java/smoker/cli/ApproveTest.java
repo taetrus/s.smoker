@@ -215,4 +215,24 @@ public class ApproveTest {
             assertEquals("approve: no run-result.json in " + dir, e.getMessage());
         }
     }
+
+    @Test
+    public void theCommandLinePathWritesTheGoldenAlsoWithZeroSteps() throws Exception {
+        Path sc = scenarioFile(scenario("s001"));
+        ScenarioFiles.writeGolden(sc, "greet", golden("s001", snap("a"), "s009", snap("gone")));
+        RunResult r = result(step("s001", RunResult.Status.PASS, snap("a")));
+        Approve.Result res = Approve.run(runDir(r), sc, Arrays.asList("s777"), false);
+        assertTrue(res.approved.isEmpty());
+        LinkedHashMap<String, Snapshot> g = ScenarioFiles.readGolden(sc);
+        assertEquals(Arrays.asList("s001"), new java.util.ArrayList<String>(g.keySet()));
+    }
+
+    @Test
+    public void theCommandLinePathCreatesTheGoldenFileWithZeroSteps() throws Exception {
+        Path sc = scenarioFile(scenario("s001"));
+        RunResult r = result(step("s001", RunResult.Status.ERROR, null));
+        Approve.Result res = Approve.run(runDir(r), sc, null, false);
+        assertTrue(res.approved.isEmpty());
+        assertTrue(Files.exists(ScenarioFiles.goldenPath(sc)));
+    }
 }

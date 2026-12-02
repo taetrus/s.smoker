@@ -94,7 +94,8 @@ final class Approve {
             merged.put(sr.stepId, sr.actual);
             res.approved.add(sr.stepId);
         }
-        if (res.approved.isEmpty()) return res;
+        // The server path writes nothing for 0 steps. The command line keeps its old write (it normalizes the file).
+        if (neededOnly && res.approved.isEmpty()) return res;
         // The golden file has the steps of the scenario, in scenario order. Removed steps drop out.
         LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
         for (Step s : sc.steps) {
