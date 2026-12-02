@@ -436,4 +436,27 @@ public class SessionApproveTest {
         assertEquals(slot.at, after.at);
         assertTrue(after.can);
     }
+
+    @Test
+    public void aNewerRunWithoutAFolderForTheKeyDoesNotCount() throws Exception {
+        scenario("a", "s001");
+        run(R1, "a", NO_GOLDEN, step("s001", NO_GOLDEN, "x"));
+        run(R2, "a", (String) null, ERROR(), false);
+        assertEquals("open", state(R1, "a").state);
+        assertEquals(Arrays.asList("s001"), approve(R1, "a").approved);
+        assertEquals("refused", state(R2, "a").state);
+    }
+
+    @Test
+    public void aLogHitFailWithoutAGoldenIsDoneAfterTheApprove() throws Exception {
+        scenario("a", "s001");
+        RunResult.StepResult hit = step("s001", FAIL, "x");
+        hit.logHits.add(new RunResult.LogHit());
+        run(R1, "a", FAIL, hit);
+        assertEquals("open", state(R1, "a").state);
+        approve(R1, "a");
+        Files.setLastModifiedTime(goldenOf("a"), FileTime.fromMillis(START + 1000));
+        assertEquals("done", SessionApprove.stepState(session, R1, "a", "s001", runs).state);
+        assertEquals("done", state(R1, "a").state);
+    }
 }

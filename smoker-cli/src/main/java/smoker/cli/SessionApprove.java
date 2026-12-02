@@ -129,7 +129,11 @@ final class SessionApprove {
             pending.commit();
             return r;
         } catch (IOException | RuntimeException e) {
-            pending.rollback();
+            try {
+                pending.rollback();
+            } catch (RuntimeException second) {
+                e.addSuppressed(second);
+            }
             throw e;
         }
     }
@@ -181,7 +185,7 @@ final class SessionApprove {
         if (sr.status != RunResult.Status.FAIL) return false;
         try {
             Path g = ScenarioFiles.goldenPath(t.file);
-            return Files.isRegularFile(g) && Files.getLastModifiedTime(g).toMillis() >= t.rr.startedAt;
+            return t.rr.startedAt > 0 && Files.isRegularFile(g) && Files.getLastModifiedTime(g).toMillis() >= t.rr.startedAt;
         } catch (IOException e) {
             return false;
         }
@@ -205,7 +209,7 @@ final class SessionApprove {
         List<Path> folders = SessionRuns.list(s.runs());
         for (int i = folders.size() - 1; i >= 0; i--) {
             JobResult job = SessionData.readJob(folders.get(i));
-            if (job == null || !hasUsable(job, key)) continue;
+            if (job == null || !hasUsable(folders.get(i), job, key)) continue;
             String id = folders.get(i).getFileName().toString();
             if (!id.equals(runId)) {
                 t.reason = "approve: a newer run of this scenario exists (" + id + ")";
@@ -234,9 +238,15 @@ final class SessionApprove {
         return t;
     }
 
-    private static boolean hasUsable(JobResult job, String key) {
+    /** The one test of a usable result: a key, no stop request, a folder name in {@code dir} and its run-result.json. */
+    private static boolean usableEntry(Path runFolder, JobResult.Scenario js) {
+        return SessionData.usableResult(js) && SessionData.singleName(js.dir)
+                && SessionData.readRunResult(runFolder, js.dir) != null;
+    }
+
+    private static boolean hasUsable(Path runFolder, JobResult job, String key) {
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.key.equals(key)) return true;
+            if (SessionData.usableResult(js) && js.key.equals(key) && usableEntry(runFolder, js)) return true;
         }
         return false;
     }
