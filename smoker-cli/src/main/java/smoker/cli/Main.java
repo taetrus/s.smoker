@@ -597,8 +597,7 @@ public final class Main {
         if (o.containsKey("write-baseline")) {
             Path b = Paths.get(o.get("write-baseline"));
             try {
-                if (b.toAbsolutePath().getParent() != null) Files.createDirectories(b.toAbsolutePath().getParent());
-                Json.writeAtomic(b, LintBaseline.of(entries));
+                LintBaseline.write(b, entries);
             } catch (IOException e) {
                 System.err.println("lint: cannot write " + b + ": " + e.getMessage());
                 return 2;

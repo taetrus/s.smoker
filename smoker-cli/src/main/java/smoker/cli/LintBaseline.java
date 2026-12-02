@@ -5,6 +5,7 @@ import smoker.core.io.Json;
 import smoker.core.model.LintEntry;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,6 +59,13 @@ final class LintBaseline {
             }
         });
         return b;
+    }
+
+    /** Writes the baseline of the entries to the file (creates the parent folder). The command and the server use it. */
+    static void write(Path file, List<LintEntry> entries) throws IOException {
+        Path parent = file.toAbsolutePath().getParent();
+        if (parent != null) Files.createDirectories(parent);
+        Json.writeAtomic(file, of(entries));
     }
 
     Set<String> keys() {

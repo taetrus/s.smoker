@@ -961,4 +961,78 @@ public class UiApiTest {
     public void getIsNotAllowedOnApprove() {
         assertEquals(405, get(APPROVE).status);
     }
+
+    // ---- baseline and undo (WP-12, R-61, R-62) ----
+
+    private void lintData() throws Exception {
+        smoker.core.model.LintFile f = new smoker.core.model.LintFile();
+        smoker.core.model.LintEntry e = new smoker.core.model.LintEntry();
+        e.window = "w";
+        e.runtimeClass = "app.Main";
+        e.field = "okButton";
+        e.type = "JButton";
+        e.proposedName = "main.ok";
+        e.source = "field";
+        f.lint.add(e);
+        Json.write(smoker.core.io.ScenarioFiles.lintPath(folder.resolve("scenarios").resolve("a.json")), f);
+    }
+
+    private UiApi.Response postBody(String path) {
+        return api.handle("POST", BASE + path, bytes("{}"));
+    }
+
+    @Test
+    public void postBaselineGivesTheNamesData() throws Exception {
+        lintData();
+        JsonObject o = tree(ok(postBody("/sessions/s1/names/baseline"))).getAsJsonObject();
+        assertTrue(o.getAsJsonObject("baseline").get("present").getAsBoolean());
+        assertTrue(o.get("canWrite").getAsBoolean());
+        assertEquals("wrote the baseline", o.getAsJsonObject("undo").get("text").getAsString());
+        assertTrue(Files.isRegularFile(folder.resolve("lint-baseline.json")));
+        JsonObject back = tree(ok(postBody("/sessions/s1/names/baseline/undo"))).getAsJsonObject();
+        assertFalse(back.getAsJsonObject("baseline").get("present").getAsBoolean());
+        assertFalse(back.has("undo"));
+        assertFalse(Files.exists(folder.resolve("lint-baseline.json")));
+        assertEquals(405, get("/sessions/s1/names/baseline").status);
+        assertEquals(404, postBody("/sessions/s2/names/baseline").status);
+    }
+
+    @Test
+    public void postScenarioUndoGivesTheScenarioData() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        JsonObject d = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertEquals("approved s001", d.getAsJsonObject("undo").get("text").getAsString());
+        assertTrue(d.getAsJsonArray("steps").get(0).getAsJsonObject().get("golden").getAsBoolean());
+        JsonObject back = tree(ok(postBody("/sessions/s1/scenarios/a/undo"))).getAsJsonObject();
+        assertFalse(back.has("undo"));
+        assertFalse(back.getAsJsonArray("steps").get(0).getAsJsonObject().get("golden").getAsBoolean());
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("a.golden.json")));
+        assertEquals(405, get("/sessions/s1/scenarios/a/undo").status);
+    }
+
+    @Test
+    public void anUndoOfAnEmptySlotGives404() throws Exception {
+        UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+        assertEquals(404, r.status);
+        assertEquals("undo: no change to take back", errorOf(r));
+        assertEquals(404, postBody("/sessions/s1/names/baseline/undo").status);
+        assertEquals(404, postBody("/sessions/s1/scenarios/zz/undo").status);
+    }
+
+    @Test
+    public void anUndoDuringARunGives409() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            UiApi.Response r = postBody("/sessions/s1/scenarios/a/undo");
+            assertEquals(409, r.status);
+            assertEquals("undo: a run of this session is in progress", errorOf(r));
+        } finally {
+            lock.close();
+        }
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
 }

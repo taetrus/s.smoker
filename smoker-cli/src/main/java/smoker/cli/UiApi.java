@@ -188,12 +188,18 @@ final class UiApi {
             return json(202, new JsonObject());
         }
         if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
-        if (!get || route.equals("runStop") || route.equals("approve")) return notAllowed(method);
+        if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
+        if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
+        if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
+        if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
+                || route.equals("baselineUndo") || route.equals("scenarioUndo")) {
+            return notAllowed(method);
+        }
         SessionFile s = session(r.get(1));
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
-        if (route.equals("scenario")) return json(200, SessionData.scenario(s, r.get(3)));
+        if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
         if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
-        if (route.equals("names")) return json(200, SessionData.names(s));
+        if (route.equals("names")) return json(200, namesData(s, r.get(1)));
         if (route.equals("patch")) {
             return new Response(200, "text/plain; charset=utf-8",
                     SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
@@ -220,10 +226,13 @@ final class UiApi {
         if (sub.equals("scenarios")) {
             if (n == 3) return "scenarios";
             if (n == 4) return "scenario";
+            if (n == 5 && r.get(4).equals("undo")) return "scenarioUndo";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
         } else if (sub.equals("names")) {
             if (n == 3) return "names";
             if (n == 4 && r.get(3).equals("patch")) return "patch";
+            if (n == 4 && r.get(3).equals("baseline")) return "baseline";
+            if (n == 5 && r.get(3).equals("baseline") && r.get(4).equals("undo")) return "baselineUndo";
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";
@@ -267,6 +276,48 @@ final class UiApi {
             out.add("changed", changed);
             out.add("warnings", strings(res.warnings));
             return json(200, out);
+        }
+    }
+
+    private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
+        return SessionData.scenario(s, key, undo.info(id, SessionUndo.scenarioSlot(key)));
+    }
+
+    private SessionData.Names namesData(SessionFile s, String id) {
+        return SessionData.names(s, undo.info(id, SessionUndo.BASELINE));
+    }
+
+    /** {@code POST .../names/baseline}: writes the lint baseline of the session (WP-12, R-61). */
+    private Response baseline(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionBaseline.write(s, r.get(1), undo, runs);
+            return json(200, namesData(s, r.get(1)));
+        }
+    }
+
+    /** {@code POST .../names/baseline/undo}: takes back the last write of the baseline (WP-12, R-62). */
+    private Response baselineUndo(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionWrite.noRun(s, runs, "undo");
+            undo.undo(r.get(1), SessionUndo.BASELINE);
+            return json(200, namesData(s, r.get(1)));
+        }
+    }
+
+    /** {@code POST .../scenarios/{key}/undo}: takes back the last change of a scenario (WP-12, R-62). */
+    private Response scenarioUndo(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            String key = r.get(3);
+            if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
+            SessionWrite.noRun(s, runs, "undo");
+            undo.undo(r.get(1), SessionUndo.scenarioSlot(key));
+            return json(200, scenarioData(s, r.get(1), key));
         }
     }
 

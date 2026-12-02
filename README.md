@@ -537,6 +537,22 @@ The server writes the golden file of a scenario from the state of a run (WP-12, 
 - The run folder does not change. The statuses and the report of the run stay as they were.
 - Tested (macOS, `SessionApproveTest`, `SessionDataRunsTest`, `UiApiTest`, default locale and `tr_TR`): the five refusals, the states, `newState`, the undo of an approve, a failed write. Not tested: a browser, Windows, a run with a real application through this path.
 
+#### Baseline and undo from the UI
+
+The server writes the lint baseline of a session and takes back its last change (WP-12, R-61, R-62). Each path needs the token, the own `Origin` and `Content-Type: application/json`. `GET` on them gives 405. The body is `{}`.
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/v1/sessions/{id}/names/baseline` | 200 the data of `GET .../names`; 409 `names: no lint data. Record a scenario or run the session.`; 409 `names: a run of this session is in progress`; 500 for a lint file that cannot be read |
+| `POST /api/v1/sessions/{id}/names/baseline/undo` | 200 the data of `GET .../names`; 404 `undo: no change to take back`; 409 `undo: <file name> changed after this change`; 409 `undo: a run of this session is in progress` |
+| `POST /api/v1/sessions/{id}/scenarios/{key}/undo` | 200 the data of `GET .../scenarios/{key}`; the same 404 and 409 |
+
+- The baseline file is the same as the file of `lint --session <folder> --write-baseline <file>` (same bytes). A read error writes nothing.
+- `GET .../names` has `canWrite` (false when the session has no lint file and no run result) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
+- `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
+- An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
+- Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error. Not tested: a browser, Windows.
+
 #### Approve in the UI
 
 The pages of a run have the approve (WP-12, R-59). The pages use the request of the section "Approve from the UI".
@@ -1126,6 +1142,9 @@ A change of the proposal rules or of a title does not make an old result new.
 
 Results with the same key are one entry. A change of the text of a component without a field gives a new result.
 Only `key` is read back. The other entries help a person who reads the file or a diff. Tested on the demo (SelfTestIT).
+
+The web UI writes the same file for a session with the button `Write baseline` (WP-12, R-61): see "Baseline and undo from the UI".
+The server copies the old file to its undo store first, and `Undo` puts it back. Not tested: the button in a browser.
 
 #### Lint without a run
 
