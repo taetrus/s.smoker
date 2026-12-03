@@ -359,7 +359,7 @@ Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan
 13. DONE: the record page: the `Wait for…` form (R-64).
 14. DONE: the test input of the demo application (`-Ddemo.inputFile`). Since Task 15 a click goes to the window of the component, so a visible glass pane gets it first.
 15. DONE: `SelfTestIT#uiRecordsAScenarioAndItsRunPasses`, the documents and `docs/wp-13-windows-check.md`. The test passed alone on its first run (9.2 s) and in `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (2026-12-03, head 7a03f13). The audit in Chromium (1280 px and 480 px, light and dark) found no P0 and no P1; the open P2 and P3 findings are in `CLAUDE.md`.
-16. OPEN: the three jobs of the Windows workflow.
+16. DONE: the three jobs of the Windows workflow pass (run 47156820965, commit 6b66ab3, 2026-12-03, branch `hosted-check/wp-13-record-from-ui`). Two earlier runs (47145475092, 47148401154) failed in `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` in 1 and 2 of 3 jobs: the demo JVM did not get the keyboard focus of the OS (`no focus demo.name`), not even after a `java.awt.Robot` click. Since 6b66ab3 the demo input `type` gives the field its focus and key events through `KeyboardFocusManager.redispatchEvent`. `mvn -B verify` on the Windows PC (JDK 25, through Rex) also passes.
 17. OPEN: `docs/wp-13-windows-report.md` (the owner on `p2.product`, procedure `docs/wp-13-windows-check.md`).
 
 Completion criterion: the integration test passes in `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS and in the three Windows CI jobs.

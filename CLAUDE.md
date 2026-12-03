@@ -135,14 +135,14 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-03 (WP-13)
 
-- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 15 of the plan are done. Open: the three jobs of the Windows workflow and the check of the owner on `p2.product`.
+- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 15 of the plan, the final review and its fix wave are done. The three jobs of the Windows workflow pass (run 47156820965, commit 6b66ab3). Open: the check of the owner on `p2.product`.
   Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
 - Built: `JsonLines` (`smoker-core`); `PickHighlight`, `RecorderControl`, `ControlEvents`, the agent key `controlDir`, the stop file in record mode (`smoker-agent`); `SuiteCommands`, `RecordSession` (`record --session`), `SessionRecord`, `UiRecord` (`smoker-cli`);
   the requests `POST .../record`, `GET .../record`, `GET .../record/events`, `POST .../record/commands`, `POST .../record/save`, `POST .../record/stop`, the `record` part of `GET /sessions/{id}`, the 409 of each other write during a recording;
   `Record a scenario` and `Record more steps`, the line `A recording is in progress`, the record page with the step list, the preview, the `Wait for…` form, `Save` and `End recording`; the test input of the demo application (`-Ddemo.inputFile`).
   README sections "Record folder", "Record from the UI", "Recording page", the `controlDir` row of the agent keys, the tree of "Session folder". `docs/architecture.md` decision 3, section 3c, section 6 and the diagram. `docs/development-plan.md` R-63 to R-66 and the WP-13 task list.
 - Task 15 (2026-12-03): `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` is written. A first try did not run: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true), and no window gets the keyboard focus then, so the `type` input gives `no focus`.
-  The `type` input of the demo needs a screen that is not locked.
+  Later the same day the `type` input changed so that it needs no keyboard focus of the OS (see the final review below).
   While the test was written, a defect of Task 14 showed: `click` of the demo input posted its events to the component itself, so the glass pane of the select mode of `Wait for…` did not get them.
   Now `click` posts the events to the window of the component at the center of the component, and Swing gives them to the component under the point. A check by hand on the locked screen (JRE 8 and JRE 21, a small Swing program): a click goes to a button (its action runs) and, with a visible glass pane, to the glass pane. The demo application with `click demo.greet` logged `greet called with empty name`.
 - Tests (macOS, Maven on JDK 27, 2026-12-03, head 7a03f13): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 172, `smoker-agent` 512 (7 skipped), `smoker-cli` 849 (3 skipped), `smoker-ui` 537 (Vitest, 40 files), IT 25.
@@ -169,12 +169,22 @@ after every change to `smoker-agent` or `smoker-core`.
   - A move that does not move a step marks the recording `Not saved`. The page does not show `lint` and `message` of the save answer. An old `Saved.` stays beside a later save error.
   - The `Wait for…` form sends a time limit of 0 or a very large value to the agent, which refuses it. A late 409 after the form closed can leave an old problem text.
   - A line of `commands.jsonl` over 64 KB without a line end is read again at each poll until its line end comes.
-  - The demo input `type` can take about 4 s (2 s to find the component, 2 s for the focus).
+  - The demo input searches for a component for 2 s; `type` needs no keyboard focus of the OS, so the IT does not prove the OS focus path of typing.
 - Final review (2026-12-03, Fable, range 5b85d59..6d17c10): verdict "with fixes". C-1 (a command after a pause gave a `SET_TEXT` step for text set while paused or in the `Wait for…` form) and I-1 (the server dropped each event line over 64 KB without a sign) are fixed in the fix wave of the same day,
   with M-5 (a command or a save waited the full time after the end of the recording; now 409 `record: no recording is in progress`), M-9 (`› undefined` in the recording line), M-14 (`Matches` follows a new attribute) and M-15 (the README says when `exit` is -1 and -999).
   I-1: the server reads event lines up to 8 MB, a longer line gives `skippedLines` in the state, an alert on the page and a line `ui: record: skipped` in the server output; the agent shortens each `picked` value and each preview line to 2000 characters and `…`.
   Tests after the fix wave (macOS, Maven on JDK 27, 2026-12-03): `mvn -B verify` and `mvn -B verify -Plocale-tr`: `smoker-core` 173, `smoker-agent` 516 (7 skipped), `smoker-cli` 853 (3 skipped), `smoker-ui` 539 (Vitest, 40 files) pass;
-  IT 24 of 25 pass. `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` failed in both builds: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true, demo input `no focus demo.name`). Its run on an unlocked screen after the fix wave is open.
+  IT 24 of 25 pass. `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` failed in both builds: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true, demo input `no focus demo.name`).
+  The re-review of the fix wave found one new defect of I-1: the default `Matches` of a shortened value could never match. Corrected in fbadf6a (`picked.cut`; the default is the regex of the kept start and `[\s\S]*`; a surrogate pair is not split).
+  Focus of the demo input (2026-12-03): with the screen unlocked, the record IT still failed in a full build on the Mac, on the Windows PC (through Rex) and in 1 of 3 Windows CI jobs (run 47145475092): the demo JVM did not get the keyboard focus of the OS.
+  A JVM that a background process starts (Maven under Rex or under a terminal that is not in front, a hosted runner job) does not always get that focus. A `java.awt.Robot` click on the field did not help (cf0b6bb, reverted in 3521be3; CI run 47148401154 failed in 2 of 3 jobs).
+  Since 6b66ab3, `type` gives the field `FOCUS_GAINED`, the key events and `FOCUS_LOST` through `KeyboardFocusManager.redispatchEvent` on the EDT. So the IT does not prove the OS focus path of typing; check X-17 covers it with real input.
+  `RecorderSpinnerTest.typedTextRecordsOnTheSpinner` failed 3 times on macOS (once in WP-12, twice on 2026-12-03; reproduced in 1 of 3 runs of the module with `-Plocale-tr`). Cause: a real `FOCUS_GAINED` of the first field after the activation of the test window came after the synthetic events of the test and reset the start text of the edit.
+  The test window now takes no OS focus (`setFocusableWindowState(false)`); 5 of 5 runs of the module passed after the change.
+  Tests after these changes (2026-12-03), macOS, Maven on JDK 27: `mvn -B verify` on head 6b66ab3 passes (`smoker-core` 173, `smoker-agent` 518 (7 skipped), `smoker-cli` 853 (3 skipped), `smoker-ui` 540 (Vitest, 40 files), IT 25).
+  `mvn -B verify -Plocale-tr` with the change of `RecorderSpinnerTest` passes with the same counts. A `-Plocale-tr` build on 6b66ab3 before that change failed in `RecorderSpinnerTest` only.
+  Windows PC (JDK 25, through Rex, head 6b66ab3): `mvn -B verify` passes (`smoker-core` 173, `smoker-agent` 518, `smoker-cli` 853 (25 skipped), `smoker-ui` 540, IT 25).
+  Windows CI run 47156820965 (head 6b66ab3): `default`, `locale-tr` and `locale-tr-jre8` pass, IT 25 in each.
   `docs/wp-13-windows-check.md` has the new checks X-17 to X-20. Open from the review (known limits, not corrected):
   - M-1: a failed append of the agent drops the event for good (no second try); a lost `phase` `ready` leaves `The application starts…`.
   - M-2: a child that ends before `record.json` shows its reason only to an open stream; a reload shows `No recording.`
@@ -188,7 +198,7 @@ after every change to `smoker-agent` or `smoker-core`.
   - M-12: the HTTP pool has 4 threads; a save holds one up to 30 s and a command up to 2 s, so a hung application makes the pages slow.
   - M-13: `The application starts…` has no end when the agent is not in the application or fails before the control starts; the stop still works.
 - Tests that can be unstable (seen in the reviews, not seen to fail): `RecorderStepsTest.aNewSnapshotSetsUnsavedTrue`, the period tests of `UiStreamsTest` (wall clock), `RecorderControlTest.aliveEdtIsFalseWhileTheEdtIsBusy` (margin about 0.9 s).
-- Not tested: a recording on Windows, `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
+- Not tested: a recording on Windows with real input (the IT records the demo on Windows with the demo input), `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
   the effects of the focus loss on `p2.product`, a modal dialog of a real application during a command, Ctrl+C on `ui` during a recording, Linux, a browser other than Chromium, a screen reader.
 
 ## State on 2026-12-02 (WP-12)
