@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 to WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is in work, see the state of 2026-12-03; WP-14 and WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -19,9 +19,11 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-11-windows-report.md` — WP-11 test report (Windows, pilot application).
    `docs/wp-12-windows-check.md` — WP-12 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-12-windows-report.md` — WP-12 test report (Windows, pilot application).
+   `docs/wp-13-windows-check.md` — WP-13 check procedure for the owner (Windows, `p2.product`).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
+   `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md` — WP-13 design (record folder, `record --session`, recorder control, save, record page).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.
 6. `README.md` — build and CLI usage.
@@ -41,9 +43,12 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 - Maven needs JDK 17 or later for the module `smoker-ui` (the plugin `frontend-maven-plugin` 2.0.2 needs it; from its documentation, a build on JDK 17 is not tested).
   The Java code stays at source level 8. The tests can use a JRE 8 with `-Djvm`.
 - The web UI is static files in `smoker-cli.jar`. It binds `127.0.0.1` only, has no login, and shows no password (F-19).
-  Each API request needs the start token (rule 6, WP-11). The server starts one child process, `run --session`, only when the user asks for a run (`UiRuns`).
-  The agent changes in one point: it reads the stop file (key `stopFile`, WP-11). The agent gets no socket. `runs/` of a session is a plain folder that belongs to the tool and is not for Git.
+  Each API request needs the start token (rule 6, WP-11). The server starts a child process only when the user asks for it: `run --session` for a run (`UiRuns`), `record --session` for a recording (`UiRecord`, WP-13). One application at a time: no run during a recording, no recording during a run.
+  The agent changes in two points: it reads the stop file (key `stopFile`, WP-11; also in record mode since WP-13), and in a session recording it reads `commands.jsonl` and appends `events.jsonl` in the record folder (key `controlDir`, WP-13).
+  The agent gets no socket. The agent reads no path and no command line from a control file. No control thread of the agent waits for the EDT.
+  `runs/` and `record/` of a session are folders that belong to the tool and are not for Git. Each file of `record/` has one writer; a reader opens a file only for the time of one read.
   The server writes scenario, golden and baseline files only on a request of the user (`POST` or `PUT`, WP-12), never while a run of the session is in progress.
+  The `Save` of a recording writes the scenario, golden and lint files with the rules of WP-12 (WP-13). While a recording of the session is in progress, the server refuses each other write of the session.
   Before each write it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder.
 
 ## Commands
@@ -117,8 +122,44 @@ The old `version` gives 409 `the file changed on the disk`; `matches` `(` in a n
 Run 3 gives NO_GOLDEN for `s001`; after the approve, run 4 gives PASS. `components?before=s004` gives `source` `golden`, `step` `s003` and `demo.greet`; a new `CLICK` on it after `s003` gets the id `s006`.
 Run 5 gives NO_GOLDEN for `s006`, and `s004` and `s005` need an approve too; after the approve of `s006` and then of `s004` and `s005`, run 6 gives PASS.
 The undo of the scenario puts back the bytes of the golden file before the last approve. `POST .../names/baseline` writes the bytes of `lint --session --write-baseline`; its undo deletes the file.
+It checks the WP-13 criterion (R-63 to R-66) with `uiRecordsAScenarioAndItsRunPasses` (session `session-record`, an empty `scenarios` folder entry, `before` and `after` markers, `-Ddemo.holdLock`, and the test input `-Ddemo.inputFile`).
+`POST .../record` with `newScenario` `rec-greet` gives 201; a second `POST .../record` gives 409 `record: a recording is in progress`, and `POST .../runs` gives 409 `run: a recording is in progress`.
+The stream gives `phase` `ready` with `recording` false and no step; the `before` marker exists. After `record`, the input `type demo.name Ada` and `click demo.greet` give `SET_TEXT` and `CLICK`, each with `golden` `ok`.
+A `rename` shows in the state; the `preview` of the click names `demo.result`. `waitFor` on and `click demo.result` give `waitForForm`, and `picked.values.text` has `Ada`; `addWaitFor` with `matches` `(` gives 409 with `field` `matches`;
+the right regex gives a third step `WAIT_FOR` with `golden` `ok`, and the click step gets `beforeWait`. The scenario folder is empty before `POST .../record/save`; the save gives 200 with 3 steps and the scenario, golden and lint files.
+A new `ui` with the same home gives `inProgress` true and the three steps, and a `rename` passes (R-66). `POST .../record/stop` gives 202 and the stream `end`; `record.lock` is free, `app.lock` is free within 30 s, the `after` marker exists, `record-result.json` has `stopRequested` true and `forced` false.
+`POST .../runs` gives PASS for `rec-greet`; the scenario file has the three steps of the save, without the `rename` after it. `POST .../record` with `scenario` gives `ready` with the three steps; one more click, a save (4 steps) and the end;
+the undo of the scenario puts back the bytes of the scenario file and of the golden file of the first save.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-12-03 (WP-13)
+
+- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 14 of the plan are done; Task 15 is done in part.
+  Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
+- Built: `JsonLines` (`smoker-core`); `PickHighlight`, `RecorderControl`, `ControlEvents`, the agent key `controlDir`, the stop file in record mode (`smoker-agent`); `SuiteCommands`, `RecordSession` (`record --session`), `SessionRecord`, `UiRecord` (`smoker-cli`);
+  the requests `POST .../record`, `GET .../record`, `GET .../record/events`, `POST .../record/commands`, `POST .../record/save`, `POST .../record/stop`, the `record` part of `GET /sessions/{id}`, the 409 of each other write during a recording;
+  `Record a scenario` and `Record more steps`, the line `A recording is in progress`, the record page with the step list, the preview, the `Wait for…` form, `Save` and `End recording`; the test input of the demo application (`-Ddemo.inputFile`).
+  README sections "Record folder", "Record from the UI", "Recording page", the `controlDir` row of the agent keys, the tree of "Session folder". `docs/architecture.md` decision 3, section 3c, section 6 and the diagram. `docs/development-plan.md` R-63 to R-66 and the WP-13 task list.
+- Task 15 (2026-12-03): `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` is written and compiles. It did not run: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true), and no window gets the keyboard focus then, so the `type` input gives `no focus`.
+  While the test was written, a defect of Task 14 showed: `click` of the demo input posted its events to the component itself, so the glass pane of the select mode of `Wait for…` did not get them.
+  Now `click` posts the events to the window of the component at the center of the component, and Swing gives them to the component under the point. A check by hand on the locked screen (JRE 8 and JRE 21, a small Swing program): a click goes to a button (its action runs) and, with a visible glass pane, to the glass pane. The demo application with `click demo.greet` logged `greet called with empty name`.
+- Tests: `<counts: after the full builds>`.
+- Audit: `<audit: pending>`.
+- Known limits a user can meet (accepted in the reviews, not corrected):
+  - An answer of the recorder can come before the `steps` or `mode` event of its effect; the page reads the effect from the stream. A write error of the agent drops one event, and the command then gives 504.
+  - `record-result.json` has `exit` -999 after a stop with force (the README says -1 only). `stopTimeoutMs` 0 stops with force at the next poll. A missing `--agent` or `--scenario` gives a text without the prefix `record: `.
+    A Ctrl+C on `record --session` can write `exit` -1 after a real end. An error that is not an I/O error leaves no `error` in `record-result.json`. Ctrl+C on the command is not tested.
+  - The save: a later save after a failed lint copies the lint file of an earlier save of the draft. A new name can clash at the save with a file that came into the scenario folder after the start (on a file system that ignores the case it overwrites that file; the undo store has its bytes).
+    A draft without a golden file deletes the golden file of the session (the undo puts it back). A failed write of `saved.json` after the files are written gives a general 500. The put-back after a failed write is not atomic.
+  - The undo of a new scenario after the recording answers 404 after it deleted the files; the page shows the Scenarios page with `The change was taken back.` The lint file of the scenario stays.
+  - A move that does not move a step marks the recording `Not saved`. The page does not show `lint` and `message` of the save answer. An old `Saved.` stays beside a later save error.
+  - The `Wait for…` form sends a time limit of 0 or a very large value to the agent, which refuses it. A late 409 after the form closed can leave an old problem text.
+  - A line of `commands.jsonl` over 64 KB without a line end is read again at each poll until its line end comes.
+  - The demo input `type` can take about 4 s (2 s to find the component, 2 s for the focus).
+- Tests that can be unstable (seen in the reviews, not seen to fail): `RecorderStepsTest.aNewSnapshotSetsUnsavedTrue`, the period tests of `UiStreamsTest` (wall clock), `RecorderControlTest.aliveEdtIsFalseWhileTheEdtIsBusy` (margin about 0.9 s).
+- Not tested: the test `uiRecordsAScenarioAndItsRunPasses` (not run yet), the record page in a browser, a recording on Windows, `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
+  the effects of the focus loss on `p2.product`, a modal dialog of a real application during a command, Ctrl+C on `ui` during a recording, Linux, a browser other than Chromium, a screen reader.
 
 ## State on 2026-12-02 (WP-12)
 

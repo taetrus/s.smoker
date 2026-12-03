@@ -100,6 +100,10 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-60 | M | The UI shall change a scenario: the name, the group and the action of a step, the order of the steps, the removal of a step, a new step on a component that a snapshot shows, the description, the time limits and the ignore rules. | A save with a changed action removes the golden of that step. A new step on a selected component runs. |
 | R-61 | M | The UI shall write the lint baseline of a session. | The written file equals the file of `lint --session --write-baseline`. |
 | R-62 | M | The UI shall take back its last change of a scenario (an approve or a save of the editor) and its last write of the baseline. | After an undo, the files equal the files before the change, byte for byte. |
+| R-63 | M | The UI shall start a recording for a session: a new scenario, or more steps at the end of a scenario of the session. The `before` commands of the suite run before the application starts, and the `after` commands run after it ends. The UI ends the recording. | `POST .../record` gives 201. After `POST .../record/stop` the application ends, the `after` marker exists, and `record-result.json` has `stopRequested` true. |
+| R-64 | M | The record page shall show the recorder live and have each function of the toolbar: Record and Pause, Pick, `Wait for…`, Rename, Delete, Group, Up, Down, the preview of the golden changes, the status line. The application shows no window of the tool. | A command gives the state of its effect in the stream: two recorded steps with their goldens, a new name, a `WAIT_FOR` step; the preview names the changed component. |
+| R-65 | M | `Save` shall put the scenario, its golden file and its lint file into the session. The undo of WP-12 takes the save back. | After a save the three files exist, and the first run of the scenario gives PASS. The undo puts back the bytes of the scenario file before the save. |
+| R-66 | M | A recording shall go on when the browser closes or when `ui` ends. A new `ui` shows it again and controls it. | After a restart of `ui`, `GET .../record` gives `inProgress` true and the steps, and a command passes. |
 
 ## 4. Development plan
 
@@ -146,9 +150,9 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-10 | Web UI, part 1: sessions and data views | R-50 to R-53 | not estimated | Session folder, `run --session`, `lint --session`, `ui` command, UI with the 12 routes of spec section 8. No change to the agent. |
 | WP-11 | Web UI, part 2: start a run, live status | R-54 to R-57 | not estimated | `Run` and `Stop run` in the UI. Live state from the result files with server-sent events. A token for each API request. A small change to the agent: it reads the stop file. Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. |
 | WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
-| WP-13 | Web UI, part 4: record from the UI | not designed | not estimated | A control channel to the agent. It changes decision 3 of `docs/architecture.md`. |
+| WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
 | WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
-| WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the channel of WP-13. |
+| WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
 
@@ -336,6 +340,33 @@ Completion criterion: the unit tests and `SelfTestIT` pass in `mvn -B verify` an
 On the Windows PC with `p2.product`, the owner changes a step of `walk` in the editor, adds a step with a component from the list, runs the session, approves in the UI, sees PASS in the next run, writes the baseline and takes one change back (`docs/wp-12-windows-check.md`, report `docs/wp-12-windows-report.md`).
 WP-12 is code complete when items 1 to 13 are done. It is complete when item 14 is done too.
 
+**WP-13 Web UI, part 4: record from the UI (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
+
+1. DONE: `JsonLines`, the line files of the control channel (R-63, R-66).
+2. DONE: the shared pick code (`PickHighlight`, `WaitForPicker.Host`) and the recorder state that the control reads (`unsaved`, the golden mark, the end of a text input) (R-64). The toolbar tests pass without a change of their assertions.
+3. DONE: `RecorderControl` and `ControlEvents`: the events and the commands (R-64).
+4. DONE: the agent start with `controlDir`, the stop file in record mode, `alive` (R-63, R-64).
+5. DONE: `SuiteCommands`: the `before`, `reset` and `after` commands as a class (R-63).
+6. DONE: the command `record --session` (`RecordSession`) (R-63, R-66).
+7. DONE: the state of a recording from the files (`SessionRecord`) (R-64, R-66).
+8. DONE: the server: start, state, stream, stop, and one application at a time (`UiRecord`) (R-63, R-66).
+9. DONE: the server: the commands to the recorder (R-64).
+10. DONE: the server: the save of a recording into the session, with the undo store (R-65).
+11. DONE: the pages: the start of a recording and the line of a recording in progress (R-63).
+12. DONE: the record page: states, controls, steps, preview, save and end (R-64, R-65).
+13. DONE: the record page: the `Wait for…` form (R-64).
+14. DONE: the test input of the demo application (`-Ddemo.inputFile`). Since Task 15 a click goes to the window of the component, so a visible glass pane gets it first.
+15. IN PART: `SelfTestIT#uiRecordsAScenarioAndItsRunPasses`, the documents and `docs/wp-13-windows-check.md` are written. The test compiles; it did not run yet (the screen of the Mac was locked). Open: a run of the test, the audit, `mvn -B verify` and `mvn -B verify -Plocale-tr`.
+16. OPEN: the three jobs of the Windows workflow.
+17. OPEN: `docs/wp-13-windows-report.md` (the owner on `p2.product`, procedure `docs/wp-13-windows-check.md`).
+
+Completion criterion: the integration test passes in `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS and in the three Windows CI jobs.
+The owner records one scenario of `p2.product` on the record page with real clicks on Windows, saves it, and its first run from the UI gives no ERROR (`docs/wp-13-windows-check.md`, report `docs/wp-13-windows-report.md`).
+The check also records what happens with a modal dialog of the application open, with a text field at a click in the browser, and after a restart of `ui` during the recording.
+WP-13 is code complete when items 1 to 16 are done. It is complete when item 17 is done too.
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
@@ -408,4 +439,5 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     The CLI stays the entry point for pipelines. The agent stays Java in the JVM of the application.
     Effects: Maven needs JDK 17 or later for the build of `smoker-ui`. The builds run on JDK 21 and the applications on Java 8.
     The order against the field phase (decision 8) is open: the owner decides if WP-10 starts before Milestone 1.
-    WP-10 does not change the agent. WP-11 changes it in one point: the agent reads the stop file. The agent gets no socket, so decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12. WP-13 changes it.
+    WP-10 does not change the agent. WP-11 changes it in one point: the agent reads the stop file. The agent gets no socket, so decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12.
+    WP-13 does not give the agent a socket either: in a session recording the agent reads commands from a file and appends events to a file, in the record folder (key `controlDir`). Decision 3 has this text since WP-13.

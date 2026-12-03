@@ -79,7 +79,8 @@ the time zone `Europe/Istanbul`, and that the same run without the two options f
 `-Ddemo.holdLock=<file>` (WP-11) makes the JVM open the file and hold an exclusive lock on it until the JVM ends. Nothing releases the lock before that.
 Another process sees with `tryLock` that the application lives. `-Ddemo.queryDelayMs=<ms>` sets the delay of the answer to `Query` (default 3000).
 `-Ddemo.inputFile=<file>` (WP-13) starts a reader thread. It reads the file every 100 ms and acts only on complete lines (UTF-8, tab-separated).
-`click<TAB><name>` posts mouse pressed, released and clicked events at the center of the showing component with this name.
+`click<TAB><name>` posts mouse pressed, released and clicked events to the window of the showing component with this name, at the center of the component.
+Swing gives them to the component under that point, as for a real click: a visible glass pane (the select mode of `Wait for…`) gets them first.
 `type<TAB><name><TAB><text>` gives the component the focus (at most 2 s), then posts key pressed, typed and released events for each character.
 The events go to the system event queue, so the recorder sees them as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
 The text cannot contain a tab. A malformed line prints `[demo] input: <line> unknown line`. A name that is not found is searched for 2 s before the message. `done` means the events are posted, not handled: a test waits for the visible effect.
@@ -294,6 +295,7 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
   scenarios/           scenario files with their golden and lint files (the suite file decides)
   lint-baseline.json   optional
   runs/<run-id>/       the result folder of one run
+  record/              the files of the last recording (WP-13, see "Record folder"); it has its own .gitignore
 ```
 
 `session.json`:
@@ -313,7 +315,8 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
 An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
 
 The web UI writes files of a session only when the user asks for it (WP-12): a scenario file (`Save` of the editor), its golden file (`Approve`, `Save`) and the baseline file (`Write baseline`).
-It writes nothing while a run of the session is in progress. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
+The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
+It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
 `run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
 
@@ -855,7 +858,9 @@ A load without an answer shows `No connection to the server. The state on this p
   The status line below the bar shows the status text of the recorder in a polite live region.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
 - `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
-- `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, a box names the component and has `Cancel`. The form of the `WAIT_FOR` step comes in a later task of WP-13.
+- `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
+  `Matches` (default: a regular expression that matches the present value literally) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
+  An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
 - Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
   A new step gets the selection when the last step, or no step, was selected.
 - Step buttons for the selected step: `Rename` and `Group…` open a field in place with `OK` and `Cancel`. `Up`, `Down` and `Delete` act at once. `Up` is not available for the first step, `Down` not for the last.
@@ -881,7 +886,8 @@ What you must know:
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
 
-Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. Not tested: the page in a browser, a real recording, Windows, a screen reader.
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. Not tested: the page in a browser, a real recording, Windows, a screen reader.
+The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 it was compiled and did not run yet (not tested).
 
 #### Live state of a run
 

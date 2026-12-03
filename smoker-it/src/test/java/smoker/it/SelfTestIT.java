@@ -1325,6 +1325,318 @@ public class SelfTestIT {
     }
 
     /**
+     * WP-13 (R-63 to R-66): the ui command records a new scenario of a session, controls the recorder through the record
+     * folder, saves the scenario into the session, shows the recording again after a restart of ui, and the first run of the
+     * scenario passes. The demo application reads its input from a file ({@code demo.inputFile}): the events go through the
+     * system event queue, so the recorder sees them as input of a user. An answer of the recorder can come before the state
+     * of its effect, so the test waits for each state.
+     */
+    @Test
+    public void uiRecordsAScenarioAndItsRunPasses() throws Exception {
+        Path session = Files.createDirectories(work.resolve("session-record"));
+        Path scenarioDir = Files.createDirectories(session.resolve("scenarios"));
+        Path input = session.resolve("input.txt");
+        Path appLock = session.resolve("app.lock");
+        Path beforeMarker = session.resolve("before.marker");
+        Path afterMarker = session.resolve("after.marker");
+        Map<String, Object> suite = suiteBase(session, suiteApp(session, "-Ddemo.holdLock=" + quote(appLock.toString()),
+                "-Ddemo.inputFile=" + quote(input.toString())), "screenshots", "off");
+        suite.put("scenarios", Arrays.asList("scenarios"));
+        suite.put("before", Arrays.asList(command(simulator("--touch " + quote(beforeMarker.toString())))));
+        suite.put("after", Arrays.asList(command(simulator("--touch " + quote(afterMarker.toString())))));
+        writeSuite(session.resolve("suite.json"), suite);
+        writeSession(session, 20);
+        Path runs = session.resolve("runs");
+        Path record = session.resolve("record");
+        String base = "/api/v1/sessions/demo";
+        String name = "rec-greet";
+        Path scenario = scenarioDir.resolve(name + ".json");
+
+        Path home = Files.createDirectories(work.resolve("ui-home-record"));
+        final int[] port = new int[1];
+        final String[] token = new String[1];
+        Process[] ui = {startUi(home, session, port, token, "--agent", agentJar.toString())};
+        try {
+            // 1. A new scenario: 201. A second recording and a run are refused.
+            String[] start = send(port[0], token[0], "POST", base + "/record", "{\"newScenario\": \"" + name + "\"}");
+            assertEquals(start[1], "201", start[0]);
+            assertEquals(start[1], name, tree(start[1]).get("key").getAsString());
+            String[] second = send(port[0], token[0], "POST", base + "/record", "{\"newScenario\": \"other\"}");
+            assertEquals(second[1], "409", second[0]);
+            assertTrue(second[1], second[1].contains("record: a recording is in progress"));
+            String[] run = send(port[0], token[0], "POST", base + "/runs", "{}");
+            assertEquals(run[1], "409", run[0]);
+            assertTrue(run[1], run[1].contains("run: a recording is in progress"));
+
+            // 2. The stream gives the state ready: paused, no step.
+            JsonObject ready = null;
+            Events events = new Events("recording 1", port[0], base + "/record/events?token=" + token[0], 180);
+            try {
+                String[] ev;
+                while (ready == null && (ev = events.next()) != null) {
+                    if ("end".equals(ev[0])) fail("the recording ended before ready: " + events.lastState + recordLogs(record));
+                    JsonObject st = tree(ev[1]);
+                    if ("ready".equals(st.get("phase").getAsString())) ready = st;
+                }
+            } finally {
+                events.close();
+            }
+            assertNotNull("no state ready" + recordLogs(record), ready);
+            assertFalse(ready.toString(), ready.get("recording").getAsBoolean());
+            assertEquals(ready.toString(), 0, ready.getAsJsonArray("steps").size());
+            assertTrue("the before command ran", Files.isRegularFile(beforeMarker));
+            assertFalse("the application JVM holds app.lock", lockIsFree(appLock));
+
+            // 3. Record, a text input and a click: SET_TEXT and CLICK, each with its golden.
+            assertCommand(port[0], token[0], "{\"cmd\": \"record\"}");
+            awaitRecord(port[0], token[0], record, "recording on", 10, st -> st.get("recording").getAsBoolean());
+            appendLine(input, "type\tdemo.name\tAda");
+            appendLine(input, "click\tdemo.greet");
+            JsonObject two = awaitRecord(port[0], token[0], record, "two steps with goldens", 60,
+                    st -> steps(st).size() == 2 && "ok".equals(golden(st, 0)) && "ok".equals(golden(st, 1)));
+            assertEquals(two.toString(), "SET_TEXT", stepOf(two, 0).get("type").getAsString());
+            assertEquals(two.toString(), "CLICK", stepOf(two, 1).get("type").getAsString());
+            final String s1 = stepOf(two, 0).get("id").getAsString();
+            final String s2 = stepOf(two, 1).get("id").getAsString();
+
+            // 4. A rename shows in the state. The preview of the click names the label that the click changed.
+            assertCommand(port[0], token[0], "{\"cmd\": \"rename\", \"step\": \"" + s1 + "\", \"name\": \"enter Ada\"}");
+            awaitRecord(port[0], token[0], record, "the new name", 10, st -> "enter Ada".equals(stepOf(st, 0).get("name").getAsString()));
+            JsonObject preview = tree(assertCommand(port[0], token[0], "{\"cmd\": \"preview\", \"step\": \"" + s2 + "\"}"));
+            String lines = preview.getAsJsonObject("data").getAsJsonArray("lines").toString();
+            assertTrue(lines, lines.contains("demo.result"));
+
+            // 5. Wait for: the click on the label gives the form state with its text. A bad regex names the field.
+            assertCommand(port[0], token[0], "{\"cmd\": \"waitFor\", \"on\": true}");
+            awaitRecord(port[0], token[0], record, "select mode", 10, st -> "waitFor".equals(st.get("picking").getAsString()));
+            appendLine(input, "click\tdemo.result");
+            JsonObject form = awaitRecord(port[0], token[0], record, "the form state", 30,
+                    st -> "waitForForm".equals(st.get("picking").getAsString()) && st.has("picked") && st.get("picked").isJsonObject());
+            JsonObject picked = form.getAsJsonObject("picked");
+            String text = picked.getAsJsonObject("values").get("text").getAsString();
+            assertTrue(picked.toString(), text.contains("Ada"));
+            String[] bad = send(port[0], token[0], "POST", base + "/record/commands", addWaitFor(picked, "("));
+            assertEquals(bad[1], "409", bad[0]);
+            assertEquals(bad[1], "matches", tree(bad[1]).get("field").getAsString());
+            assertCommand(port[0], token[0], addWaitFor(picked, Pattern.quote(text)));
+            JsonObject three = awaitRecord(port[0], token[0], record, "the WAIT_FOR step with its golden", 30,
+                    st -> steps(st).size() == 3 && "ok".equals(golden(st, 2)));
+            assertEquals(three.toString(), "WAIT_FOR", stepOf(three, 2).get("type").getAsString());
+            assertEquals(three.toString(), "beforeWait", golden(three, 1));
+            assertTrue(three.toString(), three.get("unsaved").getAsBoolean());
+
+            // 6. The save puts the scenario, its golden file and its lint file into the session.
+            assertEquals("no scenario file before the save", new java.util.TreeSet<String>(), fileNames(scenarioDir));
+            String[] saved = send(port[0], token[0], "POST", base + "/record/save", "{}");
+            assertEquals(saved[1], "200", saved[0]);
+            assertTrue(saved[1], tree(saved[1]).get("saved").getAsBoolean());
+            assertEquals(saved[1], 3, tree(saved[1]).get("steps").getAsInt());
+            assertTrue("the scenario file", Files.isRegularFile(scenario));
+            assertTrue("the golden file", Files.isRegularFile(ScenarioFiles.goldenPath(scenario)));
+            assertTrue("the lint file", Files.isRegularFile(ScenarioFiles.lintPath(scenario)));
+            byte[] scenario6 = Files.readAllBytes(scenario);
+            byte[] golden6 = Files.readAllBytes(ScenarioFiles.goldenPath(scenario));
+            String list = get(port[0], token[0], base + "/scenarios");
+            assertTrue(list, list.contains("\"" + name + "\""));
+            awaitRecord(port[0], token[0], record, "saved", 10, st -> !st.get("unsaved").getAsBoolean());
+
+            // 7. A new ui with the same home shows the recording and controls it (R-66).
+            endUi(ui[0]);
+            ui[0] = startUi(home, session, port, token, "--agent", agentJar.toString());
+            JsonObject again = tree(get(port[0], token[0], base + "/record"));
+            assertTrue(again.toString(), again.get("inProgress").getAsBoolean());
+            assertEquals(again.toString(), 3, steps(again).size());
+            assertCommand(port[0], token[0], "{\"cmd\": \"rename\", \"step\": \"" + s1 + "\", \"name\": \"after restart\"}");
+            awaitRecord(port[0], token[0], record, "the name after the restart", 10,
+                    st -> "after restart".equals(stepOf(st, 0).get("name").getAsString()));
+
+            // 8. The stop ends the application and runs the after command.
+            endRecording(port[0], token[0], record, "recording 1");
+            assertTrue("record.lock is free", lockIsFree(record.resolve("record.lock")));
+            assertAppLockFreeSoon(appLock, "recording 1");
+            assertTrue("the after marker", Files.isRegularFile(afterMarker));
+            JsonObject result = Json.readTree(record.resolve("record-result.json")).getAsJsonObject();
+            assertTrue(result.toString(), result.get("stopRequested").getAsBoolean());
+            assertFalse(result.toString(), result.get("forced").getAsBoolean());
+            // The next application must not act on the old input lines.
+            Files.delete(input);
+
+            // 9. The first run passes. The scenario file has the steps of the save, without the rename after it.
+            Path run1 = uiRun(port[0], token[0], runs, "run 1");
+            assertEquals(statuses(run1).toString(), "PASS", statuses(run1).get(name));
+            Scenario file = ScenarioFiles.readScenario(scenario);
+            assertEquals(3, file.steps.size());
+            assertEquals("enter Ada", file.steps.get(0).name);
+            assertEquals(Action.Type.WAIT_FOR, file.steps.get(2).action.type);
+            assertTrue("the run changes no scenario byte", Arrays.equals(scenario6, Files.readAllBytes(scenario)));
+
+            // 10. More steps at the end of the scenario; the undo puts back the file of item 6.
+            String[] more = send(port[0], token[0], "POST", base + "/record", "{\"scenario\": \"" + name + "\"}");
+            assertEquals(more[1], "201", more[0]);
+            awaitRecord(port[0], token[0], record, "recording 2 ready with the three steps", 180,
+                    st -> "ready".equals(st.get("phase").getAsString()) && steps(st).size() == 3);
+            assertCommand(port[0], token[0], "{\"cmd\": \"record\"}");
+            awaitRecord(port[0], token[0], record, "recording 2 on", 10, st -> st.get("recording").getAsBoolean());
+            appendLine(input, "click\tdemo.greet");
+            awaitRecord(port[0], token[0], record, "the fourth step with its golden", 60,
+                    st -> steps(st).size() == 4 && "ok".equals(golden(st, 3)));
+            String[] saved2 = send(port[0], token[0], "POST", base + "/record/save", "{}");
+            assertEquals(saved2[1], "200", saved2[0]);
+            assertEquals(saved2[1], 4, tree(saved2[1]).get("steps").getAsInt());
+            assertEquals(4, ScenarioFiles.readScenario(scenario).steps.size());
+            endRecording(port[0], token[0], record, "recording 2");
+            assertAppLockFreeSoon(appLock, "recording 2");
+            String[] undone = send(port[0], token[0], "POST", base + "/scenarios/" + name + "/undo", "{}");
+            assertEquals(undone[1], "200", undone[0]);
+            assertTrue("the undo puts back the scenario file of item 6", Arrays.equals(scenario6, Files.readAllBytes(scenario)));
+            assertTrue("the undo puts back the golden file of item 6",
+                    Arrays.equals(golden6, Files.readAllBytes(ScenarioFiles.goldenPath(scenario))));
+        } finally {
+            cleanUpRecord(port[0], token[0], record, runs, appLock, ui[0]);
+        }
+    }
+
+    /** A check of a recording state. */
+    private interface StateCheck {
+        boolean ok(JsonObject state);
+    }
+
+    /**
+     * Reads {@code GET .../record} each 200 ms until the check passes. A failure names the last state and the logs of the
+     * record folder. @return the state that passed
+     */
+    private static JsonObject awaitRecord(int port, String token, Path record, String what, long limitS, StateCheck check)
+            throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(limitS);
+        String last = "(none)";
+        while (true) {
+            String[] r = http(port, "GET", "/api/v1/sessions/demo/record", null, "X-Smoker-Token: " + token);
+            if ("200".equals(r[0])) {
+                JsonObject st = tree(r[1]);
+                try {
+                    if (check.ok(st)) return st;
+                } catch (RuntimeException e) {
+                    // a member that is not there yet: not reached
+                }
+            }
+            last = r[0] + " " + r[1];
+            if (System.nanoTime() > end) fail(what + ": not reached in " + limitS + " s; the last answer: " + last + recordLogs(record));
+            Thread.sleep(200);
+        }
+    }
+
+    /** Sends a recorder command; the status must be 200. @return the body */
+    private static String assertCommand(int port, String token, String body) throws IOException {
+        String[] r = send(port, token, "POST", "/api/v1/sessions/demo/record/commands", body);
+        assertEquals(body + ": " + r[1], "200", r[0]);
+        return r[1];
+    }
+
+    private static String addWaitFor(JsonObject picked, String matches) {
+        JsonObject o = new JsonObject();
+        o.addProperty("cmd", "addWaitFor");
+        o.add("locator", picked.get("locator"));
+        o.addProperty("attribute", "text");
+        o.addProperty("matches", matches);
+        o.addProperty("timeoutMs", 10000);
+        return o.toString();
+    }
+
+    private static JsonArray steps(JsonObject state) {
+        return state.getAsJsonArray("steps");
+    }
+
+    private static JsonObject stepOf(JsonObject state, int i) {
+        return steps(state).get(i).getAsJsonObject();
+    }
+
+    private static String golden(JsonObject state, int i) {
+        return stepOf(state, i).get("golden").getAsString();
+    }
+
+    /** Appends one line of test input for the demo application ({@code demo.inputFile}). */
+    private static void appendLine(Path input, String line) throws IOException {
+        Files.write(input, (line + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+
+    /** The names of the plain files of a folder. */
+    private static Set<String> fileNames(Path dir) throws IOException {
+        Set<String> names = new java.util.TreeSet<String>();
+        Stream<Path> s = Files.list(dir);
+        try {
+            for (Object o : s.toArray()) {
+                if (Files.isRegularFile((Path) o)) names.add(((Path) o).getFileName().toString());
+            }
+        } finally {
+            s.close();
+        }
+        return names;
+    }
+
+    /** The logs of the record folder for a failure message: the output of the child and of the application. */
+    private static String recordLogs(Path record) {
+        StringBuilder sb = new StringBuilder();
+        for (String f : Arrays.asList("cli-output.log", "app-output.log")) {
+            try {
+                Path p = record.resolve(f);
+                sb.append("\n--- ").append(f).append(":\n").append(Files.exists(p) ? read(p) : "(no file)");
+            } catch (IOException e) {
+                sb.append("\n--- ").append(f).append(": ").append(e);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** {@code POST .../record/stop} gives 202, and the stream of the recording ends with {@code end}. */
+    private static void endRecording(int port, String token, Path record, String what) throws Exception {
+        String[] stop = send(port, token, "POST", "/api/v1/sessions/demo/record/stop", "{}");
+        assertEquals(stop[1], "202", stop[0]);
+        Events events = new Events(what, port, "/api/v1/sessions/demo/record/events?token=" + token, 180);
+        boolean ended = false;
+        try {
+            String[] ev;
+            while ((ev = events.next()) != null) {
+                if ("end".equals(ev[0])) {
+                    ended = true;
+                    break;
+                }
+            }
+        } finally {
+            events.close();
+        }
+        assertTrue(what + ": the stream ends with an end event" + recordLogs(record), ended);
+    }
+
+    /** Ends a ui process: first a normal end, after 30 s with force. */
+    private static void endUi(Process ui) throws InterruptedException {
+        ui.destroy();
+        if (!ui.waitFor(30, TimeUnit.SECONDS)) {
+            ui.destroyForcibly();
+            ui.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * The clean-up of the record test, also after a failure: while a process holds {@code record.lock}, it makes
+     * {@code stop-request} and waits up to 30 s for the lock and for {@code app.lock}. Then {@link #cleanUpLive} stops the runs
+     * and ends ui. The child {@code record --session} is not a process of the test; the stop file ends it.
+     */
+    private static void cleanUpRecord(int port, String token, Path record, Path runs, Path appLock, Process ui) throws Exception {
+        try {
+            Path lock = record.resolve("record.lock");
+            if (!lockIsFree(lock)) {
+                Files.write(record.resolve("stop-request"), new byte[0]);
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                while (!lockIsFree(lock) && System.nanoTime() < end) Thread.sleep(200);
+            }
+        } catch (Throwable ignored) {
+            // the first failure of the test counts
+        } finally {
+            cleanUpLive(port, token, runs, appLock, null, ui);
+        }
+    }
+
+    /**
      * Starts a run of the session {@code demo} with {@code POST .../runs}, follows its stream to the end and waits until the
      * server starts no run and no child of it lives. @return the run folder
      */

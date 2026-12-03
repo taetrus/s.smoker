@@ -107,17 +107,26 @@ final class DemoInput implements Runnable {
     private boolean click(String name) throws Exception {
         final Component c = find(name);
         if (c == null) return false;
+        // The events go to the window, at the center of the component: Swing gives them to the component under the point,
+        // as for a real click. So a visible glass pane (the select mode of Wait for) gets them first.
+        final Window[] w = new Window[1];
         Point center = onEdt(new Callable<Point>() {
             @Override
             public Point call() {
-                return new Point(c.getWidth() / 2, c.getHeight() / 2);
+                w[0] = javax.swing.SwingUtilities.getWindowAncestor(c);
+                return w[0] == null ? null
+                        : javax.swing.SwingUtilities.convertPoint(c, c.getWidth() / 2, c.getHeight() / 2, w[0]);
             }
         });
+        if (center == null) {
+            System.out.println("[demo] input: " + lineNumber + " no window " + name);
+            return false;
+        }
         EventQueue q = Toolkit.getDefaultToolkit().getSystemEventQueue();
         long now = System.currentTimeMillis();
-        q.postEvent(new MouseEvent(c, MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK, center.x, center.y, 1, false, MouseEvent.BUTTON1));
-        q.postEvent(new MouseEvent(c, MouseEvent.MOUSE_RELEASED, now + 20, 0, center.x, center.y, 1, false, MouseEvent.BUTTON1));
-        q.postEvent(new MouseEvent(c, MouseEvent.MOUSE_CLICKED, now + 20, 0, center.x, center.y, 1, false, MouseEvent.BUTTON1));
+        q.postEvent(new MouseEvent(w[0], MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK, center.x, center.y, 1, false, MouseEvent.BUTTON1));
+        q.postEvent(new MouseEvent(w[0], MouseEvent.MOUSE_RELEASED, now + 20, 0, center.x, center.y, 1, false, MouseEvent.BUTTON1));
+        q.postEvent(new MouseEvent(w[0], MouseEvent.MOUSE_CLICKED, now + 20, 0, center.x, center.y, 1, false, MouseEvent.BUTTON1));
         return true;
     }
 
