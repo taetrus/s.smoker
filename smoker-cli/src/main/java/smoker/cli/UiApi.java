@@ -124,6 +124,9 @@ final class UiApi {
             return json(400, o);
         } catch (UiRecord.NoAnswer e) {
             return error(504, e.getMessage(), "record: the application did not answer");
+        } catch (UiRecord.Damaged e) {
+            System.err.println("ui: " + e.getMessage() + ": " + e.getCause());
+            return error(500, e.getMessage(), "record: the draft is damaged");
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
@@ -231,13 +234,17 @@ final class UiApi {
             return json(202, new JsonObject());
         }
         if (route.equals("recordCommands") && "POST".equals(method)) return recordCommand(r, body);
+        if (route.equals("recordSave") && "POST".equals(method)) {
+            object(body);
+            return json(200, record.save(session(r.get(1)), r.get(1), undo, changes));
+        }
         if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
         if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop") || route.equals("recordCommands")) {
+                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")) {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
@@ -294,6 +301,7 @@ final class UiApi {
             if (n == 4 && r.get(3).equals("events")) return "recordEvents";
             if (n == 4 && r.get(3).equals("stop")) return "recordStop";
             if (n == 4 && r.get(3).equals("commands")) return "recordCommands";
+            if (n == 4 && r.get(3).equals("save")) return "recordSave";
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";

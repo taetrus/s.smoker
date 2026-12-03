@@ -1620,4 +1620,109 @@ public class UiApiTest {
         assertEquals(404, post("/sessions/nope/record/commands", "{\"cmd\":\"pause\"}").status);
         assertEquals(405, get("/sessions/s1/record/commands").status);
     }
+
+    // ---- save of a recording (Task 10, R-65; spec section 9) ----
+
+    /** Answers the first save: writes the draft of {@code key} (2 steps, no golden entry, a lint file) and the answer. */
+    private Thread saveAgent(final Path rec, final String key) {
+        Thread t = new Thread() {
+            @Override
+            public void run() {
+                JsonLines.Reader reader = new JsonLines.Reader(rec.resolve(RecordSession.COMMANDS));
+                try {
+                    long end = System.currentTimeMillis() + 10000;
+                    while (System.currentTimeMillis() < end) {
+                        for (String line : reader.readNew()) {
+                            JsonObject c = tree(line).getAsJsonObject();
+                            Path d = rec.resolve(RecordSession.DRAFT).resolve(key + ".json");
+                            Scenario sc = new Scenario();
+                            sc.name = key;
+                            Locator l = new Locator();
+                            l.name = "demo.go";
+                            sc.steps.add(new Step("s001", "step s001", Action.click(l)));
+                            sc.steps.add(new Step("s002", "step s002", Action.click(l)));
+                            Json.write(d, sc);
+                            smoker.core.io.ScenarioFiles.writeGolden(d, key, new java.util.LinkedHashMap<String, smoker.core.model.Snapshot>());
+                            text(smoker.core.io.ScenarioFiles.lintPath(d), "{\"scenarioName\":\"x\",\"lint\":[]}");
+                            JsonObject a = new JsonObject();
+                            a.addProperty("t", "answer");
+                            a.addProperty("id", c.get("id").getAsString());
+                            a.addProperty("ok", true);
+                            JsonObject data = new JsonObject();
+                            data.addProperty("steps", 2);
+                            data.addProperty("snapshots", 0);
+                            data.addProperty("lint", 0);
+                            data.addProperty("message", "saved");
+                            a.add("data", data);
+                            JsonLines.append(rec.resolve(RecordSession.EVENTS), a.toString());
+                            return;
+                        }
+                        Thread.sleep(2);
+                    }
+                } catch (Exception e) {
+                    // the request then gets no answer and the test fails
+                }
+            }
+        };
+        t.setDaemon(true);
+        t.start();
+        return t;
+    }
+
+    private void newRecording(String key) throws Exception {
+        Path r = Files.createDirectories(folder.resolve(RecordSession.FOLDER).resolve(RecordSession.DRAFT)).getParent();
+        text(r.resolve(RecordSession.RECORD), "{\"schemaVersion\":1,\"id\":\"20261203-081500\",\"key\":\"" + key
+                + "\",\"newScenario\":true,\"startedAt\":1796285700000}");
+        recLocks.add(SessionRuns.lock(r, RecordSession.LOCK, 0));
+    }
+
+    @Test
+    public void postRecordSaveGives200WithTheCounts() throws Exception {
+        recordApi();
+        assertEquals(409, post("/sessions/s1/record/save", "{}").status);
+        assertEquals("record: no recording is in progress", errorOf(post("/sessions/s1/record/save", "{}")));
+        newRecording("first");
+        Thread t = saveAgent(folder.resolve(RecordSession.FOLDER), "first");
+        UiApi.Response r = post("/sessions/s1/record/save", "{}");
+        assertEquals(new String(r.body, StandardCharsets.UTF_8), 200, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertTrue(o.get("saved").getAsBoolean());
+        assertEquals("first", o.get("key").getAsString());
+        assertEquals(2, o.get("steps").getAsInt());
+        assertEquals(0, o.get("snapshots").getAsInt());
+        assertEquals(0, o.get("lint").getAsInt());
+        assertEquals("saved", o.get("message").getAsString());
+        assertEquals(6, o.entrySet().size());
+        t.join(2000);
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("first.json")));
+        assertEquals(405, get("/sessions/s1/record/save").status);
+        assertEquals(400, post("/sessions/s1/record/save", "[]").status);
+        assertEquals(404, post("/sessions/nope/record/save", "{}").status);
+    }
+
+    @Test
+    public void theUndoRouteTakesBackTheSaveOfANewScenarioAfterTheRecording() throws Exception {
+        recordApi();
+        newRecording("first");
+        Thread t = saveAgent(folder.resolve(RecordSession.FOLDER), "first");
+        ok(post("/sessions/s1/record/save", "{}"));
+        t.join(2000);
+        // During the recording the undo is refused (spec section 8.7).
+        UiApi.Response during = post("/sessions/s1/scenarios/first/undo", "{}");
+        assertEquals(409, during.status);
+        assertEquals("undo: a recording of this session is in progress", errorOf(during));
+        for (java.io.Closeable c : recLocks) c.close();
+        recLocks.clear();
+        JsonObject undo = tree(ok(get("/sessions/s1/scenarios/first"))).getAsJsonObject().getAsJsonObject("undo");
+        assertEquals("recorded the scenario", undo.get("text").getAsString());
+        assertTrue(undo.get("can").getAsBoolean());
+        UiApi.Response r = post("/sessions/s1/scenarios/first/undo", "{}");
+        // The undo is done; the scenario is gone, so the scenario page of the answer gives 404 (reported to the controller).
+        assertEquals(404, r.status);
+        assertEquals("no scenario first", errorOf(r));
+        Path f = folder.resolve("scenarios").resolve("first.json");
+        assertFalse(Files.exists(f));
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("first.golden.json")));
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("first.lint.json")));
+    }
 }

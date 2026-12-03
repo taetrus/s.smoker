@@ -5,6 +5,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import smoker.core.io.Json;
 import smoker.core.io.JsonLines;
+import smoker.core.io.ScenarioFiles;
+import smoker.core.model.Scenario;
+import smoker.core.model.Snapshot;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -14,6 +17,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,8 +55,29 @@ final class UiRecord {
         }
     }
 
+    /** The draft of the recorder cannot be read (status 500). No file of the session changed. */
+    static final class Damaged extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        Damaged(Throwable cause) {
+            super("record: the draft is damaged", cause);
+        }
+    }
+
+    /** The answer of {@code POST .../record/save} (shared names {@code SaveAnswer}). {@code lint} is absent when null. */
+    static final class SaveAnswer {
+        boolean saved = true;
+        String key;
+        int steps;
+        int snapshots;
+        Integer lint;
+        String message;
+    }
+
     /** The answer of the agent to a command. {@code error} and {@code field} are null when absent. */
     static final class Answer {
+        /** The id of the command line. */
+        String id;
         boolean ok;
         String error;
         String field;
@@ -97,6 +123,8 @@ final class UiRecord {
     private final UiRuns runs;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final long POLL_MS = 50;
+    /** The longest wait for the answer to {@code save} (spec decision 13). A field for the tests. */
+    volatile long saveTimeoutMs = 30000;
     private final Object appendLock = new Object();
     private final AtomicReference<Child> child = new AtomicReference<Child>();
 
@@ -256,6 +284,11 @@ final class UiRecord {
     Answer command(SessionFile s, JsonObject body, long timeoutMs) throws IOException {
         if (!inProgress(s.folder)) throw new UiRuns.Refused("record: no recording is in progress");
         checkTypes(body);
+        return send(s, body, timeoutMs);
+    }
+
+    /** Appends the command with a new id and waits for its answer. The caller checked the recording and the types. */
+    private Answer send(SessionFile s, JsonObject body, long timeoutMs) throws IOException {
         byte[] rnd = new byte[16];
         RANDOM.nextBytes(rnd);
         StringBuilder hex = new StringBuilder();
@@ -283,7 +316,10 @@ final class UiRecord {
         while (true) {
             for (String l : events.readNew()) {
                 Answer a = answerOf(l, id);
-                if (a != null) return a;
+                if (a != null) {
+                    a.id = id;
+                    return a;
+                }
             }
             long left = end - System.nanoTime();
             if (left <= 0) throw new NoAnswer();
@@ -294,6 +330,141 @@ final class UiRecord {
                 throw new NoAnswer();
             }
         }
+    }
+
+    /**
+     * Saves the draft of the recording into the session (spec section 9.1, R-65). The command {@code save} and its wait
+     * of at most {@link #saveTimeoutMs} run without the lock {@code changes}; the copy into the session runs inside it,
+     * with the write rules of WP-12: no run of the session, the undo copy first, atomic writes. The save of a recording
+     * is the one write that the record rule ({@link SessionWrite#noRecording}) does not refuse.
+     *
+     * @param changes the lock {@code changes} of the server
+     * @throws UiRuns.Refused (409) when no recording of the session is in progress
+     * @throws SessionWrite.Refused (409) when the agent refused, a run is in progress, or the key left the suite
+     * @throws NoAnswer (504) when no answer came; no file of the session changed
+     * @throws Damaged (500) when the draft cannot be read; no file of the session changed
+     */
+    SaveAnswer save(SessionFile s, String sessionId, SessionUndo undo, Object changes) throws IOException {
+        // Steps 1 and 2: the command save, outside the lock changes.
+        if (!inProgress(s.folder)) throw new UiRuns.Refused("record: no recording is in progress");
+        JsonObject body = new JsonObject();
+        body.addProperty("cmd", "save");
+        Answer a = send(s, body, saveTimeoutMs);
+        if (!a.ok) {
+            throw new SessionWrite.Refused(a.error == null || a.error.isEmpty() ? "record: the application refused the save" : a.error);
+        }
+        Path record = RecordSession.folder(s);
+        synchronized (changes) {
+            // Step 3: no run of the session.
+            SessionWrite.noRun(s, runs, "record");
+            // Step 4: the target.
+            JsonObject rec = readRecord(record);
+            String key = rec == null ? childKey(s.folder) : str(rec, "key");
+            if (key == null) throw new Damaged(null);
+            boolean isNew = rec != null && rec.get("newScenario") != null && rec.get("newScenario").isJsonPrimitive()
+                    && rec.get("newScenario").getAsJsonPrimitive().isBoolean() && rec.get("newScenario").getAsBoolean();
+            Path target = isNew ? newTarget(s, key) : SessionData.keyedFiles(s).get(key);
+            if (target == null) throw new SessionWrite.Refused("record: the scenario " + key + " is not in the suite now");
+            target = target.toAbsolutePath().normalize();
+            // Step 5: the draft, with the readers of the tool.
+            Path draft = record.resolve(RecordSession.DRAFT).resolve(key + ".json");
+            Path draftGolden = ScenarioFiles.goldenPath(draft);
+            Path draftLint = ScenarioFiles.lintPath(draft);
+            Scenario sc;
+            JsonElement tree;
+            LinkedHashMap<String, Snapshot> golden;
+            boolean hasGolden;
+            JsonElement lint = null;
+            try {
+                sc = ScenarioFiles.readScenario(draft);
+                tree = Json.readTree(draft);
+                hasGolden = Files.isRegularFile(draftGolden);
+                golden = ScenarioFiles.readGolden(draft);
+                if (Files.isRegularFile(draftLint)) lint = Json.readTree(draftLint);
+            } catch (IOException | RuntimeException e) {
+                throw new Damaged(e);
+            }
+            // Step 6: the copy first.
+            Path goldenFile = ScenarioFiles.goldenPath(target);
+            Path lintFile = ScenarioFiles.lintPath(target);
+            SessionUndo.Pending pending = undo.begin(sessionId, SessionUndo.scenarioSlot(key), "record", "recorded the scenario",
+                    Arrays.asList(target, goldenFile));
+            // The lint file is not in the undo store; a failure puts back its old bytes.
+            byte[] oldLint = null;
+            boolean lintWritten = false;
+            try {
+                if (lint != null && Files.isRegularFile(lintFile)) oldLint = Files.readAllBytes(lintFile);
+                // Step 7: the golden first, then the scenario, then the lint.
+                Files.createDirectories(target.getParent());
+                if (hasGolden) {
+                    String name = sc.name != null ? sc.name : Main.stripExt(target.getFileName().toString());
+                    ScenarioFiles.writeGoldenAtomic(target, name, golden);
+                } else {
+                    Files.deleteIfExists(goldenFile);
+                }
+                Json.writeAtomic(target, tree);
+                if (lint != null) {
+                    lintWritten = true;
+                    Json.writeAtomic(lintFile, lint);
+                }
+                pending.commit();
+            } catch (IOException | RuntimeException e) {
+                try {
+                    pending.rollback();
+                } catch (RuntimeException second) {
+                    e.addSuppressed(second);
+                }
+                if (lintWritten) putBack(lintFile, oldLint);
+                throw e;
+            }
+            SessionRecord.writeSaved(record, a.id, System.currentTimeMillis());
+            // Step 8: the answer, from the answer of the agent.
+            SaveAnswer out = new SaveAnswer();
+            out.key = key;
+            JsonObject data = a.data != null && a.data.isJsonObject() ? a.data.getAsJsonObject() : new JsonObject();
+            Long steps = whole(data, "steps");
+            Long snapshots = whole(data, "snapshots");
+            Long lintCount = whole(data, "lint");
+            out.steps = steps != null ? steps.intValue() : sc.steps == null ? 0 : sc.steps.size();
+            out.snapshots = snapshots != null ? snapshots.intValue() : golden.size();
+            out.lint = lintCount == null ? null : Integer.valueOf(lintCount.intValue());
+            String message = str(data, "message");
+            out.message = message == null ? "" : message;
+            return out;
+        }
+    }
+
+    /** The file of a new scenario (spec section 9.2), or null when the name or the folder entry is gone. */
+    private static Path newTarget(SessionFile s, String key) {
+        if (!RecordSession.NAME.matcher(key).matches()) return null;
+        Path dir = RecordSession.newScenarioFolder(s);
+        return dir == null ? null : dir.resolve(key + ".json");
+    }
+
+    /** Puts back the bytes of a file, or deletes it when it did not exist. Best effort. */
+    private static void putBack(Path file, byte[] bytes) {
+        try {
+            if (bytes == null) Files.deleteIfExists(file);
+            else Files.write(file, bytes);
+        } catch (IOException | RuntimeException e) {
+            // best effort
+        }
+    }
+
+    /** {@code record.json} as an object, or null when it is absent or damaged. */
+    private static JsonObject readRecord(Path record) {
+        try {
+            JsonElement tree = Json.readTree(record.resolve(RecordSession.RECORD));
+            return tree != null && tree.isJsonObject() ? tree.getAsJsonObject() : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Long whole(JsonObject o, String name) {
+        JsonElement v = o.get(name);
+        if (v == null || !isWhole(v)) return null;
+        return Long.valueOf(v.getAsLong());
     }
 
     private static Answer answerOf(String line, String id) {
@@ -416,13 +587,7 @@ final class UiRecord {
 
     /** The key of {@code record.json}, or null while the file is missing or damaged. */
     private static String keyOf(Path record) {
-        try {
-            JsonElement tree = Json.readTree(record.resolve(RecordSession.RECORD));
-            if (tree == null || !tree.isJsonObject()) return null;
-            JsonElement k = tree.getAsJsonObject().get("key");
-            return k != null && k.isJsonPrimitive() && k.getAsJsonPrimitive().isString() ? k.getAsString() : null;
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
+        JsonObject o = readRecord(record);
+        return o == null ? null : str(o, "key");
     }
 }

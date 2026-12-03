@@ -607,6 +607,7 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
 | `GET /record/events` | `text/event-stream` with the events `state` and `end`; 404 as `GET /record`; 503 when 16 streams are open |
 | `POST /record/stop` with the body `{}` | 202 `{}`; 409 `record: no recording is in progress` |
 | `POST /record/commands` with the body `{"cmd": "<name>", ...}` | 200 `{"ok": true, "data": ...}`; 400 `{"error": "record: ..."}`; 409 `{"error": "...", "field": "..."}` or `record: no recording is in progress`; 504 `{"error": "record: the application did not answer"}` |
+| `POST /record/save` with the body `{}` | 200 `{"saved": true, "key": "<key>", "steps": 3, "snapshots": 2, "lint": 4, "message": "<text>"}`; 409 `{"error": "..."}`; 500 `{"error": "record: the draft is damaged"}`; 504 `{"error": "record: the application did not answer"}` |
 
 - Command. The body has `cmd` and the fields of the command. The server checks the types only. The recorder checks the meaning.
   The server makes a new `id` (32 hex characters), appends the line to `record/commands.jsonl`, and waits at most 2 s for the `answer` of this `id`.
@@ -627,6 +628,22 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   409 `record: no recording is in progress` without a recording; 504 when no answer came in 2 s. After a 504 the line stays in the file,
   and the application runs it when it reacts again. The `steps` and `mode` events of the effect can come after the answer: read them from the stream.
   Tested in the unit tests with a thread as the agent. Not tested with a real agent.
+- Save (R-65). The server copies the draft of the recorder into the session. The steps, in this order:
+  1. 409 `record: no recording is in progress` when no recording of the session is in progress.
+  2. The server sends the command `save` and waits at most 30 s for its answer. It does not hold the lock for changes in this time.
+     No answer gives 504, and no file of the session changes. The command stays in the file. When the recorder saves later, the state has `unsaved` true, and the next save copies the draft.
+     A refusal of the recorder gives 409 with its `error`.
+  3. The server takes the lock for changes. A run of the session in progress (also one from the command line) gives 409 `record: a run of this session is in progress`.
+     A recording of the session does not refuse this write: the save of a recording is the one exception of the record rule (see "Writes during a recording").
+  4. The target. For a scenario of the suite: the scenario file of the key; 409 `record: the scenario <key> is not in the suite now` when the key is not in the suite now.
+     For a new scenario: `<name>.json` in the folder of the first folder entry of `scenarios`. The server makes the folder when it does not exist.
+  5. The server reads `record/draft/<key>.json` and its golden file with the readers of the tool. A file that it cannot read gives 500 `record: the draft is damaged` and no write.
+  6. It copies the present scenario file and golden file of the target to the undo store (slot `scenario-<key>`, text `recorded the scenario`). A file that does not exist is stored as "not there".
+  7. It writes the golden file, the scenario file and the lint file atomically, with the layout of the tool. A draft without a lint file leaves the lint file of the session as it is.
+     A failed write puts back the files as they were and gives 500; `unsaved` stays true. Then the server writes `record/saved.json` with the `id` of the `save` command.
+  8. 200. `steps`, `snapshots`, `lint` and `message` come from the answer of the recorder. `lint` is absent when the recorder wrote no lint file.
+  Each save replaces the undo slot of the scenario. So the undo takes back the last save only. The undo is refused while the recording is in progress: take a save back after the end (see "Undo").
+  Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`) with a thread as the agent. Not tested with a real agent, and not on Windows.
 - Start. Give one of the two members. The server holds its lock for changes during the checks and the start. The checks, in this order:
   1. 409 with the `error` of the session summary: the session or its suite is not valid. A suite without a scenario is valid here, so a new session can record its first scenario.
   2. 400 with `field` `newScenario`: `record: the scenario <key> exists` (the test ignores the case), or `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.
@@ -694,7 +711,9 @@ The server writes the lint baseline of a session and takes back its last change 
 
 - The baseline file is the same as the file of `lint --session <folder> --write-baseline <file>` (same bytes). A read error writes nothing.
 - `GET .../names` has `canWrite` (false when the session has no lint file and no run result, or while a recording of the session is in progress; then `reason` has the text) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
-- `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
+- `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline" | "record", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
+  `record` is the save of a recording (`recorded the scenario`, see "Record from the UI").
+- The undo of the save of a new scenario deletes its scenario file and its golden file. The scenario is then not in the suite, so the answer of `POST .../scenarios/{key}/undo` is 404 `no scenario <key>` after the undo is done.
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
 - A slot belongs to the files of its address: the scenario file of the key and its golden file, or the baseline file of `session.json`. A slot that names another file is empty: no `undo`, and an undo gives 404.
   So a slot of an old session folder does not apply to a new folder with the same session id. `DELETE /api/v1/sessions/{id}` deletes `<home>/undo/<id>/`. A new list entry deletes an old store of its id.
@@ -757,6 +776,9 @@ A change of the UI can be taken back (WP-12, R-62). The pages `Names` and `Scena
 - The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
 - When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
 - A step without a golden shows the quiet mark `no golden` on the page `Scenario`. A step directly before a `WAIT_FOR` step has no mark.
+- The save of a recording can be taken back after the end of the recording (WP-13, R-65). While the recording is in progress, the undo is refused.
+  The undo puts back the scenario file and the golden file. For a new scenario it deletes the two files. The lint file is not in the undo: it stays as the save wrote it.
+  Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`). Not tested: the page, Windows.
 - Tested: Vitest (`UndoLine`, `Names`, `Scenario`). Not tested: a browser, Windows, a screen reader.
 
 #### Approve in the UI
