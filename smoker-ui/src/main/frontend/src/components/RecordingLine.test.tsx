@@ -21,3 +21,14 @@ test('noRecordingShowsNothing', () => {
   )
   expect(container).toBeEmptyDOMElement()
 })
+
+// M-9: a recording of another process has no key before its record.json exists
+test('aRecordingWithoutAKeyNamesTheSessionOnly', () => {
+  render(
+    <MemoryRouter>
+      <RecordingLine active={{ sessionId: 's1', sessionName: 'p2.product' }} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('A recording is in progress: p2.product')).toBeInTheDocument()
+  expect(screen.queryByText(/undefined/)).toBeNull()
+})

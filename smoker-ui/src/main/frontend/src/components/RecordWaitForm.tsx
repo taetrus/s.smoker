@@ -88,6 +88,7 @@ export function RecordWaitForm({
               value={attribute}
               onChange={(e) => {
                 setAttribute(e.target.value)
+                setTyped(null) // as the toolbar dialog: the regex of the new value, also after typing (M-14)
               }}
             >
               {attributes.map((a) => (

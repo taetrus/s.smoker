@@ -21,7 +21,8 @@ test('matchesHasTheLiteralRegexOfThePresentValue', () => {
   expect(screen.getByText('#orders.state JLabel', { normalizer: (t) => t.replace(/\s+/g, ' ') })).toBeInTheDocument()
 })
 
-test('anotherAttributeChangesTheDefaultUntilTheUserTypes', async () => {
+// M-14: as the toolbar dialog, a new attribute sets Matches to the regex of its value, also after the user typed
+test('anotherAttributeSetsMatchesAgainAlsoAfterTyping', async () => {
   const user = userEvent.setup()
   setup({ text: 'Open', enabled: 'true', rowCount: '3' })
   const matches = screen.getByRole('textbox', { name: 'Matches' })
@@ -30,7 +31,7 @@ test('anotherAttributeChangesTheDefaultUntilTheUserTypes', async () => {
   await user.type(matches, 'x')
   expect(matches).toHaveValue('truex')
   await user.selectOptions(screen.getByRole('combobox', { name: 'Attribute' }), 'rowCount')
-  expect(matches).toHaveValue('truex')
+  expect(matches).toHaveValue('3')
 })
 
 test('onlyTheAttributesOfTheComponentShow', () => {

@@ -8,7 +8,7 @@ export function RecordingLine({ active }: { active: ActiveRecord | undefined }) 
   return (
     <p className="recording-line">
       <span className="recording-line__dot" aria-hidden="true" />
-      <span>{`A recording is in progress: ${active.sessionName} › ${active.key}`}</span>
+      <span>{`A recording is in progress: ${active.sessionName}${active.key ? ` › ${active.key}` : ''}`}</span>
       <Link className="link" to={paths.record(active.sessionId)}>
         Open recording
       </Link>
