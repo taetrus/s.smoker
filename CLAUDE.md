@@ -135,17 +135,30 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-03 (WP-13)
 
-- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 14 of the plan are done; Task 15 is done in part.
+- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 15 of the plan are done. Open: the three jobs of the Windows workflow and the check of the owner on `p2.product`.
   Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
 - Built: `JsonLines` (`smoker-core`); `PickHighlight`, `RecorderControl`, `ControlEvents`, the agent key `controlDir`, the stop file in record mode (`smoker-agent`); `SuiteCommands`, `RecordSession` (`record --session`), `SessionRecord`, `UiRecord` (`smoker-cli`);
   the requests `POST .../record`, `GET .../record`, `GET .../record/events`, `POST .../record/commands`, `POST .../record/save`, `POST .../record/stop`, the `record` part of `GET /sessions/{id}`, the 409 of each other write during a recording;
   `Record a scenario` and `Record more steps`, the line `A recording is in progress`, the record page with the step list, the preview, the `Wait for…` form, `Save` and `End recording`; the test input of the demo application (`-Ddemo.inputFile`).
   README sections "Record folder", "Record from the UI", "Recording page", the `controlDir` row of the agent keys, the tree of "Session folder". `docs/architecture.md` decision 3, section 3c, section 6 and the diagram. `docs/development-plan.md` R-63 to R-66 and the WP-13 task list.
-- Task 15 (2026-12-03): `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` is written and compiles. It did not run: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true), and no window gets the keyboard focus then, so the `type` input gives `no focus`.
+- Task 15 (2026-12-03): `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` is written. A first try did not run: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true), and no window gets the keyboard focus then, so the `type` input gives `no focus`.
+  The `type` input of the demo needs a screen that is not locked.
   While the test was written, a defect of Task 14 showed: `click` of the demo input posted its events to the component itself, so the glass pane of the select mode of `Wait for…` did not get them.
   Now `click` posts the events to the window of the component at the center of the component, and Swing gives them to the component under the point. A check by hand on the locked screen (JRE 8 and JRE 21, a small Swing program): a click goes to a button (its action runs) and, with a visible glass pane, to the glass pane. The demo application with `click demo.greet` logged `greet called with empty name`.
-- Tests: `<counts: after the full builds>`.
-- Audit: `<audit: pending>`.
+- Tests (macOS, Maven on JDK 27, 2026-12-03, head 7a03f13): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 172, `smoker-agent` 512 (7 skipped), `smoker-cli` 849 (3 skipped), `smoker-ui` 537 (Vitest, 40 files), IT 25.
+  `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` alone passed on its first run (9.2 s), and it passed in each full build.
+- Audit (2026-12-03, head 7a03f13), done by the author with Playwright (Chromium) at 1280 px and 480 px, light and dark, on a live `ui` with a real recording of the demo application (input file, page buttons, `java.awt.Robot` for the hover of `Pick`, `kill -STOP` of the demo JVM for `responds` false, the record folder moved away for the 404).
+  Pages and states: the Scenarios page (`Record a scenario`, the name error), the scenario page (`Record more steps` and its question), the line `A recording is in progress` on the Overview, the Scenarios page and the scenario page;
+  the record page in the states starting, recording, paused, pick with the hover text, `waitFor`, `waitForForm`, the form with the error of `matches` `(`, `Saving…` (the save answer delayed 2.5 s in the browser), `Saved.`, the two end questions, `Stopping…`, ended (with and without `The changes after the last save are lost.`), no answer (the warn alert and the 504 text), and `No recording.`.
+  No P0 and no P1 finding. The product code did not change.
+  Measured contrast (computed styles of all visible text of enabled elements): the lowest value is 4.91 to 1 (light) and 4.64 to 1 (dark), on the meta text of the selected option of the step list; all other text 6.12 to 1 (light) and 7.00 to 1 (dark) or more. No horizontal scroll at 480 px.
+  `impeccable detect` (JSON) on the 13 TypeScript and CSS files that WP-13 changed in `smoker-ui` (without tests): `[]`. On the URLs of the Overview, the Scenarios page, two scenario pages and the ended record page (1280 px): `[]`.
+  The URL scan of the live record page timed out (its stream keeps the network busy); a scan through CDP of a headless Chromium on the live record page gave `[]`. The saved report is `.impeccable/audit/2026-12-03T10-55-06Z__smoker-ui-src-main-frontend-src.md` (not in Git); its score (17 of 20) is the judgment of the auditor.
+  Open P2: the focus goes to the page body after `Cancel` of both start forms, `Add step`, `Save` (the button is disabled during `Saving…`), `Cancel` or ESC of `Rename`, `Cancel` of the end question and `End without save`.
+  Open P2: before the first save of a new scenario its breadcrumb item has no link, so no arrow shows before `Recording`, and at 480 px the top bar has no back link.
+  Open P2: the status line keeps old agent text (`Wait for: click a named component (ESC cancels)` after `Add step`); after a save it names the draft files in `record/draft/` (6 lines at 480 px), not the session file; in the mode `waitFor` it says the same as the hint line.
+  Open P3: `Save` has the primary style also with nothing to save. The name error shows the server prefix `record:`. `Record more steps` is below the meta line, not beside `Edit` (spec 10.1). An empty status line leaves a gap of about 40 px, and at 480 px the icon of the warn alert stands alone on its line. The `Rename` field is about 220 px wide and cuts a long name.
+  Not done: a screen reader, a touch test, keyboard use beyond the unit tests and the checks above, a second browser tab, a 409 refusal line, the restart of `ui` in a browser, the ended state with `forced`, `error` or log lines.
 - Known limits a user can meet (accepted in the reviews, not corrected):
   - An answer of the recorder can come before the `steps` or `mode` event of its effect; the page reads the effect from the stream. A write error of the agent drops one event, and the command then gives 504.
   - `record-result.json` has `exit` -999 after a stop with force (the README says -1 only). `stopTimeoutMs` 0 stops with force at the next poll. A missing `--agent` or `--scenario` gives a text without the prefix `record: `.
@@ -158,7 +171,7 @@ after every change to `smoker-agent` or `smoker-core`.
   - A line of `commands.jsonl` over 64 KB without a line end is read again at each poll until its line end comes.
   - The demo input `type` can take about 4 s (2 s to find the component, 2 s for the focus).
 - Tests that can be unstable (seen in the reviews, not seen to fail): `RecorderStepsTest.aNewSnapshotSetsUnsavedTrue`, the period tests of `UiStreamsTest` (wall clock), `RecorderControlTest.aliveEdtIsFalseWhileTheEdtIsBusy` (margin about 0.9 s).
-- Not tested: the test `uiRecordsAScenarioAndItsRunPasses` (not run yet), the record page in a browser, a recording on Windows, `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
+- Not tested: a recording on Windows, `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
   the effects of the focus loss on `p2.product`, a modal dialog of a real application during a command, Ctrl+C on `ui` during a recording, Linux, a browser other than Chromium, a screen reader.
 
 ## State on 2026-12-02 (WP-12)

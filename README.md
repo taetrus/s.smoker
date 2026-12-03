@@ -886,8 +886,8 @@ What you must know:
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
 
-Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. Not tested: the page in a browser, a real recording, Windows, a screen reader.
-The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 it was compiled and did not run yet (not tested).
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`). Not tested: Windows, a browser other than Chromium, a screen reader.
+The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 (macOS) it passed alone and in `mvn -B verify` and `mvn -B verify -Plocale-tr`. The `type` input of the demo needs a screen that is not locked.
 
 #### Live state of a run
 
