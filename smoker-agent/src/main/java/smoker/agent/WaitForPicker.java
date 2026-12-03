@@ -3,30 +3,15 @@ package smoker.agent;
 import smoker.core.model.Action;
 import smoker.core.model.Locator;
 
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.RootPaneContainer;
 import javax.swing.SwingUtilities;
-import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Window;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -42,15 +27,20 @@ import java.util.function.Consumer;
  */
 final class WaitForPicker {
 
-    private final RecorderToolbar toolbar;
+    /** What the picker needs from its owner: the Swing toolbar or the browser control (WP-13). */
+    interface Host {
+        void showStatus(String text);
+        void setRecEnabled(boolean enabled);
+        void hover(Component c);
+        void unhover();
+        /** The click selected a named component. */
+        void selected(Locator l, Component c);
+    }
+
+    private final Host host;
     private final Recorder recorder;
-    /** Called with the accepted locator after select mode ends. Tests replace it. */
-    Consumer<Locator> opener = new Consumer<Locator>() {
-        @Override
-        public void accept(Locator l) {
-            showDialog(l);
-        }
-    };
+    /** Test seam: when set, it is called with the accepted locator after select mode ends, instead of {@code host.selected}. */
+    Consumer<Locator> opener;
 
     private final List<Covered> covered = new ArrayList<Covered>();
     private boolean on;
@@ -82,8 +72,8 @@ final class WaitForPicker {
         }
     };
 
-    WaitForPicker(RecorderToolbar toolbar, Recorder recorder) {
-        this.toolbar = toolbar;
+    WaitForPicker(Host host, Recorder recorder) {
+        this.host = host;
         this.recorder = recorder;
     }
 
@@ -101,7 +91,7 @@ final class WaitForPicker {
         on = true;
         wasRecording = recorder.isRecording();
         if (wasRecording) recorder.pause();
-        toolbar.setRecEnabled(false);
+        host.setRecEnabled(false);
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(escape);
         for (Window w : Window.getWindows()) {
             if (!w.isShowing() || !(w instanceof RootPaneContainer) || Recorder.isSmokerUi(w)) continue;
@@ -110,15 +100,20 @@ final class WaitForPicker {
             rpc.setGlassPane(glassPane(rpc));
             rpc.getGlassPane().setVisible(true);
         }
-        toolbar.showStatus("Wait for: click a named component (ESC cancels)");
+        host.showStatus("Wait for: click a named component (ESC cancels)");
     }
 
     void cancel() {
-        stop();
-        toolbar.showStatus("Wait for: cancelled");
+        stop(true);
+        host.showStatus("Wait for: cancelled");
     }
 
-    private void stop() {
+    /** Ends the select mode without the status text "cancelled" and without a start of the recorder. */
+    void endKeepPaused() {
+        if (on) stop(false);
+    }
+
+    private void stop(boolean restart) {
         on = false;
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(escape);
         for (Covered c : covered) {
@@ -126,9 +121,9 @@ final class WaitForPicker {
             c.oldGlass.setVisible(c.oldVisible);
         }
         covered.clear();
-        toolbar.unhover();
-        toolbar.setRecEnabled(true);
-        if (wasRecording) recorder.start();
+        host.unhover();
+        host.setRecEnabled(true);
+        if (restart && wasRecording) recorder.start();
     }
 
     private JComponent glassPane(final RootPaneContainer rpc) {
@@ -138,7 +133,7 @@ final class WaitForPicker {
             @Override
             public void mouseMoved(MouseEvent e) {
                 Component c = componentAt(rpc, glass, e.getPoint());
-                if (c != null) toolbar.hover(c);
+                if (c != null) host.hover(c);
             }
 
             @Override
@@ -163,11 +158,12 @@ final class WaitForPicker {
         String refused = RecorderToolbar.refusal(l);
         if (refused != null) {
             String proposal = proposalFor(c);
-            toolbar.showStatus(refused + ": " + (proposal != null ? proposal : l + " (give it a name with setName)"));
+            host.showStatus(refused + ": " + (proposal != null ? proposal : l + " (give it a name with setName)"));
             return;
         }
-        stop();
-        opener.accept(l);
+        stop(true);
+        if (opener != null) opener.accept(l);
+        else host.selected(l, c);
     }
 
     /** The name that {@link NameProposer} proposes for {@code c}, as in the lint entry of the snapshot (WP-09). */
@@ -184,97 +180,6 @@ final class WaitForPicker {
         NameProposer.Proposal p = NameProposer.propose(viewClass, c, hit == null ? null : hit.field,
                 Locators.textOf(c), Locators.labelOf(c));
         return p == null ? null : p.name;
-    }
-
-    // ---- dialog ------------------------------------------------------------------------------
-
-    /** The dialog {@code smoker.waitfor}: attribute, regex and timeout of the WAIT_FOR step. */
-    private void showDialog(final Locator l) {
-        final JDialog d = new JDialog(toolbar, "Wait for", true);
-        d.setName("smoker.waitfor");
-        final JComboBox<String> attribute = new JComboBox<String>(WaitCondition.ATTRIBUTES.toArray(new String[0]));
-        attribute.setSelectedItem("text");
-        final JTextField regex = new JTextField(currentValueRegex(l, "text"), 24);
-        SmokerAgent.log("Wait for: dialog for " + l + ", attribute text, regex " + regex.getText());
-        final JTextField timeout = new JTextField(String.valueOf(Action.DEFAULT_WAIT_TIMEOUT_MS), 8);
-        final JLabel error = new JLabel(" ");
-        error.setForeground(Color.RED.darker());
-        attribute.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                regex.setText(currentValueRegex(l, (String) attribute.getSelectedItem()));
-            }
-        });
-
-        JPanel form = new JPanel(new GridBagLayout());
-        form.setBorder(BorderFactory.createEmptyBorder(8, 8, 4, 8));
-        row(form, 0, "Component", new JLabel(l.toString()));
-        row(form, 1, "Attribute", attribute);
-        row(form, 2, "Matches (regex)", regex);
-        row(form, 3, "Timeout (ms)", timeout);
-
-        JButton ok = new JButton("OK");
-        JButton cancel = new JButton("Cancel");
-        ok.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                try {
-                    Action a = Action.waitFor(l, (String) attribute.getSelectedItem(), regex.getText(),
-                            timeoutOf(timeout.getText()));
-                    WaitCondition.validate(a);
-                    recorder.addWaitFor(a);
-                    d.dispose();
-                } catch (IllegalArgumentException ex) {
-                    SmokerAgent.log("Wait for: dialog refused the input: " + ex.getMessage());
-                    error.setText(ex.getMessage());
-                    d.pack();
-                }
-            }
-        });
-        cancel.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                d.dispose();
-            }
-        });
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        buttons.add(ok);
-        buttons.add(cancel);
-        JPanel south = new JPanel(new BorderLayout());
-        error.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
-        south.add(error, BorderLayout.NORTH);
-        south.add(buttons, BorderLayout.SOUTH);
-
-        d.getContentPane().add(form, BorderLayout.CENTER);
-        d.getContentPane().add(south, BorderLayout.SOUTH);
-        d.getRootPane().setDefaultButton(ok);
-        d.getRootPane().registerKeyboardAction(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                d.dispose();
-            }
-        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        d.pack();
-        d.setLocationRelativeTo(toolbar);
-        d.setVisible(true);   // modal: returns after OK or Cancel
-    }
-
-    private static void row(JPanel form, int y, String label, Component field) {
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridy = y;
-        c.insets = new Insets(2, 2, 2, 6);
-        c.anchor = GridBagConstraints.WEST;
-        form.add(new JLabel(label), c);
-        c.gridx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
-        form.add(field, c);
-    }
-
-    /** A regex that matches the current value at once. A missing component or value gives {@code ""}. */
-    private static String currentValueRegex(Locator l, String attribute) {
-        String v = WaitCondition.read(l, attribute);
-        return WaitCondition.NOT_FOUND.equals(v) ? "" : RecorderToolbar.literalRegex(v);
     }
 
     /** The timeout in ms; empty or the default gives null (the scenario then omits it). */

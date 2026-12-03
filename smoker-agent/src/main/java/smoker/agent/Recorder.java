@@ -81,6 +81,8 @@ final class Recorder implements AWTEventListener {
     /** Ids of the steps whose golden a move removed. Guarded by {@code snapshots}. */
     private final Set<String> goldenRemoved = new HashSet<String>();
     private volatile boolean recording;
+    /** True when the scenario or a golden changed since the last {@link #save}. */
+    private volatile boolean unsaved;
     /** Set by {@link #close}: the snapshot thread ends. */
     private volatile boolean closed;
     private final Thread snapshotThread;
@@ -173,6 +175,36 @@ final class Recorder implements AWTEventListener {
         return recording;
     }
 
+    /** True when a step or a golden changed since the last save (WP-13). Any thread. */
+    boolean unsaved() {
+        return unsaved;
+    }
+
+    /** Ends the text input of the focused field: gives its SET_TEXT step now (WP-13). Must run on the EDT. */
+    void endTextInput() {
+        flushText();
+    }
+
+    /** Sets the name of {@code s}. Must run on the EDT. */
+    void rename(Step s, String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) throw new IllegalArgumentException("the name is empty");
+        s.name = n;
+        unsaved = true;
+    }
+
+    /**
+     * The golden state of {@code s}: {@code ok} (has a snapshot), {@code pending} (the snapshot comes), {@code beforeWait}
+     * (a WAIT_FOR step follows, so it gets none) or {@code none} (spec 7.2).
+     */
+    String goldenMark(Step s) {
+        if (hasSnapshot(s)) return "ok";
+        if (isPending(s)) return "pending";
+        int i = scenario.steps.indexOf(s);
+        if (i >= 0 && i + 1 < scenario.steps.size() && isWaitFor(scenario.steps.get(i + 1))) return "beforeWait";
+        return "none";
+    }
+
     boolean hasSnapshot(Step s) {
         synchronized (snapshots) {
             return snapshots.containsKey(s.id);
@@ -192,6 +224,7 @@ final class Recorder implements AWTEventListener {
      */
     void save() throws Exception {
         Files.createDirectories(cfg.scenarios.get(0).toAbsolutePath().getParent());
+        unsaved = false;   // a change during the write sets it again
         LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
         synchronized (snapshots) {
             for (Step s : scenario.steps) {
@@ -199,8 +232,13 @@ final class Recorder implements AWTEventListener {
                 if (snap != null) golden.put(s.id, snap);
             }
         }
-        Json.write(cfg.scenarios.get(0), scenario);
-        ScenarioFiles.writeGolden(cfg.scenarios.get(0), scenario.name, golden);
+        try {
+            Json.write(cfg.scenarios.get(0), scenario);
+            ScenarioFiles.writeGolden(cfg.scenarios.get(0), scenario.name, golden);
+        } catch (Exception | Error e) {
+            unsaved = true;
+            throw e;
+        }
         String saved = "saved " + cfg.scenarios.get(0) + " (" + scenario.steps.size() + " steps, " + golden.size() + " snapshots)";
         // A save without steps while paused: the person can think that the clicks were recorded (WP-09 Windows check).
         String hint = scenario.steps.isEmpty() && !recording ? "; no steps: the recorder is paused, click Record to record the clicks" : "";
@@ -259,6 +297,7 @@ final class Recorder implements AWTEventListener {
      * @param nameBefore {@code s.action.toString()} as it was before the caller changed the action
      */
     void changed(Step s, String nameBefore) {
+        unsaved = true;
         if (s.name == null || s.name.equals(nameBefore)) s.name = s.action.toString();
         synchronized (snapshots) {
             snapshots.remove(s.id);
@@ -285,6 +324,7 @@ final class Recorder implements AWTEventListener {
      * @param delta -1 (up) or +1 (down)
      */
     void move(Step s, int delta) {
+        unsaved = true;
         int i = scenario.steps.indexOf(s);
         int j = i + delta;
         if (i < 0 || j < 0 || j >= scenario.steps.size()) return;
@@ -313,7 +353,7 @@ final class Recorder implements AWTEventListener {
         if (listener != null) for (Step c : checked) listener.stepUpdated(c);
     }
 
-    private boolean isPending(Step s) {
+    boolean isPending(Step s) {
         synchronized (pendingSnapshots) {
             return pendingSnapshots.contains(s);
         }
@@ -337,6 +377,7 @@ final class Recorder implements AWTEventListener {
 
     /** Sets the group label of {@code s}; blank text or null removes it. Must run on the EDT. */
     void setGroup(Step s, String group) {
+        unsaved = true;
         String g = group == null ? "" : group.trim();
         s.group = g.isEmpty() ? null : g;
         if (listener != null) listener.stepUpdated(s);
@@ -349,6 +390,7 @@ final class Recorder implements AWTEventListener {
     }
 
     void remove(Step s) {
+        unsaved = true;
         scenario.steps.remove(s);
         synchronized (snapshots) {
             snapshots.remove(s.id);
@@ -476,6 +518,7 @@ final class Recorder implements AWTEventListener {
     }
 
     private void addWithoutGolden(int at, Step s) {
+        unsaved = true;
         scenario.steps.add(at, s);
         synchronized (snapshots) {
             goldenRemoved.add(s.id);
@@ -894,6 +937,7 @@ final class Recorder implements AWTEventListener {
     // ---- steps -------------------------------------------------------------------------------
 
     private void add(Action a) {
+        unsaved = true;
         Step s = newStep(a);
         scenario.steps.add(s);
         if (listener != null) listener.stepAdded(s);
@@ -912,6 +956,7 @@ final class Recorder implements AWTEventListener {
      * (spec 6.4), so the recorder removes the snapshot of the current last step, taken or pending. Must run on the EDT.
      */
     void addWaitFor(Action a) {
+        unsaved = true;
         if (!scenario.steps.isEmpty()) {
             Step last = scenario.steps.get(scenario.steps.size() - 1);
             synchronized (pendingSnapshots) {
@@ -976,6 +1021,7 @@ final class Recorder implements AWTEventListener {
     }
 
     private void store(List<Step> steps, Snapshot snap) {
+        unsaved = true;
         synchronized (snapshots) {
             for (Step s : steps) {
                 if (!snapshots.containsKey(s.id)) snapshots.put(s.id, snap);
