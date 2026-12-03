@@ -90,3 +90,20 @@ test('busyDisablesAddStepAndCancelSends', async () => {
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(onCancel).toHaveBeenCalled()
 })
+
+test('theFormOpensWithTheFocusOnTheAttribute', () => {
+  setup({ text: 'Open' })
+  expect(screen.getByRole('combobox', { name: 'Attribute' })).toHaveFocus()
+})
+
+test('aSecondBadTimeLimitTakesTheFocusAgain', async () => {
+  const user = userEvent.setup()
+  setup({ text: 'Open' })
+  const limit = screen.getByRole('textbox', { name: 'Time limit (ms)' })
+  await user.type(limit, '4s')
+  await user.click(screen.getByRole('button', { name: 'Add step' }))
+  expect(limit).toHaveFocus()
+  await user.click(screen.getByRole('textbox', { name: 'Matches' }))
+  await user.click(screen.getByRole('button', { name: 'Add step' }))
+  expect(limit).toHaveFocus()
+})

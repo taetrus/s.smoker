@@ -126,6 +126,12 @@ export function RecordPage() {
   const [waitBusy, setWaitBusy] = useState(false)
   const [waitProblem, setWaitProblem] = useState<WaitProblem | null>(null)
 
+  const pickingNow = state?.picking
+  useEffect(() => {
+    // a form that closed another way than `Cancel` leaves no old problem for the next form
+    if (pickingNow !== 'waitForForm') setWaitProblem(null)
+  }, [pickingNow])
+
   const mounted = useRef(false)
   const source = useRef<EventSource | null>(null)
   const stepsSeen = useRef<RecStep[]>([])

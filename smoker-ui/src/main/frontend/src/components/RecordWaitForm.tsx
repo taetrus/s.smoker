@@ -41,6 +41,11 @@ export function RecordWaitForm({
   const form = useRef<HTMLFormElement>(null)
   const matches = typed ?? regexFor(present ?? '')
 
+  // the form opens with the focus on the first field
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('#rw-attribute')?.focus()
+  }, [])
+
   // the first field that is not valid takes the focus after each new problem or refused input
   useEffect(() => {
     if (problem?.field === 'matches' || problem?.field === 'timeoutMs') form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
@@ -57,6 +62,7 @@ export function RecordWaitForm({
     const trimmed = limit.trim()
     if (trimmed !== '' && !/^\d+$/.test(trimmed)) {
       setLimitError('The time limit must be a whole number.')
+      form.current?.querySelector<HTMLElement>('#rw-timeout')?.focus()
       return
     }
     setLimitError(undefined)

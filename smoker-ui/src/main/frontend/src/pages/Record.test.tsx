@@ -542,3 +542,20 @@ test('cancelSendsWaitForOff', async () => {
   await user.click(await screen.findByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'waitFor', on: false }]))
 })
+
+test('aRefusalDoesNotStayAfterTheFormClosedAnotherWay', async () => {
+  const user = userEvent.setup()
+  page({ [CMD]: () => json({ error: 'matches: not a regular expression', field: 'matches' }, 409) })
+  const es = await stream()
+  const picked = { locator: {}, text: '#a', values: { text: 'Open' } }
+  es.state(recordState({ picking: 'waitForForm', picked }))
+  await user.click(await screen.findByRole('button', { name: 'Add step' }))
+  expect(await screen.findByText('matches: not a regular expression')).toBeInTheDocument()
+  es.state(recordState())
+  expect(screen.queryByRole('textbox', { name: 'Matches' })).toBeNull()
+  es.state(recordState({ picking: 'waitForForm', picked }))
+  const matches = await screen.findByRole('textbox', { name: 'Matches' })
+  expect(matches).not.toHaveAttribute('aria-invalid')
+  expect(screen.queryByText('matches: not a regular expression')).toBeNull()
+  expect(screen.getByRole('combobox', { name: 'Attribute' })).toHaveFocus()
+})
