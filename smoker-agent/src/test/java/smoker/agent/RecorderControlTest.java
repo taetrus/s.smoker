@@ -199,6 +199,21 @@ public class RecorderControlTest {
     }
 
     @Test
+    public void anErrorInACommandStillGetsAnAnswer() throws Exception {
+        ready();
+        control.commandHook = new Runnable() {
+            public void run() {
+                throw new AssertionError("boom");
+            }
+        };
+        JsonObject a = answer(send(cmd("record")));
+        assertFalse(a.toString(), a.get("ok").getAsBoolean());
+        assertTrue(a.toString(), a.get("error").getAsString().contains("boom"));
+        control.commandHook = null;
+        assertOk(answer(send(cmd("pause"))));   // the EDT and the reader go on
+    }
+
+    @Test
     public void anUnknownCommandIsRefused() throws Exception {
         ready();
         JsonObject a = answer(send(cmd("fly")));

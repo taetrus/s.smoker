@@ -164,6 +164,33 @@ public class AgentConfigTest {
     }
 
     @Test
+    public void controlDirIsReadInRecordMode() {
+        assertNull(cfg("mode", "record").controlDir);
+        assertEquals(Paths.get("s", "record"), cfg("mode", "record", "controlDir", "s/record").controlDir);
+    }
+
+    @Test
+    public void controlDirWithModePlayIsRefused() {
+        try {
+            cfg("controlDir", "s/record");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("controlDir needs mode=record", e.getMessage());
+        }
+        try {
+            cfg("mode", "play", "controlDir", "s/record");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("controlDir needs mode=record", e.getMessage());
+        }
+    }
+
+    @Test
+    public void stopFileIsAcceptedInRecordMode() {
+        assertEquals(Paths.get("x", "stop"), cfg("mode", "record", "stopFile", "x/stop").stopFile);
+    }
+
+    @Test
     public void stopFileIsAnOptionalPath() {
         assertNull(cfg().stopFile);
         assertEquals(Paths.get("runs", "x", "stop-request"), cfg("stopFile", "runs/x/stop-request").stopFile);

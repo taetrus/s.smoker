@@ -1,14 +1,18 @@
 package smoker.agent;
 
+import com.google.gson.JsonObject;
 import smoker.core.io.ScenarioFiles;
 import smoker.core.model.Scenario;
 import smoker.core.model.Snapshot;
 
 import javax.swing.SwingUtilities;
+import java.io.Closeable;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Entry point: {@code -javaagent:smoker-agent.jar=config=<file>} (R-04).
@@ -88,7 +92,7 @@ public final class SmokerAgent {
         new Session(cfg, obs, watchdog, AppStopper.SYSTEM).run();
     }
 
-    private static void record(final AgentConfig cfg) throws Exception {
+    static void record(final AgentConfig cfg) throws Exception {
         final Scenario sc;
         Path file = cfg.scenarios.get(0);
         LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
@@ -101,6 +105,10 @@ public final class SmokerAgent {
         }
         Locators.useWindowKeys(new WindowKeys(sc.windowKeys));
         AutoNames.enable(sc.autoNames);
+        if (cfg.controlDir != null) {
+            recordWithControl(cfg, sc, golden, AppStopper.SYSTEM);
+            return;
+        }
         // show the toolbar once the app's first frame is up, so it floats above it
         long deadline = System.currentTimeMillis() + sc.startupTimeoutMs;
         while (System.currentTimeMillis() < deadline && !Player.mainWindowShown(1000)) Thread.sleep(200);
@@ -112,6 +120,63 @@ public final class SmokerAgent {
                 new RecorderToolbar(rec).setVisible(true);
             }
         });
+    }
+
+    /**
+     * The recording that the web UI controls (WP-13, spec 7.1): no toolbar. The reader thread starts first, so a stop
+     * file or a command is seen while the application still starts. The result closes the control; the agent itself
+     * closes it after the stop.
+     */
+    static Closeable recordWithControl(final AgentConfig cfg, Scenario sc, Map<String, Snapshot> golden,
+                                       final AppStopper.Exit exit) throws Exception {
+        final ControlEvents out = new ControlEvents(cfg.controlDir.resolve("events.jsonl"));
+        final RecorderControl control = new RecorderControl(cfg.controlDir, out);
+        final AtomicBoolean stopped = new AtomicBoolean();
+        final Recorder[] recorder = new Recorder[1];
+        final Closeable handle = new Closeable() {
+            @Override
+            public void close() {
+                control.close();
+                Recorder r;
+                synchronized (recorder) {
+                    r = recorder[0];
+                }
+                if (r != null) r.close();
+                out.close();
+            }
+        };
+        control.startReader(cfg.stopFile, new Runnable() {
+            @Override
+            public void run() {
+                stopped.set(true);
+                log("stop request; stopping the application");
+                control.stopping();
+                out.close();   // writes 'stopping' before the application ends
+                try {
+                    new AppStopper(cfg.stopTimeoutMs, exit).stop(0, !Quiescence.edtResponds(1000));
+                } finally {
+                    control.close();
+                }
+            }
+        });
+        JsonObject hello = new JsonObject();
+        hello.addProperty("t", "hello");
+        hello.addProperty("protocol", 1);
+        out.send(hello);
+        JsonObject starting = new JsonObject();
+        starting.addProperty("t", "phase");
+        starting.addProperty("phase", "starting");
+        out.send(starting);
+        long deadline = System.currentTimeMillis() + sc.startupTimeoutMs;
+        while (!stopped.get() && System.currentTimeMillis() < deadline && !Player.mainWindowShown(1000)) Thread.sleep(200);
+        if (stopped.get()) return handle;
+        Conditions.applyWindowSize(cfg);
+        Recorder rec = new Recorder(cfg, sc, golden);
+        synchronized (recorder) {
+            recorder[0] = rec;
+        }
+        control.ready(rec);
+        return handle;
     }
 
     static String stripExt(String n) {

@@ -17,10 +17,10 @@ import java.awt.event.AWTEventListener;
 import java.awt.event.MouseEvent;
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.PatternSyntaxException;
 
 /**
@@ -37,20 +37,22 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
 
     static final String COMMANDS = "commands.jsonl";
     static final long POLL_MS = 100;
+    static final long ALIVE_MS = 2000;
     static final int PREVIEW_MAX = 200;
     private static final long CLOSE_WAIT_MS = 2000;
 
     private final Path commandsFile;
     private final ControlEvents out;
-    private final AtomicInteger statusCount = new AtomicInteger();
+    private int statusCount;   // guarded by this
     /** True while a task that sends {@code steps} waits on the EDT: more listener calls give no second task. */
     private final AtomicBoolean stepsPosted = new AtomicBoolean();
     private final PickHighlight highlight = new PickHighlight();
     private volatile boolean running;
     private Thread reader;
-    /** For Task 4 (the stop file in record mode). Not read yet. */
     private volatile Path stopFile;
     private volatile Runnable onStop;
+    /** Test seam: runs on the EDT before a command takes effect. */
+    volatile Runnable commandHook;
 
     private Recorder recorder;
     private WaitForPicker picker;
@@ -93,7 +95,7 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
 
     /**
      * Starts the reader thread {@code smoker-control}, before the recorder exists. Each 100 ms it reads the new complete
-     * lines of {@code commands.jsonl}. The stop file and {@code alive} come with Task 4 of WP-13.
+     * lines of {@code commands.jsonl}. It also looks for the stop file each 100 ms and sends {@code alive} each 2 s.
      */
     void startReader(Path stopFile, Runnable onStop) {
         this.stopFile = stopFile;
@@ -162,7 +164,19 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         JsonLines.Reader lines = new JsonLines.Reader(commandsFile);
         int skipped = 0;
         String lastError = null;
+        long nextAlive = 0;
+        boolean stopSent = false;
         while (running) {
+            if (!stopSent && stopRequested()) {
+                stopSent = true;
+                Runnable r = onStop;
+                if (r != null) r.run();   // ends the application; may take a while
+                continue;
+            }
+            if (System.currentTimeMillis() >= nextAlive) {
+                sendAlive();
+                nextAlive = System.currentTimeMillis() + ALIVE_MS;
+            }
             try {
                 for (String line : lines.readNew()) handleLine(line);
                 lastError = null;
@@ -181,6 +195,26 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
                 return;
             }
         }
+    }
+
+    private boolean stopRequested() {
+        Path f = stopFile;
+        if (f == null) return false;
+        try {
+            return Files.exists(f);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The EDT ping has a limit of 1 s, so a hang of the EDT delays the commands, not the {@code alive} line. */
+    private void sendAlive() {
+        boolean edt = Quiescence.edtResponds(1000);
+        JsonObject e = new JsonObject();
+        e.addProperty("t", "alive");
+        e.addProperty("at", System.currentTimeMillis());
+        e.addProperty("edt", edt);
+        out.send(e);
     }
 
     /** Parses one line on the reader thread and gives the command to the EDT. A line without an id is dropped. */
@@ -214,12 +248,18 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         try {
             if (recorder == null) throw new Refused("the application still starts");
             if (!"preview".equals(cmd)) recorder.endTextInput();
+            Runnable hook = commandHook;
+            if (hook != null) hook.run();
             JsonElement data = execute(id, cmd, o);
             answer(id, name, true, null, null, data);
         } catch (Refused r) {
             answer(id, name, false, r.getMessage(), r.field, null);
         } catch (RuntimeException ex) {
             answer(id, name, false, name + " failed: " + ex, null, null);
+        } catch (Error err) {
+            answer(id, name, false, name + " failed: " + err, null, null);
+            SmokerAgent.log(ascii("control: " + name + " " + id + " threw " + err));
+            throw err;
         }
     }
 
@@ -493,10 +533,11 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         });
     }
 
-    private void sendStatus(String text) {
+    /** The count and the send are one step: two threads cannot queue n=6 before n=5. */
+    private synchronized void sendStatus(String text) {
         JsonObject e = new JsonObject();
         e.addProperty("t", "status");
-        e.addProperty("n", statusCount.incrementAndGet());
+        e.addProperty("n", ++statusCount);
         e.addProperty("text", text);
         out.send(e);
     }
