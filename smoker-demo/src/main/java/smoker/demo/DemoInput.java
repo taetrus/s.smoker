@@ -134,8 +134,10 @@ final class DemoInput implements Runnable {
         final Component c = find(name);
         if (c == null) return false;
         long start = System.currentTimeMillis();
-        boolean clicked = false;
+        boolean toggled = false;
         while (true) {
+            final boolean toggle = !toggled && System.currentTimeMillis() - start > FOCUS_WAIT_MS / 2;
+            toggled |= toggle;
             onEdt(new Callable<Boolean>() {
                 @Override
                 public Boolean call() {
@@ -143,18 +145,15 @@ final class DemoInput implements Runnable {
                     if (w != null) {
                         w.toFront();
                         w.requestFocus();
+                        if (toggle) {
+                            w.setAlwaysOnTop(true);
+                            w.setAlwaysOnTop(false);
+                        }
                     }
                     return c.requestFocusInWindow();
                 }
             });
             if (hasFocus(c)) break;
-            if (!clicked && System.currentTimeMillis() - start > FOCUS_WAIT_MS / 2) {
-                // The OS gives the foreground to a process that a background process started only on real input
-                // (Windows foreground lock, macOS activation). A real click on the field gives the focus;
-                // the recorder records no step for a click on a text component.
-                clicked = true;
-                robotClick(c);
-            }
             if (System.currentTimeMillis() - start > FOCUS_WAIT_MS) {
                 System.err.println("[demo] input: " + lineNumber + " no focus " + name);
                 return false;
@@ -171,25 +170,6 @@ final class DemoInput implements Runnable {
             q.postEvent(new KeyEvent(c, KeyEvent.KEY_RELEASED, now, 0, code, ch));
         }
         return true;
-    }
-
-    /** A real mouse click at the screen center of the component, through {@link java.awt.Robot}. A failure gives a message on stderr. */
-    private void robotClick(final Component c) {
-        try {
-            Point p = onEdt(new Callable<Point>() {
-                @Override
-                public Point call() {
-                    Point s = c.getLocationOnScreen();
-                    return new Point(s.x + c.getWidth() / 2, s.y + c.getHeight() / 2);
-                }
-            });
-            java.awt.Robot robot = new java.awt.Robot();
-            robot.mouseMove(p.x, p.y);
-            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
-            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
-        } catch (Exception e) {
-            System.err.println("[demo] input: " + lineNumber + " robot click failed: " + e);
-        }
     }
 
     private boolean hasFocus(final Component c) throws Exception {

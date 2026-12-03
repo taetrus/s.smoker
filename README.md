@@ -82,8 +82,6 @@ Another process sees with `tryLock` that the application lives. `-Ddemo.queryDel
 `click<TAB><name>` posts mouse pressed, released and clicked events to the window of the showing component with this name, at the center of the component.
 Swing gives them to the component under that point, as for a real click: a visible glass pane (the select mode of `Wait for…`) gets them first.
 `type<TAB><name><TAB><text>` gives the component the focus (at most 2 s), then posts key pressed, typed and released events for each character.
-When the request for the focus has no effect after 1 s, the demo makes a real mouse click (`java.awt.Robot`) at the center of the component.
-The OS gives the foreground to a JVM that a background process started (Maven under Rex, a terminal that is not in front) only on real input. The recorder records no step for a click on a text component.
 The events go to the system event queue, so the recorder sees them as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
 The text cannot contain a tab. A malformed line prints `[demo] input: <line> unknown line`. A name that is not found is searched for 2 s before the message. `done` means the events are posted, not handled: a test waits for the visible effect.
 A component without the focus prints `[demo] input: <line> no focus <name>` to stderr.
