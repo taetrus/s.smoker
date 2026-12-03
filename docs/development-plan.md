@@ -367,6 +367,8 @@ The owner records one scenario of `p2.product` on the record page with real clic
 The check also records what happens with a modal dialog of the application open, with a text field at a click in the browser, and after a restart of `ui` during the recording.
 WP-13 is code complete when items 1 to 16 are done. It is complete when item 17 is done too.
 
+State (2026-12-03): items 1 to 16 are done. WP-13 is code complete and merged to `master` (PR #46, commit 52b7aa5). The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f). Item 17 is open.
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
