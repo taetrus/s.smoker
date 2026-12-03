@@ -29,6 +29,10 @@ Nobody did this procedure yet. The steps and the expected results come from the 
 | X-14 | The first run of the new scenario from the UI gives no ERROR. | step 15 |
 | X-15 | `Undo` on the page of the scenario takes the save back: the scenario file and its golden file go. | step 16 |
 | X-16 | At the end, no application JVM and no `record --session` process stays. | step 17 |
+| X-17 | Text that you type while the recorder is paused gives no `SET_TEXT` step after `Record` (C-1). | step 7 |
+| X-18 | `Wait for…` on the largest text component of the product opens the form. A long present value ends with `…` (I-1). | step 9 |
+| X-19 | `record\app-output.log` has no line `control: cannot write` and no line `control: cannot read` (M-1). | steps 14 and 15 |
+| X-20 | A second recording (`Record more steps`) after the save starts: the server deletes the files of the first recording in `record\`. | step 15 |
 
 ## Windows and variables
 
@@ -125,6 +129,8 @@ Put the browser on the second monitor. The application runs full screen and alwa
    3. Click `Record` on the page. Click in the same text field, type `more`, then click another part of the main window.
       Expected from the design: a second `SET_TEXT` step. Write what shows.
    4. Write in the report whether the application checks the field when it loses the focus (a message, a color, a changed text).
+   5. Click `Pause` on the page. In the application, click in the same text field and type `paused`. Do not press Enter.
+   6. Click `Record` on the page, then `Pause` (X-17). Expected: no `SET_TEXT` step with `paused`. Write the steps that show.
 8. Pick (X-7):
    1. Click `Pick` on the page. Expected: the line `Move the mouse over a component of the application.`
    2. Move the mouse over three components of the application.
@@ -139,6 +145,9 @@ Put the browser on the second monitor. The application runs full screen and alwa
    4. Change `Matches` to `(` and click `Add step`. Expected: an error at the field `Matches`, and the field has the focus.
    5. Click `Cancel`, then click `Wait for…` again, click the same component, keep the default of `Matches` and click `Add step`.
       Expected: a new `WAIT_FOR` step. The step before it has the mark `no snapshot: WAIT_FOR follows`. The state goes back to what it was before step 9.1.
+   6. Fill the largest text component of the product with text (for example the chat area after some messages). Click `Wait for…` and click this component (X-18).
+      Expected: the form opens. When the text is longer than 2000 characters, `Present value` shows the first 2000 characters and `…`.
+      Write the component, about how long its text is, and what the form shows. Click `Cancel`.
 10. A modal dialog of the application (X-9):
     1. Click `Pause` on the page. In the application, click `Settings`. The modal dialog `Settings` opens. Do not close it.
     2. On the page, select a step and click `Rename`. Type `renamed during dialog` and click `OK`.
@@ -179,10 +188,25 @@ Put the browser on the second monitor. The application runs full screen and alwa
        Get-ChildItem $Session\record
        ```
        Expected: `"stopRequested": true` and `"forced": false`. `after-1.log` for each `after` command.
+    4. In window B, search the record log (X-19):
+       ```powershell
+       Select-String -Path $Session\record\app-output.log -Pattern 'control: cannot write','control: cannot read'
+       ```
+       Expected: no line. Write each line that shows.
 15. The first run of the new scenario (X-14):
     1. Click `Overview`, then `Run`. Wait for the result.
     2. Expected: the status of `wp13-check` is not `Error`. Write the status of each step. `No golden` is possible for the steps of step 7.2 and for a step before a `WAIT_FOR` step.
     3. When the status is `Error`, open the scenario of the run, write the error and the first lines of `app-output.log`, and keep `$Session\runs`.
+    4. A second recording (X-20). Click `Scenarios`, then `wp13-check`, then `Record more steps`.
+       Expected: the record page with the steps of the save and the bar with `Paused`. No error 500.
+    5. In window B:
+       ```powershell
+       Get-Content $Session\record\record.json
+       Get-ChildItem $Session\record
+       ```
+       Expected: a new `id` in `record.json`, and no `record-result.json` and no `saved.json` of the first recording.
+    6. Click `End recording`. Do not save. Expected: `The recording ended.` The application closes.
+    7. Do step 14.4 again (X-19).
 16. Take the save back (X-15):
     1. Click `Scenarios`, then `wp13-check`. Expected: the line `Last change in the UI: recorded the scenario · today <time>` with `Undo`.
     2. Click `Undo`, then `Take back`. Expected: the page `Scenarios` with `The change was taken back.`, and no scenario `wp13-check`.
@@ -201,7 +225,7 @@ Put the browser on the second monitor. The application runs full screen and alwa
 18. Write `docs/wp-13-windows-report.md`. Use the structure of `docs/wp-12-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build, the JRE 8 path and version, the browser and its version, the two monitors.
-    - A table with the checks X-1 to X-16. Give the expected result, the actual result, and "Pass" or "Fail". For X-6 and X-9, write what happened.
+    - A table with the checks X-1 to X-20. Give the expected result, the actual result, and "Pass" or "Fail". For X-6 and X-9, write what happened.
     - For each failed check: the first lines of the output, and the paths `$Session\record` and `C:\smoke\wp13`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), one monitor, and a product with the hardware simulator.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
