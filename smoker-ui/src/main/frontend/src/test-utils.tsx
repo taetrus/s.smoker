@@ -4,7 +4,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { vi } from 'vitest'
 import { routes } from './router.tsx'
-import type { RunDetail, RunLive, SessionDetail, SessionSummary } from './types.ts'
+import type { RecordState, RecStep, RunDetail, RunLive, SessionDetail, SessionSummary } from './types.ts'
 
 export function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -106,7 +106,7 @@ export class FakeEventSource {
     if (this.closed && type !== 'error') return
     act(() => this.listeners.get(type)?.forEach((listener) => listener({ data })))
   }
-  state(live: RunLive) {
+  state(live: RunLive | RecordState) {
     this.emit('state', JSON.stringify(live))
   }
   end() {
@@ -137,3 +137,14 @@ export const liveState = (scenarios: RunLive['scenarios'], extra: Partial<RunLiv
 /** A run summary that says the run is in progress. */
 export const runningDetail = (extra: Partial<RunDetail> = {}): RunDetail =>
   runDetail({ summary: { id: RUN_ID, startedAt: longAgo, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0, running: true } , ...extra })
+
+/** One step of a recording. */
+export const recStep = (id: string, extra: Partial<RecStep> = {}): RecStep => ({
+  id, name: `CLICK #${id}`, type: 'CLICK', action: `CLICK #${id}`, golden: 'ok', ...extra,
+})
+
+/** The state of a recording in progress, `ready`, paused, with no step. The JSON of the server omits null members, so this does too. */
+export const recordState = (extra: Partial<RecordState> = {}): RecordState => ({
+  id: '20261203-081500', key: 'orders-create', name: 'orders create', newScenario: false, inProgress: true, phase: 'ready', responds: true,
+  stopRequested: false, startedAt: longAgo, recording: false, picking: 'off', unsaved: false, steps: [], ...extra,
+})

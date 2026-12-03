@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
+import { stubEventSource } from './test-utils.tsx'
 
 const fetchMock = vi.fn()
 let slow: Promise<Response>
@@ -145,4 +146,17 @@ test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
   const router = createMemoryRouter(routes, { initialEntries: [paths.scenarioEdit('s', key)] })
   render(<RouterProvider router={router} />)
   expect(await screen.findByRole('heading', { level: 1, name: 'Edit Orders' })).toBeInTheDocument()
+})
+
+test('theRecordRouteOpensTheRecordPage', async () => {
+  const streams = stubEventSource()
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
+  })
+  const router = createMemoryRouter(routes, { initialEntries: [paths.record('s')] })
+  render(<RouterProvider router={router} />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
+  expect(streams).toHaveLength(1)
+  expect(streams[0].url).toContain('/api/v1/sessions/s/record/events')
 })
