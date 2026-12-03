@@ -61,4 +61,38 @@ public class WaitConditionValidateTest {
         assertFalse(WaitCondition.matches(Pattern.compile(".*"), null));
         assertFalse(WaitCondition.matches(Pattern.compile(".*"), WaitCondition.NOT_FOUND));
     }
+
+    /**
+     * The default of the page for a shortened value (I-1 follow-up): the literal regex of the prefix without the mark,
+     * then {@code [\s\S]*}. It must fully match the real longer value, as the replay checks it.
+     */
+    @Test
+    public void theDefaultOfAShortenedValueMatchesTheFullValue() {
+        StringBuilder b = new StringBuilder();
+        while (b.length() < 5000) b.append("line (1) a.b * $x\n");
+        String full = b.toString();
+        String sent = RecorderControl.shorten(full);
+        assertTrue(sent.endsWith("\u2026"));
+        String prefix = sent.substring(0, sent.length() - 1);
+        String matches = RecorderToolbar.literalRegex(prefix) + "[\\s\\S]*";
+        Pattern p = WaitCondition.validate(Action.waitFor(named("t.log"), "text", matches, null));
+        assertTrue(WaitCondition.matches(p, full));
+        assertFalse(WaitCondition.matches(p, "other" + full));
+        assertFalse("the literal regex of the shortened value alone does not match",
+                WaitCondition.matches(Pattern.compile(RecorderToolbar.literalRegex(sent)), full));
+    }
+
+    /** The shortening does not cut a surrogate pair: no lone high surrogate before the mark. */
+    @Test
+    public void shortenKeepsASurrogatePairWhole() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < RecorderControl.MAX_TEXT - 1; i++) b.append('a');
+        b.append("\uD83D\uDE00");   // the pair takes the places MAX_TEXT - 1 and MAX_TEXT
+        b.append("tail");
+        String s = RecorderControl.shorten(b.toString());
+        assertTrue(s.endsWith("\u2026"));
+        char last = s.charAt(s.length() - 2);
+        assertFalse("a lone high surrogate", Character.isHighSurrogate(last));
+        assertTrue(s.length() <= RecorderControl.MAX_TEXT + 1);
+    }
 }

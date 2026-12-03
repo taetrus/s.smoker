@@ -343,6 +343,131 @@ public class RecorderStepsTest {
         });
     }
 
+    @Test
+    public void unsavedIsFalseAtTheStartAndTrueAfterAStep() throws Exception {
+        assertFalse(recorder.unsaved());
+        addWithSnapshot("a");
+        assertTrue(recorder.unsaved());
+    }
+
+    @Test
+    public void aSaveSetsUnsavedFalseAndARenameSetsItTrue() throws Exception {
+        final Step a = addWithSnapshot("a");
+        recorder.save();
+        assertFalse(recorder.unsaved());
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                recorder.rename(a, "  first  ");
+                return null;
+            }
+        });
+        assertEquals("first", a.name);
+        assertTrue(recorder.unsaved());
+    }
+
+    @Test
+    public void aNewSnapshotSetsUnsavedTrue() throws Exception {
+        final Scenario sc = new Scenario();
+        sc.quietMs = 200;
+        final Recorder r = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
+        try {
+            Step s = onEdt(new Callable<Step>() {
+                public Step call() {
+                    return r.addForTest(Action.click(textLocator("x")));
+                }
+            });
+            long end = System.currentTimeMillis() + 10000;
+            while (!r.hasSnapshot(s) && System.currentTimeMillis() < end) Thread.sleep(20);
+            assertTrue(r.hasSnapshot(s));
+            r.save();
+            assertFalse(r.unsaved());
+            final Step t = onEdt(new Callable<Step>() {
+                public Step call() {
+                    return r.addForTest(Action.click(textLocator("y")));
+                }
+            });
+            r.save();
+            assertFalse(r.unsaved());
+            end = System.currentTimeMillis() + 10000;
+            while (!r.hasSnapshot(t) && System.currentTimeMillis() < end) Thread.sleep(20);
+            assertTrue(r.unsaved());
+        } finally {
+            r.close();
+        }
+    }
+
+    @Test
+    public void goldenMarkGivesEachOfTheFourValues() throws Exception {
+        final Step a = addWithSnapshot("a");
+        assertEquals("ok", recorder.goldenMark(a));
+        final Scenario sc = new Scenario();
+        sc.quietMs = 60_000;   // the snapshot thread waits: the last step stays pending
+        final Recorder r = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
+        try {
+            Step p = onEdt(new Callable<Step>() {
+                public Step call() {
+                    return r.addForTest(Action.click(textLocator("p")));
+                }
+            });
+            assertEquals("pending", r.goldenMark(p));
+            Step w = onEdt(new Callable<Step>() {
+                public Step call() {
+                    r.addWaitFor(Action.waitFor(named("t.status"), "text", "idle", null));
+                    return r.scenario().steps.get(1);
+                }
+            });
+            assertEquals("beforeWait", r.goldenMark(p));
+            assertEquals("pending", r.goldenMark(w));
+        } finally {
+            r.close();
+        }
+        Step none = new Step("s099", "n", Action.click(textLocator("n")));
+        recorder.scenario().steps.add(none);
+        assertEquals("none", recorder.goldenMark(none));
+    }
+
+    @Test
+    public void endTextInputGivesTheSetTextOfTheFocusedField() throws Exception {
+        final javax.swing.JTextField field = onEdt(new Callable<javax.swing.JTextField>() {
+            public javax.swing.JTextField call() {
+                javax.swing.JTextField f = new javax.swing.JTextField("a");
+                f.setName("t.field");
+                frame.getContentPane().add(f, java.awt.BorderLayout.SOUTH);
+                frame.pack();
+                recorder.start();
+                recorder.eventDispatched(new java.awt.event.FocusEvent(f, java.awt.event.FocusEvent.FOCUS_GAINED));
+                f.setText("abc");
+                recorder.endTextInput();
+                return f;
+            }
+        });
+        assertEquals(1, recorder.scenario().steps.size());
+        Step s = recorder.scenario().steps.get(0);
+        assertEquals(Action.Type.SET_TEXT, s.action.type);
+        assertEquals("t.field", s.action.locator.name);
+        assertEquals("abc", s.action.value);
+        assertEquals("abc", field.getText());
+    }
+
+    @Test
+    public void renameRefusesAnEmptyName() throws Exception {
+        final Step a = addWithSnapshot("a");
+        for (final String bad : new String[] {"", "   ", null}) {
+            try {
+                onEdt(new Callable<Void>() {
+                    public Void call() {
+                        recorder.rename(a, bad);
+                        return null;
+                    }
+                });
+                fail("an empty name is refused");
+            } catch (IllegalArgumentException e) {
+                assertEquals("the name is empty", e.getMessage());
+            }
+        }
+        assertTrue(!"".equals(a.name));
+    }
+
     // ---- helpers -----------------------------------------------------------------------------
 
     private Step addWithSnapshot(final String text) throws Exception {

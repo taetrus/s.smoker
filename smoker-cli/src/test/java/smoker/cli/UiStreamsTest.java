@@ -450,4 +450,57 @@ public class UiStreamsTest {
         assertFalse(late.closed);
         assertEquals("", late.text());
     }
+
+    /** A source of a recording: read each 100 ms (WP-13, spec section 8.3). */
+    private static class FastSource extends FakeSource {
+        @Override
+        public long periodMs() {
+            return 100;
+        }
+    }
+
+    /** A source of a run: read each 500 ms. */
+    private static class SlowSource extends FakeSource {
+        @Override
+        public long periodMs() {
+            return 500;
+        }
+    }
+
+    @Test
+    public void aSourceWithPeriod100IsServedMoreOftenThanOneWith500() throws Exception {
+        FakeSource slow = new SlowSource();
+        FastSource fast = new FastSource();
+        streams.add(new Sink(), slow);
+        streams.add(new Sink(), fast);
+        awaitReads(fast, 1);
+        awaitReads(slow, 1);
+        Thread.sleep(1200);
+        int f = fast.reads.get();
+        int sl = slow.reads.get();
+        assertTrue("fast " + f + ", slow " + sl, f >= 2 * sl);
+        assertTrue("slow " + sl + ": at most one read each 500 ms", sl <= 4);
+        assertTrue("fast " + f + ": about one read each 100 ms", f >= 6);
+    }
+
+    @Test
+    public void theLimitOf16CountsBothKinds() throws Exception {
+        for (int i = 0; i < 16; i++) {
+            assertTrue(String.valueOf(i), streams.add(new Sink(), i % 2 == 0 ? new SlowSource() : new FastSource()));
+        }
+        assertEquals(16, streams.open());
+        assertFalse(streams.add(new Sink(), new FastSource()));
+        assertFalse(streams.add(new Sink(), new SlowSource()));
+        assertEquals(16, streams.open());
+    }
+
+    @Test
+    public void aSourceWithoutAPeriodIsServedEachRound() throws Exception {
+        FakeSource s = new FakeSource();
+        assertEquals(0, s.periodMs());
+        streams.add(new Sink(), s);
+        awaitReads(s, 1);
+        Thread.sleep(500);
+        assertTrue("reads " + s.reads.get(), s.reads.get() >= 10);
+    }
 }

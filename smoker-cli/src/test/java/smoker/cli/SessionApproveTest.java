@@ -473,4 +473,19 @@ public class SessionApproveTest {
         assertEquals("done", SessionApprove.stepState(session, R1, "a", "s001", runs).state);
         assertEquals("done", state(R1, "a").state);
     }
+
+    @Test
+    public void anApproveDuringARecordingGives409() throws Exception {
+        scenario("a", "s001");
+        run(R1, "a", NO_GOLDEN, step("s001", NO_GOLDEN, "x"));
+        Path record = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
+        Closeable lock = SessionRuns.lock(record, RecordSession.LOCK, 0);
+        try {
+            refuses("approve: a recording of this session is in progress", R1, "a");
+        } finally {
+            lock.close();
+        }
+        assertFalse(Files.exists(goldenOf("a")));
+        assertEquals("open", state(R1, "a").state);
+    }
 }

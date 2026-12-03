@@ -10,6 +10,8 @@ import {
   startRun,
   stopRun,
   runEventsUrl,
+  recordEventsUrl,
+  startRecord,
   getScenarioEdit,
   saveScenario,
 } from './api.ts'
@@ -172,4 +174,20 @@ test('aRefusedSaveHasTheFieldProblems', async () => {
   const error = (await saveScenario('s', 'k', {} as never).catch((e: unknown) => e)) as ApiFailure
   expect(error.status).toBe(400)
   expect(error.fields).toEqual(fields)
+})
+
+test('recordEventsUrlHasTheToken', async () => {
+  vi.resetModules()
+  localStorage.setItem('smoker.token', 'abc')
+  const fresh = await import('./api.ts')
+  expect(fresh.recordEventsUrl('s')).toBe('/api/v1/sessions/s/record/events?token=abc')
+  localStorage.clear()
+  expect(recordEventsUrl('s')).toBe('/api/v1/sessions/s/record/events')
+})
+
+test('startRecordPostsTheBodyAndReadsTheKey', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({ key: 'new-one' })))
+  expect(await startRecord('s', { newScenario: 'new-one' })).toEqual({ key: 'new-one' })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/s/record')
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newScenario: 'new-one' })
 })

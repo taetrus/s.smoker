@@ -32,8 +32,11 @@ flowchart LR
     SE[("session folders<br/>session.json, suite.json,<br/>scenarios/, runs/")]
     BR -- "GET, POST, PUT, DELETE" --> UI
     UI -- "reads and writes files" --> SE
+    RF[("record/ of a session (WP-13)<br/>commands.jsonl, events.jsonl,<br/>draft/, stop-request")]
+    UI -- "appends commands, reads events,<br/>copies the draft at Save" --> RF
   end
   CLI -- "run --session writes runs/&lt;id&gt;" --> SE
+  AG -- "record mode with controlDir:<br/>reads commands, appends events" --> RF
 ```
 
 Three decisions carry the design:
@@ -48,7 +51,8 @@ Three decisions carry the design:
 3. **The agent is autonomous; the CLI is orchestration.** One JVM per scenario; the agent writes
    `run-result.json` and exits. The CLI aggregates into JUnit XML + HTML. No socket protocol, no shared state.
    The `ui` server (WP-10) reads and writes files. It writes `session.json`, `suite.json`, `.gitignore` and `sessions.json`, and (WP-11) `stop-request` in a run folder.
-   Since WP-11 it also starts one kind of process: when the user asks for a run, it starts `run --session` as a child process (`UiRuns`) and requests a stop with the file `stop-request`. The agent gets no socket. WP-13 changes the agent side (a control channel).
+   Since WP-11 it also starts a process when the user asks for it: `run --session` for a run (`UiRuns`, WP-11) and `record --session` for a recording (`UiRecord`, WP-13). It requests a stop with the file `stop-request`.
+   The agent has no socket. In a session recording (WP-13) it reads commands from a file and appends events to a file, in the record folder. A replay takes no command: it reads only the stop file.
 
 ## 2. Module map
 
@@ -61,6 +65,7 @@ Three decisions carry the design:
 | | `smoker.core.io` | `ScenarioFiles` — reads and checks the scenario and golden files (`schemaVersion` 2) |
 | | `smoker.core.diff` | `SnapshotDiff` — path-keyed attribute diff with ignore rules |
 | | `smoker.core.io` / `.report` | `Json` (Gson, pretty, stable), `JUnitXmlWriter`, `HtmlReportWriter` |
+| | `smoker.core.io` | `JsonLines` — the line files of the record channel (WP-13): `append` writes one line; `Reader` reads only complete lines, opens the file for one read only, and reads a file that is shorter than its offset again from byte 0; it skips and counts a line over its limit (64 KB by default; the server reads `events.jsonl` with 8 MB) |
 | smoker-agent | `smoker.agent` | `SmokerAgent` (premain), `AgentConfig`, `Observations`, `LogTailer`, `LogPattern`, `LogLevel`, `LogEvent`, `EventJoiner`, `FailRule`, `ConsoleTee`, `EdtWatchdog`, `Quiescence`, `Locators`, `SnapshotTaker`, `ActionExecutor`, `ModalGuard` (a modal dialog blocks the window of the step, F-34), `Places`, `Player`, `Recorder`, `CellEditTracker`, `RecorderToolbar`, `Screenshots` |
 | | `smoker.agent` | `WindowKeys` — applies the `WindowKey` rules to window titles |
 | | `smoker.agent` | `Conditions` — stable conditions (WP-07, R-34): `applyEarly` sets locale, time zone and `swing.defaultlaf` in premain without a Swing or AWT class; `applyWindowSize` sets the size of the main window one time for each JVM; `describe` writes the actual values and the warnings to the result; without an answer of the EDT it gives no look and feel or window size warning |
@@ -73,13 +78,19 @@ Three decisions carry the design:
 | smoker-agent | `smoker.agent` | `Session` — runs the scenarios of one launch list in one JVM: result file per scenario, `reset` step between two scenarios, stop after FAIL/HANG/ERROR |
 | | `smoker.agent` | `AppStopper` — the stop in three stages (`WINDOW_CLOSING`, OSGi system bundle, `System.exit` with the `smoker-halt` thread as safety) |
 | | `smoker.agent` | `DialogCloser` — closes the dialogs that do not belong to the tool, for the reset step |
-| smoker-cli | `smoker.cli` | `Main` — `run` / `run --suite` / `run --session` / `record` / `approve` / `lint` / `lint --session` / `report --merge` / `check-release` / `ui` |
+| | `smoker.agent` | `PickHighlight` — the red hover border of Pick and `Wait for…`, shared by the toolbar and the browser control (WP-13) |
+| | `smoker.agent` | `RecorderControl` — the browser control of the recorder with the key `controlDir` (WP-13): the reader thread `smoker-control` reads `commands.jsonl` and the stop file each 100 ms and gives each command to the EDT with `invokeLater`; it sends `alive` each 2 s. `ControlEvents` — the writer thread `smoker-control-out` appends the events to `events.jsonl` and keeps only the last event of a topic that replaces |
+| smoker-cli | `smoker.cli` | `Main` — `run` / `run --suite` / `run --session` / `record` / `record --session` / `approve` / `lint` / `lint --session` / `report --merge` / `check-release` / `ui` |
 | | `smoker.cli` | `Report` — `report --merge`: reads the `job-result.json` files, loads and stores the history, writes the matrix page. Exit code 0 or 2 |
 | | `smoker.cli` | `ReleaseCheck` — `check-release`: finds `-javaagent:...smoker...` in `.ini` files of a folder or a `.zip` file (ISO-8859-1). Exit code 1 for a hit, 2 for an unreadable path |
 | | `smoker.cli` | `LintBaseline` — the baseline file of `lint --baseline` and `lint --write-baseline`: entries with a `key`, written atomically |
 | | `smoker.cli` | `SuiteFile` — reads and checks the suite file (fields, commands, scenarios, golden files) |
 | | `smoker.cli` | `SuitePlan` — pure logic: launch lists, verdicts, the retry rule and its notes, the count of failed starts |
-| | `smoker.cli` | `SuiteRunner` — `before` / `reset` / `after` commands, application starts, the watch of the result files, time limits, `cli-alive`, the one-time cleanup, `suite-result.json` |
+| | `smoker.cli` | `SuiteRunner` — application starts, the watch of the result files, time limits, `cli-alive`, the one-time cleanup, `suite-result.json` |
+| | `smoker.cli` | `SuiteCommands` — the `before`, `reset` and `after` commands and the background processes of `before` (WP-13 moved them out of `SuiteRunner`); `run --suite`, `run --session` and `record --session` use the same rules and texts |
+| | `smoker.cli` | `RecordSession` — `record --session` (WP-13): the record folder, its lock `record.lock`, the draft copy, `agent.cfg`, the `before` and `after` commands, the stop file, `record-result.json` |
+| | `smoker.cli` | `SessionRecord` — the state of a recording from the files of `record/` (WP-13); `Tail` reads only the new bytes of `events.jsonl` for a stream |
+| | `smoker.cli` | `UiRecord` — start, stop, commands and save of a recording for the server (WP-13); it keeps only the child process that it started |
 | | `smoker.cli` | `SessionFile` — `session.json`: fields, defaults, errors (`session: ...`), atomic write |
 | | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed; a run in progress stays), the run lock `run.lock` (`lock`, `isRunning`) and `newestWithResult` (WP-11) |
 | | `smoker.cli` | `SessionList` — `<home>/sessions.json`: ids, add, remove; the command text that the UI shows |
@@ -165,7 +176,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
 
-## 3c. Sessions and the UI server (WP-10, WP-11, WP-12)
+## 3c. Sessions and the UI server (WP-10 to WP-13)
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
@@ -191,7 +202,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   `stop` takes the `runs` folder (no right `session.json` needed) and makes `stop-request` for a run that `is`; a run that ended meanwhile gives `Refused`. Tests use a `Starter` with a fake `Process`. `UiApi` has the two POST routes and maps `UiRuns.Refused` to 409 and `UiRuns.StartFailed` to 500. `SessionData.detail` gets the `run` part.
 - **Event stream (WP-11, R-55).** `GET .../runs/{runId}/events` gives a `UiApi.Response` with a `UiStreams.Source` (`SessionLive.state` and `UiRuns.is`). `UiServer` sends the headers (chunked), adds the response body to `UiStreams` and returns
   without a close of the exchange. The JDK server permits the later writes of another thread (tested on JDK 8, 21 and 27). A refused stream gets 503.
-  One daemon thread serves all streams: each 500 ms, and at once for a new stream. It waits without a time limit when no stream is open. It asks `running()` before `state()`, so the last `state` before `end` is the final one.
+  One daemon thread serves all streams: it makes a round each 100 ms and serves each stream whose period passed (a run 500 ms, a recording 100 ms, WP-13), and a new stream at once. It waits without a time limit when no stream is open. It asks `running()` before `state()`, so the last `state` before `end` is the final one.
   Each stream reads its own state. An exception of one source or a write error ends that stream only.
   A write to a client that does not read blocks (seen on JDK 8 and 21). A second daemon thread, the guard, interrupts a write after 5 s: the interrupt closes the channel of that client. The guard interrupts only inside a write or a close of a stream, never a file read.
   `UiServer.stop` closes the streams first.
@@ -209,6 +220,21 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
     `begin` copies the bytes before the first write, `commit` replaces the old slot, `rollback` puts back the files after a failed write. An undo refuses when a file does not have the SHA-256 after the change. `info` and `undo` get the files of the address (`scenarioFiles`, `baselineFiles`); a slot that names another file counts as empty. `forget` deletes the store of a session id (`DELETE` of a session, a new list entry). The store is not in the session folder, so Git does not see it. The CLI does not read it.
   - Each file is written with `Json.writeAtomic` (`ScenarioFiles.writeGoldenAtomic` for the golden file). The recorder keeps its own write.
   The agent did not change in WP-12. Tests: the unit tests of each class, and `SelfTestIT#uiApprovesEditsAndWritesTheBaseline` with the demo application.
+- **Record from the UI (WP-13, R-63 to R-66).** Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`.
+  - The channel is files in `<session>/record/`, one folder for each session, with its own `.gitignore` (`*`). Each file has one writer: `record.lock`, `record.json`, `agent.cfg`, `record-result.json` and the logs (the CLI);
+    `draft/` (the CLI copies the scenario at the start, then the agent saves into it); `events.jsonl` (the agent); `commands.jsonl`, `stop-request`, `saved.json` and `cli-output.log` (the server).
+    A reader uses only the bytes up to the last line end and opens a file only for the time of one read (`JsonLines`). A recording is in progress while a process holds the lock of `record.lock`.
+  - `RecordSession` (`record --session`) clears the folder of an earlier recording, copies the scenario and its golden file to `draft/`, runs `before` (`SuiteCommands`), starts the application with
+    `-javaagent:<agent jar>=config=<record>/agent.cfg` (`mode=record`, `controlDir`, `stopFile`), waits for its end without a time limit, runs `after` and writes `record-result.json`. It writes no file of the session outside `record/`.
+    It looks for `stop-request` before each `before` command, before the start and each 500 ms; 3 times `stopTimeoutMs` after it saw the file, it stops the application with force.
+  - The agent: with `controlDir` it shows no toolbar. `RecorderControl` is the `Recorder.Listener` (section 6). The events are full topics (`hello`, `phase`, `mode`, `steps`, `status`, `hover`, `picked`, `answer`, `alive`);
+    a reader keeps the last event of each topic and each `answer` by its `id`. No control thread waits for the EDT, so a modal dialog of the application does not block a command, and a hang of the EDT shows as `alive` with `edt` false.
+  - `UiRecord` starts the child (`ProcessBuilder`, no shell, output to `record/cli-output.log`) under the lock `changes`, after the rule "one application at a time": no run in progress, no live record child, no listed session with a held `record.lock`.
+    A command gets a new `id`, a line in `commands.jsonl`, and waits at most 2 s for its `answer` (a save: 30 s). The server does not stop the child when it ends: the recording goes on, and a new `ui` reads the folder again (R-66).
+  - `SessionRecord` folds the events to the state of the page (`GET .../record`, the stream with a period of 100 ms). `unsaved` is false only when the session has the present state of the recorder: the `saveId` of the last `steps` event equals the `saveId` of `saved.json`.
+  - The save (R-65) is the one write of the server during a recording: it sends `save`, then under the lock `changes` it reads the draft with the readers of the tool, copies the old scenario and golden file to the undo store (slot of the scenario), writes the scenario, golden and lint files atomically and writes `saved.json`.
+    A new scenario goes into the first folder entry of the suite; the server does not write the suite file. While a recording of the session is in progress, every other write of WP-12 gives 409 `<area>: a recording of this session is in progress`.
+  - Tests: the unit tests of each class, and `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` with the demo application and its test input (`-Ddemo.inputFile`).
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.
@@ -283,6 +309,11 @@ Record/Pause, Pick (hover → red border + locator + "unnamed" warning), Rename,
 A preview pane shows the changes of the golden of the selected step. `Places` finds the place of a click (tree path, table cell,
 list row) for the recorder and for replay. `CellEditTracker` watches the cell edits of a `JTable` and gives `SET_CELL`. Everything named
 `smoker.*` is excluded from recording and snapshots.
+
+The recorder has two controls (WP-13). Without the key `controlDir`, `RecorderToolbar` controls it, as above. With `controlDir` (a session recording, section 3c), `RecorderControl` controls it from the browser and the
+application shows no window of the tool. Both use the same `Recorder`, `PickHighlight` and the select mode of `WaitForPicker` (through the interface `WaitForPicker.Host`), so the same input gives the same steps and goldens.
+Differences of the control: each command except `preview` first ends the open text input while the recorder records (as each press on the toolbar does); text set while the recorder is paused or while the form of `Wait for…` is open gives no step (C-1); after the select click of `Wait for…` it sends `picked` and opens no dialog,
+and the recorder stays paused until `addWaitFor` or the cancel; the golden mark `pending` shows only while the recorder waits for the snapshot.
 
 ## 7. Run matrix and environment facts
 

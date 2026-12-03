@@ -15,6 +15,7 @@ import {
 import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import { NamesPage } from './pages/Names.tsx'
+import { RecordPage } from './pages/Record.tsx'
 import { ScenarioEditPage } from './pages/ScenarioEdit.tsx'
 import { ScenarioPage } from './pages/Scenario.tsx'
 import { ScenariosPage } from './pages/Scenarios.tsx'
@@ -121,6 +122,8 @@ export const routes: RouteObject[] = [
             element: <ScenarioEditPage />,
             errorElement: <RouteError />,
           },
+          // The record page has no loader: the event stream gives its state (a GET can say 404 at the start of a recording).
+          { path: 'record', element: <RecordPage />, errorElement: <RouteError /> },
           {
             path: 'scenarios/:key/:stepId',
             loader: (a: Args) => getScenarioStep(p(a, 'id'), p(a, 'key'), p(a, 'stepId')),

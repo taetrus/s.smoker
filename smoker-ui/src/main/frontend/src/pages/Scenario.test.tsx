@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { detail, json, mockApi, open } from '../test-utils.tsx'
+import { bodyOf, detail, json, mockApi, open } from '../test-utils.tsx'
 import type { ScenarioDetail } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -163,4 +163,66 @@ test('theEditLinkLeadsToTheEditorAndTheSaveTextShowsAfterASave', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
   expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/sessions/s/scenarios/orders-create/edit')
   expect(screen.queryByText(/^Saved\./)).not.toBeInTheDocument()
+})
+
+test('recordMoreStepsAsksInPlace', async () => {
+  scenario({ steps: [st('s001')] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
+  const ask = screen.getByRole('group', { name: 'Record more steps' })
+  expect(ask).toHaveTextContent(
+    'The application starts. The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record.',
+  )
+  expect(within(ask).getByRole('button', { name: 'Start recording' })).toBeInTheDocument()
+  await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('group', { name: 'Record more steps' })).toBeNull()
+})
+
+test('startRecordingSendsTheKey', async () => {
+  const key = 'orders create ü'
+  const body = { key, name: 'o', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [st('s001')] }
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}`]: () => json(body),
+    'POST /api/v1/sessions/s/record': () => json({ key }, 201),
+  })
+  const router = open(`/sessions/s/scenarios/${encodeURIComponent(key)}`)
+  await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/record'))
+  expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual({ scenario: key })
+})
+
+test('theRecordButtonGivesTheReasonWhenARunIsInProgress', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ record: { canRecord: false, reason: 'activeRun' } })),
+    '/api/v1/sessions/s/scenarios/a': () => json({ key: 'a', name: 'a', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }),
+  })
+  open('/sessions/s/scenarios/a')
+  await screen.findByRole('heading', { level: 1, name: 'a' })
+  expect(screen.queryByRole('button', { name: 'Record more steps' })).toBeNull()
+  expect(screen.getByText('A run is in progress.')).toBeInTheDocument()
+})
+
+test('anUndoOfARecordedNewScenarioGoesToTheScenariosPage', async () => {
+  const key = 'fresh'
+  const body = {
+    key, name: 'fresh', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1,
+    ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [st('s001')],
+    undo: { what: 'record', text: 'recorded the scenario', at: Date.now(), can: true },
+  }
+  let gone = false
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    [`/api/v1/sessions/s/scenarios/${key}`]: () => (gone ? json({ error: 'scenario: no scenario fresh' }, 404) : json(body)),
+    [`POST /api/v1/sessions/s/scenarios/${key}/undo`]: () => {
+      gone = true
+      return json({ error: 'scenario: no scenario fresh' }, 404)
+    },
+    '/api/v1/sessions/s/scenarios': () => json([]),
+  })
+  const router = open(`/sessions/s/scenarios/${key}`)
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios'))
+  expect(await screen.findByText('The change was taken back.')).toHaveAttribute('role', 'status')
 })

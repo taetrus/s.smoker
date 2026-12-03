@@ -20,7 +20,6 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -29,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 /**
  * {@code run --suite}: the CLI side of a suite (WP-05, F-03, F-04, R-36, R-37). It runs the commands around the
@@ -44,7 +44,6 @@ final class SuiteRunner {
     private static final String BY_FORCE = BY_USER + "; the application did not end and was stopped with force";
     private static final long POLL_MS = 500;
     private static final long ALIVE_MS = 1000;
-    private static final long BACKGROUND_WAIT_MS = 5000;
     private static final long DEFAULT_STOP_TIMEOUT_MS = 10_000;
 
     private final SuiteFile suite;
@@ -59,8 +58,6 @@ final class SuiteRunner {
     private final SuitePlan plan;
     private boolean cleaned;
     private final AtomicInteger cleanups = new AtomicInteger();
-    private final List<Process> background = Collections.synchronizedList(new ArrayList<Process>());
-    private final List<String> commandErrors = Collections.synchronizedList(new ArrayList<String>());
     /** The results that moved to {@code <name>.shared}, by identity: the verdict can be one of them. */
     private final Map<RunResult, Boolean> shared = new IdentityHashMap<RunResult, Boolean>();
     /** Null without {@link #sessionRun}. */
@@ -76,6 +73,19 @@ final class SuiteRunner {
     /** Guards {@code stopping}, {@code app}, {@code background} and the cleanup: a process is refused or seen by it. */
     private final Object lock = new Object();
     private boolean stopping;
+    private final SuiteCommands commands;
+    private final BooleanSupplier stoppedCheck = new BooleanSupplier() {
+        @Override
+        public boolean getAsBoolean() {
+            return isStopping();
+        }
+    };
+    private final BooleanSupplier stopRequestCheck = new BooleanSupplier() {
+        @Override
+        public boolean getAsBoolean() {
+            return stopRequested();
+        }
+    };
     /** Test seam: runs between two application starts. */
     Runnable betweenLaunches;
     /** Test seam: stops a process and its descendants; true when the descendants stopped too. */
@@ -104,6 +114,7 @@ final class SuiteRunner {
             files.put(name, p);
         }
         this.plan = new SuitePlan(names);
+        this.commands = new SuiteCommands(suite, out, lock);
     }
 
     /** For a session run, before {@link #run}: the stop file that the runner and the agent look for, and the progress file. */
@@ -191,7 +202,7 @@ final class SuiteRunner {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
                 }
-                boolean ready = runBefore();
+                boolean ready = commands.before(stopRequestCheck, stoppedCheck);
                 if (stopRequested()) giveUpStopped();
                 else if (ready) runLaunches();
                 else giveUp("not run: a before command failed", "not run: a before command failed");
@@ -220,7 +231,7 @@ final class SuiteRunner {
     /** A failure that the run did not expect (a wrong executable, a locked file): the reports still get written. */
     private void failRun(Exception e) {
         String m = e.getMessage() != null ? e.getMessage() : e.toString();
-        fail("run stopped: " + m);
+        commands.fail("run stopped: " + m);
         giveUp("not run: " + m, "failed in a shared JVM; not run again: " + m);
     }
 
@@ -230,7 +241,7 @@ final class SuiteRunner {
                 giveUp(STOPPED, "failed in a shared JVM; not run again: " + STOPPED);
                 break;
             }
-            boolean ready = plan.applicationStarts() == 0 || runCommands(suite.reset, "reset-" + plan.applicationStarts());
+            boolean ready = plan.applicationStarts() == 0 || commands.runCommands(suite.reset, "reset-" + plan.applicationStarts(), stopRequestCheck, stoppedCheck);
             if (stopRequested()) {
                 giveUpStopped();
                 break;
@@ -339,67 +350,6 @@ final class SuiteRunner {
     }
 
     // ---- commands ------------------------------------------------------------------------------
-
-    private boolean runBefore() throws Exception {
-        int n = 0;
-        for (SuiteFile.Command c : suite.before) {
-            if (stopRequested()) return true; // the caller looks at the stop request first
-            n++;
-            String where = "before[" + n + "]";
-            Path log = out.resolve("before-" + n + ".log");
-            System.out.println("   $ " + c.command);
-            if (!c.background) {
-                if (isStopping()) return fail(where + ": not started: the CLI was stopped");
-                if (!runOne(c, log, where)) return false;
-                continue;
-            }
-            Process p;
-            try {
-                synchronized (lock) {
-                    if (stopping) return fail(where + ": not started: the CLI was stopped");
-                    p = Processes.start(Processes.split(c.command), suite.workDir, log);
-                    background.add(p);
-                }
-            } catch (IOException e) {
-                return fail(where + ": cannot start: " + e.getMessage());
-            }
-            if (c.readyPort != null && !waitForPort(c.readyPort, c.readyTimeoutS * 1000, p)) {
-                return fail(where + ": port " + c.readyPort + " did not open (the process ended or " + c.readyTimeoutS + " s passed)");
-            }
-        }
-        return true;
-    }
-
-    /** Runs the commands in sequence; stops at the first failure. */
-    private boolean runCommands(List<SuiteFile.Command> list, String logPrefix) throws Exception {
-        int n = 0;
-        for (SuiteFile.Command c : list) {
-            if (stopRequested()) return true; // the caller looks at the stop request first
-            n++;
-            if (isStopping()) return fail(logPrefix + "[" + n + "]: not started: the CLI was stopped");
-            System.out.println("   $ " + c.command);
-            if (!runOne(c, out.resolve(logPrefix + "-" + n + ".log"), logPrefix + "[" + n + "]")) return false;
-        }
-        return true;
-    }
-
-    private boolean runOne(SuiteFile.Command c, Path log, String where) throws Exception {
-        int code;
-        try {
-            code = Processes.run(Processes.split(c.command), suite.workDir, log, c.timeoutS * 1000);
-        } catch (IOException e) {
-            return fail(where + ": cannot start: " + e.getMessage());
-        }
-        if (code == Processes.TIMEOUT) return fail(where + ": no end within " + c.timeoutS + " s");
-        if (code != 0) return fail(where + ": exit code " + code + "; see " + log.getFileName());
-        return true;
-    }
-
-    private boolean fail(String message) {
-        System.err.println("suite: " + message);
-        commandErrors.add(message);
-        return false;
-    }
 
     // ---- one application start -----------------------------------------------------------------
 
@@ -557,37 +507,8 @@ final class SuiteRunner {
         cleanups.incrementAndGet();
         Process p = app;
         if (p != null && p.isAlive()) Processes.stopTree(p);
-        int n = 0;
-        for (SuiteFile.Command c : suite.after) {
-            n++;
-            System.out.println("   $ " + c.command);
-            try {
-                runOne(c, out.resolve("after-" + n + ".log"), "after[" + n + "]");
-            } catch (Exception e) {
-                fail("after[" + n + "]: " + e);
-            }
-        }
-        synchronized (background) {
-            // An 'after' command can stop a process, but the wrapper (a .bat) ends some time later: wait for it.
-            long deadline = System.currentTimeMillis() + BACKGROUND_WAIT_MS;
-            boolean interrupted = false;
-            for (Process b : background) {
-                try {
-                    if (!interrupted) b.waitFor(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
-                } catch (InterruptedException e) {
-                    interrupted = true;
-                }
-            }
-            if (interrupted) Thread.currentThread().interrupt();
-            for (Process b : background) {
-                if (!b.isAlive()) continue;
-                if (!stopper.stopTree(b)) {
-                    String m = "cannot stop child processes on Java 8: use an 'after' command";
-                    System.err.println(m);
-                    commandErrors.add(m);
-                }
-            }
-        }
+        commands.after();
+        commands.stopBackground(stopper);
     }
 
     // ---- reports -------------------------------------------------------------------------------
@@ -616,7 +537,7 @@ final class SuiteRunner {
             dirs.add(null);
             sr.scenarios.add(entry(e.scenarioName, e, plan.startupFailuresInSequence()));
         }
-        sr.commandErrors.addAll(commandErrors);
+        sr.commandErrors.addAll(commands.errors());
         JUnitXmlWriter.write(out.resolve("junit.xml"), verdicts);
         HtmlReportWriter.write(out.resolve("report.html"), verdicts);
         Json.write(out.resolve("suite-result.json"), sr);
@@ -631,7 +552,7 @@ final class SuiteRunner {
         }
         System.out.println("\napplication starts: " + plan.applicationStarts());
         System.out.println(verdicts.size() + " scenario(s), " + failures + " failed. Report: " + out.resolve("report.html"));
-        return exitCode(!commandErrors.isEmpty(), verdicts, strict);
+        return exitCode(!commands.errors().isEmpty(), verdicts, strict);
     }
 
     private static SuiteResult.Entry entry(String name, RunResult r, int attempts) {

@@ -1,0 +1,104 @@
+import { type KeyboardEvent, type Ref, useEffect, useId } from 'react'
+import type { RecStep } from '../types.ts'
+
+/** The golden mark of a step as text (spec section 7.2). A step with a golden has none. */
+const MARKS: Record<RecStep['golden'], string | null> = {
+  ok: null,
+  pending: 'snapshot pending…',
+  beforeWait: 'no snapshot: WAIT_FOR follows',
+  none: 'no golden: run and approve',
+}
+
+/** Blocks of steps: a step with a group starts a block, as on the scenario page (`StepGroups`). */
+function blocks(steps: RecStep[]): { group?: string; steps: RecStep[] }[] {
+  const result: { group?: string; steps: RecStep[] }[] = []
+  for (const step of steps) {
+    const last = result.at(-1)
+    if (step.group || !last) result.push({ group: step.group || undefined, steps: [step] })
+    else last.steps.push(step)
+  }
+  return result
+}
+
+/**
+ * The steps of a recording as one list box: one tab stop, the arrow keys, Home and End move the selection.
+ * A group shows as a header line. The page holds the selection by step id.
+ */
+export function RecordStepList({
+  steps,
+  selected,
+  onSelect,
+  ref,
+}: {
+  steps: RecStep[]
+  selected: string | null
+  onSelect: (id: string) => void
+  ref?: Ref<HTMLDivElement>
+}) {
+  const base = useId()
+  const optionId = (id: string) => `${base}-${id}`
+  const index = steps.findIndex((s) => s.id === selected)
+
+  useEffect(() => {
+    if (selected !== null) document.getElementById(optionId(selected))?.scrollIntoView?.({ block: 'nearest' })
+  })
+
+  function onKeyDown(event: KeyboardEvent) {
+    const last = steps.length - 1
+    let next: number
+    if (event.key === 'ArrowDown') next = index < 0 ? 0 : Math.min(index + 1, last)
+    else if (event.key === 'ArrowUp') next = index < 0 ? 0 : Math.max(index - 1, 0)
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = last
+    else return
+    event.preventDefault()
+    if (next !== index && steps[next]) onSelect(steps[next].id)
+  }
+
+  return (
+    <div
+      ref={ref}
+      className="reclist"
+      role="listbox"
+      tabIndex={0}
+      aria-label="Steps"
+      aria-activedescendant={selected !== null && index >= 0 ? optionId(selected) : undefined}
+      onKeyDown={onKeyDown}
+    >
+      {blocks(steps).map((block, n) => {
+        const headId = `${base}-g${n}`
+        return (
+          <ul key={n} role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
+            {block.group ? (
+              <li role="presentation" id={headId} className="group">
+                {block.group}
+              </li>
+            ) : null}
+            {block.steps.map((step) => {
+              const mark = MARKS[step.golden]
+              return (
+                <li
+                  key={step.id}
+                  id={optionId(step.id)}
+                  role="option"
+                  aria-selected={step.id === selected}
+                  className="erow reclist__step"
+                  onClick={() => onSelect(step.id)}
+                >
+                  <span className="erow__line">
+                    <span className="erow__id mono">{step.id}</span>
+                    <span className="erow__text">
+                      <b>{step.name}</b>
+                      {step.action !== step.name ? <small className="mono">{step.action}</small> : null}
+                    </span>
+                    <span className="erow__marks">{mark ? <span className="mark mark--quiet">{mark}</span> : null}</span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )
+      })}
+    </div>
+  )
+}

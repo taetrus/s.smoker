@@ -192,6 +192,16 @@ final class SessionData {
         NameCounts names = new NameCounts();
         /** Whether the server can start a run (WP-11). */
         UiRuns.RunPart run;
+        /** Whether the server can start a recording (WP-13). */
+        RecordPart record;
+    }
+
+    /** The {@code record} part of a session detail (WP-13, spec section 8.7). A null field is not in the JSON. */
+    static final class RecordPart {
+        boolean canRecord;
+        /** {@code active}, {@code activeRun}, {@code invalid} or {@code noAgent}. */
+        String reason;
+        UiRecord.Active activeRecord;
     }
 
     static final class ScenarioSummary {
@@ -268,8 +278,10 @@ final class SessionData {
         BaselineInfo baseline = new BaselineInfo();
         /** The last write of the baseline that the user can take back, or null (WP-12). */
         SessionUndo.Info undo;
-        /** False when the session has no lint file and no run result: a baseline cannot be written. */
+        /** False when the session has no lint file and no run result, or a recording is in progress: a baseline cannot be written. */
         boolean canWrite;
+        /** Why {@link #canWrite} is false while a recording of the session is in progress (WP-13), else null. */
+        String reason;
         List<LintRow> entries = new ArrayList<LintRow>();
     }
 
@@ -512,6 +524,8 @@ final class SessionData {
         SessionDetail d = new SessionDetail();
         d.summary = summary(e, runs);
         d.run = runs.runPart(d.summary);
+        UiRecord rec = runs.record();
+        if (rec != null) d.record = rec.recordPart(d.summary);
         if ("missing".equals(d.summary.state)) return d;
         Path folder = folderOf(e);
         d.runCommand = SessionList.runCommand(cliJar, agentJar, folder);
@@ -590,7 +604,7 @@ final class SessionData {
      * The first entry of {@code scenarios} that does not end in {@code .json} (compared without case), resolved
      * against the folder of the suite file. The folder does not need to exist.
      */
-    private static Path firstFolder(JsonObject suite, Path base) {
+    static Path firstFolder(JsonObject suite, Path base) {
         JsonElement list = suite.get("scenarios");
         if (list == null || !list.isJsonArray()) return null;
         for (JsonElement e : list.getAsJsonArray()) {

@@ -284,6 +284,33 @@ public class SessionRunsTest {
         SessionRuns.lock(run, 0).close();
     }
 
+    /** WP-13: the lock of another file name in the same folder is a lock of its own (record.lock). */
+    @Test
+    public void lockWithAFileNameAndIsLocked() throws Exception {
+        Path folder = runFolder();
+        assertFalse(SessionRuns.isLocked(folder, "record.lock"));
+        assertFalse("the test makes no file", Files.exists(folder.resolve("record.lock")));
+        java.io.Closeable lock = SessionRuns.lock(folder, "record.lock", 0);
+        try {
+            assertTrue(SessionRuns.isLocked(folder, "record.lock"));
+            assertTrue(Files.exists(folder.resolve("record.lock")));
+            assertFalse("the run lock is another lock", SessionRuns.isRunning(folder));
+            assertFalse(SessionRuns.isLocked(folder, SessionRuns.LOCK));
+            try {
+                SessionRuns.lock(folder, "record.lock", 100);
+                org.junit.Assert.fail("InUse expected");
+            } catch (SessionRuns.InUse e) {
+                // expected
+            }
+            SessionRuns.lock(folder, 0).close();
+            assertEquals("running=false", answerOfAChild(folder));
+        } finally {
+            lock.close();
+        }
+        assertFalse(SessionRuns.isLocked(folder, "record.lock"));
+        SessionRuns.lock(folder, "record.lock", 0).close();
+    }
+
     /** A child process that runs {@link LockChild}; the caller ends it in a {@code finally}. */
     private static Process child(String... args) throws Exception {
         java.util.List<String> cmd = new java.util.ArrayList<String>();

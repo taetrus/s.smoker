@@ -56,3 +56,12 @@ export const keysOf = (mask: number): Modifiers => ({
 
 /** A regular expression that matches the value exactly: each regex character has a backslash. */
 export const regexFor = (value: string): string => value.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&')
+
+/**
+ * The default of `Matches`: the literal regex of the value. For a value that the agent shortened (it ends with `…`),
+ * the literal regex of the kept start and then any text, so that the full match of the replay passes on the real value.
+ */
+export function defaultMatches(value: string, cut: boolean): string {
+  if (!cut) return regexFor(value)
+  return `${regexFor(value.endsWith('\u2026') ? value.slice(0, -1) : value)}[\\s\\S]*`
+}

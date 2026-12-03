@@ -1,7 +1,9 @@
-import { Link, useLoaderData, useLocation, useRevalidator } from 'react-router'
-import { undoScenario } from '../api.ts'
+import { Link, useLoaderData, useLocation, useNavigate, useRevalidator } from 'react-router'
+import { ApiFailure, undoScenario } from '../api.ts'
 import { Icon } from '../components/Icon.tsx'
 import { CopyText } from '../components/CopyText.tsx'
+import { RecordMore } from '../components/RecordStart.tsx'
+import { RecordingLine } from '../components/RecordingLine.tsx'
 import { Page } from '../components/Page.tsx'
 import { RowLink } from '../components/Rows.tsx'
 import { StepGroups } from '../components/StepGroups.tsx'
@@ -67,6 +69,7 @@ export function ScenarioPage() {
   const session = useSession()
   const id = session.summary.id
   const { revalidate } = useRevalidator()
+  const navigate = useNavigate()
   const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true
   return (
     <>
@@ -85,12 +88,23 @@ export function ScenarioPage() {
             Saved. Run the session and approve the changed steps.
           </p>
         ) : null}
+        <RecordingLine active={session.record.activeRecord} />
+        <RecordMore id={id} scenarioKey={scenario.key} record={session.record} />
         {scenario.undo ? (
           <UndoLine
             key={scenario.undo.at}
             undo={scenario.undo}
             onUndo={async () => {
-              await undoScenario(id, scenario.key)
+              try {
+                await undoScenario(id, scenario.key)
+              } catch (failure) {
+                // The undo of a new scenario deletes its files: the scenario is gone and the server answers 404.
+                if (failure instanceof ApiFailure && failure.status === 404) {
+                  await navigate(paths.scenarios(id), { state: { undone: true } })
+                  return
+                }
+                throw failure
+              }
               await revalidate()
             }}
           />

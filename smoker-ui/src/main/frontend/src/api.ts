@@ -16,6 +16,8 @@ import type {
   ScenarioEdit,
   Components,
   RunSummary,
+  RecordState,
+  SaveAnswer,
 } from './types.ts'
 
 import { token, withToken } from './lib/token.ts'
@@ -27,8 +29,11 @@ export class ApiFailure extends Error {
   readonly status: number
   /** The problems of a refused save (status 400), each with its step and field. */
   readonly fields?: FieldProblem[]
-  constructor(status: number, message: string, fields?: FieldProblem[]) {
+  /** The name of the input that the server blames (status 400 of a start of a recording), if it says one. */
+  readonly field?: string
+  constructor(status: number, message: string, fields?: FieldProblem[], field?: string) {
     super(message)
+    this.field = field
     this.name = 'ApiFailure'
     this.status = status
     this.fields = fields
@@ -54,14 +59,16 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   if (!response.ok) {
     let message = `The server answered with status ${response.status}.`
     let fields: FieldProblem[] | undefined
+    let field: string | undefined
     try {
       const data = (await response.json()) as Partial<ApiError> & { fields?: unknown }
       if (typeof data.error === 'string' && data.error !== '') message = data.error
       if (Array.isArray(data.fields)) fields = data.fields as FieldProblem[]
+      if (typeof (data as { field?: unknown }).field === 'string') field = (data as { field: string }).field
     } catch {
       // not JSON: keep the generic message
     }
-    throw new ApiFailure(response.status, message, fields)
+    throw new ApiFailure(response.status, message, fields, field)
   }
   if (response.status === 204) return undefined as T
   try {
@@ -120,3 +127,14 @@ export const saveScenario = (id: string, key: string, body: SaveBody) =>
 /** The components that show before the step `before` acts. `null` means: after the last step. */
 export const getComponents = (id: string, key: string, before: string | null) =>
   request<Components>(`${session(id)}/scenarios/${e(key)}/components?before=${e(before ?? '')}`)
+
+/** Starts a recording: of more steps for the scenario `scenario`, or of a new scenario `newScenario`. A 400 for the name has the text of the server. */
+export const startRecord = (id: string, body: { scenario: string } | { newScenario: string }) =>
+  request<{ key: string }>(`${session(id)}/record`, 'POST', body)
+export const getRecord = (id: string) => request<RecordState>(`${session(id)}/record`)
+/** The address of the event stream of the recording. `EventSource` cannot send a header, so it has the token in the query. */
+export const recordEventsUrl = (id: string) => withToken(`${base}${session(id)}/record/events`)
+export const recordCommand = (id: string, body: { cmd: string; [k: string]: unknown }) =>
+  request<{ ok: true; data?: unknown }>(`${session(id)}/record/commands`, 'POST', body)
+export const saveRecord = (id: string) => request<SaveAnswer>(`${session(id)}/record/save`, 'POST', {})
+export const stopRecord = (id: string) => request<void>(`${session(id)}/record/stop`, 'POST', {})

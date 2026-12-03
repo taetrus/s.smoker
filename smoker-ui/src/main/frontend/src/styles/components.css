@@ -254,6 +254,11 @@ a.card:hover { border-color: var(--border-strong); }
 /* Approve (WP-12): the button or the question under the title, the quiet mark of a step row. */
 .approve { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-4); }
 .approve__note { margin-top: 0; }
+.recordstart { display: grid; justify-items: start; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.recordstart__reason { margin-top: 0; }
+.recordstart__form { margin-bottom: var(--sp-4); }
+.recording-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); font-weight: 600; }
+.recording-line__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .approved { display: flex; align-items: center; gap: var(--sp-2); color: var(--text); }
 .approved svg { color: var(--pass-fg); }
 .ask { display: grid; gap: var(--sp-2); max-width: 60ch; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-box); }
@@ -324,3 +329,51 @@ a.card:hover { border-color: var(--border-strong); }
   .erow__line { grid-template-columns: 5ch minmax(0, 1fr); }
   .erow__marks, .erow__buttons { grid-column: 2; justify-content: flex-start; }
 }
+
+/* Record page (WP-13): the bar of controls, the status line, the step list beside the changes. */
+.recbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-6); margin-top: var(--sp-4); }
+.recbar__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.recbar__group--end { justify-content: flex-end; }
+.recbar__starting { margin-top: 0; }
+.btn--plain[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); }
+.recstate { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 11ch; font-weight: 600; }
+/* The word says the state; the dot repeats it (filled while recording, a ring while paused). */
+.recstate__dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+.recstate__dot--on { background: var(--fail-fg); border-color: var(--fail-fg); }
+.recstatus { min-height: 1.5em; margin-top: var(--sp-3); color: var(--muted); overflow-wrap: anywhere; }
+.recbar + .ask { margin-top: var(--sp-3); }
+.page > .alert.recalert { margin-top: var(--sp-3); }
+.rechint { margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius-control); overflow-wrap: anywhere; }
+.rechint__plain { font-family: var(--font); font-size: var(--fs-14); }
+.recwait { margin-top: var(--sp-3); }
+.recwait code { overflow-wrap: anywhere; }
+.recmain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-6); align-items: start; margin-top: var(--sp-6); }
+.rechead { font-size: var(--fs-13); font-weight: 600; color: var(--muted); margin-bottom: var(--sp-2); }
+.recmain__changes .scroll { max-height: 420px; }
+.recmain__changes .hint, .recmain__steps .hint { margin-top: 0; }
+.reclist { max-height: 480px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-box); }
+.reclist .group { margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-1); }
+.reclist__step { cursor: pointer; transition: background-color var(--ease); }
+.reclist__step:hover { background: var(--sunken); }
+.reclist__step[aria-selected="true"] { background: var(--accent-tint); }
+.reclist:focus-visible { outline-offset: 2px; }
+.reclist:focus-visible .reclist__step[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.reclist > ul:last-child > li:last-child { border-bottom: 0; }
+.reclist .erow__line { grid-template-columns: 5ch minmax(0, 1fr) auto; }
+.recstep { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.recfield { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+.recfield label { font-weight: 500; }
+.recfield input { flex: 1 1 16ch; min-width: 0; padding: var(--sp-1) var(--sp-3); min-height: 32px; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--field-border); border-radius: var(--radius-control); }
+.recfield input:hover { border-color: var(--text); }
+.recfield .field__hint { flex-basis: 100%; }
+.recend { display: grid; justify-items: start; gap: var(--sp-3); margin-top: var(--sp-4); }
+.recend > .runline, .recend > .runsign, .recend > .alert { margin-top: 0; }
+.recend > .scroll { justify-self: stretch; }
+@media (max-width: 760px) {
+  .recmain { grid-template-columns: minmax(0, 1fr); }
+  .recbar__group--end { justify-content: flex-start; }
+}
+.recwait__fields { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); max-width: 32rem; }
+.recwait__present { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; margin: 0; color: var(--muted); font-size: var(--fs-13); }
+.recwait__present code { color: var(--text); font-family: var(--font-mono); overflow-wrap: anywhere; }

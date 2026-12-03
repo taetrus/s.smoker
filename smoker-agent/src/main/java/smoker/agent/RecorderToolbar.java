@@ -10,6 +10,10 @@ import smoker.core.model.Step;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -20,17 +24,19 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JToggleButton;
-import javax.swing.JViewport;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
-import javax.swing.border.Border;
 import java.awt.AWTEvent;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.awt.Toolkit;
@@ -45,7 +51,7 @@ import java.awt.event.MouseEvent;
  * Save, and a component picker that highlights the hovered component and shows its locator.
  * Everything smoker-owned is named {@code smoker.*} so it is excluded from snapshots and recording.
  */
-final class RecorderToolbar extends JFrame implements Recorder.Listener {
+final class RecorderToolbar extends JFrame implements Recorder.Listener, WaitForPicker.Host {
 
     private final Recorder recorder;
     private final DefaultListModel<Step> model = new DefaultListModel<Step>();
@@ -61,8 +67,7 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
     private final JButton up = new JButton("Up");
     private final JButton down = new JButton("Down");
 
-    private JComponent highlighted;
-    private Border highlightedBorder;
+    private final PickHighlight highlight = new PickHighlight();
     /** The last logged text of each row of the step list. EDT only. */
     private final java.util.Map<Step, String> loggedRows = new java.util.IdentityHashMap<Step, String>();
     private final AWTEventListener pickerListener = new AWTEventListener() {
@@ -263,7 +268,7 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
         Object v = pane.getInputValue();
         String n = v == JOptionPane.UNINITIALIZED_VALUE || v == null ? null : v.toString();
         if (n != null && !n.trim().isEmpty()) {
-            s.name = n.trim();
+            recorder.rename(s, n);
             list.repaint();
         }
     }
@@ -421,7 +426,8 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
     }
 
     /** Enables or disables the Record toggle, and writes a change to the agent log. Must run on the EDT. */
-    void setRecEnabled(boolean enabled) {
+    @Override
+    public void setRecEnabled(boolean enabled) {
         if (rec.isEnabled() != enabled) SmokerAgent.log("Record button " + (enabled ? "enabled" : "disabled"));
         rec.setEnabled(enabled);
     }
@@ -430,7 +436,8 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
      * Shows {@code text} in the status line and writes it to the agent log. For messages of the toolbar itself:
      * the recorder writes its own messages to the log before it calls {@link #status}. Callable from any thread.
      */
-    void showStatus(String text) {
+    @Override
+    public void showStatus(String text) {
         SmokerAgent.log("status: " + text);
         status(text);
     }
@@ -462,17 +469,11 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
 
     /**
      * Highlights {@code deepest} and shows its locator. Must run on the EDT.
-     * A {@link JViewport} refuses a border ({@code setBorder} throws): it gets the locator text but no highlight.
+     * A JViewport refuses a border ({@code setBorder} throws): it gets the locator text but no highlight.
      */
-    void hover(Component deepest) {
-        if (deepest == highlighted) return;
-        unhighlight();
-        if (deepest instanceof JComponent && !(deepest instanceof JViewport)) {
-            highlighted = (JComponent) deepest;
-            highlightedBorder = highlighted.getBorder();
-            highlighted.setBorder(BorderFactory.createLineBorder(Color.RED, 2));
-        }
-        pickerLabel.setText(pickerText(Locators.resolve(deepest), deepest.getClass().getSimpleName()));
+    @Override
+    public void hover(Component deepest) {
+        pickerLabel.setText(highlight.hover(deepest));
     }
 
     /** The picker text of a locator. An automatic name still needs a real name (WP-09, spec 5.2). */
@@ -482,8 +483,9 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
     }
 
     /** Removes the highlight and the locator text. Must run on the EDT. */
-    void unhover() {
-        unhighlight();
+    @Override
+    public void unhover() {
+        highlight.unhover();
         pickerLabel.setText(" ");
     }
 
@@ -504,11 +506,96 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener {
         return sb.toString();
     }
 
-    private void unhighlight() {
-        if (highlighted != null) {
-            highlighted.setBorder(highlightedBorder);
-            highlighted = null;
-        }
+    // ---- dialog of Wait for… (WP-03) ----
+
+    /** The dialog {@code smoker.waitfor}: attribute, regex and timeout of the WAIT_FOR step. */
+    @Override
+    public void selected(final Locator l, Component c) {
+        final JDialog d = new JDialog(this, "Wait for", true);
+        d.setName("smoker.waitfor");
+        final JComboBox<String> attribute = new JComboBox<String>(WaitCondition.ATTRIBUTES.toArray(new String[0]));
+        attribute.setSelectedItem("text");
+        final JTextField regex = new JTextField(currentValueRegex(l, "text"), 24);
+        SmokerAgent.log("Wait for: dialog for " + l + ", attribute text, regex " + regex.getText());
+        final JTextField timeout = new JTextField(String.valueOf(Action.DEFAULT_WAIT_TIMEOUT_MS), 8);
+        final JLabel error = new JLabel(" ");
+        error.setForeground(Color.RED.darker());
+        attribute.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                regex.setText(currentValueRegex(l, (String) attribute.getSelectedItem()));
+            }
+        });
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(BorderFactory.createEmptyBorder(8, 8, 4, 8));
+        row(form, 0, "Component", new JLabel(l.toString()));
+        row(form, 1, "Attribute", attribute);
+        row(form, 2, "Matches (regex)", regex);
+        row(form, 3, "Timeout (ms)", timeout);
+
+        JButton ok = new JButton("OK");
+        JButton cancel = new JButton("Cancel");
+        ok.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                try {
+                    Action a = Action.waitFor(l, (String) attribute.getSelectedItem(), regex.getText(),
+                            WaitForPicker.timeoutOf(timeout.getText()));
+                    WaitCondition.validate(a);
+                    RecorderToolbar.this.recorder.addWaitFor(a);
+                    d.dispose();
+                } catch (IllegalArgumentException ex) {
+                    SmokerAgent.log("Wait for: dialog refused the input: " + ex.getMessage());
+                    error.setText(ex.getMessage());
+                    d.pack();
+                }
+            }
+        });
+        cancel.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                d.dispose();
+            }
+        });
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.add(ok);
+        buttons.add(cancel);
+        JPanel south = new JPanel(new BorderLayout());
+        error.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+        south.add(error, BorderLayout.NORTH);
+        south.add(buttons, BorderLayout.SOUTH);
+
+        d.getContentPane().add(form, BorderLayout.CENTER);
+        d.getContentPane().add(south, BorderLayout.SOUTH);
+        d.getRootPane().setDefaultButton(ok);
+        d.getRootPane().registerKeyboardAction(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                d.dispose();
+            }
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        d.pack();
+        d.setLocationRelativeTo(this);
+        d.setVisible(true);   // modal: returns after OK or Cancel
+    }
+
+    private static void row(JPanel form, int y, String label, Component field) {
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = y;
+        c.insets = new Insets(2, 2, 2, 6);
+        c.anchor = GridBagConstraints.WEST;
+        form.add(new JLabel(label), c);
+        c.gridx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        form.add(field, c);
+    }
+
+    /** A regex that matches the current value at once. A missing component or value gives {@code ""}. */
+    private static String currentValueRegex(Locator l, String attribute) {
+        String v = WaitCondition.read(l, attribute);
+        return WaitCondition.NOT_FOUND.equals(v) ? "" : RecorderToolbar.literalRegex(v);
     }
 
     // ---- Recorder.Listener (called from any thread) ----

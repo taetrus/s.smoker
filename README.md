@@ -78,6 +78,15 @@ The panel is off by default. `smoker-demo/scenarios-locale/locale.json` and its 
 the time zone `Europe/Istanbul`, and that the same run without the two options fails.
 `-Ddemo.holdLock=<file>` (WP-11) makes the JVM open the file and hold an exclusive lock on it until the JVM ends. Nothing releases the lock before that.
 Another process sees with `tryLock` that the application lives. `-Ddemo.queryDelayMs=<ms>` sets the delay of the answer to `Query` (default 3000).
+`-Ddemo.inputFile=<file>` (WP-13) starts a reader thread. It reads the file every 100 ms and acts only on complete lines (UTF-8, tab-separated).
+`click<TAB><name>` posts mouse pressed, released and clicked events to the window of the showing component with this name, at the center of the component.
+Swing gives them to the component under that point, as for a real click: a visible glass pane (the select mode of `Wait for…`) gets them first.
+`type<TAB><name><TAB><text>` gives the component, on the EDT, focus gained, then key pressed, typed and released for each character, then focus lost.
+These events go through `KeyboardFocusManager.redispatchEvent`: they reach the component and the recorder without the keyboard focus of the OS.
+A JVM that a background process started (Maven under Rex, a hosted runner job) does not always get that focus, not even after a real click (Windows CI, 2026-12-03).
+So the integration test does not prove the OS focus path of typing; check X-17 of `docs/wp-13-windows-check.md` covers it with real input.
+A click goes to the system event queue, so the recorder sees it as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
+The text cannot contain a tab. A malformed line prints `[demo] input: <line> unknown line`. A name that is not found is searched for 2 s before the message. `done` means the events are posted, not handled: a test waits for the visible effect.
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);
 `Error count 0 of 3` and `Exception handler ready` give no hit;
@@ -110,7 +119,10 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out o
 # 6. the same, with the files and the runs of one application in a session folder (see "Session folder")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
 
-# 7. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
+# 7. record a scenario of a session with no toolbar: the web UI controls the recorder (see "Record folder")
+java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new]
+
+# 8. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
 ```
 
@@ -157,7 +169,7 @@ The CLI deletes an old `run-result.json` before it starts the application. After
 `--stopTimeoutMs`, `--stopOnFail`, `--label`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize` to the agent. `record` passes
 `--log`, `--logPattern`, `--failLevel`, `--logCharset`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize`.
 `--log a.log,b.log` becomes `log.1` and `log.2`.
-`run` writes the agent configuration file `<out>/agent-<k>.cfg` for scenario *k*. `record` writes a temporary file.
+`run` writes the agent configuration file `<out>/agent-<k>.cfg` for scenario *k*. `record` writes a temporary file; `record --session` writes `record/agent.cfg`.
 
 `approve` without a `run-result.json` in the `--run` folder prints `approve: no run-result.json in <dir>` and exits with 2.
 
@@ -198,7 +210,8 @@ Format rules:
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot (see "Suite file") | — |
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see "Stop of the application") | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see "Suite file") | — |
-| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see "Stop of a session run"). Tested in the unit tests, and on macOS in a `run --session` with the demo application | — |
+| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see "Stop of a session run"). Tested in the unit tests, and on macOS in a `run --session` with the demo application. In record mode with `controlDir`, the file stops the recording too: the agent prints the same line, writes `phase` `stopping` to `events.jsonl` and stops the application in the three stages. Tested in the unit tests of `smoker-agent` only. | — |
+| `controlDir` | only with `mode=record`: the folder of `commands.jsonl` and `events.jsonl`. With this key the recorder shows no toolbar. The web UI sends commands and reads events through these files. The agent sends `alive` each 2 s. The key with `mode=play` gives the error `controlDir needs mode=record`. Tested in the unit tests of `smoker-agent` only | — |
 | `stopOnFail` | `true`: no step of a scenario runs after a `FAIL` step (see "A replay acts on the application") | false |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see "Matrix report") | — |
 | `locale` | default locale of the application: a language tag, `en-US` or `en_US` (see "Stable conditions") | the locale of the PC |
@@ -284,6 +297,7 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
   scenarios/           scenario files with their golden and lint files (the suite file decides)
   lint-baseline.json   optional
   runs/<run-id>/       the result folder of one run
+  record/              the files of the last recording (WP-13, see "Record folder"); it has its own .gitignore
 ```
 
 `session.json`:
@@ -303,7 +317,8 @@ A session folder holds all data of one application under test (WP-10, R-50). `ru
 An unknown field is an error. An error text starts with `session: `, and the exit code is 2.
 
 The web UI writes files of a session only when the user asks for it (WP-12): a scenario file (`Save` of the editor), its golden file (`Approve`, `Save`) and the baseline file (`Write baseline`).
-It writes nothing while a run of the session is in progress. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
+The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
+It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
 `run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
 
@@ -397,6 +412,79 @@ keeps old runs and keeps a folder that has more than the lock file; a run withou
 The lock tests also pass on GitHub-hosted Windows (2026-12-01). Not tested: a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
 
+#### Record folder
+
+`record --session <folder> --agent <agent jar> --scenario <key> [--new]` records one scenario of a session (WP-13, R-63).
+The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
+`<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
+The command works in these steps:
+
+1. It reads `session.json` and the suite file, as `run --session` does.
+2. It checks the key. Without `--new`, the key must be a scenario of the suite, and the scenario file must pass the check of `record`.
+   With `--new`, no scenario of the suite can have the key (case ignored). The name must have 1 to 64 characters of `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`.
+   The suite must have a folder entry in `scenarios`: the new scenario goes into the first folder entry. A suite with only a folder entry and no scenario file is permitted with `--new`.
+3. It makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
+4. When `record/` has a `record.json`, the folder holds the files of an earlier recording: the command deletes each entry except `record.lock`.
+   A folder without `record.json` keeps its files, so a `stop-request` or a command that came before this step stays.
+   Then it writes `.gitignore` and `record.json`. Without `--new`, it copies the scenario file and its golden file to `draft/`. It does not copy the lint file.
+5. It runs the `before` commands of the suite, with the rules of a run. Their output goes to `record/before-<n>.log`.
+6. It starts the application with the agent in record mode. The output goes to `record/app-output.log`.
+7. It waits for the end of the application, with no time limit.
+8. It runs the `after` commands of the suite, always (`record/after-<n>.log`), and stops the background processes of `before`.
+9. It writes `record-result.json` and releases the lock.
+
+The command writes no file of the session outside `record/`, prints no lint summary and deletes no old run.
+The agent configuration file `record/agent.cfg` has `mode=record`, `scenario.1=<record>/draft/<key>.json`, `controlDir=<record>`,
+`stopFile=<record>/stop-request`, the `log.<n>` keys of the suite, and the other `agentConfig` keys of the suite except the keys that only a replay uses
+(`stopOnFail`, `failLevel`, `failRegex`, `allowRegex`, `logPattern`, `screenshots`). The agent jar and the CLI jar must be from the same build: an older agent refuses the key `controlDir`.
+
+The file `record/stop-request` ends a recording. Its content has no meaning. The command looks for it before each `before` command,
+before the application start, and each 500 ms while the application lives. When it exists, the command starts no other `before` command and no application.
+The agent sees the file too and stops the application. When the application is alive 3 times `stopTimeoutMs` (the key of the suite, default 10 000 ms) after the command saw the file,
+the command stops it with force. Ctrl+C on the command stops the application, runs the `after` commands, writes `record-result.json` with `exit` -1 and releases the lock.
+
+| case | text on stderr | exit code |
+|---|---|---|
+| `--session` with `--app` or `--log` | `record: --session cannot be used with --<option>` | 2 |
+| another option than `--session`, `--agent`, `--scenario`, `--new` | `record: --<option> is not permitted with --session` | 2 |
+| `--scenario` holds `/` or `\`, or ends in `.json` | `record: with --session, --scenario is a scenario key, not a path` | 2 |
+| a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
+| the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
+| `--new`, and the key exists (case ignored) | `record: the scenario <key> exists` | 2 |
+| `--new`, and the name breaks the rule | `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _` | 2 |
+| `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
+| another recording holds the lock after 2 s | `record: a recording of this session is in progress` | 2 |
+| a `before` command failed | `suite: before[<n>]: ...`; `record-result.json` has `error` | 2 |
+| the application ended, with any exit code, or after a stop | — | 0 |
+
+The errors of the first nine rows make no file, except `record/` and `record.lock` for the lock row.
+
+The files of `record/`. Each file has one writer.
+
+| file | writer | content |
+|---|---|---|
+| `record.lock` | CLI | The CLI holds a lock on it while the recording is in progress (as `run.lock`). The file stays. |
+| `.gitignore` | CLI | One line, `*`. Git then ignores the folder. The `.gitignore` of the session does not change. |
+| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`. Written atomically, one time. |
+| `agent.cfg` | CLI | The agent configuration file. |
+| `draft/<key>.json`, `draft/<key>.golden.json`, `draft/<key>.lint.json` | CLI (copy at the start), then the agent | The scenario files of the recorder. |
+| `commands.jsonl` | server | One command on each line. |
+| `events.jsonl` | agent | One event on each line. |
+| `stop-request` | server | Its existence asks for the end of the recording. |
+| `app-output.log` | CLI | The output of the application, with the `[smoker]` lines (the record log). |
+| `cli-output.log` | server | stdout and stderr of the child process `record --session`. |
+| `saved.json` | server | `{ "saveId": "<id>", "at": <ms> }`: the last save that is in the session. Written atomically. |
+| `record-result.json` | CLI | `{ "endedAt": <ms>, "exit": <n>, "stopRequested": <bool>, "forced": <bool>, "error": "<text>" }`. Written atomically, at the end. |
+
+In `record-result.json`, `exit` is the exit code of the application. It is -1 when the application did not start (a failed `before` command, a stop request before the start, a start error) or when Ctrl+C ended the command. It is -999 when the application still lived 10 s after the stop with force (`forced` is then true).
+`forced` is true when the command stopped the application with force. `error` holds the text of a start failure (a failed `before` command,
+an application that did not start); else the field is absent.
+
+Tested (macOS, `RecordSessionTest`, `SessionRunsTest`, a child JVM in place of the application): the rows of the table above, the lock, the clear of an earlier recording,
+the kept `stop-request` (no `before` command, no application start, the `after` commands run), the draft copy without the lint file, the keys of `agent.cfg`,
+the exit code 0 for another exit code of the application, the stop with force within 3 s with `stopTimeoutMs` 200, the `.gitignore` line, and that no file of the session outside `record/` changes.
+Not tested: Ctrl+C on the command, the command with the real agent and an application, Windows.
+
 ### Web UI
 
 `ui` starts a local web server for the session folders (WP-10, R-52). It serves the API and the pages of the UI.
@@ -417,7 +505,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
   A bookmark of the page needs the new link after each start of `ui`.
-- The command runs until you stop it (Ctrl+C). It starts a process only when a client asks for a run (section "Run from the UI" below).
+- The command runs until you stop it (Ctrl+C). It starts a process only when a client asks for a run or a recording (sections "Run from the UI" and "Record from the UI" below).
 - The browser opens through `java.awt.Desktop`. When that is not possible, the command prints the address only.
   On a PC that other users share (Linux), the link with the token can be visible in the command line of the browser that `ui` opens. Use `--no-open` there (not tested).
 - Exit code 2 and a text that starts with `ui: ` or `session: `, for each of these errors:
@@ -458,7 +546,7 @@ Another user of the PC without the token gets status 401 (from the code; no test
 On a PC that other people use, stop `ui` when you do not use it.
 The CLI stays the tool for pipelines: use `run`, `run --session` and `lint` in a job, not the UI.
 
-Protection (the server reads and writes files; a request for a run starts one child process, see "Run from the UI"):
+Protection (the server reads and writes files; a request for a run or a recording starts one child process, see "Run from the UI" and "Record from the UI"):
 
 1. The server binds `127.0.0.1` only.
 2. A request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` gets status 403. Two `Host` or `Origin` headers give 403 too.
@@ -499,8 +587,8 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
   (a run of another process, for example a `run --session` in a terminal). The check has a gap: two `ui` servers of one home that get a start at the same moment (before the first child has the lock) can both start a run. An experiment on macOS (2026-12-01) gave two 201 answers and two applications. Use one `ui` server for one home. The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
-  Order of the 409 texts: `run: a run is in progress`, the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
-  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `invalid` or `noAgent`) and `activeRun` (`sessionId`, `sessionName`, `runId`).
+  Order of the 409 texts: `run: a run is in progress`, `run: a recording is in progress` (WP-13, see "Record from the UI"), the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
+  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `activeRecord`, `invalid` or `noAgent`), `activeRun` (`sessionId`, `sessionName`, `runId`) and, for `activeRecord`, `activeRecord` (`sessionId`, `sessionName`, `key`).
 - Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
   A read error of `sessions.json` gives status 500 and starts no run.
 - A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
@@ -517,6 +605,88 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   `run.lock` is free and `job-progress.json` is gone after the end; a stop while a scenario waits gives 202, the application output has `stop request; stopping the application`, the scenario in work has its
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
   The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Tested on Windows with `p2.product` (scripted clicks, headless Chrome): `docs/wp-11-windows-report.md`. Not tested: Ctrl+C on `ui` during a run in a terminal on macOS and Linux.
+
+#### Record from the UI
+
+The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
+All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `POST` needs the own `Origin` and `Content-Type: application/json`.
+
+| Method and path | Answer |
+|---|---|
+| `POST /record` with the body `{"scenario": "<key>"}` or `{"newScenario": "<name>"}` | 201 `{"key": "<key>"}`; 400 `{"error": "...", "field": "newScenario"}`; 400 for a wrong body; 404 `record: no scenario <key>`; 409 `{"error": "..."}`; 500 `{"error": "record: ..."}` when the child does not start |
+| `GET /record` | 200 the state of the recording; 404 when the session has no `record/record.json` and no child of this server |
+| `GET /record/events` | `text/event-stream` with the events `state` and `end`; 404 as `GET /record`; 503 when 16 streams are open |
+| `POST /record/stop` with the body `{}` | 202 `{}`; 409 `record: no recording is in progress` |
+| `POST /record/commands` with the body `{"cmd": "<name>", ...}` | 200 `{"ok": true, "data": ...}`; 400 `{"error": "record: ..."}`; 409 `{"error": "...", "field": "..."}` or `record: no recording is in progress`; 504 `{"error": "record: the application did not answer"}` |
+| `POST /record/save` with the body `{}` | 200 `{"saved": true, "key": "<key>", "steps": 3, "snapshots": 2, "lint": 4, "message": "<text>"}`; 409 `{"error": "..."}`; 500 `{"error": "record: the draft is damaged"}`; 504 `{"error": "record: the application did not answer"}` |
+
+- Command. The body has `cmd` and the fields of the command. The server checks the types only. The recorder checks the meaning.
+  The server makes a new `id` (32 hex characters), appends the line to `record/commands.jsonl`, and waits at most 2 s for the `answer` of this `id`.
+  This request does not hold the lock for changes. Type rules (a wrong type gives 400):
+
+  | `cmd` | Fields |
+  |---|---|
+  | `record`, `pause` | none |
+  | `pick`, `waitFor` | `on`: true or false |
+  | `addWaitFor` | `locator`: an object; `attribute` and `matches`: texts; `timeoutMs`: a whole number, may be absent |
+  | `rename` | `step` and `name`: texts |
+  | `group` | `step` and `group`: texts |
+  | `move` | `step`: a text; `delta`: -1 or 1 |
+  | `delete`, `preview` | `step`: a text |
+
+  `save` and an unknown `cmd` give 400 (`record: save has its own request`, `record: unknown command <cmd>`). A line longer than 64 KB gives 400.
+  Line limits: a command line has at most 64 KB. The server reads an event line of at most 8 MB; it skips a longer line, writes `ui: record: skipped <n> line(s)` to its output, and the state gets `skippedLines` (the page shows an alert).
+  The agent shortens each value of `picked` and each preview line to 2000 characters and appends `…` (it does not split a surrogate pair).
+  The event `picked` then has `cut`, the list of the shortened attributes. For such an attribute the default of `Matches` is the literal regex of the kept start, then `[\s\S]*`, so the full match of the replay passes on the real value.
+  A client `id` is replaced. Answers: 200 when the recorder did the command; 409 with the `error` of the recorder, and `field` when it names one;
+  409 `record: no recording is in progress` without a recording, also when the recording ends during the wait; 504 when no answer came in 2 s. After a 504 the line stays in the file,
+  and the application runs it when it reacts again. The `steps` and `mode` events of the effect can come after the answer: read them from the stream.
+  Tested in the unit tests with a thread as the agent. Not tested with a real agent.
+- Save (R-65). The server copies the draft of the recorder into the session. The steps, in this order:
+  1. 409 `record: no recording is in progress` when no recording of the session is in progress.
+  2. The server sends the command `save` and waits at most 30 s for its answer. It does not hold the lock for changes in this time.
+     No answer gives 504, and no file of the session changes. When the recording ends during the wait, the server gives 409 `record: no recording is in progress` at once. The command stays in the file. When the recorder saves later, the state has `unsaved` true, and the next save copies the draft.
+     A refusal of the recorder gives 409 with its `error`.
+  3. The server takes the lock for changes. A run of the session in progress (also one from the command line) gives 409 `record: a run of this session is in progress`.
+     A recording of the session does not refuse this write: the save of a recording is the one exception of the record rule (see "Writes during a recording").
+  4. The target. For a scenario of the suite: the scenario file of the key; 409 `record: the scenario <key> is not in the suite now` when the key is not in the suite now.
+     For a new scenario: `<name>.json` in the folder of the first folder entry of `scenarios`. The server makes the folder when it does not exist.
+  5. The server reads `record/draft/<key>.json` and its golden file with the readers of the tool. A file that it cannot read gives 500 `record: the draft is damaged` and no write.
+  6. It copies the present scenario file and golden file of the target to the undo store (slot `scenario-<key>`, text `recorded the scenario`). A file that does not exist is stored as "not there".
+  7. It writes the golden file, the scenario file and the lint file atomically, with the layout of the tool. A draft without a lint file leaves the lint file of the session as it is.
+     A failed write puts back the files as they were and gives 500; `unsaved` stays true. Then the server writes `record/saved.json` with the `id` of the `save` command.
+  8. 200. `steps`, `snapshots`, `lint` and `message` come from the answer of the recorder. `lint` is absent when the recorder wrote no lint file.
+  Each save replaces the undo slot of the scenario. So the undo takes back the last save only. The undo is refused while the recording is in progress: take a save back after the end (see "Undo").
+  Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`) with a thread as the agent. Not tested with a real agent, and not on Windows.
+- Start. Give one of the two members. The server holds its lock for changes during the checks and the start. The checks, in this order:
+  1. 409 with the `error` of the session summary: the session or its suite is not valid. A suite without a scenario is valid here, so a new session can record its first scenario.
+  2. 400 with `field` `newScenario`: `record: the scenario <key> exists` (the test ignores the case), or `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.
+     404: `record: no scenario <key>` for a `scenario` that is not a key of the suite.
+  3. 409: `record: a recording is in progress`, `record: a run is in progress`, `record: the server knows no agent jar; start ui with --agent`,
+     and for `newScenario` `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.`
+- Then the server makes `record/` when it does not exist and deletes each entry of it except `record.lock`. It starts one child process with a command list, not through a shell:
+  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main record --session <folder> --agent <agent jar> --scenario <key>`, and `--new` for `newScenario`.
+  stdout and stderr of the child go to `record/cli-output.log`. The child gets no input.
+- State. The server reads only the files of `record/` and the life of its child. So it shows a recording that another process started (a `record --session` in a terminal, or a recording that a server before it started) in the same way (R-66).
+  The state has `key`, `name`, `newScenario`, `inProgress`, `phase` (`starting`, `ready`, `stopping` or `ended`), `responds`, `stopRequested`, `recording`, `picking`, `unsaved`, `steps`, and when they have a value `id`, `startedAt`, `savedAt`, `status`, `hover`, `picked`, `result`, `log` and `skippedLines` (the count of event lines over 8 MB that the server skipped).
+  An absent `status`, `hover`, `picked`, `result` or `log` means null. While the child lives and `record.json` does not exist yet, the state has the key of the request, no `id`, and `phase` `starting`.
+- Stream. The rules are those of the stream of a run (see "Live state of a run"): `state` at the start and at each change, `end` after the last `state`, the keep line, the limit of 16 open streams for runs and recordings together.
+  The server reads the files of a recording each 100 ms and only the new bytes of `events.jsonl`; a run stays at 500 ms. A read error of one moment (for example a file that Windows locks) keeps the last state.
+  A child that ends before it wrote `record.json` gives a last state with `phase` `ended` and the `log` lines.
+- Stop. When a recording of the session is in progress (the child of this server lives, or a process holds the lock of `record/record.lock`), the server makes `record/stop-request`. It makes no other change.
+  A change of the recorder that is not saved is lost.
+- One application at a time. The server starts no recording and no run while one of these is true: a run is in progress, the record child of this server lives, or a recording of a listed session holds its lock.
+  A start of a run then gives 409 `run: a recording is in progress`. A run or a recording that starts from the command line at the same time is not prevented.
+- `GET /api/v1/sessions/{id}` has `record`: `{"canRecord": true}`, or `canRecord` false with `reason` (`active`, `activeRun`, `invalid` or `noAgent`, the first that applies),
+  and `activeRecord` (`sessionId`, `sessionName`, `key`) for `active`. The key of a recording of another process comes from its `record.json`; it is absent while that file does not exist.
+- Writes during a recording. While a recording of the session is in progress, an approve, a save of the editor (also a dry run), a write of the baseline and an undo give 409 `<area>: a recording of this session is in progress`
+  (`approve`, `scenario`, `names`, `undo`). The states of the pages say the same: the approve state is `refused` with this `reason`, the editor has `canSave` false with this `reason`,
+  `GET .../names` has `canWrite` false and `reason`, and `undo` has `can` false and this `reason`.
+- When `ui` ends, the server does not stop the child. The recording goes on (not tested).
+- Tested (macOS, `UiRecordTest`, `UiApiTest`, `UiRunsTest`, `UiStreamsTest`, `SessionWriteTest`, `SessionApproveTest`, `SessionScenarioEditTest`, `SessionBaselineTest`, fake processes, default locale and `tr_TR`):
+  the command line of the child and its output file, the clear of `record/`, each refusal and its text, the state while the child lives and after its end, the stream with its period of 100 ms and a kept state after a read error,
+  the stop file, the `record` part with each `reason`, `run.reason` `activeRecord`, a recording of another process (a lock that the test holds), and the 409 of each write.
+  Not tested: a real child process `record --session` started by the server, Windows, a run and a recording that two `ui` servers start at the same moment.
 
 #### Approve from the UI
 
@@ -554,8 +724,10 @@ The server writes the lint baseline of a session and takes back its last change 
 | `POST /api/v1/sessions/{id}/scenarios/{key}/undo` | 200 the data of `GET .../scenarios/{key}`; the same 404 and 409 |
 
 - The baseline file is the same as the file of `lint --session <folder> --write-baseline <file>` (same bytes). A read error writes nothing.
-- `GET .../names` has `canWrite` (false when the session has no lint file and no run result) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
-- `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
+- `GET .../names` has `canWrite` (false when the session has no lint file and no run result, or while a recording of the session is in progress; then `reason` has the text) and `undo`. `GET .../scenarios/{key}` has `undo`, and each step has `golden` (the golden file has a snapshot for the step) and `beforeWait` (the next step is a `WAIT_FOR` step).
+- `undo` is absent for an empty slot. Else it is `{"what": "approve" | "edit" | "baseline" | "record", "text": "...", "at": <ms>, "can": true}`, or `can` false with a `reason`.
+  `record` is the save of a recording (`recorded the scenario`, see "Record from the UI").
+- The undo of the save of a new scenario deletes its scenario file and its golden file. The scenario is then not in the suite, so the answer of `POST .../scenarios/{key}/undo` is 404 `no scenario <key>` after the undo is done.
 - An undo puts back the bytes before the change and deletes a file that did not exist. It refuses when a file changed after the change. A slot holds the last change only: there is no redo.
 - A slot belongs to the files of its address: the scenario file of the key and its golden file, or the baseline file of `session.json`. A slot that names another file is empty: no `undo`, and an undo gives 404.
   So a slot of an old session folder does not apply to a new folder with the same session id. `DELETE /api/v1/sessions/{id}` deletes `<home>/undo/<id>/`. A new list entry deletes an old store of its id.
@@ -573,7 +745,7 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
 | `PUT /api/v1/sessions/{id}/scenarios/{key}` with the body `{"version": "...", "dryRun": false, "scenario": {...}}` | 200 `{"saved": true, "goldenRemoved": [...], "ids": [{"index": 3, "id": "s004"}], "edit": {...}}`; 400 `{"error": "...", "fields": [{"step": "s004", "field": "value", "message": "..."}]}`; 409 `scenario: the file changed on the disk. Load the page again.`; 409 `scenario: a run of this session is in progress`; 409 with the text of a damaged golden file |
 
 - `version` is the SHA-256 of the bytes of the file. A file with CRLF line ends or a byte order mark is correct. `scenario` is the JSON of the file with each field, also a field that the tool does not know.
-- `canSave` is false while a run of the session is in progress, or when the golden file is damaged. `reason` then has the text, and a save gets 409 with the same text.
+- `canSave` is false while a run or a recording of the session is in progress, or when the golden file is damaged. `reason` then has the text, and a save gets 409 with the same text.
   The time limits of the root are checked on each save. A file with a limit of 0, or a limit as text, cannot be saved until the limit changes.
 - `components`: the source is the golden of the nearest step before `before`. Without one, it is the snapshot of that step in the newest run with a result for the scenario (a stopped run does not count).
   Without one, it is the same two sources for the step itself and the steps after it, with `position` `after`. `before` without a value means: after the last step.
@@ -618,6 +790,9 @@ A change of the UI can be taken back (WP-12, R-62). The pages `Names` and `Scena
 - The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
 - When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
 - A step without a golden shows the quiet mark `no golden` on the page `Scenario`. A step directly before a `WAIT_FOR` step has no mark.
+- The save of a recording can be taken back after the end of the recording (WP-13, R-65). While the recording is in progress, the undo is refused.
+  The undo puts back the scenario file and the golden file. For a new scenario it deletes the two files. The lint file is not in the undo: it stays as the save wrote it.
+  Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`). Not tested: the page, Windows.
 - Tested: Vitest (`UndoLine`, `Names`, `Scenario`). Not tested: a browser, Windows, a screen reader.
 
 #### Approve in the UI
@@ -677,6 +852,48 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
   A run from the UI failed, `Approve 6 steps` approved it, and a second run passed.
   Not tested: Windows, a browser other than Chromium, a screen reader, the help for a table and a tree in a browser, a password field in a browser.
 
+#### Recording page
+
+The page `/sessions/{id}/record` shows a recording of the session and sends the commands to the recorder (WP-13, R-64, R-65). It uses the requests of the section "Record from the UI".
+It has no loader: it opens one `EventSource` on `.../record/events` and shows each `state`. After `end` it loads the state one time.
+After an `error` of the stream it loads the state one time. Only the newest load counts, and a load that started before the last `state` changes nothing.
+A load without an answer shows `No connection to the server. The state on this page is old.`; the next `state` removes it.
+
+- The bar: the state `Recording` or `Paused`, the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, the mark `Not saved` while `unsaved` is true, `Save` and `End recording`.
+  The status line below the bar shows the status text of the recorder in a polite live region.
+  `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
+- `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
+- `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
+  `Matches` (default: a regular expression that matches the present value literally, or for a value over 2000 characters its start and then any text; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
+  An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
+- Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
+  A new step gets the selection when the last step, or no step, was selected.
+- Step buttons for the selected step: `Rename` and `Group…` open a field in place with `OK` and `Cancel`. `Up`, `Down` and `Delete` act at once. `Up` is not available for the first step, `Down` not for the last.
+  The page does not change the list itself: the list changes when the stream gives the new state.
+  While a field of `Rename` or `Group…` is open, a new step does not take the selection.
+  When `Up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
+- `Changes of <id>`: the preview of the selected step. The page asks for it when the selection changes and when the entry of the selected step changes.
+- `Save` shows `Saving…` during the request, then `Saved. <n> steps, <n> goldens.`, or the error.
+- `End recording` asks `End the recording and stop the application?`. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
+  After the stop request the page shows `Stopping…` and no control.
+- A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server as an alert line. Status 504 shows `The application did not answer.`
+  When `responds` is false, the page says `The application does not answer. A command acts when it answers again.`
+- `phase` `starting`: `The application starts…`, the status line and `End recording` only.
+- The end: `The recording ended.` (in a polite live region), `The application was stopped with force.` when the stop used force, the error of the result, and the last lines of `cli-output.log` when the application ended before it was ready.
+  `Open scenario` shows when a save passed. `The changes after the last save are lost.` shows when changes were not saved.
+- No recording (404): `No recording.` and a link to the Scenarios page.
+- Leaving the page does not stop the recording. A second browser tab shows the same state and can send commands too.
+
+What you must know:
+
+- A click in the browser takes the focus from the application. A text field then gives its `SET_TEXT` at once (the recorder ends a text input at each focus loss), and typing after the return gives a second `SET_TEXT`. Each command except `preview` also ends the text input, but only while the recorder records: text that you type while the recorder is paused, or while the form of `Wait for…` is open, gives no step. An open popup of the application closes.
+- The application shows only the red border during `Pick` and `Wait for…`. The texts are on the page.
+- A change that is not saved is lost when the application ends.
+- For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
+
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`). Not tested: Windows, a browser other than Chromium, a screen reader.
+The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 (macOS) it passed alone and in `mvn -B verify` and `mvn -B verify -Plocale-tr`. The `type` input of the demo needs a screen that is not locked.
+
 #### Live state of a run
 
 `GET /api/v1/sessions/{id}/runs/{runId}/events` gives server-sent events (`text/event-stream`, WP-11, R-55). The token can come as the query parameter `token`.
@@ -688,7 +905,7 @@ A run folder that does not exist gives 404. The protection rules apply before th
 | `event: end` and `data: {}` | after the last `state`, when the run is not in progress; then the server closes the stream |
 | `: keep` | when 15 s passed without an event |
 
-- One thread serves all streams. Each 500 ms it reads the files of the run for each stream. Two streams of one run read them two times.
+- One thread serves all streams. Each 500 ms it reads the files of the run for each stream (a stream of a recording: each 100 ms, see "Record from the UI"). Two streams of one run read them two times.
 - A finished run gives one `state` and `end` at once. The last `state` before `end` is the final one.
 - The limit is 16 open streams. The next one gets status 503 with `{"error": "ui: too many open streams"}`.
 - When the state cannot be read (for example, the run folder was deleted), the stream ends without `end`. The other streams go on.

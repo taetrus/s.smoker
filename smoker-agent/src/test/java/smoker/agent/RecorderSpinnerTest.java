@@ -81,6 +81,9 @@ public class RecorderSpinnerTest {
                 p.add(ok);
                 frame.getContentPane().add(p);
                 frame.pack();
+                // No OS focus: a real FOCUS_GAINED of the first field after the window activation could come after the
+                // synthetic events of a test and reset the start text of the edit (failure [] expected:<1>, 2026-12-03).
+                frame.setFocusableWindowState(false);
                 frame.setVisible(true);
             }
         });

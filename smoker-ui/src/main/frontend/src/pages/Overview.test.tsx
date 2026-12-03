@@ -210,3 +210,14 @@ test('theLastRunBlockShowsRunningAndStopped', async () => {
   await screen.findByRole('heading', { name: 'Overview' })
   expect(screen.getByText('Running')).toBeInTheDocument()
 })
+
+test('aRecordingInProgressShowsTheLineAndRunIsNotAvailable', async () => {
+  overview(detail({
+    run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders create' } },
+    record: { canRecord: false, reason: 'active', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders create' } },
+  }))
+  await screen.findByRole('heading', { name: 'Overview' })
+  expect(screen.getByText('A recording is in progress: p2.product › orders create')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open recording' })).toHaveAttribute('href', '/sessions/s/record')
+  expect(screen.queryByRole('button', { name: 'Run' })).toBeNull()
+})

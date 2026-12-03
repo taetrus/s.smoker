@@ -40,7 +40,8 @@ import java.util.regex.Pattern;
  *   resetScenario=path.json    (optional)
  *   stopTimeoutMs=10000        (optional)
  *   aliveFile=path             (optional)
- *   stopFile=path              (optional: when this file exists, the agent ends the scenario after the step in work and stops the application; WP-11)
+ *   stopFile=path              (optional: when this file exists, the agent ends the scenario after the step in work and stops the application; WP-11; in record mode with controlDir it stops the application too)
+ *   controlDir=path            (optional, only with mode=record: the folder of commands.jsonl and events.jsonl; no toolbar shows, the UI controls the recorder; WP-13)
  *   stopOnFail=true            (optional: no step of a scenario runs after a FAIL step; R-58)
  *   label=jre8                 (optional: label of the job, written to run-result.json)
  *   locale=en-US               (optional: default locale of the JVM, set in premain; en_US is also accepted)
@@ -55,7 +56,7 @@ public final class AgentConfig {
 
     private static final Set<String> KEYS = new HashSet<String>(Arrays.asList("mode", "out", "logPattern", "failLevel",
             "failRegex", "allowRegex", "logCharset", "screenshots", "edtHangMs", "exitWhenDone", "resetScenario",
-            "stopTimeoutMs", "aliveFile", "stopFile", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize"));
+            "stopTimeoutMs", "aliveFile", "stopFile", "controlDir", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize"));
     private static final Pattern NUMBERED = Pattern.compile("(scenario|log|resetCommand|resetTimeoutS)\\.([0-9]{1,6})");
     private static final long DEFAULT_RESET_TIMEOUT_S = 60;
 
@@ -79,6 +80,8 @@ public final class AgentConfig {
     public Path aliveFile;
     /** A run of the UI creates this file to stop the run (WP-11, R-56). Null when absent. */
     public Path stopFile;
+    /** Record mode only: the folder of the control files; no toolbar shows (WP-13, R-64). Null when absent. */
+    public Path controlDir;
     /** No step of a scenario runs after a FAIL step (R-58). */
     public boolean stopOnFail;
     /** Label of the job; goes to the field {@code label} of the result (WP-07). Null when absent. */
@@ -154,6 +157,10 @@ public final class AgentConfig {
         if (kv.get("stopTimeoutMs") != null) c.stopTimeoutMs = Long.parseLong(kv.get("stopTimeoutMs"));
         if (kv.get("aliveFile") != null) c.aliveFile = Paths.get(kv.get("aliveFile"));
         if (kv.get("stopFile") != null) c.stopFile = Paths.get(kv.get("stopFile"));
+        if (kv.get("controlDir") != null) {
+            if (c.mode != Mode.RECORD) throw new IllegalArgumentException("controlDir needs mode=record");
+            c.controlDir = Paths.get(kv.get("controlDir"));
+        }
         if (kv.get("stopOnFail") != null) c.stopOnFail = ConditionValues.flag("stopOnFail", kv.get("stopOnFail"));
         if (kv.get("label") != null) c.label = kv.get("label");
         if (kv.get("locale") != null) c.locale = ConditionValues.locale(kv.get("locale"));

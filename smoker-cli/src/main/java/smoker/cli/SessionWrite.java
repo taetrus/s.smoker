@@ -26,4 +26,20 @@ final class SessionWrite {
     static void noRun(SessionFile s, UiRuns runs, String area) throws Refused {
         if (runs.sessionRunning(SessionFile.runs(s.folder))) throw new Refused(area + ": a run of this session is in progress");
     }
+
+    /**
+     * The record rule (WP-13, spec section 8.7): a write needs a session without a recording in progress. The caller
+     * holds the lock {@code changes} and calls it directly after {@link #noRun}.
+     *
+     * @param area {@code approve}, {@code scenario}, {@code names} or {@code undo}
+     * @throws Refused when a recording of the session is in progress
+     */
+    static void noRecording(SessionFile s, UiRuns runs, String area) throws Refused {
+        if (runs.sessionRecording(s.folder)) throw new Refused(recordingText(area));
+    }
+
+    /** The text of the record rule, for a refusal and for the states of the pages. */
+    static String recordingText(String area) {
+        return area + ": a recording of this session is in progress";
+    }
 }

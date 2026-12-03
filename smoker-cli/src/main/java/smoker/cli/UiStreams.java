@@ -9,7 +9,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The open event streams of the server (WP-11, R-55). One daemon thread reads the state of each stream and writes to
- * each stream whose state changed. Without a stream, the thread waits. Each stream reads its own state.
+ * each stream whose state changed. Without a stream, the thread waits. Each stream reads its own state. The thread
+ * makes a round each tick and serves each stream whose period ({@link Source#periodMs}) passed (WP-13).
  *
  * <p>A write to a client that does not read blocks when the buffers are full. A second daemon thread, the guard,
  * interrupts a write that takes longer than the write limit. The interrupt closes the channel of that client only,
@@ -28,17 +29,29 @@ final class UiStreams {
         String state() throws IOException;
 
         boolean running();
+
+        /**
+         * How often the thread reads this source, in ms; 0 is each round (the tick). The server gives a run 500 and a
+         * recording 100 (WP-13, spec section 8.3).
+         */
+        default long periodMs() {
+            return 0;
+        }
     }
 
     private static final class Stream {
         final OutputStream out;
         final Source source;
+        final long period;
         String last;
         long lastWrite = System.nanoTime();
+        /** The stream gets its next turn from this time on. A new stream has its turn at once. */
+        long due = lastWrite;
 
         Stream(OutputStream out, Source source) {
             this.out = out;
             this.source = source;
+            this.period = TimeUnit.MILLISECONDS.toNanos(source.periodMs());
         }
     }
 
@@ -162,8 +175,11 @@ final class UiStreams {
             }
             Runnable hook = roundHook;
             if (hook != null) hook.run();
+            long round = System.nanoTime();
             for (Stream s : now) {
                 if (isClosed()) break;
+                if (s.due - round > 0) continue;
+                s.due = round + s.period;
                 try {
                     if (!serve(s)) remove(s);
                 } catch (Throwable e) {

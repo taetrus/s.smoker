@@ -154,4 +154,20 @@ public class SessionBaselineTest {
         }
         assertArrayEquals(before, Files.readAllBytes(session.lintBaseline));
     }
+
+    @Test
+    public void aBaselineDuringARecordingGives409() throws Exception {
+        lintFile(lint("okButton", "main.ok"));
+        Path record = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
+        Closeable lock = SessionRuns.lock(record, RecordSession.LOCK, 0);
+        try {
+            write();
+            fail("Refused expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("names: a recording of this session is in progress", e.getMessage());
+        } finally {
+            lock.close();
+        }
+        assertFalse(Files.exists(session.lintBaseline));
+    }
 }
