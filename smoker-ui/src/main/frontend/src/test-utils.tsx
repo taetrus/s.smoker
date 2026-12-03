@@ -59,6 +59,7 @@ export function detail(extra: Partial<SessionDetail> = {}): SessionDetail {
     withoutGolden: 3,
     names: { unnamed: 5, newCount: 2 },
     run: { canRun: true },
+    record: { canRecord: true },
     ...extra,
   }
 }

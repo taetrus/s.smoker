@@ -37,10 +37,40 @@ export type SessionDetail = {
   names: { unnamed: number; newCount: number }
   run: {
     canRun: boolean
-    reason?: 'noAgent' | 'active' | 'invalid'
+    reason?: 'noAgent' | 'active' | 'invalid' | 'activeRecord'
     activeRun?: { sessionId: string; sessionName: string; runId: string }
+    activeRecord?: ActiveRecord
   }
+  record: RecordPart
 }
+
+export type ActiveRecord = { sessionId: string; sessionName: string; key: string }
+/** Whether a recording can start in this session. The server omits `reason` and `activeRecord` when they do not apply. */
+export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent'; activeRecord?: ActiveRecord }
+export type RecStep = { id: string; name: string; group?: string; type: string; action: string; golden: 'ok' | 'pending' | 'beforeWait' | 'none' }
+/** The state of a recording. The server omits null members: read an absent one as null. */
+export type RecordState = {
+  id?: string
+  key: string
+  name: string
+  newScenario: boolean
+  inProgress: boolean
+  phase: 'starting' | 'ready' | 'stopping' | 'ended'
+  responds: boolean
+  stopRequested: boolean
+  startedAt?: number
+  recording: boolean
+  picking: 'off' | 'pick' | 'waitFor' | 'waitForForm'
+  unsaved: boolean
+  savedAt?: number
+  status?: { n: number; text: string } | null
+  hover?: { text: string; named: boolean } | null
+  picked?: { locator: object; text: string; values: Record<string, string> } | null
+  steps: RecStep[]
+  result?: { endedAt: number; exit: number; stopRequested: boolean; forced: boolean; error?: string } | null
+  log?: string[] | null
+}
+export type SaveAnswer = { saved: true; key: string; steps: number; snapshots: number; lint?: number; message: string }
 
 export type ScenarioSummary = {
   key: string
@@ -127,7 +157,7 @@ export type RunDetail = {
 }
 
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
-export type UndoInfo = { what: 'approve' | 'edit' | 'baseline'; text: string; at: number; can: boolean; reason?: string }
+export type UndoInfo = { what: 'approve' | 'edit' | 'baseline' | 'record'; text: string; at: number; can: boolean; reason?: string }
 
 /** What an approve can do for a scenario or a step of a run (the server decides). */
 export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }

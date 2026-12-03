@@ -21,6 +21,7 @@ const session = {
   withoutGolden: 0,
   names: { unnamed: 0, newCount: 0 },
   run: { canRun: false, reason: 'noAgent' },
+  record: { canRecord: false, reason: 'noAgent' },
 }
 
 beforeEach(() => {

@@ -254,6 +254,11 @@ a.card:hover { border-color: var(--border-strong); }
 /* Approve (WP-12): the button or the question under the title, the quiet mark of a step row. */
 .approve { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-4); }
 .approve__note { margin-top: 0; }
+.recordstart { display: grid; justify-items: start; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.recordstart__reason { margin-top: 0; }
+.recordstart__form { margin-bottom: var(--sp-4); }
+.recording-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); font-weight: 600; }
+.recording-line__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .approved { display: flex; align-items: center; gap: var(--sp-2); color: var(--text); }
 .approved svg { color: var(--pass-fg); }
 .ask { display: grid; gap: var(--sp-2); max-width: 60ch; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-box); }

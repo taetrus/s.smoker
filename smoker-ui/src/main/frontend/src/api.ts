@@ -16,6 +16,8 @@ import type {
   ScenarioEdit,
   Components,
   RunSummary,
+  RecordState,
+  SaveAnswer,
 } from './types.ts'
 
 import { token, withToken } from './lib/token.ts'
@@ -120,3 +122,14 @@ export const saveScenario = (id: string, key: string, body: SaveBody) =>
 /** The components that show before the step `before` acts. `null` means: after the last step. */
 export const getComponents = (id: string, key: string, before: string | null) =>
   request<Components>(`${session(id)}/scenarios/${e(key)}/components?before=${e(before ?? '')}`)
+
+/** Starts a recording: of more steps for the scenario `scenario`, or of a new scenario `newScenario`. A 400 for the name has the text of the server. */
+export const startRecord = (id: string, body: { scenario: string } | { newScenario: string }) =>
+  request<{ key: string }>(`${session(id)}/record`, 'POST', body)
+export const getRecord = (id: string) => request<RecordState>(`${session(id)}/record`)
+/** The address of the event stream of the recording. `EventSource` cannot send a header, so it has the token in the query. */
+export const recordEventsUrl = (id: string) => withToken(`${base}${session(id)}/record/events`)
+export const recordCommand = (id: string, body: { cmd: string; [k: string]: unknown }) =>
+  request<{ ok: true; data?: unknown }>(`${session(id)}/record/commands`, 'POST', body)
+export const saveRecord = (id: string) => request<SaveAnswer>(`${session(id)}/record/save`, 'POST', {})
+export const stopRecord = (id: string) => request<void>(`${session(id)}/record/stop`, 'POST', {})

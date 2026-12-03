@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { startRun } from '../api.ts'
+import { RecordingLine } from '../components/RecordingLine.tsx'
 import { RunCommand } from '../components/RunCommand.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
@@ -70,6 +71,9 @@ function RunStart({ id, run }: { id: string; run: SessionDetail['run'] }) {
       </p>
     )
   }
+  if (run.reason === 'activeRecord') {
+    return <p className="hint">A recording is in progress.</p>
+  }
   if (run.reason === 'noAgent') {
     return <p className="hint">The server does not know the agent jar. Start ui with --agent &lt;path of smoker-agent.jar&gt;.</p>
   }
@@ -77,7 +81,7 @@ function RunStart({ id, run }: { id: string; run: SessionDetail['run'] }) {
 }
 
 export function OverviewPage() {
-  const { summary, runCommand, withoutGolden, names, run: runState } = useSession()
+  const { summary, runCommand, withoutGolden, names, run: runState, record } = useSession()
   const run = summary.lastRun
   const count = summary.scenarioCount
   // The server counts 0 when it cannot read the scenario list of a damaged session.
@@ -112,6 +116,7 @@ export function OverviewPage() {
           </Link>
         </div>
       ) : null}
+      <RecordingLine active={record.activeRecord} />
       <div className="blocks">
         <Block id="block-run" title="Last run" link={run ? to(paths.run(summary.id, run.id), 'Open run') : undefined}>
           {run ? (

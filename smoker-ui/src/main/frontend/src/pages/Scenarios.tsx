@@ -1,7 +1,9 @@
-import { Link, useLoaderData } from 'react-router'
+import { Link, useLoaderData, useLocation } from 'react-router'
 import { CopyText } from '../components/CopyText.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
+import { RecordNew } from '../components/RecordStart.tsx'
+import { RecordingLine } from '../components/RecordingLine.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { RowLink, Rows } from '../components/Rows.tsx'
 import { paths } from '../lib/paths.ts'
@@ -15,9 +17,18 @@ const inFolder = (dir: string, file: string) => `${dir}${dir.includes('\\') ? '\
 
 export function ScenariosPage() {
   const scenarios = useLoaderData() as ScenarioSummary[]
-  const { summary, scenariosDir } = useSession()
+  const { summary, scenariosDir, record } = useSession()
+  const undone = (useLocation().state as { undone?: boolean } | null)?.undone === true
   return (
     <Page title="Scenarios">
+      {undone ? (
+        <p className="approved" role="status">
+          <Icon name="check" />
+          The change was taken back.
+        </p>
+      ) : null}
+      <RecordingLine active={record.activeRecord} />
+      <RecordNew id={summary.id} record={record} />
       {scenarios.length === 0 && summary.state === 'invalid' && !summary.noScenario ? (
         <div className="alert" role="alert">
           <Icon name="alert" />

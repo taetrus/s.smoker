@@ -1,0 +1,117 @@
+import { type FormEvent, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ApiFailure, startRecord } from '../api.ts'
+import { paths } from '../lib/paths.ts'
+import type { RecordPart } from '../types.ts'
+import { Ask } from './Ask.tsx'
+import { Field } from './Field.tsx'
+
+const NAME_RULE = '1 to 64 letters, digits, - and _'
+
+const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
+  active: 'A recording is in progress.',
+  activeRun: 'A run is in progress.',
+  invalid: 'The session files are not valid.',
+  noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
+}
+
+/** Starts the recording and goes to the record page. A second request while one is open does nothing. */
+function useStart(id: string, body: () => { scenario: string } | { newScenario: string }) {
+  const navigate = useNavigate()
+  const busy = useRef(false)
+  const [working, setWorking] = useState(false)
+  const [failure, setFailure] = useState<ApiFailure | Error | null>(null)
+  async function start() {
+    if (busy.current) return
+    busy.current = true
+    setWorking(true)
+    setFailure(null)
+    try {
+      await startRecord(id, body())
+      await navigate(paths.record(id))
+    } catch (error) {
+      setFailure(error instanceof Error ? error : new Error('The recording did not start.'))
+    } finally {
+      busy.current = false
+      setWorking(false)
+    }
+  }
+  return { start, working, failure }
+}
+
+/** The text of the reason that a recording cannot start, or nothing when it can. */
+function Reason({ record }: { record: RecordPart }) {
+  return <p className="hint recordstart__reason">{REASONS[record.reason ?? 'invalid']}</p>
+}
+
+/** `Record a scenario`: a button, then in place a field `Name`. The server checks the name; its error shows at the field. */
+export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
+  const [asking, setAsking] = useState(false)
+  const [name, setName] = useState('')
+  const { start, working, failure } = useStart(id, () => ({ newScenario: name.trim() }))
+  if (!record.canRecord) return <Reason record={record} />
+  if (!asking) {
+    return (
+      <div className="recordstart">
+        <button type="button" className="btn" onClick={() => setAsking(true)}>
+          Record a scenario
+        </button>
+      </div>
+    )
+  }
+  const onName = failure instanceof ApiFailure && failure.status === 400
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    void start()
+  }
+  return (
+    <form className="ask recordstart__form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !working && setAsking(false)}>
+      <Field id="record-name" label="Name" hint={NAME_RULE} error={onName ? failure.message : undefined}>
+        {(props) => (
+          <input {...props} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        )}
+      </Field>
+      {failure && !onName ? (
+        <p className="field__error" role="alert">
+          {failure.message}
+        </p>
+      ) : null}
+      <div className="ask__buttons">
+        <button type="submit" className="btn btn--primary" disabled={working}>
+          Start recording
+        </button>
+        <button type="button" className="btn btn--plain" disabled={working} onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** `Record more steps`: a button, then in place the question with what the user must do first. */
+export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKey: string; record: RecordPart }) {
+  const [asking, setAsking] = useState(false)
+  const { start, working, failure } = useStart(id, () => ({ scenario: scenarioKey }))
+  if (!record.canRecord) return <Reason record={record} />
+  if (!asking) {
+    return (
+      <div className="recordstart">
+        <button type="button" className="btn" onClick={() => setAsking(true)}>
+          Record more steps
+        </button>
+      </div>
+    )
+  }
+  return (
+    <Ask
+      question="The application starts. The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record."
+      label="Record more steps"
+      confirm="Start recording"
+      cancel="Cancel"
+      busy={working}
+      error={failure?.message}
+      onConfirm={() => void start()}
+      onCancel={() => setAsking(false)}
+    />
+  )
+}

@@ -17,5 +17,6 @@ export const paths = {
   run,
   runScenario: (id: string, runId: string, key: string) => `${run(id, runId)}/${e(key)}`,
   runStep: (id: string, runId: string, key: string, stepId: string) => `${run(id, runId)}/${e(key)}/${e(stepId)}`,
+  record: (id: string) => `${session(id)}/record`,
   settings: (id: string) => `${session(id)}/settings`,
 }

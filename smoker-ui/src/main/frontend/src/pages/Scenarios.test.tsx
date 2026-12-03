@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { detail, json, mockApi, open, summary } from '../test-utils.tsx'
+import { bodyOf, detail, json, mockApi, open, summary } from '../test-utils.tsx'
 import type { ScenarioSummary } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -109,4 +109,72 @@ test('aNewEmptySessionStillShowsTheRecordHint', async () => {
   scenarios([], detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }) }))
   expect(await screen.findByText('No scenario yet')).toBeInTheDocument()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('recordAScenarioShowsTheNameFieldWithTheRuleAsHint', async () => {
+  scenarios([scenario({})])
+  await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
+  const field = screen.getByLabelText('Name')
+  expect(field).toHaveAccessibleDescription('1 to 64 letters, digits, - and _')
+  expect(screen.getByRole('button', { name: 'Start recording' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByLabelText('Name')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Record a scenario' })).toBeInTheDocument()
+})
+
+test('startRecordingSendsTheNameAndGoesToTheRecordPage', async () => {
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions/s/scenarios': () => json([scenario({})]),
+    'POST /api/v1/sessions/s/record': () => json({ key: 'orders-new' }, 201),
+  })
+  const router = open('/sessions/s/scenarios')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
+  await userEvent.type(screen.getByLabelText('Name'), 'orders-new')
+  await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/record'))
+  expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual({ newScenario: 'orders-new' })
+})
+
+test('aNameErrorShowsAtTheField', async () => {
+  const error = 'record: the scenario orders exists'
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions/s/scenarios': () => json([scenario({})]),
+    'POST /api/v1/sessions/s/record': () => json({ error, field: 'newScenario' }, 400),
+  })
+  open('/sessions/s/scenarios')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
+  await userEvent.type(screen.getByLabelText('Name'), 'orders')
+  await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
+  const field = await screen.findByLabelText('Name')
+  await vi.waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+  expect(field).toHaveAccessibleDescription(expect.stringContaining(error))
+})
+
+test.each([
+  ['active', 'A recording is in progress.'],
+  ['activeRun', 'A run is in progress.'],
+  ['invalid', 'The session files are not valid.'],
+  ['noAgent', 'The server does not know the agent jar.'],
+] as const)('theButtonIsNotAvailableWithTheReason %s', async (reason, text) => {
+  scenarios([scenario({})], detail({ record: { canRecord: false, reason } }))
+  await screen.findByRole('heading', { level: 1, name: 'Scenarios' })
+  expect(screen.queryByRole('button', { name: 'Record a scenario' })).toBeNull()
+  expect(screen.getByText(new RegExp(text.replace('.', '\\.')))).toBeInTheDocument()
+})
+
+test('aRecordingInProgressShowsTheLine', async () => {
+  scenarios([scenario({})], detail({ record: { canRecord: false, reason: 'active', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders' } } }))
+  expect(await screen.findByText('A recording is in progress: p2.product › orders')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open recording' })).toHaveAttribute('href', '/sessions/s/record')
+})
+
+test('theUndoNoticeShowsAfterTheUndoOfANewScenario', async () => {
+  mockApi({ '/api/v1/sessions/s': () => json(detail()), '/api/v1/sessions/s/scenarios': () => json([scenario({})]) })
+  const router = open('/sessions/s/scenarios')
+  await screen.findByRole('heading', { level: 1, name: 'Scenarios' })
+  expect(screen.queryByText('The change was taken back.')).toBeNull()
+  await router.navigate('/sessions/s/scenarios', { state: { undone: true } })
+  expect(await screen.findByText('The change was taken back.')).toHaveAttribute('role', 'status')
 })
