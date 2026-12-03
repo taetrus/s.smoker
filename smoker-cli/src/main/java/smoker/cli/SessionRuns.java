@@ -54,9 +54,9 @@ final class SessionRuns {
     }
 
     /**
-     * The run folders that this JVM has locked. A {@link FileLock} belongs to the whole JVM, and on macOS and Linux a close of
-     * any channel of the file releases the locks of the JVM on it. So this JVM never opens {@code run.lock} of a folder in this
-     * set. All access to {@code run.lock} is inside {@code synchronized (HELD)}.
+     * The lock files that this JVM has locked ({@code <real folder>/<file name>}). A {@link FileLock} belongs to the whole JVM, and
+     * on macOS and Linux a close of any channel of the file releases the locks of the JVM on it. So this JVM never opens a lock file
+     * in this set. All access to a lock file is inside {@code synchronized (HELD)}.
      */
     private static final Set<Path> HELD = new HashSet<Path>();
 
@@ -68,6 +68,11 @@ final class SessionRuns {
         }
     }
 
+    /** The key of one lock file in {@link #HELD}. */
+    private static Path key(Path folder, String fileName) {
+        return key(folder).resolve(fileName);
+    }
+
     /**
      * Takes the exclusive lock of {@code run.lock} in the run folder and makes the file. Tries each 50 ms until {@code waitMs}.
      * {@code close()} releases the lock and keeps the file.
@@ -75,12 +80,22 @@ final class SessionRuns {
      * @throws InUse when the lock is still held after the wait
      */
     static Closeable lock(Path runFolder, long waitMs) throws IOException {
-        final Path key = key(runFolder);
+        return lock(runFolder, LOCK, waitMs);
+    }
+
+    /**
+     * Takes the exclusive lock of the file {@code fileName} in the folder and makes the file (WP-13: {@code record.lock}). Tries each
+     * 50 ms until {@code waitMs}. {@code close()} releases the lock and keeps the file.
+     *
+     * @throws InUse when the lock is still held after the wait
+     */
+    static Closeable lock(Path runFolder, String fileName, long waitMs) throws IOException {
+        final Path key = key(runFolder, fileName);
         long end = System.nanoTime() + waitMs * 1000000L;
         while (true) {
             synchronized (HELD) {
                 if (!HELD.contains(key)) {
-                    FileChannel ch = FileChannel.open(runFolder.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    FileChannel ch = FileChannel.open(runFolder.resolve(fileName), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                     FileLock l = null;
                     try {
                         l = ch.tryLock();
@@ -142,9 +157,17 @@ final class SessionRuns {
      * gives false. A folder that this JVM has locked gives true without a file access.
      */
     static boolean isRunning(Path runFolder) {
-        Path file = runFolder.resolve(LOCK);
+        return isLocked(runFolder, LOCK);
+    }
+
+    /**
+     * True when the lock of the file {@code fileName} in the folder is held, in this JVM or in another process (WP-13:
+     * {@code record.lock}). Makes no file. A missing file or folder gives false.
+     */
+    static boolean isLocked(Path runFolder, String fileName) {
+        Path file = runFolder.resolve(fileName);
         synchronized (HELD) {
-            if (HELD.contains(key(runFolder))) return true;
+            if (HELD.contains(key(runFolder, fileName))) return true;
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return false;
             try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
                 FileLock l = ch.tryLock(0L, Long.MAX_VALUE, true);
@@ -261,7 +284,8 @@ final class SessionRuns {
         return errors;
     }
 
-    private static void deleteTree(Path root) throws IOException {
+    /** Deletes a file or a folder with its content. A link or a junction is removed as an entry; its target stays. */
+    static void deleteTree(Path root) throws IOException {
         Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
             @Override
             public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes a) throws IOException {

@@ -590,7 +590,7 @@ final class SessionData {
      * The first entry of {@code scenarios} that does not end in {@code .json} (compared without case), resolved
      * against the folder of the suite file. The folder does not need to exist.
      */
-    private static Path firstFolder(JsonObject suite, Path base) {
+    static Path firstFolder(JsonObject suite, Path base) {
         JsonElement list = suite.get("scenarios");
         if (list == null || !list.isJsonArray()) return null;
         for (JsonElement e : list.getAsJsonArray()) {

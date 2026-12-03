@@ -69,6 +69,14 @@ final class SuiteFile {
 
     /** @throws IllegalArgumentException with a text that starts with {@code suite: } for each wrong file */
     static SuiteFile read(Path file) throws IOException {
+        return read(file, false);
+    }
+
+    /**
+     * As {@link #read(Path)}. With {@code noScenarioPermitted}, a suite whose entries give no scenario file is right: the
+     * recording of a new scenario into an empty folder (WP-13).
+     */
+    static SuiteFile read(Path file, boolean noScenarioPermitted) throws IOException {
         JsonElement tree;
         try {
             tree = Json.readTree(file);
@@ -100,7 +108,7 @@ final class SuiteFile {
             s.parsedReset = readOne(s.resetScenario, false);
         }
         if (!root.has("scenarios")) throw new IllegalArgumentException("suite: missing field 'scenarios'");
-        s.readScenarios(array(root.get("scenarios"), "scenarios"), base);
+        s.readScenarios(array(root.get("scenarios"), "scenarios"), base, noScenarioPermitted);
         return s;
     }
 
@@ -162,14 +170,14 @@ final class SuiteFile {
         return v;
     }
 
-    private void readScenarios(JsonArray list, Path base) throws IOException {
+    private void readScenarios(JsonArray list, Path base, boolean noScenarioPermitted) throws IOException {
         List<Path> files = new ArrayList<Path>();
         for (JsonElement e : list) {
             Path p = resolve(base, text(e, "scenarios"));
             if (Files.isDirectory(p)) files.addAll(Main.scenariosIn(p));
             else files.add(p);
         }
-        if (files.isEmpty()) throw new NoScenario();
+        if (files.isEmpty() && !noScenarioPermitted) throw new NoScenario();
         Map<String, Path> names = new HashMap<String, Path>();
         for (Path p : files) {
             String name = Main.stripExt(p.getFileName().toString());

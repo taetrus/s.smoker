@@ -110,7 +110,10 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out o
 # 6. the same, with the files and the runs of one application in a session folder (see "Session folder")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
 
-# 7. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
+# 7. record a scenario of a session with no toolbar: the web UI controls the recorder (see "Record folder")
+java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new]
+
+# 8. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
 ```
 
@@ -157,7 +160,7 @@ The CLI deletes an old `run-result.json` before it starts the application. After
 `--stopTimeoutMs`, `--stopOnFail`, `--label`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize` to the agent. `record` passes
 `--log`, `--logPattern`, `--failLevel`, `--logCharset`, `--locale`, `--timeZone`, `--lookAndFeel` and `--windowSize`.
 `--log a.log,b.log` becomes `log.1` and `log.2`.
-`run` writes the agent configuration file `<out>/agent-<k>.cfg` for scenario *k*. `record` writes a temporary file.
+`run` writes the agent configuration file `<out>/agent-<k>.cfg` for scenario *k*. `record` writes a temporary file; `record --session` writes `record/agent.cfg`.
 
 `approve` without a `run-result.json` in the `--run` folder prints `approve: no run-result.json in <dir>` and exits with 2.
 
@@ -397,6 +400,79 @@ Tested (macOS, `MainTest`): the lock is held while `prune` runs (a child process
 keeps old runs and keeps a folder that has more than the lock file; a run without `job-result.json` deletes no old run; the reset scenario name is reserved too.
 The lock tests also pass on GitHub-hosted Windows (2026-12-01). Not tested: a lock on a network drive.
 Not tested: a junction (the tests exist and run on Windows only), a delete on Windows, and `run --session` with a product application.
+
+#### Record folder
+
+`record --session <folder> --agent <agent jar> --scenario <key> [--new]` records one scenario of a session (WP-13, R-63).
+The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
+`<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
+The command works in these steps:
+
+1. It reads `session.json` and the suite file, as `run --session` does.
+2. It checks the key. Without `--new`, the key must be a scenario of the suite, and the scenario file must pass the check of `record`.
+   With `--new`, no scenario of the suite can have the key (case ignored). The name must have 1 to 64 characters of `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`.
+   The suite must have a folder entry in `scenarios`: the new scenario goes into the first folder entry. A suite with only a folder entry and no scenario file is permitted with `--new`.
+3. It makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
+4. When `record/` has a `record.json`, the folder holds the files of an earlier recording: the command deletes each entry except `record.lock`.
+   A folder without `record.json` keeps its files, so a `stop-request` or a command that came before this step stays.
+   Then it writes `.gitignore` and `record.json`. Without `--new`, it copies the scenario file and its golden file to `draft/`. It does not copy the lint file.
+5. It runs the `before` commands of the suite, with the rules of a run. Their output goes to `record/before-<n>.log`.
+6. It starts the application with the agent in record mode. The output goes to `record/app-output.log`.
+7. It waits for the end of the application, with no time limit.
+8. It runs the `after` commands of the suite, always (`record/after-<n>.log`), and stops the background processes of `before`.
+9. It writes `record-result.json` and releases the lock.
+
+The command writes no file of the session outside `record/`, prints no lint summary and deletes no old run.
+The agent configuration file `record/agent.cfg` has `mode=record`, `scenario.1=<record>/draft/<key>.json`, `controlDir=<record>`,
+`stopFile=<record>/stop-request`, the `log.<n>` keys of the suite, and the other `agentConfig` keys of the suite except the keys that only a replay uses
+(`stopOnFail`, `failLevel`, `failRegex`, `allowRegex`, `logPattern`, `screenshots`). The agent jar and the CLI jar must be from the same build: an older agent refuses the key `controlDir`.
+
+The file `record/stop-request` ends a recording. Its content has no meaning. The command looks for it before each `before` command,
+before the application start, and each 500 ms while the application lives. When it exists, the command starts no other `before` command and no application.
+The agent sees the file too and stops the application. When the application is alive 3 times `stopTimeoutMs` (the key of the suite, default 10 000 ms) after the command saw the file,
+the command stops it with force. Ctrl+C on the command stops the application, runs the `after` commands, writes `record-result.json` with `exit` -1 and releases the lock.
+
+| case | text on stderr | exit code |
+|---|---|---|
+| `--session` with `--app` or `--log` | `record: --session cannot be used with --<option>` | 2 |
+| another option than `--session`, `--agent`, `--scenario`, `--new` | `record: --<option> is not permitted with --session` | 2 |
+| `--scenario` holds `/` or `\`, or ends in `.json` | `record: with --session, --scenario is a scenario key, not a path` | 2 |
+| a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
+| the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
+| `--new`, and the key exists (case ignored) | `record: the scenario <key> exists` | 2 |
+| `--new`, and the name breaks the rule | `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _` | 2 |
+| `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
+| another recording holds the lock after 2 s | `record: a recording of this session is in progress` | 2 |
+| a `before` command failed | `suite: before[<n>]: ...`; `record-result.json` has `error` | 2 |
+| the application ended, with any exit code, or after a stop | — | 0 |
+
+The errors of the first nine rows make no file, except `record/` and `record.lock` for the lock row.
+
+The files of `record/`. Each file has one writer.
+
+| file | writer | content |
+|---|---|---|
+| `record.lock` | CLI | The CLI holds a lock on it while the recording is in progress (as `run.lock`). The file stays. |
+| `.gitignore` | CLI | One line, `*`. Git then ignores the folder. The `.gitignore` of the session does not change. |
+| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`. Written atomically, one time. |
+| `agent.cfg` | CLI | The agent configuration file. |
+| `draft/<key>.json`, `draft/<key>.golden.json`, `draft/<key>.lint.json` | CLI (copy at the start), then the agent | The scenario files of the recorder. |
+| `commands.jsonl` | server | One command on each line. |
+| `events.jsonl` | agent | One event on each line. |
+| `stop-request` | server | Its existence asks for the end of the recording. |
+| `app-output.log` | CLI | The output of the application, with the `[smoker]` lines (the record log). |
+| `cli-output.log` | server | stdout and stderr of the child process `record --session`. |
+| `saved.json` | server | `{ "saveId": "<id>", "at": <ms> }`: the last save that is in the session. Written atomically. |
+| `record-result.json` | CLI | `{ "endedAt": <ms>, "exit": <n>, "stopRequested": <bool>, "forced": <bool>, "error": "<text>" }`. Written atomically, at the end. |
+
+In `record-result.json`, `exit` is the exit code of the application, or -1 when the application did not start or Ctrl+C ended the command.
+`forced` is true when the command stopped the application with force. `error` holds the text of a start failure (a failed `before` command,
+an application that did not start); else the field is absent.
+
+Tested (macOS, `RecordSessionTest`, `SessionRunsTest`, a child JVM in place of the application): the rows of the table above, the lock, the clear of an earlier recording,
+the kept `stop-request` (no `before` command, no application start, the `after` commands run), the draft copy without the lint file, the keys of `agent.cfg`,
+the exit code 0 for another exit code of the application, the stop with force within 3 s with `stopTimeoutMs` 200, the `.gitignore` line, and that no file of the session outside `record/` changes.
+Not tested: Ctrl+C on the command, the command with the real agent and an application, Windows.
 
 ### Web UI
 
