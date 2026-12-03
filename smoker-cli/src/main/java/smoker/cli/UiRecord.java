@@ -1,9 +1,14 @@
 package smoker.cli;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import smoker.core.io.Json;
+import smoker.core.io.JsonLines;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -12,6 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.security.SecureRandom;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -31,6 +39,23 @@ final class UiRecord {
             super(message);
             this.field = field;
         }
+    }
+
+    /** No answer of the agent came in time (status 504). The command stays in the file. */
+    static final class NoAnswer extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        NoAnswer() {
+            super("record: the application did not answer");
+        }
+    }
+
+    /** The answer of the agent to a command. {@code error} and {@code field} are null when absent. */
+    static final class Answer {
+        boolean ok;
+        String error;
+        String field;
+        JsonElement data;
     }
 
     /** The recording that is in progress. A null field is not in the JSON. */
@@ -70,6 +95,9 @@ final class UiRecord {
     private final Path agentJar;
     private final UiRuns.Starter starter;
     private final UiRuns runs;
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final long POLL_MS = 50;
+    private final Object appendLock = new Object();
     private final AtomicReference<Child> child = new AtomicReference<Child>();
 
     UiRecord(SessionList list, Path agentJar, UiRuns.Starter starter, UiRuns runs) {
@@ -214,6 +242,146 @@ final class UiRecord {
             Files.write(RecordSession.folder(s).resolve(RecordSession.STOP), new byte[0]);
         } catch (NoSuchFileException e) {
             throw new UiRuns.Refused("record: no recording is in progress");
+        }
+    }
+
+    /**
+     * Sends a command to the recorder and waits for its answer (spec sections 7.3 and 8.4). The line gets a new id.
+     *
+     * @param timeoutMs the longest wait for the answer
+     * @throws UiRuns.Refused (409) when no recording of the session is in progress
+     * @throws IllegalArgumentException (400) for an unknown command, {@code save}, or a field of the wrong type
+     * @throws NoAnswer (504) when no answer came; the line stays in {@code commands.jsonl}
+     */
+    Answer command(SessionFile s, JsonObject body, long timeoutMs) throws IOException {
+        if (!inProgress(s.folder)) throw new UiRuns.Refused("record: no recording is in progress");
+        checkTypes(body);
+        byte[] rnd = new byte[16];
+        RANDOM.nextBytes(rnd);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : rnd) hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        String id = hex.toString();
+        JsonObject line = new JsonObject();
+        line.addProperty("id", id);
+        for (Map.Entry<String, JsonElement> m : body.entrySet()) {
+            if (!"id".equals(m.getKey())) line.add(m.getKey(), m.getValue());
+        }
+        String text = line.toString();
+        if (text.getBytes(StandardCharsets.UTF_8).length >= JsonLines.MAX_LINE) {
+            throw new IllegalArgumentException("record: the command is longer than 64 KB");
+        }
+        Path record = RecordSession.folder(s);
+        JsonLines.Reader events = new JsonLines.Reader(record.resolve(RecordSession.EVENTS));
+        events.readNew(); // Only lines that come after this point can answer: the offset is at the end before the append.
+        synchronized (appendLock) {
+            JsonLines.append(record.resolve(RecordSession.COMMANDS), text);
+        }
+        long end = System.nanoTime() + timeoutMs * 1000000L;
+        while (true) {
+            for (String l : events.readNew()) {
+                Answer a = answerOf(l, id);
+                if (a != null) return a;
+            }
+            long left = end - System.nanoTime();
+            if (left <= 0) throw new NoAnswer();
+            try {
+                Thread.sleep(Math.max(1, Math.min(POLL_MS, left / 1000000L)));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoAnswer();
+            }
+        }
+    }
+
+    private static Answer answerOf(String line, String id) {
+        JsonObject o;
+        try {
+            JsonElement e = Json.parse(line);
+            if (e == null || !e.isJsonObject()) return null;
+            o = e.getAsJsonObject();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (!"answer".equals(str(o, "t")) || !id.equals(str(o, "id"))) return null;
+        Answer a = new Answer();
+        JsonElement ok = o.get("ok");
+        a.ok = ok != null && ok.isJsonPrimitive() && ok.getAsJsonPrimitive().isBoolean() && ok.getAsBoolean();
+        a.error = str(o, "error");
+        a.field = str(o, "field");
+        JsonElement d = o.get("data");
+        a.data = d == null || d.isJsonNull() ? null : d;
+        return a;
+    }
+
+    private static String str(JsonObject o, String name) {
+        JsonElement v = o.get(name);
+        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
+    }
+
+    private static final Set<String> NO_FIELDS = new TreeSet<String>(java.util.Arrays.asList("record", "pause"));
+
+    /** The type rules of spec section 8.4 step 2. The agent checks the meaning. */
+    private static void checkTypes(JsonObject b) {
+        JsonElement c = b.get("cmd");
+        if (c == null || !c.isJsonPrimitive() || !c.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("record: cmd must be a text");
+        }
+        String cmd = c.getAsString();
+        if ("save".equals(cmd)) throw new IllegalArgumentException("record: save has its own request");
+        if (NO_FIELDS.contains(cmd)) return;
+        if ("pick".equals(cmd) || "waitFor".equals(cmd)) {
+            bool(b, "on");
+        } else if ("addWaitFor".equals(cmd)) {
+            JsonElement l = b.get("locator");
+            if (l == null || !l.isJsonObject()) throw new IllegalArgumentException("record: locator must be an object");
+            text(b, "attribute");
+            text(b, "matches");
+            JsonElement t = b.get("timeoutMs");
+            if (t != null && !t.isJsonNull() && !isWhole(t)) {
+                throw new IllegalArgumentException("record: timeoutMs must be a whole number");
+            }
+        } else if ("rename".equals(cmd)) {
+            text(b, "step");
+            text(b, "name");
+        } else if ("group".equals(cmd)) {
+            text(b, "step");
+            text(b, "group");
+        } else if ("move".equals(cmd)) {
+            text(b, "step");
+            JsonElement d = b.get("delta");
+            if (d == null || !isWhole(d) || Math.abs(d.getAsInt()) != 1) {
+                throw new IllegalArgumentException("record: delta must be -1 or 1");
+            }
+        } else if ("delete".equals(cmd) || "preview".equals(cmd)) {
+            text(b, "step");
+        } else {
+            throw new IllegalArgumentException("record: unknown command " + cmd);
+        }
+    }
+
+    private static void bool(JsonObject b, String name) {
+        JsonElement v = b.get(name);
+        if (v == null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException("record: " + name + " must be true or false");
+        }
+    }
+
+    private static void text(JsonObject b, String name) {
+        JsonElement v = b.get(name);
+        if (v == null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("record: " + name + " must be a text");
+        }
+    }
+
+    private static boolean isWhole(JsonElement v) {
+        if (!v.isJsonPrimitive()) return false;
+        JsonPrimitive p = v.getAsJsonPrimitive();
+        if (!p.isNumber()) return false;
+        try {
+            BigDecimal d = p.getAsBigDecimal();
+            return d.signum() == 0 || (d.stripTrailingZeros().scale() <= 0 && d.abs().compareTo(new BigDecimal(Integer.MAX_VALUE)) <= 0);
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

@@ -75,6 +75,8 @@ final class UiApi {
     private final Path agentJar;
     private final UiRuns runs;
     private final UiRecord record;
+    /** The longest wait for the answer to a command (spec section 8.4). Tests set a shorter time. */
+    volatile long commandTimeoutMs = 2000;
     private final SessionUndo undo;
 
     /** The recordings are those of {@code runs} ({@link UiRuns#recordCheck}); without them, a server that starts no recording. */
@@ -120,6 +122,8 @@ final class UiApi {
             o.addProperty("error", e.getMessage());
             o.addProperty("field", e.field);
             return json(400, o);
+        } catch (UiRecord.NoAnswer e) {
+            return error(504, e.getMessage(), "record: the application did not answer");
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
@@ -226,13 +230,14 @@ final class UiApi {
             record.stop(session(r.get(1)));
             return json(202, new JsonObject());
         }
+        if (route.equals("recordCommands") && "POST".equals(method)) return recordCommand(r, body);
         if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
         if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop")) {
+                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop") || route.equals("recordCommands")) {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
@@ -288,6 +293,7 @@ final class UiApi {
             if (n == 3) return "record";
             if (n == 4 && r.get(3).equals("events")) return "recordEvents";
             if (n == 4 && r.get(3).equals("stop")) return "recordStop";
+            if (n == 4 && r.get(3).equals("commands")) return "recordCommands";
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";
@@ -373,6 +379,21 @@ final class UiApi {
             out.addProperty("key", record.start(e, scenario, newName));
             return json(201, out);
         }
+    }
+
+    /** {@code POST .../record/commands} (spec section 8.4). It holds no lock {@code changes}. */
+    private Response recordCommand(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        UiRecord.Answer a = record.command(session(r.get(1)), o, commandTimeoutMs);
+        JsonObject out = new JsonObject();
+        if (a.ok) {
+            out.addProperty("ok", true);
+            if (a.data != null) out.add("data", a.data);
+            return json(200, out);
+        }
+        out.addProperty("error", a.error == null || a.error.isEmpty() ? "record: the command was refused" : a.error);
+        if (a.field != null) out.addProperty("field", a.field);
+        return json(409, out);
     }
 
     /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */

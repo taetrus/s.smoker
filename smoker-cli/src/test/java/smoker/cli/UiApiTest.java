@@ -10,6 +10,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import smoker.core.io.Json;
+import smoker.core.io.JsonLines;
 import smoker.core.model.Action;
 import smoker.core.model.JobResult;
 import smoker.core.model.Locator;
@@ -1525,5 +1526,98 @@ public class UiApiTest {
         JsonObject sc = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
         assertFalse(sc.getAsJsonObject("undo").get("can").getAsBoolean());
         assertEquals("undo" + text, sc.getAsJsonObject("undo").get("reason").getAsString());
+    }
+
+    // ---- commands to the recorder (Task 9, R-64; spec section 8.4) ----
+
+    private Thread fakeAgent(final Path rec, final boolean ok) {
+        Thread t = new Thread() {
+            @Override
+            public void run() {
+                JsonLines.Reader reader = new JsonLines.Reader(rec.resolve(RecordSession.COMMANDS));
+                try {
+                    long end = System.currentTimeMillis() + 10000;
+                    while (System.currentTimeMillis() < end) {
+                        for (String line : reader.readNew()) {
+                            JsonObject c = tree(line).getAsJsonObject();
+                            JsonObject a = new JsonObject();
+                            a.addProperty("t", "answer");
+                            a.addProperty("id", c.get("id").getAsString());
+                            a.addProperty("ok", ok);
+                            if (ok) {
+                                JsonObject d = new JsonObject();
+                                d.addProperty("cmd", c.get("cmd").getAsString());
+                                a.add("data", d);
+                            } else {
+                                a.addProperty("error", "no step s009");
+                                a.addProperty("field", "step");
+                            }
+                            JsonLines.append(rec.resolve(RecordSession.EVENTS), a.toString());
+                            return;
+                        }
+                        Thread.sleep(2);
+                    }
+                } catch (Exception e) {
+                    // the request then gets no answer and the test fails
+                }
+            }
+        };
+        t.setDaemon(true);
+        t.start();
+        return t;
+    }
+
+    private static JsonElement tree(String s) {
+        return new JsonParser().parse(s);
+    }
+
+    @Test
+    public void aCommandGives200WithOkAndData() throws Exception {
+        recordApi();
+        otherRecording("a");
+        fakeAgent(folder.resolve(RecordSession.FOLDER), true);
+        UiApi.Response r = post("/sessions/s1/record/commands", "{\"cmd\":\"preview\",\"step\":\"s001\"}");
+        assertEquals(new String(r.body, StandardCharsets.UTF_8), 200, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertTrue(o.get("ok").getAsBoolean());
+        assertEquals("preview", o.getAsJsonObject("data").get("cmd").getAsString());
+        assertEquals(2, o.entrySet().size());
+    }
+
+    @Test
+    public void aRefusalGives409WithErrorAndField() throws Exception {
+        recordApi();
+        otherRecording("a");
+        fakeAgent(folder.resolve(RecordSession.FOLDER), false);
+        UiApi.Response r = post("/sessions/s1/record/commands", "{\"cmd\":\"delete\",\"step\":\"s009\"}");
+        assertEquals(409, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("no step s009", o.get("error").getAsString());
+        assertEquals("step", o.get("field").getAsString());
+        assertEquals(2, o.entrySet().size());
+    }
+
+    @Test
+    public void noAnswerGives504() throws Exception {
+        recordApi();
+        api.commandTimeoutMs = 150;
+        otherRecording("a");
+        UiApi.Response r = post("/sessions/s1/record/commands", "{\"cmd\":\"pause\"}");
+        assertEquals(504, r.status);
+        assertEquals("record: the application did not answer", errorOf(r));
+    }
+
+    @Test
+    public void aCommandWithoutARecordingGives409AndBadInputGives400() throws Exception {
+        recordApi();
+        UiApi.Response none = post("/sessions/s1/record/commands", "{\"cmd\":\"pause\"}");
+        assertEquals(409, none.status);
+        assertEquals("record: no recording is in progress", errorOf(none));
+        otherRecording("a");
+        for (String body : new String[] {"{\"cmd\":\"save\"}", "{\"cmd\":\"fly\"}", "{\"cmd\":\"pick\",\"on\":1}", "[]", "x"}) {
+            assertEquals(body, 400, post("/sessions/s1/record/commands", body).status);
+        }
+        assertEquals(404, post("/sessions/nope/record/commands", "{\"cmd\":\"pause\"}").status);
+        assertEquals(405, get("/sessions/s1/record/commands").status);
     }
 }

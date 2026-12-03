@@ -606,7 +606,27 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
 | `GET /record` | 200 the state of the recording; 404 when the session has no `record/record.json` and no child of this server |
 | `GET /record/events` | `text/event-stream` with the events `state` and `end`; 404 as `GET /record`; 503 when 16 streams are open |
 | `POST /record/stop` with the body `{}` | 202 `{}`; 409 `record: no recording is in progress` |
+| `POST /record/commands` with the body `{"cmd": "<name>", ...}` | 200 `{"ok": true, "data": ...}`; 400 `{"error": "record: ..."}`; 409 `{"error": "...", "field": "..."}` or `record: no recording is in progress`; 504 `{"error": "record: the application did not answer"}` |
 
+- Command. The body has `cmd` and the fields of the command. The server checks the types only. The recorder checks the meaning.
+  The server makes a new `id` (32 hex characters), appends the line to `record/commands.jsonl`, and waits at most 2 s for the `answer` of this `id`.
+  This request does not hold the lock for changes. Type rules (a wrong type gives 400):
+
+  | `cmd` | Fields |
+  |---|---|
+  | `record`, `pause` | none |
+  | `pick`, `waitFor` | `on`: true or false |
+  | `addWaitFor` | `locator`: an object; `attribute` and `matches`: texts; `timeoutMs`: a whole number, may be absent |
+  | `rename` | `step` and `name`: texts |
+  | `group` | `step` and `group`: texts |
+  | `move` | `step`: a text; `delta`: -1 or 1 |
+  | `delete`, `preview` | `step`: a text |
+
+  `save` and an unknown `cmd` give 400 (`record: save has its own request`, `record: unknown command <cmd>`). A line longer than 64 KB gives 400.
+  A client `id` is replaced. Answers: 200 when the recorder did the command; 409 with the `error` of the recorder, and `field` when it names one;
+  409 `record: no recording is in progress` without a recording; 504 when no answer came in 2 s. After a 504 the line stays in the file,
+  and the application runs it when it reacts again. The `steps` and `mode` events of the effect can come after the answer: read them from the stream.
+  Tested in the unit tests with a thread as the agent. Not tested with a real agent.
 - Start. Give one of the two members. The server holds its lock for changes during the checks and the start. The checks, in this order:
   1. 409 with the `error` of the session summary: the session or its suite is not valid. A suite without a scenario is valid here, so a new session can record its first scenario.
   2. 400 with `field` `newScenario`: `record: the scenario <key> exists` (the test ignores the case), or `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.

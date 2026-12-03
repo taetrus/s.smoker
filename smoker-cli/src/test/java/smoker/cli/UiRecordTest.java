@@ -5,7 +5,10 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import smoker.core.io.Json;
+import smoker.core.io.JsonLines;
 import smoker.core.model.Action;
 import smoker.core.model.Locator;
 import smoker.core.model.Scenario;
@@ -20,6 +23,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -355,5 +363,300 @@ public class UiRecordTest {
         SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertTrue(p.reason, p.canRecord);
         assertEquals("first", record.start(entry("s1"), null, "first"));
+    }
+
+    // ---- commands (Task 9, R-64; spec sections 7.3 and 8.4) ----
+
+    /** A thread that acts as the agent: it reads commands.jsonl and answers with the function. */
+    private abstract static class FakeAgent extends Thread {
+        private final Path record;
+        volatile boolean stop;
+        volatile Throwable failure;
+
+        FakeAgent(Path record) {
+            super("fake-agent");
+            setDaemon(true);
+            this.record = record;
+        }
+
+        /** The answer line for a command, or null for no answer. */
+        abstract JsonObject answer(JsonObject command);
+
+        @Override
+        public void run() {
+            JsonLines.Reader reader = new JsonLines.Reader(record.resolve(RecordSession.COMMANDS));
+            try {
+                while (!stop) {
+                    for (String line : reader.readNew()) {
+                        JsonObject c = Json.parse(line).getAsJsonObject();
+                        JsonObject a = answer(c);
+                        if (a == null) continue;
+                        a.addProperty("t", "answer");
+                        a.addProperty("id", c.get("id").getAsString());
+                        JsonLines.append(record.resolve(RecordSession.EVENTS), a.toString());
+                    }
+                    Thread.sleep(2);
+                }
+            } catch (Throwable t) {
+                failure = t;
+            }
+        }
+    }
+
+    private static JsonObject okAnswer(JsonObject c) {
+        JsonObject a = new JsonObject();
+        a.addProperty("ok", true);
+        JsonObject d = new JsonObject();
+        d.addProperty("id", c.get("id").getAsString());
+        d.addProperty("n", c.has("n") ? c.get("n").getAsInt() : 0);
+        a.add("data", d);
+        return a;
+    }
+
+    private final List<FakeAgent> agents = new ArrayList<FakeAgent>();
+
+    @After
+    public void endAgents() throws Exception {
+        for (FakeAgent a : agents) {
+            a.stop = true;
+            a.join(2000);
+            assertNull(a.failure);
+        }
+    }
+
+    private FakeAgent startAgent(FakeAgent a) {
+        agents.add(a);
+        a.start();
+        return a;
+    }
+
+    private Path recording() throws Exception {
+        holdRecordLock(folder, "a");
+        return folder.resolve(RecordSession.FOLDER);
+    }
+
+    private static JsonObject cmd(String json) {
+        return Json.parse(json).getAsJsonObject();
+    }
+
+    private UiRecord.Answer command(JsonObject body, long ms) throws Exception {
+        return record.command(SessionFile.read(folder), body, ms);
+    }
+
+    @Test
+    public void aCommandGetsItsAnswer() throws Exception {
+        Path rec = recording();
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                return okAnswer(c);
+            }
+        });
+        UiRecord.Answer a = command(cmd("{\"cmd\":\"pick\",\"on\":true}"), 2000);
+        assertTrue(a.ok);
+        assertNull(a.error);
+        String id = a.data.getAsJsonObject().get("id").getAsString();
+        assertTrue(id, id.matches("[0-9a-f]{32}"));
+        List<String> lines = Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8);
+        assertEquals(1, lines.size());
+        JsonObject line = cmd(lines.get(0));
+        assertEquals(id, line.get("id").getAsString());
+        assertEquals("pick", line.get("cmd").getAsString());
+        assertTrue(line.get("on").getAsBoolean());
+    }
+
+    @Test
+    public void aClientIdIsReplacedByTheServerId() throws Exception {
+        Path rec = recording();
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                return okAnswer(c);
+            }
+        });
+        UiRecord.Answer a = command(cmd("{\"id\":\"mine\",\"cmd\":\"record\"}"), 2000);
+        assertTrue(a.data.getAsJsonObject().get("id").getAsString().matches("[0-9a-f]{32}"));
+    }
+
+    @Test
+    public void aRefusalGivesOkFalseWithErrorAndField() throws Exception {
+        Path rec = recording();
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                JsonObject a = new JsonObject();
+                a.addProperty("ok", false);
+                a.addProperty("error", "bad regex");
+                a.addProperty("field", "matches");
+                return a;
+            }
+        });
+        UiRecord.Answer a = command(cmd("{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":\"text\",\"matches\":\"(\"}"), 2000);
+        assertFalse(a.ok);
+        assertEquals("bad regex", a.error);
+        assertEquals("matches", a.field);
+    }
+
+    @Test
+    public void noAnswerGivesNoAnswerAndTheLineStays() throws Exception {
+        Path rec = recording();
+        long t0 = System.nanoTime();
+        try {
+            command(cmd("{\"cmd\":\"pause\"}"), 200);
+            fail("NoAnswer expected");
+        } catch (UiRecord.NoAnswer e) {
+            assertEquals("record: the application did not answer", e.getMessage());
+        }
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0) >= 190);
+        assertEquals(1, Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8).size());
+    }
+
+    @Test
+    public void withoutARecordingGives409AndWritesNoLine() throws Exception {
+        try {
+            command(cmd("{\"cmd\":\"pause\"}"), 100);
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("record: no recording is in progress", e.getMessage());
+        }
+        assertFalse(Files.exists(folder.resolve(RecordSession.FOLDER).resolve(RecordSession.COMMANDS)));
+    }
+
+    @Test
+    public void saveAndUnknownCommandsGive400AndWriteNoLine() throws Exception {
+        Path rec = recording();
+        for (String body : new String[] {"{\"cmd\":\"save\"}", "{\"cmd\":\"fly\"}", "{}", "{\"cmd\":5}", "{\"cmd\":null}"}) {
+            try {
+                command(cmd(body), 100);
+                fail(body);
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().startsWith("record: "));
+            }
+        }
+        assertFalse(Files.exists(rec.resolve(RecordSession.COMMANDS)));
+    }
+
+    @Test
+    public void eachWrongTypeGives400() throws Exception {
+        Path rec = recording();
+        String[] wrong = {
+            "{\"cmd\":\"pick\"}",
+            "{\"cmd\":\"pick\",\"on\":\"yes\"}",
+            "{\"cmd\":\"waitFor\",\"on\":1}",
+            "{\"cmd\":\"addWaitFor\",\"attribute\":\"a\",\"matches\":\"b\"}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":[],\"attribute\":\"a\",\"matches\":\"b\"}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":1,\"matches\":\"b\"}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":\"a\",\"matches\":true}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":\"a\",\"matches\":\"b\",\"timeoutMs\":\"5\"}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":\"a\",\"matches\":\"b\",\"timeoutMs\":1.5}",
+            "{\"cmd\":\"rename\",\"name\":\"x\"}",
+            "{\"cmd\":\"rename\",\"step\":\"s001\",\"name\":3}",
+            "{\"cmd\":\"rename\",\"step\":2,\"name\":\"x\"}",
+            "{\"cmd\":\"group\",\"step\":\"s001\"}",
+            "{\"cmd\":\"group\",\"step\":\"s001\",\"group\":false}",
+            "{\"cmd\":\"move\",\"step\":\"s001\"}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":0}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":2}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":\"1\"}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":1.5}",
+            "{\"cmd\":\"delete\"}",
+            "{\"cmd\":\"delete\",\"step\":null}",
+            "{\"cmd\":\"preview\",\"step\":[]}"
+        };
+        for (String body : wrong) {
+            try {
+                command(cmd(body), 100);
+                fail(body);
+            } catch (IllegalArgumentException e) {
+                assertTrue(body + ": " + e.getMessage(), e.getMessage().startsWith("record: "));
+            }
+        }
+        assertFalse(Files.exists(rec.resolve(RecordSession.COMMANDS)));
+    }
+
+    @Test
+    public void eachRightTypeIsWrittenOnce() throws Exception {
+        Path rec = recording();
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                return okAnswer(c);
+            }
+        });
+        String[] right = {
+            "{\"cmd\":\"record\"}", "{\"cmd\":\"pause\"}", "{\"cmd\":\"pick\",\"on\":false}",
+            "{\"cmd\":\"waitFor\",\"on\":true}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{\"name\":\"x\"},\"attribute\":\"text\",\"matches\":\"b\"}",
+            "{\"cmd\":\"addWaitFor\",\"locator\":{},\"attribute\":\"a\",\"matches\":\"b\",\"timeoutMs\":5000}",
+            "{\"cmd\":\"rename\",\"step\":\"s001\",\"name\":\"\"}",
+            "{\"cmd\":\"group\",\"step\":\"s001\",\"group\":\"\"}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":-1}",
+            "{\"cmd\":\"move\",\"step\":\"s001\",\"delta\":1}",
+            "{\"cmd\":\"delete\",\"step\":\"s001\"}", "{\"cmd\":\"preview\",\"step\":\"s001\"}"
+        };
+        for (String body : right) assertTrue(body, command(cmd(body), 2000).ok);
+        assertEquals(right.length, Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8).size());
+    }
+
+    @Test
+    public void anAnswerThatCameBeforeTheWaitStartedIsFound() throws Exception {
+        Path rec = recording();
+        // The agent answers each line at once, with no sleep between the read and the write.
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                return okAnswer(c);
+            }
+        });
+        for (int i = 0; i < 30; i++) assertTrue(command(cmd("{\"cmd\":\"pause\"}"), 2000).ok);
+    }
+
+    @Test
+    public void anOldAnswerInTheFileIsNotTakenForTheNewOne() throws Exception {
+        Path rec = recording();
+        JsonLines.append(rec.resolve(RecordSession.EVENTS), "{\"t\":\"answer\",\"id\":\"old\",\"ok\":true}");
+        try {
+            command(cmd("{\"cmd\":\"pause\"}"), 150);
+            fail("NoAnswer expected");
+        } catch (UiRecord.NoAnswer e) {
+            // right: only an answer after the append of the new line counts
+        }
+    }
+
+    @Test
+    public void twoCommandsAtOnceGiveTwoWholeLinesAndTheirOwnAnswers() throws Exception {
+        final Path rec = recording();
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                return okAnswer(c);
+            }
+        });
+        final SessionFile s = SessionFile.read(folder);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> fs = new ArrayList<Future<Integer>>();
+            for (int t = 0; t < 2; t++) {
+                final int thread = t;
+                fs.add(pool.submit(new Callable<Integer>() {
+                    public Integer call() throws Exception {
+                        int good = 0;
+                        for (int i = 0; i < 50; i++) {
+                            JsonObject body = cmd("{\"cmd\":\"pause\",\"n\":" + (thread * 100 + i) + "}");
+                            UiRecord.Answer a = record.command(s, body, 5000);
+                            JsonObject d = a.data.getAsJsonObject();
+                            if (a.ok && d.get("n").getAsInt() == thread * 100 + i) good++;
+                        }
+                        return good;
+                    }
+                }));
+            }
+            for (Future<Integer> f : fs) assertEquals(Integer.valueOf(50), f.get(60, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+        List<String> lines = Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8);
+        assertEquals(100, lines.size());
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        for (String l : lines) {
+            JsonElement e = Json.parse(l);
+            assertTrue(l, e.isJsonObject());
+            ids.add(e.getAsJsonObject().get("id").getAsString());
+        }
+        assertEquals(100, ids.size());
     }
 }
