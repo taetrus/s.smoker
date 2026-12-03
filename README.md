@@ -842,15 +842,20 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 
 The page `/sessions/{id}/record` shows a recording of the session and sends the commands to the recorder (WP-13, R-64, R-65). It uses the requests of the section "Record from the UI".
 It has no loader: it opens one `EventSource` on `.../record/events` and shows each `state`. After `end` it loads the state one time.
+After an `error` of the stream it loads the state one time. Only the newest load counts, and a load that started before the last `state` changes nothing.
+A load without an answer shows `No connection to the server. The state on this page is old.`; the next `state` removes it.
 
 - The bar: the state `Recording` or `Paused`, the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, the mark `Not saved` while `unsaved` is true, `Save` and `End recording`.
   The status line below the bar shows the status text of the recorder in a polite live region.
+  `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
 - `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
 - `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, a box names the component and has `Cancel`. The form of the `WAIT_FOR` step comes in a later task of WP-13.
 - Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
   A new step gets the selection when the last step, or no step, was selected.
 - Step buttons for the selected step: `Rename` and `Group…` open a field in place with `OK` and `Cancel`. `Up`, `Down` and `Delete` act at once. `Up` is not available for the first step, `Down` not for the last.
   The page does not change the list itself: the list changes when the stream gives the new state.
+  While a field of `Rename` or `Group…` is open, a new step does not take the selection.
+  When `Up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
 - `Changes of <id>`: the preview of the selected step. The page asks for it when the selection changes and when the entry of the selected step changes.
 - `Save` shows `Saving…` during the request, then `Saved. <n> steps, <n> goldens.`, or the error.
 - `End recording` asks `End the recording and stop the application?`. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
@@ -858,7 +863,7 @@ It has no loader: it opens one `EventSource` on `.../record/events` and shows ea
 - A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server as an alert line. Status 504 shows `The application did not answer.`
   When `responds` is false, the page says `The application does not answer. A command acts when it answers again.`
 - `phase` `starting`: `The application starts…`, the status line and `End recording` only.
-- The end: `The recording ended.`, `The application was stopped with force.` when the stop used force, the error of the result, and the last lines of `cli-output.log` when the application ended before it was ready.
+- The end: `The recording ended.` (in a polite live region), `The application was stopped with force.` when the stop used force, the error of the result, and the last lines of `cli-output.log` when the application ended before it was ready.
   `Open scenario` shows when a save passed. `The changes after the last save are lost.` shows when changes were not saved.
 - No recording (404): `No recording.` and a link to the Scenarios page.
 - Leaving the page does not stop the recording. A second browser tab shows the same state and can send commands too.

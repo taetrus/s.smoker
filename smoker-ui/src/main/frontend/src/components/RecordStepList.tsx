@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId } from 'react'
+import { type KeyboardEvent, type Ref, useEffect, useId } from 'react'
 import type { RecStep } from '../types.ts'
 
 /** The golden mark of a step as text (spec section 7.2). A step with a golden has none. */
@@ -24,7 +24,17 @@ function blocks(steps: RecStep[]): { group?: string; steps: RecStep[] }[] {
  * The steps of a recording as one list box: one tab stop, the arrow keys, Home and End move the selection.
  * A group shows as a header line. The page holds the selection by step id.
  */
-export function RecordStepList({ steps, selected, onSelect }: { steps: RecStep[]; selected: string | null; onSelect: (id: string) => void }) {
+export function RecordStepList({
+  steps,
+  selected,
+  onSelect,
+  ref,
+}: {
+  steps: RecStep[]
+  selected: string | null
+  onSelect: (id: string) => void
+  ref?: Ref<HTMLDivElement>
+}) {
   const base = useId()
   const optionId = (id: string) => `${base}-${id}`
   const index = steps.findIndex((s) => s.id === selected)
@@ -47,6 +57,7 @@ export function RecordStepList({ steps, selected, onSelect }: { steps: RecStep[]
 
   return (
     <div
+      ref={ref}
       className="reclist"
       role="listbox"
       tabIndex={0}

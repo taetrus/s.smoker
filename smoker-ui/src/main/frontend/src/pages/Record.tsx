@@ -25,13 +25,14 @@ function textOf(error: unknown): string {
 
 /**
  * The selection after a new list. A new step (a new last id) gets the selection when the last step or no step was
- * selected. A selected step that went (deleted) gives the selection to the step at its place.
+ * selected, and `hold` is false (an open field of a step holds the selection). A selected step that went (deleted) gives
+ * the selection to the step at its place.
  */
-function nextSelection(before: RecStep[], after: RecStep[], selected: string | null): string | null {
+function nextSelection(before: RecStep[], after: RecStep[], selected: string | null, hold: boolean): string | null {
   const ids = after.map((s) => s.id)
   const newest = ids.at(-1)
   const lastBefore = before.at(-1)?.id ?? null
-  if (newest !== undefined && (selected === null || selected === lastBefore) && !before.some((s) => s.id === newest)) return newest
+  if (!hold && newest !== undefined && (selected === null || selected === lastBefore) && !before.some((s) => s.id === newest)) return newest
   if (selected !== null && !ids.includes(selected)) {
     if (after.length === 0) return null
     const at = before.findIndex((s) => s.id === selected)
@@ -149,6 +150,15 @@ export function RecordPage() {
   const previewSeq = useRef(0)
   const cleanSinceSave = useRef(false)
   const editButton = useRef<HTMLButtonElement | null>(null)
+  const editingRef = useRef<Editing | null>(null)
+  editingRef.current = editing
+  // Only the newest load counts; a load that started before the last `state` is older than the stream (as on the live page of a run).
+  const newestLoad = useRef(0)
+  const statesSeen = useRef(0)
+  // After `Up`, `Down` or `Delete`: the number of states at the click. The next state checks that the focus is still on a control.
+  const focusAfter = useRef<number | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const stepsHead = useRef<HTMLHeadingElement>(null)
 
   function select(next: string | null) {
     selectedRef.current = next
@@ -157,9 +167,11 @@ export function RecordPage() {
 
   /** A new state: the selection follows the rules of `nextSelection`. A state that is not in progress ends the stream. */
   function apply(next: RecordState) {
-    const sel = nextSelection(stepsSeen.current, next.steps, selectedRef.current)
+    const sel = nextSelection(stepsSeen.current, next.steps, selectedRef.current, editingRef.current !== null)
     stepsSeen.current = next.steps
     if (sel !== selectedRef.current) select(sel)
+    // the step of an open field went: the field closes
+    if (editingRef.current && !next.steps.some((s) => s.id === editingRef.current?.step)) setEditing(null)
     setState(next)
     setMissing(false)
     if (!next.inProgress) {
@@ -172,14 +184,18 @@ export function RecordPage() {
 
   // A load of the state: after an error of the stream (no answer: the sign; 404: `No recording.`; another failure: its page),
   // and one time after `end` (a failure then keeps the last state of the stream).
+  // Only the newest load counts. After an error, a load that started before the last `state` changes nothing: the stream is newer.
   async function load(afterEnd: boolean) {
+    const n = ++newestLoad.current
+    const statesAtStart = statesSeen.current
+    const old = () => !mounted.current || n !== newestLoad.current || (!afterEnd && statesSeen.current !== statesAtStart)
     try {
       const next = await getRecord(id)
-      if (!mounted.current) return
+      if (old()) return
       setOffline(false)
       applyRef.current(next)
     } catch (error) {
-      if (!mounted.current) return
+      if (old()) return
       if (error instanceof ApiFailure && error.status === 404) {
         if (!afterEnd) setMissing(true)
       } else if (error instanceof ApiFailure && error.status === 0) {
@@ -197,6 +213,7 @@ export function RecordPage() {
     es.addEventListener('state', (event) => {
       try {
         applyRef.current(JSON.parse((event as MessageEvent<string>).data) as RecordState)
+        statesSeen.current += 1
         setClosed(false)
         setOffline(false)
       } catch {
@@ -247,6 +264,16 @@ export function RecordPage() {
     else if (cleanSinceSave.current) setSaved(null)
   }, [unsaved, saved])
 
+  // A step button that is disabled or gone after its state (Up to the top, Delete of the last step) leaves the focus on the
+  // body: it goes to the step list, or to the heading of the steps when the list is empty.
+  useEffect(() => {
+    if (focusAfter.current === null || statesSeen.current <= focusAfter.current) return
+    focusAfter.current = null
+    const active = document.activeElement as HTMLElement | null
+    const lost = active === null || active === document.body || !active.isConnected || (active as HTMLButtonElement).disabled === true
+    if (lost) (listRef.current ?? stepsHead.current)?.focus()
+  })
+
   if (failure !== null) throw failure
 
   /** Runs one request of one button. A second click while it is open does nothing. A failure shows as the alert line. */
@@ -264,6 +291,11 @@ export function RecordPage() {
     }
   }
   const command = (key: string, body: Command) => run(key, () => recordCommand(id, body))
+  /** `Up`, `Down`, `Delete`: the command, and the focus check at the next state. */
+  const stepCommand = (body: Command) => {
+    focusAfter.current = statesSeen.current
+    return command(body.cmd, body)
+  }
 
   async function save(): Promise<boolean> {
     if (busy.current.has('save')) return false
@@ -342,7 +374,9 @@ export function RecordPage() {
     const log = state.log ?? null
     return shell(
       <div className="recend">
-        <p className="runline">The recording ended.</p>
+        <p className="runline" role="status" aria-live="polite">
+          The recording ended.
+        </p>
         {result?.forced ? <p className="tint-warn runsign">The application was stopped with force.</p> : null}
         {result?.error ? (
           <p className="alert alert--fail" role="alert">
@@ -361,6 +395,7 @@ export function RecordPage() {
     )
   }
 
+  const sign = closed || offline ? <StreamSign offline={offline} /> : null
   const statusLine = (
     <p className="recstatus" role="status" aria-live="polite">
       {state.status?.text ?? ''}
@@ -369,9 +404,12 @@ export function RecordPage() {
 
   if (stopSent || state.phase === 'stopping' || state.stopRequested) {
     return shell(
-      <p className="runline" role="status" aria-live="polite">
-        Stopping…
-      </p>,
+      <>
+        <p className="runline" role="status" aria-live="polite">
+          Stopping…
+        </p>
+        {sign}
+      </>,
     )
   }
 
@@ -415,6 +453,7 @@ export function RecordPage() {
         </div>
         {endQuestion}
         {statusLine}
+        {sign}
         {alertLine}
       </>,
     )
@@ -434,7 +473,12 @@ export function RecordPage() {
             <span className={state.recording ? 'recstate__dot recstate__dot--on' : 'recstate__dot'} aria-hidden="true" />
             <span>{state.recording ? 'Recording' : 'Paused'}</span>
           </span>
-          <button type="button" className="btn btn--plain" onClick={() => void command('toggle', { cmd: state.recording ? 'pause' : 'record' })}>
+          <button
+            type="button"
+            className="btn btn--plain"
+            disabled={waitOn}
+            onClick={() => void command('toggle', { cmd: state.recording ? 'pause' : 'record' })}
+          >
             {state.recording ? 'Pause' : 'Record'}
           </button>
           <button type="button" className="btn btn--plain" aria-pressed={picking === 'pick'} onClick={() => void command('pick', { cmd: 'pick', on: picking !== 'pick' })}>
@@ -466,7 +510,7 @@ export function RecordPage() {
           <span>The application does not answer. A command acts when it answers again.</span>
         </p>
       ) : null}
-      {closed || offline ? <StreamSign offline={offline} /> : null}
+      {sign}
       {alertLine}
       {picking === 'pick' ? <p className="rechint mono">{state.hover?.text ?? <span className="rechint__plain">Move the mouse over a component of the application.</span>}</p> : null}
       {picking === 'waitFor' ? <p className="rechint">Click a named component of the application. ESC in the application cancels.</p> : null}
@@ -474,13 +518,13 @@ export function RecordPage() {
 
       <div className="recmain">
         <section className="recmain__steps" aria-labelledby="record-steps">
-          <h2 className="rechead" id="record-steps">
+          <h2 className="rechead" id="record-steps" ref={stepsHead} tabIndex={-1}>
             Steps · {steps.length}
           </h2>
           {steps.length === 0 ? (
             <p className="hint">No step yet. Click Record, then use the application.</p>
           ) : (
-            <RecordStepList steps={steps} selected={selected} onSelect={select} />
+            <RecordStepList ref={listRef} steps={steps} selected={selected} onSelect={select} />
           )}
           {step ? (
             editing && editing.step === step.id ? (
@@ -507,18 +551,18 @@ export function RecordPage() {
                 >
                   Group…
                 </button>
-                <button type="button" className="btn btn--plain" disabled={index === 0} onClick={() => void command('move', { cmd: 'move', step: step.id, delta: -1 })}>
+                <button type="button" className="btn btn--plain" disabled={index === 0} onClick={() => void stepCommand({ cmd: 'move', step: step.id, delta: -1 })}>
                   Up
                 </button>
                 <button
                   type="button"
                   className="btn btn--plain"
                   disabled={index === steps.length - 1}
-                  onClick={() => void command('move', { cmd: 'move', step: step.id, delta: 1 })}
+                  onClick={() => void stepCommand({ cmd: 'move', step: step.id, delta: 1 })}
                 >
                   Down
                 </button>
-                <button type="button" className="btn btn--plain" onClick={() => void command('delete', { cmd: 'delete', step: step.id })}>
+                <button type="button" className="btn btn--plain" onClick={() => void stepCommand({ cmd: 'delete', step: step.id })}>
                   Delete
                 </button>
               </div>
