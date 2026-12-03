@@ -47,7 +47,7 @@ public final class JsonLines {
         }
 
         /** The complete lines since the last call. A missing file gives an empty list. A file shorter than the offset
-         *  is read again from byte 0. A line longer than MAX_LINE is skipped and counted in skipped(). */
+         *  is read again from byte 0. A line longer than MAX_LINE is skipped and counted in skipped(). Empty lines are dropped. */
         public List<String> readNew() throws IOException {
             List<String> lines = new ArrayList<String>();
             byte[] data;
@@ -75,6 +75,7 @@ public final class JsonLines {
                 data = new byte[buf.position()];
                 System.arraycopy(buf.array(), 0, data, 0, data.length);
             } catch (NoSuchFileException e) {
+                offset = 0;
                 return lines;
             }
             int start = 0;

@@ -77,6 +77,20 @@ public class JsonLinesTest {
     }
 
     @Test
+    public void aFileThatReturnsAfterItWasMissingIsReadFromByte0() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("e.jsonl");
+        JsonLines.append(f, "short");
+        JsonLines.Reader r = new JsonLines.Reader(f);
+        assertEquals(1, r.readNew().size());
+        Files.delete(f);
+        assertEquals(Collections.<String>emptyList(), r.readNew());
+        JsonLines.append(f, "a much longer first line than before");
+        JsonLines.append(f, "second");
+        assertEquals(Arrays.asList("a much longer first line than before", "second"), r.readNew());
+    }
+
+    // The delete proves the rule only on Windows (the Windows CI runs it); POSIX deletes an open file.
+    @Test
     public void noHandleStaysOpenAfterARead() throws Exception {
         Path f = tmp.getRoot().toPath().resolve("e.jsonl");
         JsonLines.append(f, "x");
@@ -116,7 +130,7 @@ public class JsonLinesTest {
                 JsonLines.append(f, bad);
                 fail("no exception");
             } catch (IllegalArgumentException expected) {
-                assertTrue(true);
+                // expected
             }
         }
         assertTrue(!Files.exists(f));
