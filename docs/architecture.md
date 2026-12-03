@@ -312,7 +312,7 @@ list row) for the recorder and for replay. `CellEditTracker` watches the cell ed
 
 The recorder has two controls (WP-13). Without the key `controlDir`, `RecorderToolbar` controls it, as above. With `controlDir` (a session recording, section 3c), `RecorderControl` controls it from the browser and the
 application shows no window of the tool. Both use the same `Recorder`, `PickHighlight` and the select mode of `WaitForPicker` (through the interface `WaitForPicker.Host`), so the same input gives the same steps and goldens.
-Differences of the control: each command except `preview` first ends the open text input (as each press on the toolbar does); after the select click of `Wait for…` it sends `picked` and opens no dialog,
+Differences of the control: each command except `preview` first ends the open text input while the recorder records (as each press on the toolbar does); text set while the recorder is paused or while the form of `Wait for…` is open gives no step (C-1); after the select click of `Wait for…` it sends `picked` and opens no dialog,
 and the recorder stays paused until `addWaitFor` or the cancel; the golden mark `pending` shows only while the recorder waits for the snapshot.
 
 ## 7. Run matrix and environment facts

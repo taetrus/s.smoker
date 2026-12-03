@@ -180,8 +180,12 @@ final class Recorder implements AWTEventListener {
         return unsaved;
     }
 
-    /** Ends the text input of the focused field: gives its SET_TEXT step now (WP-13). Must run on the EDT. */
+    /**
+     * Ends the text input of the focused field: gives its SET_TEXT step now (WP-13). Only while the recorder records:
+     * text set while paused (or in the form of {@code Wait for…}) gives no step, as with the toolbar (C-1). Must run on the EDT.
+     */
     void endTextInput() {
+        if (!recording) return;
         flushText();
     }
 

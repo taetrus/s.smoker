@@ -375,6 +375,59 @@ public class RecorderControlTest {
     }
 
     @Test
+    public void textSetWhilePausedGivesNoStep() throws Exception {
+        previousFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        KeyboardFocusManager.setCurrentKeyboardFocusManager(new DirectFocus());
+        ready();
+        assertOk(answer(send(cmd("record"))));
+        dispatch(new FocusEvent(field, FocusEvent.FOCUS_GAINED));
+        onEdt(new Runnable() {
+            public void run() {
+                field.setText("Kerem");
+            }
+        });
+        assertOk(answer(send(cmd("pause"))));
+        assertEquals(1, recorder.scenario().steps.size());
+        // C-1: the user changes the application by hand while the recorder is paused
+        onEdt(new Runnable() {
+            public void run() {
+                field.setText("Bob");
+            }
+        });
+        assertOk(answer(send(cmd("rename", "step", "s001", "name", "first"))));
+        assertEquals("no step after rename", 1, recorder.scenario().steps.size());
+        assertOk(answer(send(cmd("save"))));
+        assertEquals("no step after save", 1, recorder.scenario().steps.size());
+        assertOk(answer(send(cmd("record"))));
+        assertEquals("no step after record", 1, recorder.scenario().steps.size());
+        assertEquals("Kerem", recorder.scenario().steps.get(0).action.value);
+    }
+
+    @Test
+    public void textTypedInTheWaitForFormGivesNoStep() throws Exception {
+        previousFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        KeyboardFocusManager.setCurrentKeyboardFocusManager(new DirectFocus());
+        ready();
+        assertOk(answer(send(cmd("record"))));
+        dispatch(new FocusEvent(field, FocusEvent.FOCUS_GAINED));
+        assertOk(answer(send(cmd("waitFor", "on", true))));
+        clickOnGlassPane(status);
+        awaitEvent("mode", new Predicate<JsonObject>() {
+            public boolean test(JsonObject e) {
+                return "waitForForm".equals(e.get("picking").getAsString());
+            }
+        });
+        onEdt(new Runnable() {
+            public void run() {
+                field.setText("Bob");
+            }
+        });
+        assertOk(answer(send(cmd("waitFor", "on", false))));
+        assertTrue(recorder.isRecording());
+        assertTrue("spec 7.3: the input of the form is not recorded", recorder.scenario().steps.isEmpty());
+    }
+
+    @Test
     public void previewGivesTheLinesOfTheToolbar() throws Exception {
         ready();
         Step a = addStep("t.go");

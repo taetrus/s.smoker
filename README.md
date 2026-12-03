@@ -881,7 +881,7 @@ A load without an answer shows `No connection to the server. The state on this p
 
 What you must know:
 
-- A click in the browser takes the focus from the application. A text field then gives its `SET_TEXT` at once (the recorder ends a text input at each focus loss), and typing after the return gives a second `SET_TEXT`. An open popup of the application closes.
+- A click in the browser takes the focus from the application. A text field then gives its `SET_TEXT` at once (the recorder ends a text input at each focus loss), and typing after the return gives a second `SET_TEXT`. Each command except `preview` also ends the text input, but only while the recorder records: text that you type while the recorder is paused, or while the form of `Wait for…` is open, gives no step. An open popup of the application closes.
 - The application shows only the red border during `Pick` and `Wait for…`. The texts are on the page.
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
