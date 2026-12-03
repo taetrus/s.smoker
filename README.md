@@ -81,10 +81,12 @@ Another process sees with `tryLock` that the application lives. `-Ddemo.queryDel
 `-Ddemo.inputFile=<file>` (WP-13) starts a reader thread. It reads the file every 100 ms and acts only on complete lines (UTF-8, tab-separated).
 `click<TAB><name>` posts mouse pressed, released and clicked events to the window of the showing component with this name, at the center of the component.
 Swing gives them to the component under that point, as for a real click: a visible glass pane (the select mode of `Wait for…`) gets them first.
-`type<TAB><name><TAB><text>` gives the component the focus (at most 2 s), then posts key pressed, typed and released events for each character.
-The events go to the system event queue, so the recorder sees them as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
+`type<TAB><name><TAB><text>` gives the component, on the EDT, focus gained, then key pressed, typed and released for each character, then focus lost.
+These events go through `KeyboardFocusManager.redispatchEvent`: they reach the component and the recorder without the keyboard focus of the OS.
+A JVM that a background process started (Maven under Rex, a hosted runner job) does not always get that focus, not even after a real click (Windows CI, 2026-12-03).
+So the integration test does not prove the OS focus path of typing; check X-17 of `docs/wp-13-windows-check.md` covers it with real input.
+A click goes to the system event queue, so the recorder sees it as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
 The text cannot contain a tab. A malformed line prints `[demo] input: <line> unknown line`. A name that is not found is searched for 2 s before the message. `done` means the events are posted, not handled: a test waits for the visible effect.
-A component without the focus prints `[demo] input: <line> no focus <name>` to stderr.
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);
 `Error count 0 of 3` and `Exception handler ready` give no hit;

@@ -6,6 +6,7 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.FocusEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -21,12 +22,12 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Test input of the demo application (WP-13, R-64): {@code -Ddemo.inputFile=<file>}.
  * A daemon thread reads the file every 100 ms. It acts only on complete lines (UTF-8, tab-separated):
- * {@code click<TAB>name} and {@code type<TAB>name<TAB>text}. The events go to the system event queue,
- * so the recorder of the agent sees them as input of a user.
+ * {@code click<TAB>name} and {@code type<TAB>name<TAB>text}. A click goes to the system event queue; the events of
+ * {@code type} are given to the component on the EDT. The recorder of the agent sees both as input of a user.
  */
 final class DemoInput implements Runnable {
     private static final Charset UTF8 = Charset.forName("UTF-8");
-    private static final long FOCUS_WAIT_MS = 2000;
+    private static final long FIND_WAIT_MS = 2000;
 
     private final File file;
     private long offset;
@@ -130,60 +131,38 @@ final class DemoInput implements Runnable {
         return true;
     }
 
-    private boolean type(String name, String text) throws Exception {
+    /**
+     * Gives the component the events of a user who types into it: {@code FOCUS_GAINED}, key pressed, typed and released for each
+     * character, then {@code FOCUS_LOST}. They go through {@link KeyboardFocusManager#redispatchEvent}, so they reach the component
+     * and the AWT event listeners (the recorder) without the keyboard focus of the OS. A JVM that a background process started
+     * (Maven under Rex, a hosted runner job) does not always get that focus, not even after a real click.
+     */
+    private boolean type(String name, final String text) throws Exception {
         final Component c = find(name);
         if (c == null) return false;
-        long start = System.currentTimeMillis();
-        boolean toggled = false;
-        while (true) {
-            final boolean toggle = !toggled && System.currentTimeMillis() - start > FOCUS_WAIT_MS / 2;
-            toggled |= toggle;
-            onEdt(new Callable<Boolean>() {
-                @Override
-                public Boolean call() {
-                    Window w = javax.swing.SwingUtilities.getWindowAncestor(c);
-                    if (w != null) {
-                        w.toFront();
-                        w.requestFocus();
-                        if (toggle) {
-                            w.setAlwaysOnTop(true);
-                            w.setAlwaysOnTop(false);
-                        }
-                    }
-                    return c.requestFocusInWindow();
-                }
-            });
-            if (hasFocus(c)) break;
-            if (System.currentTimeMillis() - start > FOCUS_WAIT_MS) {
-                System.err.println("[demo] input: " + lineNumber + " no focus " + name);
-                return false;
-            }
-            Thread.sleep(50);
-        }
-        EventQueue q = Toolkit.getDefaultToolkit().getSystemEventQueue();
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            int code = KeyEvent.getExtendedKeyCodeForChar(ch);
-            long now = System.currentTimeMillis();
-            q.postEvent(new KeyEvent(c, KeyEvent.KEY_PRESSED, now, 0, code, ch));
-            q.postEvent(new KeyEvent(c, KeyEvent.KEY_TYPED, now, 0, KeyEvent.VK_UNDEFINED, ch));
-            q.postEvent(new KeyEvent(c, KeyEvent.KEY_RELEASED, now, 0, code, ch));
-        }
-        return true;
-    }
-
-    private boolean hasFocus(final Component c) throws Exception {
-        return onEdt(new Callable<Boolean>() {
+        onEdt(new Callable<Void>() {
             @Override
-            public Boolean call() {
-                return KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == c;
+            public Void call() {
+                KeyboardFocusManager k = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                k.redispatchEvent(c, new FocusEvent(c, FocusEvent.FOCUS_GAINED));
+                for (int i = 0; i < text.length(); i++) {
+                    char ch = text.charAt(i);
+                    int code = KeyEvent.getExtendedKeyCodeForChar(ch);
+                    long now = System.currentTimeMillis();
+                    k.redispatchEvent(c, new KeyEvent(c, KeyEvent.KEY_PRESSED, now, 0, code, ch));
+                    k.redispatchEvent(c, new KeyEvent(c, KeyEvent.KEY_TYPED, now, 0, KeyEvent.VK_UNDEFINED, ch));
+                    k.redispatchEvent(c, new KeyEvent(c, KeyEvent.KEY_RELEASED, now, 0, code, ch));
+                }
+                k.redispatchEvent(c, new FocusEvent(c, FocusEvent.FOCUS_LOST));
+                return null;
             }
         });
+        return true;
     }
 
     /** The first showing component with this name; it retries for 2 s. Null gives a message on stdout. */
     private Component find(final String name) throws Exception {
-        long end = System.currentTimeMillis() + FOCUS_WAIT_MS;
+        long end = System.currentTimeMillis() + FIND_WAIT_MS;
         while (true) {
             Component c = onEdt(new Callable<Component>() {
                 @Override
