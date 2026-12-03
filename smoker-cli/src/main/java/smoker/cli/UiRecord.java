@@ -271,8 +271,11 @@ final class UiRecord {
             throw new IllegalArgumentException("record: the command is longer than 64 KB");
         }
         Path record = RecordSession.folder(s);
-        JsonLines.Reader events = new JsonLines.Reader(record.resolve(RecordSession.EVENTS));
-        events.readNew(); // Only lines that come after this point can answer: the offset is at the end before the append.
+        Path eventsFile = record.resolve(RecordSession.EVENTS);
+        // Only lines that come after this size can answer. If the size is inside a partial last line, the rest of that
+        // line is a fragment, and answerOf ignores it.
+        long eventsSize = Files.exists(eventsFile) ? Files.size(eventsFile) : 0;
+        JsonLines.Reader events = new JsonLines.Reader(eventsFile, eventsSize);
         synchronized (appendLock) {
             JsonLines.append(record.resolve(RecordSession.COMMANDS), text);
         }

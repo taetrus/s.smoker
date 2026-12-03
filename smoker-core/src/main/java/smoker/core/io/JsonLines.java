@@ -43,7 +43,13 @@ public final class JsonLines {
         private int skipped;
 
         public Reader(Path file) {
+            this(file, 0);
+        }
+
+        /** A reader that starts at the byte {@code offset}: it gives only the lines that follow it. */
+        public Reader(Path file, long offset) {
             this.file = file;
+            this.offset = offset;
         }
 
         /** The complete lines since the last call. A missing file gives an empty list. A file shorter than the offset

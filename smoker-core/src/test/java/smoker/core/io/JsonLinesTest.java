@@ -142,4 +142,16 @@ public class JsonLinesTest {
         raw(f, "one\r\ntwo\r\n");
         assertEquals(Arrays.asList("one", "two"), new JsonLines.Reader(f).readNew());
     }
+
+    @Test
+    public void aReaderMadeAtAnOffsetGivesOnlyTheLinesAfterIt() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("e.jsonl");
+        raw(f, "one\ntwo\n");
+        long size = Files.size(f);
+        JsonLines.Reader r = new JsonLines.Reader(f, size);
+        assertEquals(size, r.offset());
+        assertEquals(Collections.<String>emptyList(), r.readNew());
+        raw(f, "three\n");
+        assertEquals(Collections.singletonList("three"), r.readNew());
+    }
 }
