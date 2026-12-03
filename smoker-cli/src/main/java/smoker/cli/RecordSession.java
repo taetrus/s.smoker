@@ -44,6 +44,8 @@ final class RecordSession {
     static final String DRAFT = "draft";
     static final String COMMANDS = "commands.jsonl";
     static final String EVENTS = "events.jsonl";
+    /** The server reads an event line up to this length; it counts a longer line and skips it (I-1). */
+    static final int EVENT_LINE_LIMIT = 8 * 1024 * 1024;
     static final String STOP = "stop-request";
     static final String APP_OUTPUT = "app-output.log";
     static final String CLI_OUTPUT = "cli-output.log";

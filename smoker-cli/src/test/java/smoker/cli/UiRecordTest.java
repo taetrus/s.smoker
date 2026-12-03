@@ -508,6 +508,52 @@ public class UiRecordTest {
         assertEquals(1, Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8).size());
     }
 
+    /** I-1: an answer line over 64 KB (a preview of long texts) arrives. */
+    @Test
+    public void anAnswerOver64KbArrives() throws Exception {
+        Path rec = recording();
+        final StringBuilder big = new StringBuilder();
+        while (big.length() <= JsonLines.MAX_LINE) big.append('y');
+        startAgent(new FakeAgent(rec) {
+            JsonObject answer(JsonObject c) {
+                JsonObject a = okAnswer(c);
+                a.getAsJsonObject("data").addProperty("line", big.toString());
+                return a;
+            }
+        });
+        UiRecord.Answer a = command(cmd("{\"cmd\":\"preview\",\"step\":\"s001\"}"), 2000);
+        assertTrue(a.ok);
+        assertEquals(big.toString(), a.data.getAsJsonObject().get("line").getAsString());
+    }
+
+    /** M-5: the wait ends when the recording ends; it does not wait the full time. */
+    @Test
+    public void theWaitEndsWhenTheRecordingEnds() throws Exception {
+        Path rec = recording();
+        final Closeable lock = locks.remove(locks.size() - 1);
+        Thread ender = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Thread.sleep(300);
+                    lock.close();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        ender.start();
+        long t0 = System.nanoTime();
+        try {
+            command(cmd("{\"cmd\":\"pause\"}"), 20000);
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("record: no recording is in progress", e.getMessage());
+        }
+        ender.join();
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t0) < 5000);
+        assertEquals(1, Files.readAllLines(rec.resolve(RecordSession.COMMANDS), StandardCharsets.UTF_8).size());
+    }
+
     @Test
     public void withoutARecordingGives409AndWritesNoLine() throws Exception {
         try {

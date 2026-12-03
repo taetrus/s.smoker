@@ -474,7 +474,7 @@ The files of `record/`. Each file has one writer.
 | `saved.json` | server | `{ "saveId": "<id>", "at": <ms> }`: the last save that is in the session. Written atomically. |
 | `record-result.json` | CLI | `{ "endedAt": <ms>, "exit": <n>, "stopRequested": <bool>, "forced": <bool>, "error": "<text>" }`. Written atomically, at the end. |
 
-In `record-result.json`, `exit` is the exit code of the application, or -1 when the application did not start or Ctrl+C ended the command.
+In `record-result.json`, `exit` is the exit code of the application. It is -1 when the application did not start (a failed `before` command, a stop request before the start, a start error) or when Ctrl+C ended the command. It is -999 when the application still lived 10 s after the stop with force (`forced` is then true).
 `forced` is true when the command stopped the application with force. `error` holds the text of a start failure (a failed `before` command,
 an application that did not start); else the field is absent.
 
@@ -633,14 +633,16 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   | `delete`, `preview` | `step`: a text |
 
   `save` and an unknown `cmd` give 400 (`record: save has its own request`, `record: unknown command <cmd>`). A line longer than 64 KB gives 400.
+  Line limits: a command line has at most 64 KB. The server reads an event line of at most 8 MB; it skips a longer line, writes `ui: record: skipped <n> line(s)` to its output, and the state gets `skippedLines` (the page shows an alert).
+  The agent shortens each value of `picked` and each preview line to 2000 characters and appends `…`.
   A client `id` is replaced. Answers: 200 when the recorder did the command; 409 with the `error` of the recorder, and `field` when it names one;
-  409 `record: no recording is in progress` without a recording; 504 when no answer came in 2 s. After a 504 the line stays in the file,
+  409 `record: no recording is in progress` without a recording, also when the recording ends during the wait; 504 when no answer came in 2 s. After a 504 the line stays in the file,
   and the application runs it when it reacts again. The `steps` and `mode` events of the effect can come after the answer: read them from the stream.
   Tested in the unit tests with a thread as the agent. Not tested with a real agent.
 - Save (R-65). The server copies the draft of the recorder into the session. The steps, in this order:
   1. 409 `record: no recording is in progress` when no recording of the session is in progress.
   2. The server sends the command `save` and waits at most 30 s for its answer. It does not hold the lock for changes in this time.
-     No answer gives 504, and no file of the session changes. The command stays in the file. When the recorder saves later, the state has `unsaved` true, and the next save copies the draft.
+     No answer gives 504, and no file of the session changes. When the recording ends during the wait, the server gives 409 `record: no recording is in progress` at once. The command stays in the file. When the recorder saves later, the state has `unsaved` true, and the next save copies the draft.
      A refusal of the recorder gives 409 with its `error`.
   3. The server takes the lock for changes. A run of the session in progress (also one from the command line) gives 409 `record: a run of this session is in progress`.
      A recording of the session does not refuse this write: the save of a recording is the one exception of the record rule (see "Writes during a recording").
@@ -663,7 +665,7 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main record --session <folder> --agent <agent jar> --scenario <key>`, and `--new` for `newScenario`.
   stdout and stderr of the child go to `record/cli-output.log`. The child gets no input.
 - State. The server reads only the files of `record/` and the life of its child. So it shows a recording that another process started (a `record --session` in a terminal, or a recording that a server before it started) in the same way (R-66).
-  The state has `key`, `name`, `newScenario`, `inProgress`, `phase` (`starting`, `ready`, `stopping` or `ended`), `responds`, `stopRequested`, `recording`, `picking`, `unsaved`, `steps`, and when they have a value `id`, `startedAt`, `savedAt`, `status`, `hover`, `picked`, `result` and `log`.
+  The state has `key`, `name`, `newScenario`, `inProgress`, `phase` (`starting`, `ready`, `stopping` or `ended`), `responds`, `stopRequested`, `recording`, `picking`, `unsaved`, `steps`, and when they have a value `id`, `startedAt`, `savedAt`, `status`, `hover`, `picked`, `result`, `log` and `skippedLines` (the count of event lines over 8 MB that the server skipped).
   An absent `status`, `hover`, `picked`, `result` or `log` means null. While the child lives and `record.json` does not exist yet, the state has the key of the request, no `id`, and `phase` `starting`.
 - Stream. The rules are those of the stream of a run (see "Live state of a run"): `state` at the start and at each change, `end` after the last `state`, the keep line, the limit of 16 open streams for runs and recordings together.
   The server reads the files of a recording each 100 ms and only the new bytes of `events.jsonl`; a run stays at 500 ms. A read error of one moment (for example a file that Windows locks) keeps the last state.
@@ -859,7 +861,7 @@ A load without an answer shows `No connection to the server. The state on this p
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
 - `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
 - `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
-  `Matches` (default: a regular expression that matches the present value literally) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
+  `Matches` (default: a regular expression that matches the present value literally; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
   An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
 - Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
   A new step gets the selection when the last step, or no step, was selected.

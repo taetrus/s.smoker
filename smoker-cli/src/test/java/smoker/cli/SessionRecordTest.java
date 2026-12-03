@@ -6,6 +6,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import smoker.core.io.Json;
+import smoker.core.io.JsonLines;
 
 import java.io.Closeable;
 import java.nio.charset.StandardCharsets;
@@ -110,6 +111,41 @@ public class SessionRecordTest {
             assertTrue(tree.get("log").isJsonNull());
             assertEquals("pick", tree.get("picking").getAsString());
         }
+    }
+
+    /** I-1: a steps event over 64 KB (a long recording) is read. */
+    @Test
+    public void aStepsEventOver64KbIsRead() throws Exception {
+        recordJson();
+        StringBuilder b = new StringBuilder("{\"t\":\"steps\",\"unsaved\":true,\"steps\":[");
+        int n = 1000;
+        for (int i = 1; i <= n; i++) {
+            if (i > 1) b.append(',');
+            b.append("{\"id\":\"s").append(i).append("\",\"name\":\"orders.create.button.number.").append(i)
+                    .append("\",\"type\":\"CLICK\",\"action\":\"CLICK #orders.create.button.number.").append(i)
+                    .append("\",\"golden\":\"ok\"}");
+        }
+        b.append("]}");
+        assertTrue(b.length() > JsonLines.MAX_LINE);
+        events(b.toString());
+        SessionRecord.State s = state("k1", true);
+        assertEquals(n, s.steps.size());
+        assertNull(s.skippedLines);
+        assertFalse(s.toTree().has("skippedLines"));
+    }
+
+    /** I-1: a line over the event limit is counted in the state, and the next line comes. */
+    @Test
+    public void aLineOverTheEventLimitIsCountedInTheState() throws Exception {
+        recordJson();
+        StringBuilder big = new StringBuilder("{\"t\":\"status\",\"n\":1,\"text\":\"");
+        while (big.length() <= RecordSession.EVENT_LINE_LIMIT) big.append('x');
+        big.append("\"}");
+        events(big.toString(), "{\"t\":\"status\",\"n\":2,\"text\":\"b\"}");
+        SessionRecord.State s = state("k1", true);
+        assertEquals("b", s.status.text);
+        assertEquals(Integer.valueOf(1), s.skippedLines);
+        assertEquals(1, s.toTree().get("skippedLines").getAsInt());
     }
 
     @Test

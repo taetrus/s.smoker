@@ -557,6 +557,54 @@ public class RecorderControlTest {
         assertFalse("F-19: no event holds the password", all.contains("secret42"));
     }
 
+    /** I-1: a value of 100 KB arrives shortened, so the line stays far below the read limit of the server. */
+    @Test
+    public void aPickedValueOf100KbArrivesShortened() throws Exception {
+        final String big = repeat('a', 100 * 1024);
+        onEdt(new Runnable() {
+            public void run() {
+                field.setText(big);   // a field keeps its size; a label would grow out of the window
+            }
+        });
+        ready();
+        assertOk(answer(send(cmd("waitFor", "on", true))));
+        clickOnGlassPane(field);
+        JsonObject picked = awaitEvent("picked", null);
+        String text = picked.getAsJsonObject("values").get("text").getAsString();
+        assertEquals(RecorderControl.MAX_TEXT + 1, text.length());
+        assertEquals(repeat('a', RecorderControl.MAX_TEXT) + "…", text);
+    }
+
+    /** I-1: the preview of a step that changed a long text arrives, each line shortened. */
+    @Test
+    public void aPreviewWithLongLinesArrives() throws Exception {
+        ready();
+        Step a = addStep("t.go");
+        awaitSnapshot(a);
+        final String big = repeat('b', 100 * 1024);
+        onEdt(new Runnable() {
+            public void run() {
+                status.setText(big);
+            }
+        });
+        Step b = addStep("t.status");
+        awaitSnapshot(b);
+        JsonObject ans = answer(send(cmd("preview", "step", b.id)));
+        assertOk(ans);
+        boolean cut = false;
+        for (String l : lines(ans)) {
+            assertTrue(l.length() <= RecorderControl.MAX_TEXT + 1);
+            if (l.endsWith("b…")) cut = true;
+        }
+        assertTrue(lines(ans).toString(), cut);
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder b = new StringBuilder(n);
+        for (int i = 0; i < n; i++) b.append(c);
+        return b.toString();
+    }
+
     @Test
     public void addWaitForWithAWrongRegexGivesFieldMatches() throws Exception {
         ready();

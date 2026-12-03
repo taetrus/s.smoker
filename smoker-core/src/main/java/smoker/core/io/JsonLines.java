@@ -39,6 +39,7 @@ public final class JsonLines {
 
     public static final class Reader {
         private final Path file;
+        private final int maxLine;
         private long offset;
         private int skipped;
 
@@ -48,12 +49,18 @@ public final class JsonLines {
 
         /** A reader that starts at the byte {@code offset}: it gives only the lines that follow it. */
         public Reader(Path file, long offset) {
+            this(file, offset, MAX_LINE);
+        }
+
+        /** A reader that starts at the byte {@code offset} and skips each line longer than {@code maxLine} bytes. */
+        public Reader(Path file, long offset, int maxLine) {
             this.file = file;
             this.offset = offset;
+            this.maxLine = maxLine;
         }
 
         /** The complete lines since the last call. A missing file gives an empty list. A file shorter than the offset
-         *  is read again from byte 0. A line longer than MAX_LINE is skipped and counted in skipped(). Empty lines are dropped. */
+         *  is read again from byte 0. A line longer than the limit (MAX_LINE by default) is skipped and counted in skipped(). Empty lines are dropped. */
         public List<String> readNew() throws IOException {
             List<String> lines = new ArrayList<String>();
             byte[] data;
@@ -94,7 +101,7 @@ public final class JsonLines {
                     end--;
                 }
                 int len = end - start;
-                if (len > MAX_LINE) {
+                if (len > maxLine) {
                     skipped++;
                 } else if (len > 0) {
                     lines.add(new String(data, start, len, StandardCharsets.UTF_8));

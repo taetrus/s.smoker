@@ -115,6 +115,24 @@ public class JsonLinesTest {
     }
 
     @Test
+    public void aReaderWithItsOwnLimitReadsALongerLineAndSkipsALineOverIt() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("e.jsonl");
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i <= JsonLines.MAX_LINE; i++) {
+            big.append('x');
+        }
+        JsonLines.append(f, big.toString());
+        JsonLines.append(f, "abcdef");
+        JsonLines.append(f, "abc");
+        JsonLines.Reader r = new JsonLines.Reader(f, 0, 2 * JsonLines.MAX_LINE);
+        assertEquals(Arrays.asList(big.toString(), "abcdef", "abc"), r.readNew());
+        assertEquals(0, r.skipped());
+        JsonLines.Reader small = new JsonLines.Reader(f, 0, 5);
+        assertEquals(Collections.singletonList("abc"), small.readNew());
+        assertEquals(2, small.skipped());
+    }
+
+    @Test
     public void utf8TextComesBack() throws Exception {
         Path f = tmp.getRoot().toPath().resolve("e.jsonl");
         JsonLines.append(f, "grüße …");

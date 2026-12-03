@@ -51,6 +51,8 @@ final class SessionRecord {
         JsonArray steps;
         JsonElement result;
         List<String> log;
+        /** The count of event lines over {@link RecordSession#EVENT_LINE_LIMIT} that the server skipped; null for none. */
+        Integer skippedLines;
 
         /** The JSON tree of the page. {@code hover}, {@code picked}, {@code result}, {@code log} and {@code status} stay as JSON null. */
         JsonObject toTree() {
@@ -89,10 +91,13 @@ final class SessionRecord {
             }
         };
         private boolean seenReady;
+        /** The count of skipped lines before the present recording, and the count that the server log shows. */
+        private int skippedBase;
+        private int skippedLogged;
 
         Tail(Path recordFolder) {
             this.folder = recordFolder;
-            this.reader = new JsonLines.Reader(recordFolder.resolve(RecordSession.EVENTS));
+            this.reader = new JsonLines.Reader(recordFolder.resolve(RecordSession.EVENTS), 0, RecordSession.EVENT_LINE_LIMIT);
         }
 
         /**
@@ -103,12 +108,20 @@ final class SessionRecord {
          */
         State state(String childKey, boolean childAlive, long nowMs) throws IOException {
             long before = reader.offset();
+            int skippedBefore = reader.skipped();
             List<String> lines = reader.readNew();
             if (reader.offset() < before || (lines.isEmpty() && before > 0 && reader.offset() == 0)) {
                 // The file was replaced by a shorter one or deleted: a new recording.
                 topics.clear();
                 answers.clear();
                 seenReady = false;
+                skippedBase = skippedBefore;
+                skippedLogged = skippedBefore;
+            }
+            if (reader.skipped() > skippedLogged) {
+                System.err.println("ui: record: skipped " + (reader.skipped() - skippedLogged) + " line(s) of "
+                        + RecordSession.EVENTS + " over 8 MB in " + folder);
+                skippedLogged = reader.skipped();
             }
             for (String line : lines) fold(line);
 
@@ -180,6 +193,7 @@ final class SessionRecord {
             boolean sameId = eventSaveId == null ? fileSaveId == null : eventSaveId.equals(fileSaveId);
             s.unsaved = eventUnsaved || !sameId;
 
+            if (reader.skipped() > skippedBase) s.skippedLines = reader.skipped() - skippedBase;
             s.name = draftName(s.key);
             if (s.phase.equals("ended")) {
                 JsonObject r = readObject(folder.resolve(RecordSession.RESULT));

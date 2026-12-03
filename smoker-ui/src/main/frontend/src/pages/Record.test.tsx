@@ -113,6 +113,16 @@ test('notRespondingShowsTheAlert', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+// I-1: the server skipped an event line over its limit
+test('skippedEventLinesShowTheAlert', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ skippedLines: 2 }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The server skipped 2 events of the application: each was longer than 8 MB. The page can show an old state.',
+  )
+})
+
 test('pickShowsTheHoverTextOrTheHint', async () => {
   const user = userEvent.setup()
   const fetchMock = page()

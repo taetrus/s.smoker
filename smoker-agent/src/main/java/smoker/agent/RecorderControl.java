@@ -39,6 +39,8 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
     static final long POLL_MS = 100;
     static final long ALIVE_MS = 2000;
     static final int PREVIEW_MAX = 200;
+    /** The most characters of a value of {@code picked} and of a preview line; a longer text gets {@code …} (I-1). */
+    static final int MAX_TEXT = 2000;
     private static final long CLOSE_WAIT_MS = 2000;
 
     private final Path commandsFile;
@@ -407,10 +409,15 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
                 : "beforeWait".equals(mark) ? "no snapshot: WAIT_FOR follows" : "no golden: run and approve";
         List<String> lines = RecorderToolbar.previewLines(recorder.previousSnapshot(s), recorder.snapshot(s),
                 recorder.scenario().ignore, reason);
-        if (lines.size() <= PREVIEW_MAX) return lines;
-        List<String> cut = new java.util.ArrayList<String>(lines.subList(0, PREVIEW_MAX));
-        cut.add("… " + (lines.size() - PREVIEW_MAX) + " more lines");
+        List<String> cut = new java.util.ArrayList<String>();
+        for (String l : lines.size() <= PREVIEW_MAX ? lines : lines.subList(0, PREVIEW_MAX)) cut.add(shorten(l));
+        if (lines.size() > PREVIEW_MAX) cut.add("… " + (lines.size() - PREVIEW_MAX) + " more lines");
         return cut;
+    }
+
+    /** {@code s} with at most {@link #MAX_TEXT} characters, then {@code …} when it was longer (I-1). */
+    static String shorten(String s) {
+        return s == null || s.length() <= MAX_TEXT ? s : s.substring(0, MAX_TEXT) + "\u2026";
     }
 
     private Action waitForAction(JsonObject o) throws Refused {
@@ -624,7 +631,7 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         JsonObject values = new JsonObject();
         for (String attribute : WaitCondition.ATTRIBUTES) {
             String v = WaitCondition.valueOf(c, attribute);   // the mask for a password field (F-19)
-            if (v != null) values.addProperty(attribute, v);
+            if (v != null) values.addProperty(attribute, shorten(v));
         }
         JsonObject e = new JsonObject();
         e.addProperty("t", "picked");

@@ -44,7 +44,8 @@ export type SessionDetail = {
   record: RecordPart
 }
 
-export type ActiveRecord = { sessionId: string; sessionName: string; key: string }
+/** The server omits `key` while the recording of another process has no `record.json` yet. */
+export type ActiveRecord = { sessionId: string; sessionName: string; key?: string }
 /** Whether a recording can start in this session. The server omits `reason` and `activeRecord` when they do not apply. */
 export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent'; activeRecord?: ActiveRecord }
 export type RecStep = { id: string; name: string; group?: string; type: string; action: string; golden: 'ok' | 'pending' | 'beforeWait' | 'none' }
@@ -69,6 +70,8 @@ export type RecordState = {
   steps: RecStep[]
   result?: { endedAt: number; exit: number; stopRequested: boolean; forced: boolean; error?: string } | null
   log?: string[] | null
+  /** The count of event lines over 8 MB that the server skipped (I-1); absent for none. */
+  skippedLines?: number
 }
 export type SaveAnswer = { saved: true; key: string; steps: number; snapshots: number; lint?: number; message: string }
 

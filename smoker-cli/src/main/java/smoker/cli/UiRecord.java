@@ -277,7 +277,7 @@ final class UiRecord {
      * Sends a command to the recorder and waits for its answer (spec sections 7.3 and 8.4). The line gets a new id.
      *
      * @param timeoutMs the longest wait for the answer
-     * @throws UiRuns.Refused (409) when no recording of the session is in progress
+     * @throws UiRuns.Refused (409) when no recording of the session is in progress, also when it ends during the wait
      * @throws IllegalArgumentException (400) for an unknown command, {@code save}, or a field of the wrong type
      * @throws NoAnswer (504) when no answer came; the line stays in {@code commands.jsonl}
      */
@@ -308,12 +308,14 @@ final class UiRecord {
         // Only lines that come after this size can answer. If the size is inside a partial last line, the rest of that
         // line is a fragment, and answerOf ignores it.
         long eventsSize = Files.exists(eventsFile) ? Files.size(eventsFile) : 0;
-        JsonLines.Reader events = new JsonLines.Reader(eventsFile, eventsSize);
+        JsonLines.Reader events = new JsonLines.Reader(eventsFile, eventsSize, RecordSession.EVENT_LINE_LIMIT);
         synchronized (appendLock) {
             JsonLines.append(record.resolve(RecordSession.COMMANDS), text);
         }
         long end = System.nanoTime() + timeoutMs * 1000000L;
         while (true) {
+            // Read the state before the lines: an answer that the agent wrote before its end is still found (M-5).
+            boolean alive = inProgress(s.folder);
             for (String l : events.readNew()) {
                 Answer a = answerOf(l, id);
                 if (a != null) {
@@ -321,6 +323,7 @@ final class UiRecord {
                     return a;
                 }
             }
+            if (!alive) throw new UiRuns.Refused("record: no recording is in progress");
             long left = end - System.nanoTime();
             if (left <= 0) throw new NoAnswer();
             try {
@@ -339,7 +342,7 @@ final class UiRecord {
      * is the one write that the record rule ({@link SessionWrite#noRecording}) does not refuse.
      *
      * @param changes the lock {@code changes} of the server
-     * @throws UiRuns.Refused (409) when no recording of the session is in progress
+     * @throws UiRuns.Refused (409) when no recording of the session is in progress, also when it ends during the wait
      * @throws SessionWrite.Refused (409) when the agent refused, a run is in progress, or the key left the suite
      * @throws NoAnswer (504) when no answer came; no file of the session changed
      * @throws Damaged (500) when the draft cannot be read; no file of the session changed

@@ -516,6 +516,12 @@ export function RecordPage() {
           <span>The application does not answer. A command acts when it answers again.</span>
         </p>
       ) : null}
+      {state.skippedLines ? (
+        <p className="alert" role="alert">
+          <Icon name="alert" />
+          <span>{`The server skipped ${plural(state.skippedLines, 'event')} of the application: each was longer than 8 MB. The page can show an old state.`}</span>
+        </p>
+      ) : null}
       {sign}
       {alertLine}
       {picking === 'pick' ? <p className="rechint mono">{state.hover?.text ?? <span className="rechint__plain">Move the mouse over a component of the application.</span>}</p> : null}
