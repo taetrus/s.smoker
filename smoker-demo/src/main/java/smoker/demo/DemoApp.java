@@ -79,6 +79,9 @@ public class DemoApp {
             holdLock = holdChannel.tryLock();
             if (holdLock == null) throw new IOException("demo.holdLock: the lock is held by another process: " + HOLD_LOCK);
         }
+        // -Ddemo.inputFile=<file>: a reader thread acts on the lines of the file as user input (WP-13, R-64).
+        String inputFile = System.getProperty("demo.inputFile");
+        if (inputFile != null) DemoInput.start(inputFile);
         if (LOCK_FILE != null) java.nio.file.Files.write(java.nio.file.Paths.get(LOCK_FILE), new byte[0]);
         SwingUtilities.invokeLater(new Runnable() {
             @Override

@@ -78,6 +78,11 @@ The panel is off by default. `smoker-demo/scenarios-locale/locale.json` and its 
 the time zone `Europe/Istanbul`, and that the same run without the two options fails.
 `-Ddemo.holdLock=<file>` (WP-11) makes the JVM open the file and hold an exclusive lock on it until the JVM ends. Nothing releases the lock before that.
 Another process sees with `tryLock` that the application lives. `-Ddemo.queryDelayMs=<ms>` sets the delay of the answer to `Query` (default 3000).
+`-Ddemo.inputFile=<file>` (WP-13) starts a reader thread. It reads the file every 100 ms and acts only on complete lines (UTF-8, tab-separated).
+`click<TAB><name>` posts mouse pressed, released and clicked events at the center of the showing component with this name.
+`type<TAB><name><TAB><text>` gives the component the focus (at most 2 s), then posts key pressed, typed and released events for each character.
+The events go to the system event queue, so the recorder sees them as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
+A component without the focus prints `[demo] input: <line> no focus <name>` to stderr.
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);
 `Error count 0 of 3` and `Exception handler ready` give no hit;
