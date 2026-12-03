@@ -500,3 +500,45 @@ test('theFocusStaysOnThePageAfterUpToTheTopAndTheDeleteOfTheLastStep', async () 
   es.state(recordState({ steps: [] }))
   await waitFor(() => expect(screen.getByRole('heading', { name: /^Steps/ })).toHaveFocus())
 })
+
+test('waitForModeShowsTheHintLine', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ picking: 'waitFor' }))
+  expect(await screen.findByText('Click a named component of the application. ESC in the application cancels.')).toBeInTheDocument()
+})
+
+test('waitForFormShowsTheForm', async () => {
+  const user = userEvent.setup()
+  const fetchMock = page()
+  const es = await stream()
+  es.state(recordState({ picking: 'waitForForm', recording: true, picked: { locator: { name: 'orders.state' }, text: '#orders.state', values: { text: 'Open' } } }))
+  expect(await screen.findByRole('textbox', { name: 'Matches' })).toHaveValue('Open')
+  await user.click(screen.getByRole('button', { name: 'Add step' }))
+  await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'addWaitFor', locator: { name: 'orders.state' }, attribute: 'text', matches: 'Open' }]))
+  // the form stays until the state says the mode went
+  expect(screen.getByRole('textbox', { name: 'Matches' })).toBeInTheDocument()
+  es.state(recordState({ recording: true }))
+  expect(screen.queryByRole('textbox', { name: 'Matches' })).toBeNull()
+})
+
+test('aRefusedAddWaitForShowsAtTheField', async () => {
+  const user = userEvent.setup()
+  page({ [CMD]: () => json({ error: 'matches: not a regular expression', field: 'matches' }, 409) })
+  const es = await stream()
+  es.state(recordState({ picking: 'waitForForm', picked: { locator: {}, text: '#a', values: { text: 'Open' } } }))
+  await user.click(await screen.findByRole('button', { name: 'Add step' }))
+  const matches = await screen.findByRole('textbox', { name: 'Matches' })
+  await waitFor(() => expect(matches).toHaveAttribute('aria-invalid', 'true'))
+  expect(matches).toHaveFocus()
+  expect(screen.getByText('matches: not a regular expression')).toBeInTheDocument()
+})
+
+test('cancelSendsWaitForOff', async () => {
+  const user = userEvent.setup()
+  const fetchMock = page()
+  const es = await stream()
+  es.state(recordState({ picking: 'waitForForm', picked: { locator: {}, text: '#a', values: { text: 'Open' } } }))
+  await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'waitFor', on: false }]))
+})

@@ -6,6 +6,7 @@ import type { Crumb } from '../components/Breadcrumb.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
+import { RecordWaitForm, type WaitAdd, type WaitProblem } from '../components/RecordWaitForm.tsx'
 import { RecordStepList } from '../components/RecordStepList.tsx'
 import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
@@ -103,25 +104,6 @@ function StepField({ editing, onChange, onDone, onCancel }: { editing: Editing; 
   )
 }
 
-/**
- * The place of the `WAIT_FOR` form (Task 13). Until then it names the component that the user clicked and can cancel.
- * Task 13 replaces the body of this box with the form of the editor (attribute, `Matches`, time limit, `Add step`).
- */
-function WaitForForm({ picked, onCancel }: { picked: RecordState['picked']; onCancel: () => void }) {
-  return (
-    <div className="ask recwait" role="group" aria-label="Wait for">
-      <p className="ask__question">
-        Wait for <code className="mono">{picked?.text ?? ''}</code>
-      </p>
-      <div className="ask__buttons">
-        <button type="button" className="btn btn--plain" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  )
-}
-
 /** The page of a recording (spec sections 10.2 and 10.3): one event stream while the recording is in progress. */
 export function RecordPage() {
   const session = useSession()
@@ -141,6 +123,8 @@ export function RecordPage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<SaveAnswer | null>(null)
   const [stopSent, setStopSent] = useState(false)
+  const [waitBusy, setWaitBusy] = useState(false)
+  const [waitProblem, setWaitProblem] = useState<WaitProblem | null>(null)
 
   const mounted = useRef(false)
   const source = useRef<EventSource | null>(null)
@@ -295,6 +279,22 @@ export function RecordPage() {
   const stepCommand = (body: Command) => {
     focusAfter.current = statesSeen.current
     return command(body.cmd, body)
+  }
+
+  /** `Add step` of the `Wait for…` form. The form shows a refusal at its field; it closes when the state leaves the mode. */
+  async function addWaitFor(body: WaitAdd) {
+    if (busy.current.has('addWaitFor')) return
+    busy.current.add('addWaitFor')
+    setWaitBusy(true)
+    setWaitProblem(null)
+    try {
+      await recordCommand(id, { cmd: 'addWaitFor', ...body })
+    } catch (error) {
+      if (mounted.current) setWaitProblem({ message: textOf(error), field: error instanceof ApiFailure ? error.field : undefined })
+    } finally {
+      busy.current.delete('addWaitFor')
+      if (mounted.current) setWaitBusy(false)
+    }
   }
 
   async function save(): Promise<boolean> {
@@ -514,7 +514,19 @@ export function RecordPage() {
       {alertLine}
       {picking === 'pick' ? <p className="rechint mono">{state.hover?.text ?? <span className="rechint__plain">Move the mouse over a component of the application.</span>}</p> : null}
       {picking === 'waitFor' ? <p className="rechint">Click a named component of the application. ESC in the application cancels.</p> : null}
-      {picking === 'waitForForm' ? <WaitForForm picked={state.picked ?? null} onCancel={() => void command('waitFor', { cmd: 'waitFor', on: false })} /> : null}
+      {picking === 'waitForForm' && state.picked ? (
+        <RecordWaitForm
+          key={JSON.stringify(state.picked.locator)}
+          picked={state.picked}
+          busy={waitBusy}
+          problem={waitProblem}
+          onAdd={(body) => void addWaitFor(body)}
+          onCancel={() => {
+            setWaitProblem(null)
+            void command('waitFor', { cmd: 'waitFor', on: false })
+          }}
+        />
+      ) : null}
 
       <div className="recmain">
         <section className="recmain__steps" aria-labelledby="record-steps">
