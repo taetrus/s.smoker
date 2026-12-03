@@ -634,7 +634,8 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
 
   `save` and an unknown `cmd` give 400 (`record: save has its own request`, `record: unknown command <cmd>`). A line longer than 64 KB gives 400.
   Line limits: a command line has at most 64 KB. The server reads an event line of at most 8 MB; it skips a longer line, writes `ui: record: skipped <n> line(s)` to its output, and the state gets `skippedLines` (the page shows an alert).
-  The agent shortens each value of `picked` and each preview line to 2000 characters and appends `…`.
+  The agent shortens each value of `picked` and each preview line to 2000 characters and appends `…` (it does not split a surrogate pair).
+  The event `picked` then has `cut`, the list of the shortened attributes. For such an attribute the default of `Matches` is the literal regex of the kept start, then `[\s\S]*`, so the full match of the replay passes on the real value.
   A client `id` is replaced. Answers: 200 when the recorder did the command; 409 with the `error` of the recorder, and `field` when it names one;
   409 `record: no recording is in progress` without a recording, also when the recording ends during the wait; 504 when no answer came in 2 s. After a 504 the line stays in the file,
   and the application runs it when it reacts again. The `steps` and `mode` events of the effect can come after the answer: read them from the stream.
@@ -861,7 +862,7 @@ A load without an answer shows `No connection to the server. The state on this p
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
 - `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
 - `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
-  `Matches` (default: a regular expression that matches the present value literally; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
+  `Matches` (default: a regular expression that matches the present value literally, or for a value over 2000 characters its start and then any text; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
   An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
 - Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
   A new step gets the selection when the last step, or no step, was selected.

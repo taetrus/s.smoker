@@ -66,7 +66,8 @@ export type RecordState = {
   savedAt?: number
   status?: { n: number; text: string } | null
   hover?: { text: string; named: boolean } | null
-  picked?: { locator: object; text: string; values: Record<string, string> } | null
+  /** `cut`: the attributes whose value the agent shortened to 2000 characters and `…` (absent for none). */
+  picked?: { locator: object; text: string; values: Record<string, string>; cut?: string[] } | null
   steps: RecStep[]
   result?: { endedAt: number; exit: number; stopRequested: boolean; forced: boolean; error?: string } | null
   log?: string[] | null

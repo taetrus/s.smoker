@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { WAIT_ATTRIBUTES, regexFor } from '../lib/actionFields.ts'
+import { WAIT_ATTRIBUTES, defaultMatches } from '../lib/actionFields.ts'
 import type { RecordState } from '../types.ts'
 import { Field } from './Field.tsx'
 import { Icon } from './Icon.tsx'
@@ -39,7 +39,7 @@ export function RecordWaitForm({
   const [limit, setLimit] = useState('')
   const [limitError, setLimitError] = useState<string | undefined>()
   const form = useRef<HTMLFormElement>(null)
-  const matches = typed ?? regexFor(present ?? '')
+  const matches = typed ?? defaultMatches(present ?? '', picked.cut?.includes(attribute) ?? false)
 
   // the form opens with the focus on the first field
   useEffect(() => {

@@ -30,7 +30,7 @@ Nobody did this procedure yet. The steps and the expected results come from the 
 | X-15 | `Undo` on the page of the scenario takes the save back: the scenario file and its golden file go. | step 16 |
 | X-16 | At the end, no application JVM and no `record --session` process stays. | step 17 |
 | X-17 | Text that you type while the recorder is paused gives no `SET_TEXT` step after `Record` (C-1). | step 7 |
-| X-18 | `Wait for…` on the largest text component of the product opens the form. A long present value ends with `…` (I-1). | step 9 |
+| X-18 | `Wait for…` on the largest text component of the product opens the form. A long present value ends with `…`, and the default of `Matches` ends with `[\s\S]*`. The `WAIT_FOR` step of this default passes in the run (I-1). | steps 9 and 15 |
 | X-19 | `record\app-output.log` has no line `control: cannot write` and no line `control: cannot read` (M-1). | steps 14 and 15 |
 | X-20 | A second recording (`Record more steps`) after the save starts: the server deletes the files of the first recording in `record\`. | step 15 |
 
@@ -145,9 +145,11 @@ Put the browser on the second monitor. The application runs full screen and alwa
    4. Change `Matches` to `(` and click `Add step`. Expected: an error at the field `Matches`, and the field has the focus.
    5. Click `Cancel`, then click `Wait for…` again, click the same component, keep the default of `Matches` and click `Add step`.
       Expected: a new `WAIT_FOR` step. The step before it has the mark `no snapshot: WAIT_FOR follows`. The state goes back to what it was before step 9.1.
-   6. Fill the largest text component of the product with text (for example the chat area after some messages). Click `Wait for…` and click this component (X-18).
-      Expected: the form opens. When the text is longer than 2000 characters, `Present value` shows the first 2000 characters and `…`.
-      Write the component, about how long its text is, and what the form shows. Click `Cancel`.
+   6. Fill the largest text component of the product with more than 2000 characters, with recorded steps (the recorder records), so that the run makes the same text again. Or use a component that shows the same long text after each start.
+      Click `Wait for…` and click this component (X-18).
+      Expected: the form opens. `Present value` shows the first 2000 characters and `…`. `Matches` is the literal regex of these characters, then `[\s\S]*` (any further text).
+      Write the component, about how long its text is, and what the form shows.
+   7. Keep the default of `Matches` and click `Add step`. Expected: a new `WAIT_FOR` step. In step 15 this step must pass (X-18). When the text of the run differs from the text of the recording, write it in the report.
 10. A modal dialog of the application (X-9):
     1. Click `Pause` on the page. In the application, click `Settings`. The modal dialog `Settings` opens. Do not close it.
     2. On the page, select a step and click `Rename`. Type `renamed during dialog` and click `OK`.
@@ -195,7 +197,7 @@ Put the browser on the second monitor. The application runs full screen and alwa
        Expected: no line. Write each line that shows.
 15. The first run of the new scenario (X-14):
     1. Click `Overview`, then `Run`. Wait for the result.
-    2. Expected: the status of `wp13-check` is not `Error`. Write the status of each step. `No golden` is possible for the steps of step 7.2 and for a step before a `WAIT_FOR` step.
+    2. Expected: the status of `wp13-check` is not `Error`. The `WAIT_FOR` step of step 9.7 passes (X-18). Write the status of each step. `No golden` is possible for the steps of step 7.2 and for a step before a `WAIT_FOR` step.
     3. When the status is `Error`, open the scenario of the run, write the error and the first lines of `app-output.log`, and keep `$Session\runs`.
     4. A second recording (X-20). Click `Scenarios`, then `wp13-check`, then `Record more steps`.
        Expected: the record page with the steps of the save and the bar with `Paused`. No error 500.

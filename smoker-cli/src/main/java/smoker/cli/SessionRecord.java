@@ -171,7 +171,7 @@ final class SessionRecord {
             JsonObject pk = topics.get("picked");
             if (pk != null && "waitForForm".equals(s.picking)) {
                 JsonObject p = new JsonObject();
-                for (String k : new String[] {"locator", "text", "values"}) {
+                for (String k : new String[] {"locator", "text", "values", "cut"}) {
                     if (pk.has(k)) p.add(k, pk.get(k));
                 }
                 s.picked = p;

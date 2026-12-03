@@ -242,13 +242,14 @@ public class SessionRecordTest {
     @Test
     public void pickedIsNullOutsideWaitForForm() throws Exception {
         recordJson();
-        events("{\"t\":\"picked\",\"locator\":{\"name\":\"x\"},\"text\":\"#x\",\"values\":{\"text\":\"a\"}}",
+        events("{\"t\":\"picked\",\"locator\":{\"name\":\"x\"},\"text\":\"#x\",\"values\":{\"text\":\"a\"},\"cut\":[\"text\"]}",
                 "{\"t\":\"mode\",\"recording\":true,\"picking\":\"pick\"}");
         assertNull(state("k1", true).picked);
         events("{\"t\":\"mode\",\"recording\":true,\"picking\":\"waitForForm\"}");
         SessionRecord.State s = state("k1", true);
         assertNotNull(s.picked);
         assertEquals("#x", s.picked.getAsJsonObject().get("text").getAsString());
+        assertEquals("[\"text\"]", s.picked.getAsJsonObject().get("cut").toString());
     }
 
     @Test

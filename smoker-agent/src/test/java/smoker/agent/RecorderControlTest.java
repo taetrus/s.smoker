@@ -534,6 +534,7 @@ public class RecorderControlTest {
         assertEquals("#t.status", picked.get("text").getAsString());
         assertEquals("idle", picked.getAsJsonObject("values").get("text").getAsString());
         assertEquals("true", picked.getAsJsonObject("values").get("visible").getAsString());
+        assertNull("no value was shortened", picked.get("cut"));
         JsonObject mode = awaitEvent("mode", new Predicate<JsonObject>() {
             public boolean test(JsonObject e) {
                 return "waitForForm".equals(e.get("picking").getAsString());
@@ -573,6 +574,7 @@ public class RecorderControlTest {
         String text = picked.getAsJsonObject("values").get("text").getAsString();
         assertEquals(RecorderControl.MAX_TEXT + 1, text.length());
         assertEquals(repeat('a', RecorderControl.MAX_TEXT) + "…", text);
+        assertEquals("[\"text\"]", picked.get("cut").toString());
     }
 
     /** I-1: the preview of a step that changed a long text arrives, each line shortened. */

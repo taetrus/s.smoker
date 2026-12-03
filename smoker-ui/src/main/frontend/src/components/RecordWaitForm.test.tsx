@@ -108,3 +108,22 @@ test('aSecondBadTimeLimitTakesTheFocusAgain', async () => {
   await user.click(screen.getByRole('button', { name: 'Add step' }))
   expect(limit).toHaveFocus()
 })
+
+// I-1 follow-up: a value that the agent shortened gives a default that matches the full value (prefix, then any text)
+test('aShortenedValueGivesThePrefixThenAnyText', async () => {
+  const user = userEvent.setup()
+  render(
+    <RecordWaitForm
+      picked={{ locator, text: '#log.area', values: { text: 'a.b (1)\u2026', enabled: 'true' }, cut: ['text'] }}
+      busy={false}
+      problem={null}
+      onAdd={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  )
+  const matches = screen.getByRole('textbox', { name: 'Matches' })
+  expect(matches).toHaveValue('a\\.b \\(1\\)[\\s\\S]*')
+  expect(new RegExp(`^(?:${(matches as HTMLInputElement).value})$`).test('a.b (1) and\nmore lines')).toBe(true)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Attribute' }), 'enabled')
+  expect(matches).toHaveValue('true')
+})

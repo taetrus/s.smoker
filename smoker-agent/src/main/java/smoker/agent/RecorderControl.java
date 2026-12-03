@@ -415,9 +415,14 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         return cut;
     }
 
-    /** {@code s} with at most {@link #MAX_TEXT} characters, then {@code …} when it was longer (I-1). */
+    /**
+     * {@code s} with at most {@link #MAX_TEXT} characters, then {@code …} when it was longer (I-1).
+     * The cut does not split a surrogate pair: it then keeps one character less.
+     */
     static String shorten(String s) {
-        return s == null || s.length() <= MAX_TEXT ? s : s.substring(0, MAX_TEXT) + "\u2026";
+        if (s == null || s.length() <= MAX_TEXT) return s;
+        int end = Character.isHighSurrogate(s.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT;
+        return s.substring(0, end) + "\u2026";
     }
 
     private Action waitForAction(JsonObject o) throws Refused {
@@ -629,15 +634,20 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
     public void selected(Locator l, Component c) {
         formOpen = true;
         JsonObject values = new JsonObject();
+        JsonArray cut = new JsonArray();
         for (String attribute : WaitCondition.ATTRIBUTES) {
             String v = WaitCondition.valueOf(c, attribute);   // the mask for a password field (F-19)
-            if (v != null) values.addProperty(attribute, shorten(v));
+            if (v == null) continue;
+            String sent = shorten(v);
+            values.addProperty(attribute, sent);
+            if (!sent.equals(v)) cut.add(attribute);   // the page then builds a default that matches the full value
         }
         JsonObject e = new JsonObject();
         e.addProperty("t", "picked");
         e.add("locator", Json.parse(Json.toString(l)));
         e.addProperty("text", l.toString());
         e.add("values", values);
+        if (cut.size() > 0) e.add("cut", cut);
         out.send(e);
         SmokerAgent.log(ascii("control: picked " + l));
         sendMode();
