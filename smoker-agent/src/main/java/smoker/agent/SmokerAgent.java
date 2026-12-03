@@ -92,7 +92,7 @@ public final class SmokerAgent {
         new Session(cfg, obs, watchdog, AppStopper.SYSTEM).run();
     }
 
-    static void record(final AgentConfig cfg) throws Exception {
+    static Closeable record(final AgentConfig cfg) throws Exception {
         final Scenario sc;
         Path file = cfg.scenarios.get(0);
         LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
@@ -106,8 +106,7 @@ public final class SmokerAgent {
         Locators.useWindowKeys(new WindowKeys(sc.windowKeys));
         AutoNames.enable(sc.autoNames);
         if (cfg.controlDir != null) {
-            recordWithControl(cfg, sc, golden, AppStopper.SYSTEM);
-            return;
+            return recordWithControl(cfg, sc, golden, AppStopper.SYSTEM);
         }
         // show the toolbar once the app's first frame is up, so it floats above it
         long deadline = System.currentTimeMillis() + sc.startupTimeoutMs;
@@ -120,6 +119,12 @@ public final class SmokerAgent {
                 new RecorderToolbar(rec).setVisible(true);
             }
         });
+        return new Closeable() {
+            @Override
+            public void close() {
+                rec.close();
+            }
+        };
     }
 
     /**
@@ -145,6 +150,14 @@ public final class SmokerAgent {
                 out.close();
             }
         };
+        JsonObject hello = new JsonObject();
+        hello.addProperty("t", "hello");
+        hello.addProperty("protocol", 1);
+        out.send(hello);
+        JsonObject starting = new JsonObject();
+        starting.addProperty("t", "phase");
+        starting.addProperty("phase", "starting");
+        out.send(starting);
         control.startReader(cfg.stopFile, new Runnable() {
             @Override
             public void run() {
@@ -159,14 +172,6 @@ public final class SmokerAgent {
                 }
             }
         });
-        JsonObject hello = new JsonObject();
-        hello.addProperty("t", "hello");
-        hello.addProperty("protocol", 1);
-        out.send(hello);
-        JsonObject starting = new JsonObject();
-        starting.addProperty("t", "phase");
-        starting.addProperty("phase", "starting");
-        out.send(starting);
         long deadline = System.currentTimeMillis() + sc.startupTimeoutMs;
         while (!stopped.get() && System.currentTimeMillis() < deadline && !Player.mainWindowShown(1000)) Thread.sleep(200);
         if (stopped.get()) return handle;

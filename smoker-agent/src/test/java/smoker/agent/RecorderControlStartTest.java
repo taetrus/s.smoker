@@ -76,6 +76,8 @@ public class RecorderControlStartTest {
     @After
     public void tearDown() throws Exception {
         if (handle != null) handle.close();
+        Locators.useWindowKeys(new WindowKeys(null));
+        AutoNames.enable(true);
         if (frame != null) {
             SwingUtilities.invokeAndWait(new Runnable() {
                 public void run() {
@@ -164,6 +166,49 @@ public class RecorderControlStartTest {
         assertTrue(t.isAlive());
         Files.write(stopFile, new byte[0]);   // ends the wait
         t.join(5000);
+    }
+
+    @Test
+    public void helloIsTheFirstLineOfTheFile() throws Exception {
+        showFrame();
+        start(5000);
+        await("ready", 10_000, new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() throws Exception {
+                return hasPhase("ready");
+            }
+        });
+        List<JsonObject> all = events();
+        assertEquals("hello", all.get(0).get("t").getAsString());
+        assertEquals("starting", all.get(1).get("phase").getAsString());
+    }
+
+    @Test
+    public void aStopBeforeReadySendsNoReady() throws Exception {
+        showFrame();
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("mode", "record");
+        m.put("scenario.1", dir.resolve("draft").resolve("x.json").toString());
+        m.put("screenshots", "off");
+        m.put("controlDir", dir.toString());
+        ControlEvents out = new ControlEvents(events);
+        RecorderControl control = new RecorderControl(dir, out);
+        try {
+            control.stopping();
+            Recorder r = new Recorder(AgentConfig.fromMap(m, "test"), new Scenario(), new HashMap<String, Snapshot>());
+            try {
+                control.ready(r);
+                SwingUtilities.invokeAndWait(new Runnable() {
+                    public void run() {
+                    }
+                });
+            } finally {
+                r.close();
+            }
+        } finally {
+            control.close();
+            out.close();
+        }
+        assertFalse(hasPhase("ready"));
     }
 
     @Test
@@ -279,7 +324,7 @@ public class RecorderControlStartTest {
         m.put("scenario.1", dir.resolve("draft").resolve("plain.json").toString());
         m.put("screenshots", "off");
         AgentConfig plain = AgentConfig.fromMap(m, "test");
-        SmokerAgent.record(plain);
+        handle = SmokerAgent.record(plain);
         await("toolbar", 5000, new java.util.concurrent.Callable<Boolean>() {
             public Boolean call() {
                 return toolbarShows();

@@ -48,6 +48,8 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
     private final AtomicBoolean stepsPosted = new AtomicBoolean();
     private final PickHighlight highlight = new PickHighlight();
     private volatile boolean running;
+    /** Set by {@link #stopping()}: {@link #ready} then sends nothing. */
+    private volatile boolean stopped;
     private Thread reader;
     private volatile Path stopFile;
     private volatile Runnable onStop;
@@ -116,6 +118,7 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         SwingUtilities.invokeLater(new Runnable() {
             @Override
             public void run() {
+                if (stopped) return;   // 'ready' after 'stopping' would show a stopped recording as ready
                 recorder = r;
                 picker = new WaitForPicker(RecorderControl.this, r);
                 picker.restartOnSelect = false;
@@ -129,6 +132,7 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
 
     /** Sends {@code phase} {@code stopping}. Any thread. */
     void stopping() {
+        stopped = true;
         sendPhase("stopping");
     }
 
@@ -166,24 +170,32 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         String lastError = null;
         long nextAlive = 0;
         boolean stopSent = false;
+        String lastFault = null;
         while (running) {
-            if (!stopSent && stopRequested()) {
-                stopSent = true;
-                Runnable r = onStop;
-                if (r != null) r.run();   // ends the application; may take a while
-                continue;
-            }
-            if (System.currentTimeMillis() >= nextAlive) {
-                sendAlive();
-                nextAlive = System.currentTimeMillis() + ALIVE_MS;
-            }
             try {
-                for (String line : lines.readNew()) handleLine(line);
-                lastError = null;
-            } catch (IOException e) {
+                if (!stopSent && stopRequested()) {
+                    stopSent = true;
+                    Runnable r = onStop;
+                    if (r != null) r.run();   // ends the application; may take a while
+                    continue;
+                }
+                if (System.currentTimeMillis() >= nextAlive) {
+                    sendAlive();
+                    nextAlive = System.currentTimeMillis() + ALIVE_MS;
+                }
+                try {
+                    for (String line : lines.readNew()) handleLine(line);
+                    lastError = null;
+                } catch (IOException e) {
+                    String text = String.valueOf(e);
+                    if (!text.equals(lastError)) SmokerAgent.log("control: cannot read " + COMMANDS + ": " + ascii(text));
+                    lastError = text;
+                }
+                lastFault = null;
+            } catch (RuntimeException e) {   // the reader goes on: a lost thread would leave the page without answers
                 String text = String.valueOf(e);
-                if (!text.equals(lastError)) SmokerAgent.log("control: cannot read " + COMMANDS + ": " + ascii(text));
-                lastError = text;
+                if (!text.equals(lastFault)) SmokerAgent.log("control: the reader thread failed: " + ascii(text));
+                lastFault = text;
             }
             if (lines.skipped() > skipped) {
                 SmokerAgent.log("control: dropped " + (lines.skipped() - skipped) + " line(s) over 64 KB");

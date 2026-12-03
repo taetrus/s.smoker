@@ -474,7 +474,7 @@ public class RecorderControlTest {
     public void waitForSelectSendsPickedAndModeWaitForForm() throws Exception {
         ready();
         assertOk(answer(send(cmd("waitFor", "on", true))));
-        assertEquals("waitFor", last("mode").get("picking").getAsString());
+        assertMode(false, "waitFor");   // awaited: the mode of a batch can follow the answer
         clickOnGlassPane(status);
         JsonObject picked = awaitEvent("picked", null);
         assertEquals("t.status", picked.getAsJsonObject("locator").get("name").getAsString());
@@ -538,7 +538,9 @@ public class RecorderControlTest {
         // cancel in the select mode
         assertOk(answer(send(cmd("waitFor", "on", true))));
         assertFalse(recorder.isRecording());
-        assertFalse(last("mode").get("recording").getAsBoolean());
+        // The picker posts a second mode task. ControlEvents keeps only the last mode of a batch, and it can write it after
+        // the answer. The mode is thus awaited, not read at once.
+        assertMode(false, "waitFor");
         assertOk(answer(send(cmd("waitFor", "on", false))));
         assertTrue(recorder.isRecording());
         assertMode(true, "off");
