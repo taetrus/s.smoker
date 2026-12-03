@@ -193,6 +193,11 @@ final class SessionRuns {
             }
             return false;
         }
+
+        /** True when a recording of the session holds its lock (WP-13). {@link UiRuns} adds its record child. */
+        default boolean sessionRecording(Path sessionFolder) {
+            return RecordSession.inProgress(sessionFolder.resolve(RecordSession.FOLDER));
+        }
     }
 
     /** The test of the lock: {@link #isRunning}. */

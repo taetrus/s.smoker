@@ -911,4 +911,26 @@ public class SessionScenarioEditTest {
             assertEquals("scenario: no step s999", e.getMessage());
         }
     }
+
+    @Test
+    public void aSaveOfTheEditorDuringARecordingGives409() throws Exception {
+        write("a", tree(clicks("s001")));
+        byte[] before = read(file("a"));
+        JsonObject b = body(load("a"), false);
+        stepsOf(b).get(0).getAsJsonObject().addProperty("name", "x");
+        Path record = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
+        Closeable lock = SessionRuns.lock(record, RecordSession.LOCK, 0);
+        try {
+            SessionScenarioEdit.EditData e = load("a");
+            assertFalse(e.canSave);
+            assertEquals("scenario: a recording of this session is in progress", e.reason);
+            save("a", b);
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("scenario: a recording of this session is in progress", e.getMessage());
+        } finally {
+            lock.close();
+        }
+        assertArrayEquals(before, read(file("a")));
+    }
 }

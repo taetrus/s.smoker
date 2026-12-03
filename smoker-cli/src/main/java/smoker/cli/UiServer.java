@@ -55,7 +55,8 @@ final class UiServer {
     private static final String INDEX = "index.html";
     private static final String CSP = "default-src 'self'; frame-ancestors 'none'";
 
-    private static final long STREAM_TICK_MS = 500;
+    /** The round of the streams: a recording is read each 100 ms, a run each 500 ms ({@link UiStreams.Source#periodMs}). */
+    private static final long STREAM_TICK_MS = 100;
     private static final long STREAM_KEEP_MS = 15000;
 
     private final UiStreams streams;

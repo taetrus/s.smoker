@@ -21,9 +21,9 @@ import java.util.Map;
 
 /**
  * The API of the web UI (WP-10, R-52, R-53): a method, the raw path and a body give a response. This class has no
- * HTTP code. The only process that it starts is the child of {@link UiRuns} (WP-11). It has no state of its own,
- * and {@link SessionList} and {@link UiRuns} are synchronized, so the HTTP server can call {@link #handle} from more
- * than one thread.
+ * HTTP code. The only processes that it starts are the children of {@link UiRuns} (WP-11) and {@link UiRecord}
+ * (WP-13). It has no state of its own, and {@link SessionList}, {@link UiRuns} and {@link UiRecord} are synchronized,
+ * so the HTTP server can call {@link #handle} from more than one thread.
  *
  * <p>A decoded part of the path is only data. It is never resolved as a path here. The screenshot check is in
  * {@link SessionData#screenshot}.
@@ -32,6 +32,9 @@ final class UiApi {
 
     private static final String JSON = "application/json; charset=utf-8";
     private static final String PREFIX = "/api/v1";
+    /** The stream of a run reads the files each 500 ms, the stream of a recording each 100 ms (spec section 8.3). */
+    static final long RUN_PERIOD_MS = 500;
+    static final long RECORD_PERIOD_MS = 100;
 
     /** One response. A {@code fileName} that is not null makes the browser download the body. */
     static final class Response {
@@ -71,15 +74,27 @@ final class UiApi {
     private final Path cliJar;
     private final Path agentJar;
     private final UiRuns runs;
+    private final UiRecord record;
     private final SessionUndo undo;
 
+    /** The recordings are those of {@code runs} ({@link UiRuns#recordCheck}); without them, a server that starts no recording. */
     UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo) {
         this.list = list;
         this.cliJar = cliJar;
         this.agentJar = agentJar;
         this.runs = runs;
         this.undo = undo;
+        if (runs.record() == null) runs.recordCheck(new UiRecord(list, agentJar, NO_RECORDING, runs));
+        this.record = runs.record();
     }
+
+    /** The starter of a server that was made without recordings: a start fails (status 500). */
+    private static final UiRuns.Starter NO_RECORDING = new UiRuns.Starter() {
+        @Override
+        public Process start(List<String> command, Path output) throws IOException {
+            throw new IOException("this server starts no recording");
+        }
+    };
 
     /** As {@link #handle(String, String, String, byte[])} without a query. */
     Response handle(String method, String rawPath, byte[] body) {
@@ -100,6 +115,11 @@ final class UiApi {
             return error(409, e.getMessage(), "run: refused");
         } catch (SessionWrite.Refused e) {
             return error(409, e.getMessage(), "write: refused");
+        } catch (UiRecord.Invalid e) {
+            JsonObject o = new JsonObject();
+            o.addProperty("error", e.getMessage());
+            o.addProperty("field", e.field);
+            return json(400, o);
         } catch (UiRuns.StartFailed e) {
             System.err.println(e.getMessage());
             return error(500, e.getMessage(), "run: the child process did not start");
@@ -178,6 +198,7 @@ final class UiApi {
             object(body);
             SessionList.Entry e = entry(r.get(1));
             // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
+            // It waits for the start of a recording too: both check "one application at a time" (WP-13).
             synchronized (changes) {
                 return json(201, idOf(runs.start(e)));
             }
@@ -199,13 +220,19 @@ final class UiApi {
             runs.stop(runsFolder, runId);
             return json(202, new JsonObject());
         }
+        if (route.equals("record") && "POST".equals(method)) return startRecord(r, body);
+        if (route.equals("recordStop") && "POST".equals(method)) {
+            object(body);
+            record.stop(session(r.get(1)));
+            return json(202, new JsonObject());
+        }
         if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
         if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo")) {
+                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop")) {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
@@ -220,6 +247,11 @@ final class UiApi {
         if (route.equals("patch")) {
             return new Response(200, "text/plain; charset=utf-8",
                     SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
+        }
+        if (route.equals("record")) return json(200, recordState(s));
+        if (route.equals("recordEvents")) {
+            recordState(s);
+            return new Response(recordEvents(s));
         }
         if (route.equals("runs")) return json(200, SessionData.runs(s, runs));
         if (route.equals("run")) return json(200, SessionData.run(s, r.get(3), runs));
@@ -252,6 +284,10 @@ final class UiApi {
             if (n == 4 && r.get(3).equals("patch")) return "patch";
             if (n == 4 && r.get(3).equals("baseline")) return "baseline";
             if (n == 5 && r.get(3).equals("baseline") && r.get(4).equals("undo")) return "baselineUndo";
+        } else if (sub.equals("record")) {
+            if (n == 3) return "record";
+            if (n == 4 && r.get(3).equals("events")) return "recordEvents";
+            if (n == 4 && r.get(3).equals("stop")) return "recordStop";
         } else if (sub.equals("runs")) {
             if (n == 3) return "runs";
             if (n == 4) return "run";
@@ -299,11 +335,98 @@ final class UiApi {
     }
 
     private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
-        return SessionData.scenario(s, key, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key)));
+        return SessionData.scenario(s, key, undoInfo(s, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key))));
     }
 
     private SessionData.Names namesData(SessionFile s, String id) {
-        return SessionData.names(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s)));
+        SessionData.Names n = SessionData.names(s, undoInfo(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s))));
+        if (runs.sessionRecording(s.folder)) {
+            n.canWrite = false;
+            n.reason = SessionWrite.recordingText("names");
+        }
+        return n;
+    }
+
+    /** The undo line says that a recording of the session is in progress (WP-13, spec section 8.7). */
+    private SessionUndo.Info undoInfo(SessionFile s, SessionUndo.Info info) {
+        if (info != null && runs.sessionRecording(s.folder)) {
+            info.can = false;
+            info.reason = SessionWrite.recordingText("undo");
+        }
+        return info;
+    }
+
+    // ---- recording (WP-13, R-63, R-66) ----
+
+    /** {@code POST .../record}, body {@code {"scenario":"<key>"}} or {@code {"newScenario":"<name>"}} (spec section 8.1). */
+    private Response startRecord(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        String scenario = text(o, "scenario");
+        String newName = text(o, "newScenario");
+        if ((scenario == null) == (newName == null)) {
+            throw new IllegalArgumentException("record: give scenario or newScenario as a text");
+        }
+        SessionList.Entry e = entry(r.get(1));
+        // A start waits for a write request and for the start of a run: both check under this lock (spec section 8.6).
+        synchronized (changes) {
+            JsonObject out = new JsonObject();
+            out.addProperty("key", record.start(e, scenario, newName));
+            return json(201, out);
+        }
+    }
+
+    /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */
+    private static String text(JsonObject o, String name) {
+        JsonElement v = o.get(name);
+        if (v == null || v.isJsonNull()) return null;
+        if (!v.isJsonPrimitive() || !v.getAsJsonPrimitive().isString()) {
+            throw new IllegalArgumentException("record: " + name + " must be a text");
+        }
+        return v.getAsString();
+    }
+
+    /** The state of the recording of a session (spec section 8.2). @throws SessionData.NotFound without a recording */
+    private SessionRecord.State recordState(SessionFile s) throws IOException {
+        SessionRecord.State st = SessionRecord.read(s, record.childKey(s.folder), record.childAlive(s.folder), System.currentTimeMillis());
+        if (st == null) throw new SessionData.NotFound("record: the session has no recording");
+        return st;
+    }
+
+    /**
+     * The live state of a recording for an event stream: read each 100 ms, only the new bytes of {@code events.jsonl}.
+     * A read error (a file that Windows locks for one moment) keeps the last state. A child that ends before it wrote
+     * {@code record.json} keeps its key, so the last state is {@code ended} with the log.
+     */
+    private UiStreams.Source recordEvents(final SessionFile s) {
+        final SessionRecord.Tail tail = new SessionRecord.Tail(RecordSession.folder(s));
+        return new UiStreams.Source() {
+            private String last;
+            private String key;
+
+            @Override
+            public String state() throws IOException {
+                try {
+                    String childKey = record.childKey(s.folder);
+                    if (childKey != null) key = childKey;
+                    SessionRecord.State st = tail.state(key, childKey != null, System.currentTimeMillis());
+                    if (st != null) last = Json.toString(st);
+                } catch (IOException e) {
+                    if (last == null) throw e;
+                }
+                if (last == null) throw new SessionData.NotFound("record: the session has no recording");
+                return last;
+            }
+
+            @Override
+            public boolean running() {
+                return record.inProgress(s.folder);
+            }
+
+            @Override
+            public long periodMs() {
+                return RECORD_PERIOD_MS;
+            }
+        };
     }
 
     /** {@code POST .../names/baseline}: writes the lint baseline of the session (WP-12, R-61). */
@@ -322,6 +445,7 @@ final class UiApi {
         synchronized (changes) {
             SessionFile s = session(r.get(1));
             SessionWrite.noRun(s, runs, "undo");
+            SessionWrite.noRecording(s, runs, "undo");
             undo.undo(r.get(1), SessionUndo.BASELINE, SessionUndo.baselineFiles(s));
             return json(200, namesData(s, r.get(1)));
         }
@@ -335,6 +459,7 @@ final class UiApi {
             String key = r.get(3);
             if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
             SessionWrite.noRun(s, runs, "undo");
+            SessionWrite.noRecording(s, runs, "undo");
             undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
             return json(200, scenarioData(s, r.get(1), key));
         }
@@ -378,6 +503,11 @@ final class UiApi {
             @Override
             public boolean running() {
                 return runs.is(folder);
+            }
+
+            @Override
+            public long periodMs() {
+                return RUN_PERIOD_MS;
             }
         };
     }

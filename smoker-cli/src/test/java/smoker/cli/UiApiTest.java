@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -1190,5 +1191,339 @@ public class UiApiTest {
         UiApi.Response r = get("/sessions/s1/scenarios/a/edit");
         assertEquals(409, r.status);
         assertTrue(errorOf(r), errorOf(r).contains("old scenario format"));
+    }
+
+    // ---- recording (WP-13, R-63, R-66) ----
+
+    private UiRunsTest.FakeStarter recStarter;
+    private UiRuns recRuns;
+    private UiRecord rec;
+    private final List<java.io.Closeable> recLocks = new ArrayList<java.io.Closeable>();
+
+    @After
+    public void endRecordProcesses() throws Exception {
+        if (recStarter != null) {
+            for (UiRunsTest.FakeProcess p : recStarter.processes) p.end();
+        }
+        for (java.io.Closeable c : recLocks) c.close();
+    }
+
+    /** The API with an agent jar, a fake starter for runs and recordings, and a UiRecord. */
+    private void recordApi() throws Exception {
+        Path agent = root.resolve("agent.jar");
+        Files.write(agent, new byte[0]);
+        recStarter = new UiRunsTest.FakeStarter();
+        recRuns = new UiRuns(list, agent, recStarter);
+        rec = new UiRecord(list, agent, recStarter, recRuns);
+        recRuns.recordCheck(rec);
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, recRuns, new SessionUndo(home));
+    }
+
+    private UiApi.Response post(String path, String body) {
+        return api.handle("POST", BASE + path, bytes(body));
+    }
+
+    /** Holds the lock of record.lock as the CLI of another process does, with record.json and the event lines. */
+    private void otherRecording(String key, String... events) throws Exception {
+        Path r = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
+        text(r.resolve(RecordSession.RECORD), "{\"schemaVersion\":1,\"id\":\"20261203-081500\",\"key\":\"" + key
+                + "\",\"newScenario\":false,\"startedAt\":1796285700000}");
+        StringBuilder sb = new StringBuilder();
+        for (String e : events) sb.append(e).append('\n');
+        text(r.resolve(RecordSession.EVENTS), sb.toString());
+        recLocks.add(SessionRuns.lock(r, RecordSession.LOCK, 0));
+    }
+
+    private void awaitNoChild() throws Exception {
+        long end = System.currentTimeMillis() + 5000;
+        while (rec.childAlive(folder) && System.currentTimeMillis() < end) Thread.sleep(5);
+    }
+
+    @Test
+    public void postRecordGives201WithTheKey() throws Exception {
+        recordApi();
+        UiApi.Response r = post("/sessions/s1/record", "{\"scenario\":\"a b#c%\"}");
+        assertEquals(new String(r.body, StandardCharsets.UTF_8), 201, r.status);
+        assertEquals("a b#c%", tree(r).getAsJsonObject().get("key").getAsString());
+        assertEquals(1, recStarter.count());
+        assertEquals(folder.resolve(RecordSession.FOLDER).resolve(RecordSession.CLI_OUTPUT), recStarter.outputs.get(0));
+        recStarter.last().end();
+        awaitNoChild();
+
+        UiApi.Response bad = post("/sessions/s1/record", "{\"newScenario\":\"a b\"}");
+        assertEquals(400, bad.status);
+        assertEquals("record: the name \"a b\" is not valid: use 1 to 64 letters, digits, - and _", errorOf(bad));
+        assertEquals("newScenario", tree(bad).getAsJsonObject().get("field").getAsString());
+        UiApi.Response exists = post("/sessions/s1/record", "{\"newScenario\":\"A\"}");
+        assertEquals(400, exists.status);
+        assertEquals("record: the scenario A exists", errorOf(exists));
+        assertEquals("newScenario", tree(exists).getAsJsonObject().get("field").getAsString());
+        UiApi.Response unknown = post("/sessions/s1/record", "{\"scenario\":\"zz\"}");
+        assertEquals(404, unknown.status);
+        assertEquals("record: no scenario zz", errorOf(unknown));
+        for (String body : new String[] {"{}", "{\"scenario\":1}", "{\"scenario\":\"a\",\"newScenario\":\"b\"}", "[]"}) {
+            assertEquals(body, 400, post("/sessions/s1/record", body).status);
+        }
+        assertEquals(404, post("/sessions/nope/record", "{\"scenario\":\"a\"}").status);
+        assertEquals(1, recStarter.count());
+
+        UiApi.Response created = post("/sessions/s1/record", "{\"newScenario\":\"new_1\"}");
+        assertEquals(201, created.status);
+        assertEquals("new_1", tree(created).getAsJsonObject().get("key").getAsString());
+        UiApi.Response second = post("/sessions/s1/record", "{\"scenario\":\"a\"}");
+        assertEquals(409, second.status);
+        assertEquals("record: a recording is in progress", errorOf(second));
+    }
+
+    @Test
+    public void postRecordWithoutAnAgentGives409() throws Exception {
+        UiApi.Response r = post("/sessions/s1/record", "{\"scenario\":\"a\"}");
+        assertEquals(409, r.status);
+        assertEquals("record: the server knows no agent jar; start ui with --agent", errorOf(r));
+    }
+
+    @Test
+    public void getRecordGivesTheState() throws Exception {
+        recordApi();
+        assertEquals(201, post("/sessions/s1/record", "{\"scenario\":\"a\"}").status);
+        JsonObject o = tree(ok(get("/sessions/s1/record"))).getAsJsonObject();
+        assertEquals("a", o.get("key").getAsString());
+        assertFalse(o.has("id"));
+        assertTrue(o.get("inProgress").getAsBoolean());
+        assertEquals("starting", o.get("phase").getAsString());
+        assertEquals(0, o.getAsJsonArray("steps").size());
+        recStarter.last().end();
+        awaitNoChild();
+        // No record.json and no child: no recording.
+        assertEquals(404, get("/sessions/s1/record").status);
+    }
+
+    @Test
+    public void getRecordWithoutARecordingGives404() throws Exception {
+        recordApi();
+        UiApi.Response r = get("/sessions/s1/record");
+        assertEquals(404, r.status);
+        assertFalse(errorOf(r).isEmpty());
+        assertEquals(404, get("/sessions/s1/record/events").status);
+        assertEquals(404, get("/sessions/nope/record").status);
+        assertEquals(405, api.handle("DELETE", BASE + "/sessions/s1/record", null).status);
+        assertEquals(405, api.handle("GET", BASE + "/sessions/s1/record/stop", null).status);
+        assertEquals(405, api.handle("POST", BASE + "/sessions/s1/record/events", bytes("{}")).status);
+    }
+
+    @Test
+    public void theRecordStreamGivesStateAndEnd() throws Exception {
+        recordApi();
+        assertEquals(201, post("/sessions/s1/record", "{\"scenario\":\"a\"}").status);
+        UiApi.Response r = get("/sessions/s1/record/events");
+        assertEquals(200, r.status);
+        assertEquals("text/event-stream", r.contentType);
+        UiStreams.Source src = r.stream;
+        assertNotNull(src);
+        assertEquals(100, src.periodMs());
+        assertTrue(src.running());
+        JsonObject first = Json.parse(src.state()).getAsJsonObject();
+        assertEquals("starting", first.get("phase").getAsString());
+        assertTrue(first.get("inProgress").getAsBoolean());
+        Path events = folder.resolve(RecordSession.FOLDER).resolve(RecordSession.EVENTS);
+        text(events, "{\"t\":\"phase\",\"phase\":\"ready\"}\n");
+        assertEquals("ready", Json.parse(src.state()).getAsJsonObject().get("phase").getAsString());
+        recStarter.last().end();
+        awaitNoChild();
+        assertFalse(src.running());
+        JsonObject last = Json.parse(src.state()).getAsJsonObject();
+        assertEquals("ended", last.get("phase").getAsString());
+        assertFalse(last.get("inProgress").getAsBoolean());
+    }
+
+    @Test
+    public void aReadErrorKeepsTheLastStateOfTheRecordStream() throws Exception {
+        recordApi();
+        otherRecording("a", "{\"t\":\"phase\",\"phase\":\"ready\"}");
+        UiStreams.Source src = get("/sessions/s1/record/events").stream;
+        String first = src.state();
+        assertEquals("ready", Json.parse(first).getAsJsonObject().get("phase").getAsString());
+        // A file that cannot be read for one moment (a lock on Windows): here a folder in place of events.jsonl.
+        Path events = folder.resolve(RecordSession.FOLDER).resolve(RecordSession.EVENTS);
+        Files.delete(events);
+        Files.createDirectory(events);
+        try {
+            new SessionRecord.Tail(folder.resolve(RecordSession.FOLDER)).state(null, false, System.currentTimeMillis());
+            org.junit.Assume.assumeTrue("this file system reads a folder as a file", false);
+        } catch (IOException expected) {
+            // The read fails, as on Windows for a locked file.
+        }
+        assertEquals(first, src.state());
+        assertTrue(src.running());
+    }
+
+    @Test
+    public void postRecordStopGives202AndWithoutARecording409() throws Exception {
+        recordApi();
+        UiApi.Response none = post("/sessions/s1/record/stop", "{}");
+        assertEquals(409, none.status);
+        assertEquals("record: no recording is in progress", errorOf(none));
+        assertEquals(201, post("/sessions/s1/record", "{\"scenario\":\"a\"}").status);
+        assertEquals(202, post("/sessions/s1/record/stop", "{}").status);
+        assertTrue(Files.exists(folder.resolve(RecordSession.FOLDER).resolve(RecordSession.STOP)));
+        assertTrue(tree(ok(get("/sessions/s1/record"))).getAsJsonObject().get("stopRequested").getAsBoolean());
+        assertEquals(404, post("/sessions/nope/record/stop", "{}").status);
+    }
+
+    @Test
+    public void theSessionDetailHasTheRecordPart() throws Exception {
+        // noAgent: the API of setUp has no agent jar
+        JsonObject p = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("record");
+        assertFalse(p.get("canRecord").getAsBoolean());
+        assertEquals("noAgent", p.get("reason").getAsString());
+
+        recordApi();
+        p = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("record");
+        assertTrue(p.get("canRecord").getAsBoolean());
+        assertFalse(p.has("reason"));
+
+        assertEquals(201, post("/sessions/s1/runs", "{}").status);
+        p = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("record");
+        assertFalse(p.get("canRecord").getAsBoolean());
+        assertEquals("activeRun", p.get("reason").getAsString());
+        UiApi.Response refused = post("/sessions/s1/record", "{\"scenario\":\"a\"}");
+        assertEquals(409, refused.status);
+        assertEquals("record: a run is in progress", errorOf(refused));
+        recStarter.last().end();
+        long end = System.currentTimeMillis() + 5000;
+        while (recRuns.active() != null && System.currentTimeMillis() < end) Thread.sleep(5);
+
+        assertEquals(201, post("/sessions/s1/record", "{\"scenario\":\"a\"}").status);
+        p = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("record");
+        assertFalse(p.get("canRecord").getAsBoolean());
+        assertEquals("active", p.get("reason").getAsString());
+        assertEquals("s1", p.getAsJsonObject("activeRecord").get("sessionId").getAsString());
+        assertEquals("S1", p.getAsJsonObject("activeRecord").get("sessionName").getAsString());
+        assertEquals("a", p.getAsJsonObject("activeRecord").get("key").getAsString());
+        recStarter.last().end();
+        awaitNoChild();
+
+        text(folder.resolve("suite.json"), "not json");
+        p = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("record");
+        assertFalse(p.get("canRecord").getAsBoolean());
+        assertEquals("invalid", p.get("reason").getAsString());
+    }
+
+    @Test
+    public void aRecordingSetsCanRunFalseWithActiveRecord() throws Exception {
+        recordApi();
+        assertEquals(201, post("/sessions/s1/record", "{\"scenario\":\"a\"}").status);
+        JsonObject run = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("run");
+        assertFalse(run.get("canRun").getAsBoolean());
+        assertEquals("activeRecord", run.get("reason").getAsString());
+        assertEquals("a", run.getAsJsonObject("activeRecord").get("key").getAsString());
+        UiApi.Response r = post("/sessions/s1/runs", "{}");
+        assertEquals(409, r.status);
+        assertEquals("run: a recording is in progress", errorOf(r));
+        assertEquals(1, recStarter.count());
+    }
+
+    @Test
+    public void aNewUiShowsARecordingOfAnotherProcess() throws Exception {
+        recordApi();
+        otherRecording("a", "{\"t\":\"hello\",\"protocol\":1}", "{\"t\":\"phase\",\"phase\":\"ready\"}",
+                "{\"t\":\"steps\",\"steps\":[{\"id\":\"s001\",\"name\":\"go\",\"type\":\"CLICK\",\"action\":\"CLICK #demo.go\",\"golden\":\"ok\"}],\"unsaved\":true}");
+        JsonObject o = tree(ok(get("/sessions/s1/record"))).getAsJsonObject();
+        assertTrue(o.get("inProgress").getAsBoolean());
+        assertEquals("20261203-081500", o.get("id").getAsString());
+        assertEquals("ready", o.get("phase").getAsString());
+        assertEquals(1, o.getAsJsonArray("steps").size());
+        assertEquals("s001", o.getAsJsonArray("steps").get(0).getAsJsonObject().get("id").getAsString());
+        JsonObject d = tree(ok(get("/sessions/s1"))).getAsJsonObject();
+        assertEquals("active", d.getAsJsonObject("record").get("reason").getAsString());
+        assertEquals("a", d.getAsJsonObject("record").getAsJsonObject("activeRecord").get("key").getAsString());
+        assertEquals("activeRecord", d.getAsJsonObject("run").get("reason").getAsString());
+        assertEquals(202, post("/sessions/s1/record/stop", "{}").status);
+        assertEquals(0, recStarter.count());
+    }
+
+    @Test
+    public void anApproveDuringARecordingGives409() throws Exception {
+        withSnapshot();
+        otherRecording("a");
+        UiApi.Response r = api.handle("POST", BASE + APPROVE, bytes("{}"));
+        assertEquals(409, r.status);
+        assertEquals("approve: a recording of this session is in progress", errorOf(r));
+        assertFalse(Files.exists(folder.resolve("scenarios").resolve("a.golden.json")));
+    }
+
+    @Test
+    public void aSaveOfTheEditorDuringARecordingGives409() throws Exception {
+        JsonObject edit = tree(ok(get("/sessions/s1/scenarios/a/edit"))).getAsJsonObject();
+        otherRecording("a");
+        JsonObject body = new JsonObject();
+        body.addProperty("version", edit.get("version").getAsString());
+        JsonObject sc = new JsonObject();
+        sc.add("steps", edit.getAsJsonObject("scenario").getAsJsonArray("steps").deepCopy());
+        body.add("scenario", sc);
+        byte[] before = Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"));
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1/scenarios/a", bytes(body.toString()));
+        assertEquals(409, r.status);
+        assertEquals("scenario: a recording of this session is in progress", errorOf(r));
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("scenarios").resolve("a.json"))));
+    }
+
+    @Test
+    public void theRunStreamIsReadEach500MsAndTheRecordStreamEach100Ms() throws Exception {
+        UiApi.Response r = get("/sessions/s1/runs/r%201/events");
+        assertEquals(200, r.status);
+        assertEquals(500, r.stream.periodMs());
+        otherRecording("a");
+        assertEquals(100, get("/sessions/s1/record/events").stream.periodMs());
+    }
+
+    @Test
+    public void aBaselineDuringARecordingGives409() throws Exception {
+        lintData();
+        otherRecording("a");
+        UiApi.Response r = postBody("/sessions/s1/names/baseline");
+        assertEquals(409, r.status);
+        assertEquals("names: a recording of this session is in progress", errorOf(r));
+        assertFalse(Files.exists(folder.resolve("lint-baseline.json")));
+    }
+
+    @Test
+    public void anUndoDuringARecordingGives409() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        lintData();
+        ok(postBody("/sessions/s1/names/baseline"));
+        otherRecording("a");
+        for (String path : new String[] {"/sessions/s1/scenarios/a/undo", "/sessions/s1/names/baseline/undo"}) {
+            UiApi.Response r = postBody(path);
+            assertEquals(path, 409, r.status);
+            assertEquals("undo: a recording of this session is in progress", errorOf(r));
+        }
+        assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
+        assertTrue(Files.isRegularFile(folder.resolve("lint-baseline.json")));
+    }
+
+    @Test
+    public void theStatesSayARecordingIsInProgress() throws Exception {
+        withSnapshot();
+        ok(api.handle("POST", BASE + APPROVE, bytes("{}")));
+        lintData();
+        ok(postBody("/sessions/s1/names/baseline"));
+        otherRecording("a");
+        String text = ": a recording of this session is in progress";
+        JsonObject edit = tree(ok(get("/sessions/s1/scenarios/a/edit"))).getAsJsonObject();
+        assertFalse(edit.get("canSave").getAsBoolean());
+        assertEquals("scenario" + text, edit.get("reason").getAsString());
+        JsonObject approve = tree(ok(get("/sessions/s1/runs/r%201/scenarios/a"))).getAsJsonObject().getAsJsonObject("approve");
+        assertEquals("refused", approve.get("state").getAsString());
+        assertEquals("approve" + text, approve.get("reason").getAsString());
+        JsonObject names = tree(ok(get("/sessions/s1/names"))).getAsJsonObject();
+        assertFalse(names.get("canWrite").getAsBoolean());
+        assertEquals("names" + text, names.get("reason").getAsString());
+        assertFalse(names.getAsJsonObject("undo").get("can").getAsBoolean());
+        assertEquals("undo" + text, names.getAsJsonObject("undo").get("reason").getAsString());
+        JsonObject sc = tree(ok(get("/sessions/s1/scenarios/a"))).getAsJsonObject();
+        assertFalse(sc.getAsJsonObject("undo").get("can").getAsBoolean());
+        assertEquals("undo" + text, sc.getAsJsonObject("undo").get("reason").getAsString());
     }
 }

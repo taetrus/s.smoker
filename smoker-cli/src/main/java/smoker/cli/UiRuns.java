@@ -59,9 +59,11 @@ final class UiRuns implements SessionRuns.Running {
     /** The {@code run} part of a session detail. A null field is not in the JSON. */
     static final class RunPart {
         boolean canRun;
-        /** {@code noAgent}, {@code active} or {@code invalid}. */
+        /** {@code noAgent}, {@code active}, {@code activeRecord} (WP-13) or {@code invalid}. */
         String reason;
         Active activeRun;
+        /** The recording in progress for the reason {@code activeRecord} (WP-13). */
+        UiRecord.Active activeRecord;
     }
 
     /** The starter of the server: {@link ProcessBuilder}, no shell. The input of the child is closed at once. */
@@ -103,6 +105,8 @@ final class UiRuns implements SessionRuns.Running {
     private final Path agentJar;
     private final Starter starter;
     private final AtomicReference<Child> child = new AtomicReference<Child>();
+    /** The recordings of the server: no run starts while one is in progress (WP-13, spec section 8.6). */
+    private volatile UiRecord record;
 
     UiRuns(SessionList list, Path agentJar, Starter starter) {
         this.list = list;
@@ -110,11 +114,31 @@ final class UiRuns implements SessionRuns.Running {
         this.starter = starter;
     }
 
+    /** Sets the recordings that this class asks before a start and for a write of a session (WP-13). */
+    void recordCheck(UiRecord r) {
+        this.record = r;
+    }
+
+    /** The recordings of the server, or null when none were set. */
+    UiRecord record() {
+        return record;
+    }
+
+    /**
+     * True when a recording of the session is in progress: the record child of this server for the folder lives, or a
+     * process holds the lock of {@code record.lock} (WP-13, spec section 8.7). Writes of a session need false.
+     */
+    @Override
+    public boolean sessionRecording(Path sessionFolder) {
+        UiRecord r = record;
+        return r != null ? r.inProgress(sessionFolder) : SessionRuns.Running.super.sessionRecording(sessionFolder);
+    }
+
     /**
      * Starts a run of the session.
      *
      * @return the run id
-     * @throws Refused when the session is not valid, the server has no agent jar or a run is in progress
+     * @throws Refused when the session is not valid, the server has no agent jar, or a run or a recording is in progress
      * @throws StartFailed when the child does not start; the run folder is removed again
      */
     synchronized String start(SessionList.Entry e) throws IOException {
@@ -243,13 +267,18 @@ final class UiRuns implements SessionRuns.Running {
         return c != null && c.process.isAlive() && SessionRuns.key(SessionFile.runs(c.sessionFolder)).equals(SessionRuns.key(runsFolder));
     }
 
-    /** The {@code run} part for the detail of a session. The first rule that applies wins: active, invalid, noAgent. */
+    /** The {@code run} part for the detail of a session. The first rule that applies wins: active, activeRecord, invalid, noAgent. */
     RunPart runPart(SessionData.SessionSummary summary) throws IOException {
         RunPart r = new RunPart();
         Active a = active();
+        UiRecord rec = record;
+        UiRecord.Active ar = a == null && rec != null ? rec.active() : null;
         if (a != null) {
             r.reason = "active";
             r.activeRun = a;
+        } else if (ar != null) {
+            r.reason = "activeRecord";
+            r.activeRecord = ar;
         } else if (!"ok".equals(summary.state) || summary.error != null) {
             r.reason = "invalid";
         } else if (agentJar == null) {
@@ -262,10 +291,14 @@ final class UiRuns implements SessionRuns.Running {
 
     private static String refusalText(RunPart part, SessionData.SessionSummary summary) {
         if ("active".equals(part.reason)) return "run: a run is in progress";
-        if ("invalid".equals(part.reason)) {
-            return summary.error != null ? summary.error : "session: no " + SessionFile.FILE + " in " + summary.path;
-        }
+        if ("activeRecord".equals(part.reason)) return "run: a recording is in progress";
+        if ("invalid".equals(part.reason)) return invalidText(summary);
         return "run: the server knows no agent jar; start ui with --agent";
+    }
+
+    /** The refusal text of an invalid or missing session. */
+    static String invalidText(SessionData.SessionSummary summary) {
+        return summary.error != null ? summary.error : "session: no " + SessionFile.FILE + " in " + summary.path;
     }
 
     /** The newest folder whose name is a run id: another folder (for example {@code old}) sorts after the run ids and is no run. */
@@ -277,7 +310,7 @@ final class UiRuns implements SessionRuns.Running {
         return null;
     }
 
-    private static String nameOf(String id, Path folder) {
+    static String nameOf(String id, Path folder) {
         try {
             return SessionFile.read(folder).name;
         } catch (IOException | RuntimeException ex) {
@@ -286,7 +319,7 @@ final class UiRuns implements SessionRuns.Running {
         }
     }
 
-    private static String javaCommand() {
+    static String javaCommand() {
         boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
         return Paths.get(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString();
     }

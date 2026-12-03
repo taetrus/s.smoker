@@ -110,6 +110,7 @@ final class SessionApprove {
     static Approve.Result approve(SessionFile s, String sessionId, String runId, String key, List<String> steps,
                                   SessionUndo undo, UiRuns runs) throws IOException {
         SessionWrite.noRun(s, runs, "approve");
+        SessionWrite.noRecording(s, runs, "approve");
         if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
         Target t = load(s, runId, key, runs);
         if (t.reason != null) throw new SessionWrite.Refused(t.reason);
@@ -205,6 +206,10 @@ final class SessionApprove {
         Target t = new Target();
         if (runs.sessionRunning(s.runs())) {
             t.reason = "approve: a run of this session is in progress";
+            return t;
+        }
+        if (runs.sessionRecording(s.folder)) {
+            t.reason = SessionWrite.recordingText("approve");
             return t;
         }
         if (SessionData.keyedFiles(s).get(key) == null) {

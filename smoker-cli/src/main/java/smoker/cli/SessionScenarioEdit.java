@@ -143,6 +143,9 @@ final class SessionScenarioEdit {
         if (runs.sessionRunning(SessionFile.runs(s.folder))) {
             d.canSave = false;
             d.reason = "scenario: a run of this session is in progress";
+        } else if (runs.sessionRecording(s.folder)) {
+            d.canSave = false;
+            d.reason = SessionWrite.recordingText("scenario");
         }
         return d;
     }
@@ -172,8 +175,9 @@ final class SessionScenarioEdit {
         JsonElement bodySteps = edited.get("steps");
         if (bodySteps != null && !bodySteps.isJsonArray()) throw new IllegalArgumentException("scenario: steps must be a list");
 
-        // 1. no run; 2. the version
+        // 1. no run and no recording; 2. the version
         SessionWrite.noRun(s, runs, "scenario");
+        SessionWrite.noRecording(s, runs, "scenario");
         Path file = fileOf(s, key);
         byte[] bytes = Files.readAllBytes(file);
         if (!sha256(bytes).equals(v.getAsString())) throw new SessionWrite.Refused(CHANGED);

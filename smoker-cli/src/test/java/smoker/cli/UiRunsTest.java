@@ -608,4 +608,22 @@ public class UiRunsTest {
         }
         return null;
     }
+
+    @Test
+    public void aRunDuringARecordingGives409RunARecordingIsInProgress() throws Exception {
+        UiRecord record = new UiRecord(list, agent, starter, runs);
+        runs.recordCheck(record);
+        record.start(entry("s1"), "a", null);
+        refused("run: a recording is in progress", new Callable0() {
+            public void call() throws Exception {
+                runs.start(entry("s1"));
+            }
+        });
+        assertEquals(1, starter.count());
+        UiRuns.RunPart part = runs.runPart(SessionData.summary(entry("s1"), runs));
+        assertFalse(part.canRun);
+        assertEquals("activeRecord", part.reason);
+        assertEquals("a", part.activeRecord.key);
+        starter.last().end();
+    }
 }
