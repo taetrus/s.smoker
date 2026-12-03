@@ -1441,8 +1441,10 @@ public class SelfTestIT {
             awaitRecord(port[0], token[0], record, "saved", 10, st -> !st.get("unsaved").getAsBoolean());
 
             // 7. A new ui with the same home shows the recording and controls it (R-66).
+            String oldToken = token[0];
             endUi(ui[0]);
             ui[0] = startUi(home, session, port, token, "--agent", agentJar.toString());
+            assertFalse("a new ui has a new token", oldToken.equals(token[0]));
             JsonObject again = tree(get(port[0], token[0], base + "/record"));
             assertTrue(again.toString(), again.get("inProgress").getAsBoolean());
             assertEquals(again.toString(), 3, steps(again).size());
@@ -1617,23 +1619,37 @@ public class SelfTestIT {
     }
 
     /**
-     * The clean-up of the record test, also after a failure: while a process holds {@code record.lock}, it makes
-     * {@code stop-request} and waits up to 30 s for the lock and for {@code app.lock}. Then {@link #cleanUpLive} stops the runs
-     * and ends ui. The child {@code record --session} is not a process of the test; the stop file ends it.
+     * The clean-up of the record test, also after a failure. When the folder {@code record/} exists, it makes
+     * {@code stop-request}, also when no process holds {@code record.lock} yet: a child that starts later keeps the file
+     * (it clears the folder only when {@code record.json} exists) and stops before its {@code before} commands and before
+     * the application start. After a normal end the file does no harm: the next start clears the folder. Then it waits up
+     * to 30 s until {@code record.lock} is free and ui gives {@code inProgress} false (or 404), or {@code app.lock} is free.
+     * Then {@link #cleanUpLive} stops the runs, waits for {@code app.lock} and ends ui. The child {@code record --session}
+     * is not a process of the test; the stop file ends it.
      */
     private static void cleanUpRecord(int port, String token, Path record, Path runs, Path appLock, Process ui) throws Exception {
         try {
-            Path lock = record.resolve("record.lock");
-            if (!lockIsFree(lock)) {
+            if (Files.isDirectory(record)) {
                 Files.write(record.resolve("stop-request"), new byte[0]);
+                Path lock = record.resolve("record.lock");
                 long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-                while (!lockIsFree(lock) && System.nanoTime() < end) Thread.sleep(200);
+                while (System.nanoTime() < end) {
+                    if (lockIsFree(lock) && (!recordInProgress(port, token) || lockIsFree(appLock))) break;
+                    Thread.sleep(200);
+                }
             }
         } catch (Throwable ignored) {
             // the first failure of the test counts
         } finally {
             cleanUpLive(port, token, runs, appLock, null, ui);
         }
+    }
+
+    /** True when ui gives a recording of the session {@code demo} with {@code inProgress} true. */
+    private static boolean recordInProgress(int port, String token) throws IOException {
+        if (port == 0) return false;
+        String[] r = http(port, "GET", "/api/v1/sessions/demo/record", null, "X-Smoker-Token: " + token);
+        return "200".equals(r[0]) && tree(r[1]).get("inProgress").getAsBoolean();
     }
 
     /**

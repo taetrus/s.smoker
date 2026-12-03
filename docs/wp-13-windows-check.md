@@ -37,7 +37,7 @@ You use two PowerShell windows (Windows PowerShell 5.1). A variable of one windo
 | Window | Use | Steps |
 |---|---|---|
 | A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 13, 17 |
-| B | commands while `ui` runs: look at files and processes | 3, 5 to 17 |
+| B | commands while `ui` runs: look at files and processes | 5 to 17 |
 
 Put the browser on the second monitor. The application runs full screen and always on top on the first monitor.
 
