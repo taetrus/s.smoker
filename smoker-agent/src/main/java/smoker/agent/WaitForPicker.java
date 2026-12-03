@@ -41,6 +41,11 @@ final class WaitForPicker {
     private final Recorder recorder;
     /** Test seam: when set, it is called with the accepted locator after select mode ends, instead of {@code host.selected}. */
     Consumer<Locator> opener;
+    /**
+     * True (the toolbar): a select puts back the recording state before {@code host.selected}. False (the browser
+     * control, WP-13): the recorder stays paused after the select; the host puts the state back after its form.
+     */
+    boolean restartOnSelect = true;
 
     private final List<Covered> covered = new ArrayList<Covered>();
     private boolean on;
@@ -161,7 +166,7 @@ final class WaitForPicker {
             host.showStatus(refused + ": " + (proposal != null ? proposal : l + " (give it a name with setName)"));
             return;
         }
-        stop(true);
+        stop(restartOnSelect);
         if (opener != null) opener.accept(l);
         else host.selected(l, c);
     }

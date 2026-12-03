@@ -221,8 +221,10 @@ final class Recorder implements AWTEventListener {
     /**
      * Writes the scenario and its golden file, then the lint file {@code <scenario>.lint.json}. The golden file has
      * the steps in scenario order. A lint failure does not stop the save: the scenario is already written.
+     *
+     * @return the counts and the status text of the save (WP-13: the answer of the command {@code save})
      */
-    void save() throws Exception {
+    SaveResult save() throws Exception {
         Files.createDirectories(cfg.scenarios.get(0).toAbsolutePath().getParent());
         unsaved = false;   // a change during the write sets it again
         LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
@@ -243,12 +245,33 @@ final class Recorder implements AWTEventListener {
         // A save without steps while paused: the person can think that the clicks were recorded (WP-09 Windows check).
         String hint = scenario.steps.isEmpty() && !recording ? "; no steps: the recorder is paused, click Record to record the clicks" : "";
         Path lintFile = ScenarioFiles.lintPath(cfg.scenarios.get(0));
+        String message;
+        Integer lintCount = null;
         try {
             LintFile lint = lint();
             Json.write(lintFile, lint);
-            say(saved + "; " + lint.lint.size() + " component(s) without a real name in " + lintFile + hint);
+            lintCount = lint.lint.size();
+            message = saved + "; " + lint.lint.size() + " component(s) without a real name in " + lintFile + hint;
         } catch (Exception e) {
-            say(saved + "; cannot write " + lintFile + ": " + e + hint);
+            message = saved + "; cannot write " + lintFile + ": " + e + hint;
+        }
+        say(message);
+        return new SaveResult(scenario.steps.size(), golden.size(), lintCount, message);
+    }
+
+    /** What {@link #save} wrote (WP-13). */
+    static final class SaveResult {
+        final int steps;
+        final int snapshots;
+        /** The number of lint entries; null when the lint file was not written. */
+        final Integer lint;
+        final String message;
+
+        SaveResult(int steps, int snapshots, Integer lint, String message) {
+            this.steps = steps;
+            this.snapshots = snapshots;
+            this.lint = lint;
+            this.message = message;
         }
     }
 
