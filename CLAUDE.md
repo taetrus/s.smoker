@@ -161,7 +161,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Not done: a screen reader, a touch test, keyboard use beyond the unit tests and the checks above, a second browser tab, a 409 refusal line, the restart of `ui` in a browser, the ended state with `forced`, `error` or log lines.
 - Known limits a user can meet (accepted in the reviews, not corrected):
   - An answer of the recorder can come before the `steps` or `mode` event of its effect; the page reads the effect from the stream. A write error of the agent drops one event, and the command then gives 504.
-  - `record-result.json` has `exit` -999 after a stop with force (the README says -1 only). `stopTimeoutMs` 0 stops with force at the next poll. A missing `--agent` or `--scenario` gives a text without the prefix `record: `.
+  - `stopTimeoutMs` 0 stops with force at the next poll. A missing `--agent` or `--scenario` gives a text without the prefix `record: `.
     A Ctrl+C on `record --session` can write `exit` -1 after a real end. An error that is not an I/O error leaves no `error` in `record-result.json`. Ctrl+C on the command is not tested.
   - The save: a later save after a failed lint copies the lint file of an earlier save of the draft. A new name can clash at the save with a file that came into the scenario folder after the start (on a file system that ignores the case it overwrites that file; the undo store has its bytes).
     A draft without a golden file deletes the golden file of the session (the undo puts it back). A failed write of `saved.json` after the files are written gives a general 500. The put-back after a failed write is not atomic.
@@ -170,6 +170,23 @@ after every change to `smoker-agent` or `smoker-core`.
   - The `Wait for…` form sends a time limit of 0 or a very large value to the agent, which refuses it. A late 409 after the form closed can leave an old problem text.
   - A line of `commands.jsonl` over 64 KB without a line end is read again at each poll until its line end comes.
   - The demo input `type` can take about 4 s (2 s to find the component, 2 s for the focus).
+- Final review (2026-12-03, Fable, range 5b85d59..6d17c10): verdict "with fixes". C-1 (a command after a pause gave a `SET_TEXT` step for text set while paused or in the `Wait for…` form) and I-1 (the server dropped each event line over 64 KB without a sign) are fixed in the fix wave of the same day,
+  with M-5 (a command or a save waited the full time after the end of the recording; now 409 `record: no recording is in progress`), M-9 (`› undefined` in the recording line), M-14 (`Matches` follows a new attribute) and M-15 (the README says when `exit` is -1 and -999).
+  I-1: the server reads event lines up to 8 MB, a longer line gives `skippedLines` in the state, an alert on the page and a line `ui: record: skipped` in the server output; the agent shortens each `picked` value and each preview line to 2000 characters and `…`.
+  Tests after the fix wave (macOS, Maven on JDK 27, 2026-12-03): `mvn -B verify` and `mvn -B verify -Plocale-tr`: `smoker-core` 173, `smoker-agent` 516 (7 skipped), `smoker-cli` 853 (3 skipped), `smoker-ui` 539 (Vitest, 40 files) pass;
+  IT 24 of 25 pass. `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` failed in both builds: the screen of the Mac was locked (`CGSSessionScreenIsLocked` true, demo input `no focus demo.name`). Its run on an unlocked screen after the fix wave is open.
+  `docs/wp-13-windows-check.md` has the new checks X-17 to X-20. Open from the review (known limits, not corrected):
+  - M-1: a failed append of the agent drops the event for good (no second try); a lost `phase` `ready` leaves `The application starts…`.
+  - M-2: a child that ends before `record.json` shows its reason only to an open stream; a reload shows `No recording.`
+  - M-3: `POST /record/stop` and `GET /record` need a valid `session.json`; `DELETE` of a session is not refused during a recording; after a restart of `ui` a session that is not in the list is not seen.
+  - M-4: a killed CLI process leaves the application with its agent; a later recording of the session can then have two writers of `events.jsonl` (macOS, Linux) or a 500 at the clear (Windows, probable).
+  - M-6: after the user closes the application, the page shows the controls and then `The application does not answer.` until the `after` commands end.
+  - M-7: `PickHighlight.hover` resolves the locator at each mouse move (the control two times); same behavior, more cost.
+  - M-8: dead code: `SessionRecord.Tail.answers`, `answer()` and `KEPT_ANSWERS` are used by tests only.
+  - M-10: on the scenario page each 404 of the undo request counts as taken back, also for a session that is gone.
+  - M-11: each `steps` event has the full list, so `events.jsonl` grows with the square of the step count; the fold test uses one step for each event.
+  - M-12: the HTTP pool has 4 threads; a save holds one up to 30 s and a command up to 2 s, so a hung application makes the pages slow.
+  - M-13: `The application starts…` has no end when the agent is not in the application or fails before the control starts; the stop still works.
 - Tests that can be unstable (seen in the reviews, not seen to fail): `RecorderStepsTest.aNewSnapshotSetsUnsavedTrue`, the period tests of `UiStreamsTest` (wall clock), `RecorderControlTest.aliveEdtIsFalseWhileTheEdtIsBusy` (margin about 0.9 s).
 - Not tested: a recording on Windows, `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
   the effects of the focus loss on `p2.product`, a modal dialog of a real application during a command, Ctrl+C on `ui` during a recording, Linux, a browser other than Chromium, a screen reader.
