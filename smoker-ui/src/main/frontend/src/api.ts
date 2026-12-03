@@ -29,8 +29,11 @@ export class ApiFailure extends Error {
   readonly status: number
   /** The problems of a refused save (status 400), each with its step and field. */
   readonly fields?: FieldProblem[]
-  constructor(status: number, message: string, fields?: FieldProblem[]) {
+  /** The name of the input that the server blames (status 400 of a start of a recording), if it says one. */
+  readonly field?: string
+  constructor(status: number, message: string, fields?: FieldProblem[], field?: string) {
     super(message)
+    this.field = field
     this.name = 'ApiFailure'
     this.status = status
     this.fields = fields
@@ -56,14 +59,16 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   if (!response.ok) {
     let message = `The server answered with status ${response.status}.`
     let fields: FieldProblem[] | undefined
+    let field: string | undefined
     try {
       const data = (await response.json()) as Partial<ApiError> & { fields?: unknown }
       if (typeof data.error === 'string' && data.error !== '') message = data.error
       if (Array.isArray(data.fields)) fields = data.fields as FieldProblem[]
+      if (typeof (data as { field?: unknown }).field === 'string') field = (data as { field: string }).field
     } catch {
       // not JSON: keep the generic message
     }
-    throw new ApiFailure(response.status, message, fields)
+    throw new ApiFailure(response.status, message, fields, field)
   }
   if (response.status === 204) return undefined as T
   try {

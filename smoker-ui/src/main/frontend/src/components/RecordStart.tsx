@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiFailure, startRecord } from '../api.ts'
 import { paths } from '../lib/paths.ts'
@@ -41,6 +41,8 @@ function useStart(id: string, body: () => { scenario: string } | { newScenario: 
 
 /** The text of the reason that a recording cannot start, or nothing when it can. */
 function Reason({ record }: { record: RecordPart }) {
+  // The line of the recording in progress says it already.
+  if (record.activeRecord) return null
   return <p className="hint recordstart__reason">{REASONS[record.reason ?? 'invalid']}</p>
 }
 
@@ -49,6 +51,12 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const { start, working, failure } = useStart(id, () => ({ newScenario: name.trim() }))
+  const input = useRef<HTMLInputElement>(null)
+  const onName = failure instanceof ApiFailure && failure.field === 'newScenario'
+  // After a failed request the buttons were disabled and the focus is lost: it goes back to the field.
+  useEffect(() => {
+    if (onName) input.current?.focus()
+  }, [failure, onName])
   if (!record.canRecord) return <Reason record={record} />
   if (!asking) {
     return (
@@ -59,7 +67,6 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
       </div>
     )
   }
-  const onName = failure instanceof ApiFailure && failure.status === 400
   function submit(event: FormEvent) {
     event.preventDefault()
     void start()
@@ -68,7 +75,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
     <form className="ask recordstart__form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !working && setAsking(false)}>
       <Field id="record-name" label="Name" hint={NAME_RULE} error={onName ? failure.message : undefined}>
         {(props) => (
-          <input {...props} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
+          <input {...props} ref={input} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
       {failure && !onName ? (

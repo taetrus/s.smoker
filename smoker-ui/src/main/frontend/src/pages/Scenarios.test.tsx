@@ -149,11 +149,12 @@ test('aNameErrorShowsAtTheField', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
   const field = await screen.findByLabelText('Name')
   await vi.waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+  await vi.waitFor(() => expect(field).toHaveFocus())
   expect(field).toHaveAccessibleDescription(expect.stringContaining(error))
 })
 
 test.each([
-  ['active', 'A recording is in progress.'],
+  
   ['activeRun', 'A run is in progress.'],
   ['invalid', 'The session files are not valid.'],
   ['noAgent', 'The server does not know the agent jar.'],
@@ -164,10 +165,25 @@ test.each([
   expect(screen.getByText(new RegExp(text.replace('.', '\\.')))).toBeInTheDocument()
 })
 
+test('aBadRequestWithAnotherFieldShowsAsAnAlert', async () => {
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail()),
+    '/api/v1/sessions/s/scenarios': () => json([scenario({})]),
+    'POST /api/v1/sessions/s/record': () => json({ error: 'record: something else', field: 'x' }, 400),
+  })
+  open('/sessions/s/scenarios')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
+  await userEvent.type(screen.getByLabelText('Name'), 'a')
+  await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('record: something else')
+  expect(screen.getByLabelText('Name')).not.toHaveAttribute('aria-invalid')
+})
+
 test('aRecordingInProgressShowsTheLine', async () => {
   scenarios([scenario({})], detail({ record: { canRecord: false, reason: 'active', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders' } } }))
   expect(await screen.findByText('A recording is in progress: p2.product › orders')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Open recording' })).toHaveAttribute('href', '/sessions/s/record')
+  expect(screen.getAllByText(/A recording is in progress/)).toHaveLength(1)
 })
 
 test('theUndoNoticeShowsAfterTheUndoOfANewScenario', async () => {
