@@ -82,6 +82,7 @@ Another process sees with `tryLock` that the application lives. `-Ddemo.queryDel
 `click<TAB><name>` posts mouse pressed, released and clicked events at the center of the showing component with this name.
 `type<TAB><name><TAB><text>` gives the component the focus (at most 2 s), then posts key pressed, typed and released events for each character.
 The events go to the system event queue, so the recorder sees them as user input. Each line done prints `[demo] input: <line> done`; an unknown name prints `[demo] input: <line> no component <name>`.
+The text cannot contain a tab. A malformed line prints `[demo] input: <line> unknown line`. A name that is not found is searched for 2 s before the message. `done` means the events are posted, not handled: a test waits for the visible effect.
 A component without the focus prints `[demo] input: <line> no focus <name>` to stderr.
 The integration test checks these results:
 a JUL error with a 40-line stack trace gives one hit in s001 (`log.json`);

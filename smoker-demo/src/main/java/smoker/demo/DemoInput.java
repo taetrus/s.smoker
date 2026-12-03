@@ -56,7 +56,7 @@ final class DemoInput implements Runnable {
         }
     }
 
-    /** Reads the new complete lines and runs them. Public to the package for the tests. */
+    /** Reads the new complete lines and runs them. */
     void poll() throws IOException, InterruptedException {
         if (!file.isFile()) return;
         byte[] chunk;
@@ -124,21 +124,32 @@ final class DemoInput implements Runnable {
     private boolean type(String name, String text) throws Exception {
         final Component c = find(name);
         if (c == null) return false;
-        onEdt(new Callable<Boolean>() {
-            @Override
-            public Boolean call() {
-                Window w = javax.swing.SwingUtilities.getWindowAncestor(c);
-                if (w != null) w.toFront();
-                return c.requestFocusInWindow();
-            }
-        });
-        long end = System.currentTimeMillis() + FOCUS_WAIT_MS;
-        while (!hasFocus(c)) {
-            if (System.currentTimeMillis() > end) {
+        long start = System.currentTimeMillis();
+        boolean toggled = false;
+        while (true) {
+            final boolean toggle = !toggled && System.currentTimeMillis() - start > FOCUS_WAIT_MS / 2;
+            toggled |= toggle;
+            onEdt(new Callable<Boolean>() {
+                @Override
+                public Boolean call() {
+                    Window w = javax.swing.SwingUtilities.getWindowAncestor(c);
+                    if (w != null) {
+                        w.toFront();
+                        w.requestFocus();
+                        if (toggle) {
+                            w.setAlwaysOnTop(true);
+                            w.setAlwaysOnTop(false);
+                        }
+                    }
+                    return c.requestFocusInWindow();
+                }
+            });
+            if (hasFocus(c)) break;
+            if (System.currentTimeMillis() - start > FOCUS_WAIT_MS) {
                 System.err.println("[demo] input: " + lineNumber + " no focus " + name);
                 return false;
             }
-            Thread.sleep(20);
+            Thread.sleep(50);
         }
         EventQueue q = Toolkit.getDefaultToolkit().getSystemEventQueue();
         for (int i = 0; i < text.length(); i++) {
@@ -161,21 +172,28 @@ final class DemoInput implements Runnable {
         });
     }
 
-    /** The first showing component with this name, or null (a message goes to stdout). */
+    /** The first showing component with this name; it retries for 2 s. Null gives a message on stdout. */
     private Component find(final String name) throws Exception {
-        Component c = onEdt(new Callable<Component>() {
-            @Override
-            public Component call() {
-                for (Window w : Window.getWindows()) {
-                    if (!w.isShowing()) continue;
-                    Component hit = search(w, name);
-                    if (hit != null) return hit;
+        long end = System.currentTimeMillis() + FOCUS_WAIT_MS;
+        while (true) {
+            Component c = onEdt(new Callable<Component>() {
+                @Override
+                public Component call() {
+                    for (Window w : Window.getWindows()) {
+                        if (!w.isShowing()) continue;
+                        if (w.getName() != null && w.getName().startsWith("smoker.")) continue;
+                        Component hit = search(w, name);
+                        if (hit != null) return hit;
+                    }
+                    return null;
                 }
-                return null;
-            }
-        });
-        if (c == null) System.out.println("[demo] input: " + lineNumber + " no component " + name);
-        return c;
+            });
+            if (c != null) return c;
+            if (System.currentTimeMillis() > end) break;
+            Thread.sleep(50);
+        }
+        System.out.println("[demo] input: " + lineNumber + " no component " + name);
+        return null;
     }
 
     private static Component search(Component c, String name) {
