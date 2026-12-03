@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is in work, see the state of 2026-12-03; WP-14 and WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is code complete and merged, see the state of 2026-12-03; WP-14 and WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -135,7 +135,8 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-03 (WP-13)
 
-- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is in work on the branch `wp-13-record-from-ui`. Tasks 0 to 15 of the plan, the final review and its fix wave are done. The three jobs of the Windows workflow pass (run 47156820965, commit 6b66ab3). Open: the check of the owner on `p2.product`.
+- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is code complete. Merged to `master` in PR #46 (commit 52b7aa5, 2026-12-03). Tasks 0 to 15 of the plan, the final review and its fix wave are done.
+  The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f) and earlier on commit 6b66ab3 (run 47156820965). Open: the check of the owner on `p2.product` (item 17 of the plan); WP-13 is complete when it passes.
   Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
 - Built: `JsonLines` (`smoker-core`); `PickHighlight`, `RecorderControl`, `ControlEvents`, the agent key `controlDir`, the stop file in record mode (`smoker-agent`); `SuiteCommands`, `RecordSession` (`record --session`), `SessionRecord`, `UiRecord` (`smoker-cli`);
   the requests `POST .../record`, `GET .../record`, `GET .../record/events`, `POST .../record/commands`, `POST .../record/save`, `POST .../record/stop`, the `record` part of `GET /sessions/{id}`, the 409 of each other write during a recording;
