@@ -37,7 +37,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
           </button>
         ) : null}
       </p>
-      {!undo.can && undo.reason ? <p className="hint undo__reason">{undo.reason}</p> : null}
+      {!undo.can && undo.reason ? <p className="hint undo__reason">{withoutPrefix(undo.reason)}</p> : null}
       {undo.can && asking ? (
         <Ask
           question={`Take back "${undo.text}"?`}

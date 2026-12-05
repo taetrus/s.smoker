@@ -41,6 +41,6 @@ test('cancelClosesTheQuestionAndAnErrorStaysInIt', async () => {
 
 test('aChangeThatCannotBeTakenBackShowsTheReason', () => {
   render(<UndoLine undo={info({ can: false, reason: 'undo: orders.json changed after this change' })} onUndo={vi.fn()} />)
-  expect(screen.getByText('undo: orders.json changed after this change')).toBeInTheDocument()
+  expect(screen.getByText('orders.json changed after this change')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
 })
