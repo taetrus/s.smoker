@@ -250,7 +250,9 @@ test('theRecordButtonGivesTheReasonWhenARunIsInProgress', async () => {
   scenario({ key: 'a', name: 'a', steps: [] }, 'a', detail({ record: { canRecord: false, reason: 'activeRun' } }))
   await screen.findByRole('heading', { level: 1, name: 'a' })
   expect(screen.queryByRole('button', { name: 'Record more steps' })).toBeNull()
-  expect(within(panel2()).getByText('A run is in progress.')).toBeInTheDocument()
+  // The reason belongs to the session: it shows one time, in panel 1 (spec section 13).
+  expect(screen.getAllByText('A run is in progress.')).toHaveLength(1)
+  expect(within(panel1()).getByText('A run is in progress.')).toBeInTheDocument()
 })
 
 // New (spec section 16, RecordStart.tsx:43-47 and UndoLine.tsx:38): no write control during a run or a recording; each panel gives the reason.
@@ -270,9 +272,8 @@ test.each([
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   expect(within(panel1()).getByText(reason)).toBeInTheDocument()
   expect(within(panel2()).getByText(undoReason)).toBeInTheDocument()
-  if (record.reason === 'activeRun') expect(within(panel2()).getByText(reason)).toBeInTheDocument()
-  // The line of the recording says it one time; the panels add no reason of their own.
-  else expect(screen.getAllByText(/A recording is in progress/)).toHaveLength(1)
+  // The reason of the session shows one time, in panel 1; panel 2 adds none.
+  expect(screen.getAllByText(reason)).toHaveLength(1)
 })
 
 // Scenario.test.tsx: anUndoOfARecordedNewScenarioGoesToTheScenariosPage
@@ -306,4 +307,14 @@ test('aMissingScenarioKeepsPanelOne', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('scenario: no scenario a')
   expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument()
   expect(panel1()).toBeInTheDocument()
+})
+
+// Below 760 px panel 3 comes first: its head has the link back to panel 2 (spec section 7, as in the run workbench).
+test('theFactsHaveTheLinkBackToTheSteps', async () => {
+  scenario({ steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const link = within(facts()).getByRole('link', { name: 'Back to the steps' })
+  expect(link).toHaveAttribute('href', `#${panel2().id}`)
+  expect(panel2().id).toBe('scenario-steps')
+  expect(panel2()).toContainElement(steps())
 })

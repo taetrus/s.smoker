@@ -215,3 +215,20 @@ test('aMissingStepKeepsPanelsOneAndTwo', async () => {
   expect(screen.getByRole('heading', { level: 2, name: 'Not found' })).toBeInTheDocument()
   expect(screen.getByRole('navigation', { name: 'Steps' })).toBeInTheDocument()
 })
+
+// Below 760 px panel 3 comes first: its head has the link back to panel 2, also for a step that failed to load.
+test('theStepDetailHasTheLinkBackToTheSteps', async () => {
+  step({ changes: [changed] })
+  const head = await screen.findByRole('heading', { level: 2, name: 's004 · set quantity' })
+  const link = within(head.closest('section') as HTMLElement).getByRole('link', { name: 'Back to the steps' })
+  const target = document.getElementById((link.getAttribute('href') as string).slice(1)) as HTMLElement
+  expect(target).toContainElement(screen.getByRole('navigation', { name: 'Steps' }))
+  expect(link.compareDocumentPosition(screen.getByRole('heading', { level: 3, name: 'Changes of s004' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('aMissingStepHasTheLinkBackToTheSteps', async () => {
+  api('k', [{ id: 's001', name: 'first', action: 'KEY ENTER', changes: [], history: [] }])
+  open('/sessions/s/scenarios/k/s009')
+  const head = await screen.findByRole('heading', { level: 2, name: 'Not found' })
+  expect(within(head.closest('section') as HTMLElement).getByRole('link', { name: 'Back to the steps' })).toHaveAttribute('href', '#scenario-steps')
+})

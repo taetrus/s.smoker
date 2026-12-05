@@ -20,6 +20,8 @@
 .r--quiet .r__name, .r--quiet .r__id { color: var(--ink-2); }
 .r__actions { display: flex; flex: none; gap: var(--sp-2); padding-right: var(--sp-4); }
 .r__main:focus-visible { outline-offset: -2px; }
+/* the marks of 8 px get the cell of the marks of 12 px, so the text after them lines up in each row list */
+.r__main > .m[data-mark="dot"], .r__main > .m[data-mark="ring"] { flex: none; margin-inline: 2px; }
 
 /* status marks: a shape and a colour; the status text is in the row or is the accessible name */
 .m { flex: none; display: inline-block; }

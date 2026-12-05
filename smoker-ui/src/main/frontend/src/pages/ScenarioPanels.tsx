@@ -16,6 +16,16 @@ import { useTitle } from '../lib/useTitle.ts'
 import type { ScenarioDetail } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
 
+/** The id of panel 2, for the link `Back to the steps` of panel 3 (below 760 px panel 3 comes first). */
+export const SCENARIO_STEPS_ID = 'scenario-steps'
+
+/** The link of panel 3 to panel 2; it shows below 760 px only. */
+export const BackToSteps = () => (
+  <a className="link backsteps" href={`#${SCENARIO_STEPS_ID}`}>
+    Back to the steps
+  </a>
+)
+
 /** The id of the route that loads one scenario. */
 export const SCENARIO_ROUTE = 'scenario'
 
@@ -65,6 +75,7 @@ export function ScenarioPanels() {
   return (
     <>
       <Panel
+        id={SCENARIO_STEPS_ID}
         level={1}
         label={nameOf(scenario.name, scenario.key)}
         count={scenario.steps.length}
@@ -74,7 +85,8 @@ export function ScenarioPanels() {
             <Link className="btn btn--small" to={paths.scenarioEdit(id, scenario.key)}>
               Edit
             </Link>
-            <RecordMore id={id} scenarioKey={scenario.key} record={record} />
+            {/* The reason that a recording cannot start shows one time, in the head of panel 1. */}
+            {record.canRecord ? <RecordMore id={id} scenarioKey={scenario.key} record={record} /> : null}
           </>
         }
       >
@@ -141,7 +153,7 @@ export function ScenarioFacts() {
       })),
   ]
   return (
-    <Panel label="Settings and file" className="p3">
+    <Panel label="Settings and file" className="p3" actions={<BackToSteps />}>
       <FactRows rows={rows} />
     </Panel>
   )
