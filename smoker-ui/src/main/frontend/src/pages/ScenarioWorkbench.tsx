@@ -19,12 +19,19 @@ export const SCENARIOS_ROUTE = 'scenarios'
 
 export const useScenarios = () => useRouteLoaderData(SCENARIOS_ROUTE) as ScenarioSummary[]
 
+const inEditor = (url: URL) => url.pathname.endsWith('/edit')
+
 /**
  * The load rule of the list: the rule of `reloadFor(['id'])`, and also a move from a scenario back to the list
- * (the undo of a new scenario deletes it, and the list must not go to it again).
+ * (the undo of a new scenario deletes it, and the list must not go to it again), and a move out of edit mode
+ * (a save can change the number of steps and the goldens).
  */
 export function reloadScenarios(args: ShouldRevalidateFunctionArgs): boolean {
-  return reloadFor(['id'])(args) || (args.currentParams.key !== undefined && args.nextParams.key === undefined)
+  return (
+    reloadFor(['id'])(args) ||
+    (args.currentParams.key !== undefined && args.nextParams.key === undefined) ||
+    (inEditor(args.currentUrl) && !inEditor(args.nextUrl))
+  )
 }
 
 /** The folder path with the separator of the PC that made it. */

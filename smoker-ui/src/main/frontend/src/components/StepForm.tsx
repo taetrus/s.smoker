@@ -428,7 +428,8 @@ export function StepForm({
         </ul>
       ) : null}
       <div className="stepform__buttons">
-        <button type="submit" className="btn btn--primary">
+        {/* `Save` of the editor is the one primary button of the screen (spec section 5.5). */}
+        <button type="submit" className="btn">
           Apply
         </button>
         <button type="button" className="btn btn--plain" onClick={onCancel}>

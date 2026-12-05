@@ -192,3 +192,25 @@
 @media (max-width: 759px) {
   .wb.swb > .p1 { display: block; border-top: 0; }
 }
+
+/* Edit mode of the scenario workbench (spec section 10.2): panel 2 the editable list, panel 3 the form of the selected row
+   and the tab `Scenario settings`. The selected row has the buttons that move and delete it. */
+.tag { font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.tag--warn { color: var(--warn); }
+.ed button.r__main { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ed .r__name small { font-size: var(--fs-mono); }
+.ed .r--removed .r__name { color: var(--ink-2); text-decoration: line-through; }
+.ed .r__actions { gap: var(--sp-1); }
+.btn--icon { justify-content: center; width: 24px; padding: 0; }
+.ed__ask { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.ed__ask .ask { max-width: none; }
+.ed__problem { padding: 0 var(--sp-4) var(--sp-2) calc(var(--sp-4) + 50px); }
+.ed__problem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ed__add { padding: var(--sp-3) var(--sp-4); }
+.ed .arow__text p { margin: 0 0 var(--sp-2); }
+.p3.ed .stepform { max-width: 560px; margin: 0; padding: 0; border: 0; background: none; }
+.edset { display: grid; gap: var(--sp-4); max-width: 560px; }
+
+@media (max-width: 759px) {
+  .ed__problem { padding-left: var(--sp-4); }
+}

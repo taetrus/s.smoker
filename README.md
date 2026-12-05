@@ -831,15 +831,22 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 
 #### Scenario editor
 
-The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a scenario file. It uses the requests of the section "Editor requests".
+Panel 2 of the scenario workbench has the link `Edit` (WP-12, R-60). Edit mode changes a scenario file (WP-16, R-70, spec section 10.2). It uses the requests of the section "Editor requests".
+Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of the selected step.
 
-1. Open the page `Scenario` of a scenario. Click `Edit`.
-2. Change the description, the time limits or the ignore rules. Use `Up`, `Down`, `Remove` and `Restore` on the step rows. A row that changed has the mark `changed`, `new` or `moved`.
-3. Click `Edit` on a step, or `Add step here`. One form shows in place. Only one form is open at a time. The focus goes to the field `Name`. When the form closes, the focus goes back to the button.
+1. Select a scenario in panel 1. Click `Edit` in the head of panel 2.
+   The head of panel 2 shows `<name> · edit`, the step count, the mark `not saved` when the draft changed, `Cancel` and `Save` (the primary button).
+2. Click a row to select it. Its form shows in panel 3 on the tab `Step`. The focus goes to the field `Name`.
+   The selected row has the icon buttons `Move up`, `Move down` and `Delete`. A deleted row stays in the list with `Restore`, and `Restore` gets the focus. A row that changed has the mark `changed`, `new` or `moved`.
+3. Click `Add step` below the rows. The new step goes after the selected row; with no row selected, after the last row. Its form `New step` shows in panel 3. Only one form is open at a time. When the form closes, the focus goes back to the row or to `Add step`.
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
-5. Click `Apply` in the form. Click `Save` on the page. `Save` is not available until something changed.
-   When the page loaded with `canSave` false, it shows the reason, and `Save` stays available: a run can end while the page is open. The dry run then gets the 409 of the server, the page shows its text, and the changes stay.
-6. When the save removes a golden, a question names the steps. Click `Save` to confirm. After the save, the page `Scenario` says `Saved. Run the session and approve the changed steps.`
+5. Click `Apply` in the form. Click `Save`. `Save` is not available until something changed.
+   When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
+6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
+
+- The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
+- The questions of the editor show in panel 2 above the rows: the question about the goldens, and `Drop the changes of this page?` when you leave with a draft that is not saved (`Cancel`, a link of the top bar, another scenario in panel 1, or the close of the tab).
+- A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`.
 
 - Component field: a text field with a list below it. The list comes from `GET .../components?before=<step id>`, when the form opens. Typing filters the list by name, type and text. You can type a name that is not in the list.
   Keys: `ArrowDown` opens the list and moves down, `ArrowUp` moves up, `Enter` selects, `Escape` closes the list. A line below the list gives the counts, for example `3 of 41 · 12 components have no usable name and do not show`.
@@ -852,7 +859,7 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 - A change of the page closes the question about the goldens. Click `Save` again to get a new question.
 - A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
 - A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
-  A step with an action type that the form does not know has no `Edit` button. A move and a save keep each field of that step.
+  A step with an action type that the form does not know has no form: panel 3 says `No form for this step. Move it or delete it in the list.`, and its row has the mark `no form for this step`. A move and a save keep each field of that step.
 - Limits of the component list: it shows only the components of one snapshot (a golden or a run) that have a name. A component that no snapshot holds, or that has no name, is not in the list: type its name.
   A new step cannot use the locator fields without a name (`windowTitle`, `className`, `text`, `index`) from the list. The agent takes no snapshot at the application start, so the list for the first step shows the state after it (`position` `after`).
   The list shows what the snapshot holds, and the page does not say these limits (from the code of the agent): with `compare` `named`, only windows and components with a name are in a snapshot.
@@ -862,8 +869,11 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 - A damaged golden file gives the mark `no golden` on each step of the page `Scenario`. The editor page shows the text of the file reader.
 - Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
-- A problem of the check shows at its field in the form of the step. The first field with a problem gets the focus.
-- Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEdit`).
+- A problem of the check selects its row, opens the form of the step in panel 3 and shows at its field. The first field with a problem gets the focus. This is also true for a new step, which the server knows only by its place (`index`).
+- Below 760 px panel 3 comes first and has the link `Back to the steps`.
+- Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEditPanels`).
+  Edit mode of WP-16 (panels 2 and 3, the tabs, the icon buttons) is not tested in a browser: the layout, the width rules, the colours, the dark theme, a screen reader.
+  The check by hand below is of the editor page of WP-12.
   By hand in Chromium on macOS with the demo `greet.json` (2026-12-02), at 1280 px and 480 px, light and dark: the value of `s001` changed. A `CLICK` on `demo.greet` was added after `s003` with the keyboard (Tab, `ArrowDown`, `Enter`). The page `Scenario` said `Saved.` after the question about the golden of `s001`.
   A run from the UI failed, `Approve 6 steps` approved it, and a second run passed.
   Not tested: Windows, a browser other than Chromium, a screen reader, the help for a table and a tree in a browser, a password field in a browser.
@@ -1028,7 +1038,7 @@ Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<i
 - The list loads one time; a click on another scenario loads only that scenario, a click on a step only that step. The list loads again from another section of the top bar, after an undo, a save or a recording (same address), and when the address goes back from a scenario to `/sessions/<id>/scenarios`.
 - During a run or a recording, `Record a scenario`, `Record more steps` and `Undo` are not available. The reason that a recording cannot start shows one time, in the head of panel 1; the undo line shows its own reason. A refusal text of the server shows without its prefix `record:`.
 - Below 1100 px panel 1 is a second row over both columns (it has `Record a scenario`). Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`.
-- `/sessions/<id>/scenarios/<key>/edit` is the page `Edit` of today, outside the workbench (see "Scenario editor").
+- `/sessions/<id>/scenarios/<key>/edit` is edit mode: panel 1 stays, panels 2 and 3 are the editor (see "Scenario editor"). A move out of edit mode loads the list of panel 1 again.
 - Tested with Vitest (`ScenarioWorkbench.test.tsx`, `ScenarioPanels.test.tsx`, `ScenarioStepDetail.test.tsx`), also a key with a blank and `ü`. Seen in Chromium on macOS (2026-12-05, Vite dev server against `ui` of an earlier build, a copy of the IT session `session-edit`, light theme): panel 1, 2 and 3 at 1280 px, a step at 1280 px and 900 px, the order 3, 2, 1 and no horizontal scroll at 480 px.
   Not tested in a browser: the empty state, the open forms in the panel heads, the undo line, the dark theme, a scenario of 200 steps, a screen reader.
 
@@ -1041,7 +1051,7 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>` | the session workplace (see "Session workplace" above): `Needs action`, `Last run` and `Runs`. The button `Run` is the run control of the top bar (see "Live page of a run"). A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert row with the error |
 | `/sessions/<id>/scenarios` | the scenario workbench (see "Scenario workbench" above). The address goes on with replace to the first scenario. Without a scenario: `No scenario yet` in panel 1; a damaged suite that gives no scenario shows the error |
 | `/sessions/<id>/scenarios/<key>` | the workbench with this scenario: its steps in panel 2, the file, the description, the time limits and the ignore rules in panel 3 |
-| `/sessions/<id>/scenarios/<key>/edit` | the page `Edit` (WP-12, R-60): the description, the time limits, the ignore rules, the step list with `Up`, `Down`, `Remove`, `Restore`, the form of a step with the component list, and a save that sends a dry run first. See the section "Scenario editor" |
+| `/sessions/<id>/scenarios/<key>/edit` | the scenario workbench in edit mode (WP-12, R-60; WP-16, R-70): in panel 2 the step list with `Move up`, `Move down`, `Delete`, `Restore` and `Add step`, `Cancel` and `Save`; in panel 3 the form of the selected step with the component list, and the tab `Scenario settings` (description, time limits, ignore rules). A save sends a dry run first. See the section "Scenario editor" |
 | `/sessions/<id>/scenarios/<key>/<step>` | the workbench with this step in panel 3: its action, its golden changes and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | one panel `Runs` with a table over the full width: `Time` (a link to the run that covers the row), `Label`, `Status` (mark and word), `Failed` (`failed/total`) and `First failed scenario`. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR), a run without a result `No result`; these three have no count and no first failed scenario. Home and the workplace show the same words. No run: `No run yet`, `Start this command in a terminal on the PC of the application.` and the command (tested with Vitest; the table is not tested in a browser). These pages open no stream of their own; while a run of the session is in progress, the one stream of the session frame stays open on them |

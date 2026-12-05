@@ -15,7 +15,7 @@ import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import { NamesPage } from './pages/Names.tsx'
 import { RecordPage } from './pages/Record.tsx'
-import { ScenarioEditPage } from './pages/ScenarioEdit.tsx'
+import { ScenarioEditPanels } from './pages/ScenarioEditPanels.tsx'
 import { ScenarioError, ScenarioFacts, ScenarioPanels, SCENARIO_ROUTE } from './pages/ScenarioPanels.tsx'
 import { ScenarioStepDetail, ScenarioStepError } from './pages/ScenarioStepDetail.tsx'
 import { reloadScenarios, ScenarioIndex, ScenarioWorkbench, SCENARIOS_ROUTE } from './pages/ScenarioWorkbench.tsx'
@@ -109,6 +109,14 @@ export const routes: RouteObject[] = [
                       },
                     ],
                   },
+                  {
+                    // Edit mode (spec section 10.2): panels 2 and 3. A static `edit` ranks before `:key/:stepId`.
+                    path: ':key/edit',
+                    loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
+                    shouldRevalidate: reloadFor(['id', 'key']),
+                    element: <ScenarioEditPanels />,
+                    errorElement: <ScenarioError />,
+                  },
                 ],
               },
               {
@@ -127,14 +135,6 @@ export const routes: RouteObject[] = [
               },
               { path: 'settings', element: <SettingsPage />, errorElement: <RouteError bar={false} /> },
             ],
-          },
-          {
-            // The editor of today, outside the workbench until Task 10 (edit mode). A static `edit` ranks before `:stepId`.
-            path: 'scenarios/:key/edit',
-            loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
-            shouldRevalidate: reloadFor(['id', 'key']),
-            element: <ScenarioEditPage />,
-            errorElement: <RouteError />,
           },
           // The record page has no loader: the event stream gives its state (a GET can say 404 at the start of a recording).
           { path: 'record', element: <RecordPage />, errorElement: <RouteError /> },

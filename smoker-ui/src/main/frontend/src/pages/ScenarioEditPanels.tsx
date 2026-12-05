@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
 import { ApiFailure, getComponents, saveScenario } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
 import { Field } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { Page } from '../components/Page.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { StepForm } from '../components/StepForm.tsx'
-import { StepGroups } from '../components/StepGroups.tsx'
-import { TopBar } from '../components/TopBar.tsx'
+import { TabPanel, Tabs } from '../components/Tabs.tsx'
 import { paths } from '../lib/paths.ts'
 import {
   bodyOf,
@@ -24,9 +23,11 @@ import {
   replaceStep,
   restore,
 } from '../lib/scenarioEdit.ts'
-import { nameOf, plural } from '../lib/text.ts'
+import { nameOf, withoutPrefix } from '../lib/text.ts'
+import { useTitle } from '../lib/useTitle.ts'
 import type { Components, FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
-import { sessionCrumbs, useSession } from './SessionLayout.tsx'
+import { BackToSteps, SCENARIO_STEPS_ID } from './ScenarioPanels.tsx'
+import { useSession } from './SessionLayout.tsx'
 
 type LimitName = keyof Draft['limits']
 const LIMITS: { name: LimitName; label: string }[] = [
@@ -38,6 +39,10 @@ const IGNORE: { name: keyof Draft['ignore']; label: string }[] = [
   { name: 'paths', label: 'Ignored paths' },
   { name: 'attributes', label: 'Ignored attributes' },
   { name: 'valuePatterns', label: 'Ignored value patterns' },
+]
+const TABS = [
+  { id: 'step', label: 'Step' },
+  { id: 'settings', label: 'Scenario settings' },
 ]
 
 /** One readable line for a step: the action type, the component, and the values that the action has. */
@@ -55,6 +60,7 @@ function actionLine(step: StepTree): string {
 type Problems = { byRow: Map<number, FieldProblem[]>; other: FieldProblem[] }
 const noProblems = (): Problems => ({ byRow: new Map(), other: [] })
 
+/** The selected row (its form in panel 3), or a new step after a row (null: at the start). */
 type FormState = { kind: 'edit'; uid: number } | { kind: 'add'; after: number | null } | null
 
 /**
@@ -69,6 +75,55 @@ function beforeOf(draft: Draft, form: NonNullable<FormState>): string | null {
   return null
 }
 
+/** One row of the editable list. The selected row has the buttons that move and delete it; a deleted row has `Restore`. */
+function EditRow({ id, name, sub, value, selected, removed, opener, onSelect, actions }: {
+  id: string
+  name: string
+  sub: string
+  value: string
+  selected: boolean
+  removed: boolean
+  opener: string
+  onSelect: () => void
+  actions: ReactNode
+}) {
+  const item = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (selected) item.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
+  const content = (
+    <>
+      <span className="r__id">{id}</span>
+      <span className="r__name">
+        {name}
+        <small className="mono">{sub}</small>
+      </span>
+      {value ? <span className="r__value">{value}</span> : null}
+    </>
+  )
+  const classes = ['r', selected && 'r--sel', removed && 'r--removed'].filter(Boolean).join(' ')
+  return (
+    <li ref={item} className={classes}>
+      {removed ? (
+        <div className="r__main">{content}</div>
+      ) : (
+        <button
+          type="button"
+          className="r__main"
+          data-form={opener}
+          // The spans of the row have no blank between them: the name of the button is the id, the name and the marks.
+          aria-label={[`${id} ${name}`, value].filter(Boolean).join(', ')}
+          aria-current={selected ? 'true' : undefined}
+          onClick={onSelect}
+        >
+          {content}
+        </button>
+      )}
+      {actions ? <span className="r__actions">{actions}</span> : null}
+    </li>
+  )
+}
+
 function Editor({ edit }: { edit: ScenarioEdit }) {
   const session = useSession()
   const sessionId = session.summary.id
@@ -76,6 +131,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const navigate = useNavigate()
   const { revalidate } = useRevalidator()
   const name = nameOf(typeof edit.scenario.name === 'string' ? edit.scenario.name : undefined, key)
+  useTitle(`Edit ${name}`)
 
   const [draft, setDraft] = useState(() => draftOf(edit))
   const [form, setForm] = useState<FormState>(null)
@@ -85,7 +141,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const [conflict, setConflict] = useState(false)
   const [problems, setProblems] = useState<Problems>(noProblems)
   const [limitErrors, setLimitErrors] = useState<Partial<Record<LimitName, string>>>({})
-  const [foldOpen, setFoldOpen] = useState(false)
+  const [tab, setTab] = useState('step')
   const [list, setList] = useState<{ components: Components | null; loading: boolean }>({ components: null, loading: false })
   const sending = useRef(false)
   const leaving = useRef(false)
@@ -112,24 +168,28 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     document.querySelector<HTMLElement>('[data-problem]')?.focus()
   }, [problems, limitErrors])
 
-  // The list of components loads when a form opens, not when the page loads.
+  // The list of components loads when a form opens, not when the page loads. A row without a form loads none.
   const draftRef = useRef(draft)
   draftRef.current = draft
   const keyOf = (f: NonNullable<FormState>) => (f.kind === 'edit' ? `edit:${f.uid}` : `add:${f.after}`)
+  const selectedRow = form?.kind === 'edit' ? draft.rows.find((r) => r.uid === form.uid) : undefined
+  const hasForm = form !== null && (form.kind === 'add' || (selectedRow !== undefined && canEdit(selectedRow.step)))
   const formKey = form === null ? '' : keyOf(form)
-  // When a form closes, the focus goes back to the button that opened it (the button is gone while the form shows).
+  const listKey = hasForm ? formKey : ''
+  // When a form closes, the focus goes back to the control that opened it: the row, `Add step`, or `Restore` after a delete.
   const opener = useRef('')
   useEffect(() => {
     if (form !== null) return
     if (opener.current !== '') document.querySelector<HTMLElement>(`[data-form="${opener.current}"]`)?.focus()
     opener.current = ''
   }, [form])
-  const open = (next: NonNullable<FormState>) => {
-    opener.current = keyOf(next)
+  const open = (next: NonNullable<FormState>, from: string) => {
+    opener.current = from
+    setTab('step')
     setForm(next)
   }
   useEffect(() => {
-    if (form === null) return
+    if (listKey === '' || form === null) return
     let current = true
     setList({ components: null, loading: true })
     getComponents(sessionId, key, beforeOf(draftRef.current, form)).then(
@@ -139,9 +199,9 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     return () => {
       current = false
     }
-    // `form` is read for its kind and its row; `formKey` says when that changes.
+    // `form` is read for its kind and its row; `listKey` says when that changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formKey, sessionId, key])
+  }, [listKey, sessionId, key])
 
   const change = (next: Draft) => {
     setDraft(next)
@@ -172,13 +232,16 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
       }
       if (Object.keys(limits).length > 0) {
         setLimitErrors(limits)
-        setFoldOpen(true)
+        setTab('settings')
       }
       setProblems(next)
-      // The form of the first row with a problem opens, so the problem shows at its field.
+      // The form of the first row with a problem opens in panel 3, so the problem shows at its field.
       const first = [...next.byRow.keys()][0]
       const firstRow = draft.rows.find((r) => r.uid === first)
-      if (firstRow && canEdit(firstRow.step)) setForm({ kind: 'edit', uid: firstRow.uid })
+      if (firstRow && canEdit(firstRow.step)) {
+        setForm({ kind: 'edit', uid: firstRow.uid })
+        if (Object.keys(limits).length === 0) setTab('step')
+      }
       return
     }
     const message = failure instanceof Error ? failure.message : 'The save did not go through.'
@@ -214,7 +277,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     const bad = limitProblems(draft)
     setLimitErrors(bad)
     if (Object.keys(bad).length > 0) {
-      setFoldOpen(true)
+      setTab('settings')
       return
     }
     void guarded(async () => {
@@ -230,16 +293,14 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     else if (form?.kind === 'add') change(insertAfter(draft, form.after, step))
     setForm(null)
   }
-
-  const addButton = (after: number | null, label: string) =>
-    form?.kind === 'add' && form.after === after ? (
-      <StepForm key={formKey} step={null} components={list.components} loading={list.loading} problems={[]} onDone={applyStep} onCancel={() => setForm(null)} />
-    ) : (
-      <button type="button" className="btn btn--plain erow__add" data-form={`add:${after}`} onClick={() => open({ kind: 'add', after })}>
-        <Icon name="plus" />
-        {label}
-      </button>
-    )
+  const deleteRow = (uid: number) => {
+    change(remove(draft, uid))
+    // A new step goes away; a step of the file stays as a deleted row, and its `Restore` gets the focus.
+    opener.current = draft.rows.find((r) => r.uid === uid)?.origin !== undefined ? `restore:${uid}` : 'add'
+    setForm(null)
+  }
+  // `Add step` adds after the selected row; with no row selected, after the last row (null: the list is empty).
+  const addAfter = form?.kind === 'edit' ? form.uid : form?.kind === 'add' ? form.after : (draft.rows.at(-1)?.uid ?? null)
 
   const renderRow = (row: Row) => {
     const label = row.step.id ?? 'new step'
@@ -247,137 +308,192 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     const first = live[0]?.uid === row.uid
     const last = live.at(-1)?.uid === row.uid
     const rowProblems = problems.byRow.get(row.uid) ?? []
-    const formOpen = form?.kind === 'edit' && form.uid === row.uid
-    return (
-      <li key={row.uid} className={row.removed ? 'erow erow--removed' : 'erow'}>
-        <div className="erow__line">
-          <span className="erow__id mono">{row.step.id ?? 'new'}</span>
-          <span className="erow__text">
-            <b>{nameOf(row.step.name, label)}</b>
-            <small className="mono">{actionLine(row.step)}</small>
-          </span>
-          <span className="erow__marks">
-            {row.removed ? <span className="mark mark--quiet">removed</span> : mark ? <span className="mark mark--quiet">{mark}</span> : null}
-            {!row.removed && !canEdit(row.step) ? <span className="mark mark--quiet">no form for this step</span> : null}
-          </span>
-          <span className="erow__buttons">
-            {row.removed ? (
-              <button type="button" className="btn btn--plain" aria-label={`Restore ${label}`} onClick={() => change(restore(draft, row.uid))}>
-                Restore
+    const selected = form?.kind === 'edit' && form.uid === row.uid
+    const formOpen = selected && canEdit(row.step)
+    const marks = [row.removed ? 'removed' : mark, !row.removed && !canEdit(row.step) ? 'no form for this step' : null].filter(Boolean).join(' · ')
+    return [
+      <EditRow
+        key={row.uid}
+        id={row.step.id ?? 'new'}
+        name={nameOf(row.step.name, label)}
+        sub={actionLine(row.step)}
+        value={marks}
+        selected={selected}
+        removed={row.removed}
+        opener={`edit:${row.uid}`}
+        onSelect={() => open({ kind: 'edit', uid: row.uid }, `edit:${row.uid}`)}
+        actions={
+          row.removed ? (
+            <button type="button" className="btn btn--small" aria-label={`Restore ${label}`} data-form={`restore:${row.uid}`} onClick={() => change(restore(draft, row.uid))}>
+              Restore
+            </button>
+          ) : selected ? (
+            <>
+              <button type="button" className="btn btn--small btn--icon" aria-label="Move up" title="Move up" disabled={first} onClick={() => change(move(draft, row.uid, -1))}>
+                <Icon name="up" />
               </button>
-            ) : (
-              <>
-                {canEdit(row.step) ? (
-                  <button type="button" className="btn btn--plain" aria-label={`Edit ${label}`} data-form={`edit:${row.uid}`} onClick={() => open({ kind: 'edit', uid: row.uid })}>
-                    Edit
-                  </button>
-                ) : null}
-                <button type="button" className="btn btn--plain" aria-label={`Up ${label}`} disabled={first} onClick={() => change(move(draft, row.uid, -1))}>
-                  Up
-                </button>
-                <button type="button" className="btn btn--plain" aria-label={`Down ${label}`} disabled={last} onClick={() => change(move(draft, row.uid, 1))}>
-                  Down
-                </button>
-                <button type="button" className="btn btn--plain" aria-label={`Remove ${label}`} onClick={() => change(remove(draft, row.uid))}>
-                  Remove
-                </button>
-              </>
-            )}
-          </span>
-        </div>
-        {!formOpen && rowProblems.map((problem, index) => (
-          <p key={index} className="field__error erow__problem" data-problem tabIndex={-1}>
-            <Icon name="alert" />
-            <span className="mono">{problem.field}</span>
-            <span>{problem.message}</span>
-          </p>
-        ))}
-        {formOpen ? (
-          <StepForm key={formKey} step={row.step} components={list.components} loading={list.loading} problems={rowProblems} onDone={applyStep} onCancel={() => setForm(null)} />
-        ) : null}
-        {!row.removed ? addButton(row.uid, 'Add step here') : null}
-      </li>
-    )
+              <button type="button" className="btn btn--small btn--icon" aria-label="Move down" title="Move down" disabled={last} onClick={() => change(move(draft, row.uid, 1))}>
+                <Icon name="down" />
+              </button>
+              <button type="button" className="btn btn--small btn--icon" aria-label="Delete" title="Delete" onClick={() => deleteRow(row.uid)}>
+                <Icon name="cross" />
+              </button>
+            </>
+          ) : null
+        }
+      />,
+      ...(!formOpen
+        ? rowProblems.map((problem, index) => (
+            <li key={`${row.uid}-problem-${index}`} className="ed__problem field__error" data-problem tabIndex={-1}>
+              <Icon name="alert" />
+              <span className="mono">{problem.field}</span>
+              <span>{problem.message}</span>
+            </li>
+          ))
+        : []),
+    ]
   }
+
+  // A step with a group starts a label row, as in view mode (README, "Step").
+  const items: ReactNode[] = []
+  draft.rows.forEach((row) => {
+    if (row.step.group) {
+      items.push(
+        <li key={`group-${row.uid}`} className="grp cap">
+          {row.step.group}
+        </li>,
+      )
+    }
+    items.push(...renderRow(row))
+  })
 
   const goldenText = removedGoldens
     ? `Save? The goldens of ${removedGoldens.length > 1 ? `${removedGoldens.slice(0, -1).join(', ')} and ${removedGoldens.at(-1)}` : removedGoldens[0]} will be removed. The next run gives No golden for them.`
     : ''
 
+  const closeForm = () => setForm(null)
+  let detail: ReactNode
+  let head = 'Detail'
+  if (form?.kind === 'add') {
+    head = 'New step'
+    detail = <StepForm key={formKey} step={null} components={list.components} loading={list.loading} problems={[]} onDone={applyStep} onCancel={closeForm} />
+  } else if (selectedRow) {
+    head = selectedRow.step.id ?? 'New step'
+    detail = canEdit(selectedRow.step) ? (
+      <StepForm
+        key={formKey}
+        step={selectedRow.step}
+        components={list.components}
+        loading={list.loading}
+        problems={problems.byRow.get(selectedRow.uid) ?? []}
+        onDone={applyStep}
+        onCancel={closeForm}
+      />
+    ) : (
+      <p className="hint">No form for this step. Move it or delete it in the list.</p>
+    )
+  } else {
+    detail = <p className="hint">Select a step, or add a step.</p>
+  }
+
   return (
     <>
-      <TopBar
-        crumbs={[
-          ...sessionCrumbs(session),
-          { label: 'Scenarios', to: paths.scenarios(sessionId) },
-          { label: name, to: paths.scenario(sessionId, key) },
-          { label: 'Edit' },
-        ]}
+      <Panel
+        id={SCENARIO_STEPS_ID}
+        level={1}
+        label={`${name} · edit`}
+        count={live.length}
+        className="p2 ed"
+        actions={
+          <>
+            {changed ? <span className="tag tag--warn">not saved</span> : null}
+            <button type="button" className="btn btn--small" onClick={() => navigate(paths.scenario(sessionId, key))}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn--small btn--primary" disabled={!changed || busy || removedGoldens !== null} onClick={save}>
+              Save
+            </button>
+          </>
+        }
       >
-        <button type="button" className="btn btn--plain" onClick={() => navigate(paths.scenario(sessionId, key))}>
-          Cancel
-        </button>
-        <button type="button" className="btn btn--primary" disabled={!changed || busy || removedGoldens !== null} onClick={save}>
-          Save
-        </button>
-      </TopBar>
-      <Page title={`Edit ${name}`} meta={plural(live.length, 'step')}>
         {!edit.canSave && edit.reason ? (
-          <p className="alert alert--form" role="alert">
+          <p className="arow arow--warn" role="alert">
             <Icon name="alert" />
-            {edit.reason}
+            <span className="arow__text">{withoutPrefix(edit.reason)}</span>
           </p>
         ) : null}
         {error ? (
-          <div className="alert alert--fail" role="alert">
-            <p>{error}</p>
-            {conflict ? (
-              <>
-                <p>Load the file again. The changes of this page are lost then.</p>
-                <button type="button" className="btn btn--plain" onClick={() => void revalidate()}>
-                  Load again
-                </button>
-              </>
-            ) : null}
+          <div className="arow arow--fail" role="alert">
+            <Icon name="alert" />
+            <div className="arow__text">
+              <p>{withoutPrefix(error)}</p>
+              {conflict ? (
+                <>
+                  <p>Load the file again. The changes of this page are lost then.</p>
+                  <button type="button" className="btn btn--small" onClick={() => void revalidate()}>
+                    Load again
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
         ) : null}
         {problems.other.length > 0 ? (
-          <ul className="alert alert--fail" role="alert" data-problem tabIndex={-1}>
-            {problems.other.map((p, i) => (
-              <li key={i}>
-                <span className="mono">{p.field}</span> <span>{p.message}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="arow arow--fail" role="alert">
+            <Icon name="alert" />
+            <ul className="arow__text plainlist" data-problem tabIndex={-1}>
+              {problems.other.map((p, i) => (
+                <li key={i}>
+                  <span className="mono">{p.field}</span> <span>{p.message}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {blocker.state === 'blocked' ? (
-          <Ask
-            question="Drop the changes of this page?"
-            confirm="Drop changes"
-            cancel="Keep editing"
-            onConfirm={() => blocker.proceed()}
-            onCancel={() => blocker.reset()}
-          />
+          <div className="ed__ask">
+            <Ask
+              question="Drop the changes of this page?"
+              confirm="Drop changes"
+              cancel="Keep editing"
+              onConfirm={() => blocker.proceed()}
+              onCancel={() => blocker.reset()}
+            />
+          </div>
         ) : null}
         {removedGoldens ? (
-          <Ask
-            question={goldenText}
-            label="Save the scenario"
-            confirm="Save"
-            cancel="Cancel"
-            busy={busy}
-            onConfirm={() => void guarded(write)}
-            onCancel={() => setRemovedGoldens(null)}
-          />
+          <div className="ed__ask">
+            <Ask
+              question={goldenText}
+              label="Save the scenario"
+              confirm="Save"
+              cancel="Cancel"
+              busy={busy}
+              onConfirm={() => void guarded(write)}
+              onCancel={() => setRemovedGoldens(null)}
+            />
+          </div>
         ) : null}
-
-        <div className="form editform">
-          <Field id="edit-description" label="Description">
-            {(p) => <input {...p} type="text" value={draft.description} onChange={(e) => change({ ...draft, description: e.target.value })} />}
-          </Field>
-          <details className="plain-fold" open={foldOpen} onToggle={(e) => setFoldOpen(e.currentTarget.open)}>
-            <summary>Time limits and ignore rules</summary>
-            <div className="editform__fold">
+        <nav aria-label="Steps">
+          <ul className="rl">{items}</ul>
+        </nav>
+        <div className="ed__add">
+          <button type="button" className="btn btn--small" data-form="add" aria-pressed={form?.kind === 'add'} onClick={() => open({ kind: 'add', after: addAfter }, 'add')}>
+            <Icon name="plus" />
+            Add step
+          </button>
+        </div>
+      </Panel>
+      <Panel label={head} className="p3 ed" actions={<BackToSteps />}>
+        <Tabs items={TABS} active={tab} onChange={setTab} label="Step and scenario settings" />
+        <TabPanel id={tab}>
+          {tab === 'step' ? (
+            detail
+          ) : (
+            <div className="edset">
+              <Field id="edit-description" label="Description">
+                {(p) => <input {...p} type="text" value={draft.description} onChange={(e) => change({ ...draft, description: e.target.value })} />}
+              </Field>
               {LIMITS.map(({ name: limit, label }) => (
                 <Field key={limit} id={`edit-${limit}`} label={label} error={limitErrors[limit]}>
                   {(p) => (
@@ -410,17 +526,15 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
                 </Field>
               ))}
             </div>
-          </details>
-        </div>
-
-        <div className="erow__start">{addButton(null, draft.rows.length === 0 ? 'Add first step' : 'Add step at the start')}</div>
-        <StepGroups steps={draft.rows.map((r) => ({ id: String(r.uid), group: r.step.group, row: r }))} row={(s) => renderRow(s.row)} />
-      </Page>
+          )}
+        </TabPanel>
+      </Panel>
     </>
   )
 }
 
-export function ScenarioEditPage() {
+/** Panels 2 and 3 of the scenario workbench in edit mode (spec section 10.2). Panel 1 stays. */
+export function ScenarioEditPanels() {
   const edit = useLoaderData() as ScenarioEdit
   // Each load gives a new object. A new load remounts the editor, so a load after a conflict drops the old draft.
   const seen = useRef({ edit, count: 0 })

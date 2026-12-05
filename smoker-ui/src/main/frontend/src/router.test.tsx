@@ -141,13 +141,15 @@ test('a slow navigation keeps the page, marks it busy and shows a quiet sign', a
 test('theEditRouteWinsOverTheStepRoute', async () => {
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    // The editor is a part of the scenario workbench: panel 1 loads the list.
+    if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([{ key: 'k', name: 'K', steps: 0, golden: true }]))
     if (url === '/api/v1/sessions/s/scenarios/k/edit')
       return Promise.resolve(json({ version: 'v', scenario: { name: 'K', steps: [] }, golden: [], canSave: true }))
     return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
   })
   const router = createMemoryRouter(routes, { initialEntries: ['/sessions/s/scenarios/k/edit'] })
   render(<RouterProvider router={router} />)
-  expect(await screen.findByRole('heading', { level: 1, name: 'Edit K' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'K · edit' })).toBeInTheDocument()
 })
 
 test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
@@ -155,13 +157,14 @@ test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
   expect(paths.scenarioEdit('s', key)).toBe('/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([{ key, name: 'Orders', steps: 0, golden: true }]))
     if (url === '/api/v1/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
       return Promise.resolve(json({ version: 'v', scenario: { name: 'Orders', steps: [] }, golden: [], canSave: true }))
     return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
   })
   const router = createMemoryRouter(routes, { initialEntries: [paths.scenarioEdit('s', key)] })
   render(<RouterProvider router={router} />)
-  expect(await screen.findByRole('heading', { level: 1, name: 'Edit Orders' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Orders · edit' })).toBeInTheDocument()
 })
 
 test('theRecordRouteOpensTheRecordPage', async () => {
