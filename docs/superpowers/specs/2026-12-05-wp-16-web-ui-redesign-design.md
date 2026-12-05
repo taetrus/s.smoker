@@ -60,7 +60,8 @@ Non-goals:
 - `report.html` (`HtmlReportWriter`). It keeps its look.
 - A new page for WP-14 or WP-15.
 - A CSS framework, a UI component library or a chart library.
-- A login, a user setting on the server, or a theme setting in `session.json`. The theme is a setting of the browser.
+- A login, a setting for each user of the PC, or a theme setting in `session.json`. The theme is one setting of the
+  home folder of `ui` (section 6).
 - A layout for a width below 480 px.
 - A translation of the UI. The texts stay English.
 
@@ -197,13 +198,17 @@ A run in progress and a stopped run are not a failure (`Status.tsx:23` today). T
   Each option is an icon (screen, moon, sun) with the text as its accessible name and as a tooltip. The group has
   the accessible name `Theme`. It is a radio group: arrow keys move, the choice applies at once.
 - `System` follows `prefers-color-scheme` and follows a change of the PC setting while the page is open.
-- The choice is kept in `localStorage` under `smoker.theme` (`dark` or `light`; no entry means System). A browser
-  that refuses `localStorage` keeps the choice for the page only; no error shows.
-- The theme is the attribute `data-theme` on `<html>` (`dark` or `light`; absent means System). The bundle sets it
-  in `main.tsx` before the first render. `tokens.css` defines the dark set for `:root`, the light set for
-  `[data-theme=light]`, and the light set in `@media (prefers-color-scheme: light)` for `:root:not([data-theme])`.
-  `color-scheme` follows the theme, so native controls and scroll bars match.
-- A second tab of the browser takes the new theme on a `storage` event.
+- The choice is a user setting (owner, 2026-12-05). The server keeps it in `<home>/settings.json` (section 14.2),
+  so it stays after a restart of `ui`, on another port and in another browser. The browser keeps nothing.
+- The theme is the attribute `data-theme` on `<html>` (`dark` or `light`; absent means System). The server writes the
+  attribute into the page that it serves (section 14.2), so the first paint has the right theme and the page needs
+  no inline script. `tokens.css` defines the dark set for `:root`, the light set for `[data-theme=light]`, and the
+  light set in `@media (prefers-color-scheme: light)` for `:root:not([data-theme])`. `color-scheme` follows the
+  theme, so native controls and scroll bars match.
+- A click on an option sets the attribute at once and sends `PUT /api/v1/settings`. When the request fails, the
+  page keeps the theme until the next load and shows that the choice is not saved.
+- A second tab takes the new theme at its next load.
+- The Vite dev server does not write the attribute: there the theme starts as System (development only).
 - Screenshots of a run and `report.html` do not change with the theme.
 
 ## 7. Shell and navigation
@@ -447,7 +452,9 @@ Corrections of open P2 findings of the WP-13 audit, because this design rebuilds
   show on the page: the page shows the text after the prefix.
 - Simplified Technical English applies to each new text.
 
-## 14. Server changes (additive, read only)
+## 14. Server changes (additive)
+
+### 14.1 Run data (read only)
 
 1. `GET /api/v1/sessions/{id}/runs/{runId}`: each entry of `scenarios` gets three new fields. The present fields
    stay; `steps` stays the count of steps (`SessionData.java:100-101`).
@@ -461,7 +468,26 @@ Corrections of open P2 findings of the WP-13 audit, because this design rebuilds
 3. One request reads `run-result.json` one time. Today a step request reads it about 4 times
    (`SessionData.java:392`, `SessionApprove.java:258,283`).
 
-No new address. No write. `types.ts` gets the new fields. The requests for one scenario and one step stay.
+No new address for the run data. `types.ts` gets the new fields. The requests for one scenario and one step stay.
+
+### 14.2 User settings (the theme)
+
+- The file `<home>/settings.json` (the home folder of `ui`, default `~/.smoker`, beside `sessions.json`):
+  `{"theme": "dark"}` or `{"theme": "light"}`. No file, no key or another value means System. The server is its
+  one writer. It writes with a temporary file and a move, as for `sessions.json`. A file that is not readable
+  means System and gives one line `ui: settings.json was not readable` in the server output; the next save
+  replaces it.
+- `GET /api/v1/settings` gives `{"theme": "system" | "dark" | "light"}`.
+- `PUT /api/v1/settings` with `{"theme": "system" | "dark" | "light"}` gives 200 and the same body. `system`
+  removes the key. Another value gives 400 with the field `theme`. Unknown keys of the file stay.
+- Both requests have the token, `Host` and `Origin` rules of each API request (WP-11, rule 6).
+- The setting is not a file of a session: a run or a recording in progress does not refuse the `PUT`, and it has
+  no undo.
+- The page: when the setting is `dark` or `light`, the server answers each request for the page (`index.html`, also
+  the SPA fallback) with `<html lang="en" data-theme="...">` in place of `<html lang="en">`. The page has
+  `Cache-Control: no-cache` today (`UiServer.java:336`), so a reload gets the new attribute. A page without that
+  exact tag is served as it is.
+- The setting belongs to the home folder, not to a user of the browser: the UI has no login (WP-10).
 
 ## 15. Client structure
 
@@ -506,10 +532,11 @@ Each rule below is true today and stays true. The implementation plan names the 
 Tests:
 
 - Vitest: each new component and view has its tests. Each test of a view that goes is rewritten for the new view in
-  the same task; a rule of section 16 keeps a test. `theme.ts`: the three values, `localStorage` refused, the
-  `storage` event, the change of the PC setting.
-- Java: `SessionDataRunsTest`, `SessionApproveTest`, `UiApiTest` for section 14, also that a step request reads
-  `run-result.json` one time.
+  the same task; a rule of section 16 keeps a test. `theme.ts`: the three values, the start value from the
+  attribute of the page, a failed `PUT`, the change of the PC setting.
+- Java: `SessionDataRunsTest`, `SessionApproveTest`, `UiApiTest` for section 14.1, also that a step request reads
+  `run-result.json` one time. For section 14.2: `UiApiTest` and `UiServerTest` (the three values, 400, a damaged
+  file, the attribute in the page and in the SPA fallback, a second server on the same home gives the same theme).
 - `mvn -B verify` and `mvn -B verify -Plocale-tr` pass. `SelfTestIT` needs no change of its assertions.
 - A live `ui` with the demo session in Chromium at 1280 px and 480 px, dark and light: each view and its states.
 - Measured contrast from computed styles: text 4.5:1 or more, marks, focus and field borders 3:1 or more, in both
@@ -525,7 +552,8 @@ Completion criterion (owner check on Windows in Chrome on `p2.product`, procedur
 3. The owner approves a step in the run workbench and takes it back there. The owner edits a step and saves,
    without leaving the scenario workbench.
 4. The owner records a scenario and saves it; the record page shows one state line and one message line.
-5. The theme switch changes the theme at once, and a reload keeps it. System follows the Windows setting.
+5. The theme switch changes the theme at once. A reload and a restart of `ui` on another port keep it. System
+   follows the Windows setting.
 6. The owner says that the look is not generic.
 
 ## 18. Documents
@@ -548,10 +576,11 @@ The README names the two fonts and their licence (OFL-1.1); the licence texts go
 - D-1: the status shapes of Safety Signs are part of the system (section 5.4).
 - D-2: the workplace shows no history strip for a scenario (no data for it without a new request).
 - D-3: the keys `J` and `K` for the next and previous failure.
-- D-4: the theme choice is in `localStorage`, not on the server.
+- D-4: (replaced by the owner, 2026-12-05) the theme is a user setting in the home folder of `ui`. Designer part:
+  the file `settings.json`, the two requests, and the attribute that the server writes into the page.
 - D-5: the fonts Onest and Azeret Mono (the faces of the chosen sketch), with `latin` and `latin-ext`.
 - D-6: the steps of a run in progress come from the scenario file, with marks from the count of done steps.
-- D-7: the two server fields of section 14 in place of a new request.
+- D-7: the new fields of the run data (section 14.1) in place of a new request.
 - D-8: the corrections of the two P2 findings of the WP-13 audit on the record page (section 11).
 - D-9: the breadcrumb goes; the top bar and the panels show where the user is.
 - D-10: the light values of section 5.1.

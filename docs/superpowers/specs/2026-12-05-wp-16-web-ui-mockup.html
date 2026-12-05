@@ -338,7 +338,8 @@ pre{white-space:pre-wrap;word-break:break-all;margin-top:8px}
 <footer class="mock"><b>Mockup</b><span>views:</span><a href="#workplace">1 Workplace</a><a href="#run">2 Run</a><a href="#scenario">3 Scenario</a><a href="#edit">4 Edit</a><a href="#record">5 Record</a><span>· static, no data · try the theme switch and a width of 480 px</span></footer>
 
 <script>
-// Mockup only. The product sets data-theme in main.tsx before the first render (the CSP permits no inline script).
+// Mockup only: this file keeps the theme in localStorage. In the product the theme is a user setting on the server
+// (<home>/settings.json), and the server writes data-theme into the page (the CSP permits no inline script).
 (function () {
   var root = document.documentElement, views = ['workplace', 'run', 'scenario', 'edit', 'record']
   function theme(t) {
