@@ -79,7 +79,7 @@ export function runDetail(extra: Partial<RunDetail> = {}, scenarios: RunDetail['
 }
 
 export const runScenarioRow = (key: string, extra: Partial<RunDetail['scenarios'][number]> = {}): RunDetail['scenarios'][number] => ({
-  key, name: key, status: 'PASS', warnings: [], steps: 3, ...extra,
+  key, name: key, status: 'PASS', warnings: [], steps: 3, stepList: [], approve: { state: 'none' }, ...extra,
 })
 
 /** A test `EventSource`. It records its address; a test sends `state`, `end` and `error` through it. */

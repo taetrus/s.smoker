@@ -27,12 +27,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.function.Consumer;
 
 /**
  * The data of a session for the web UI, read from the files of the run folders (WP-10, R-53).
@@ -100,6 +102,11 @@ final class SessionData {
             /** The number of steps in job-result.json. */
             int steps;
             FirstFailedStep firstFailedStep;
+            /** The steps of run-result.json; empty when the scenario has no run result (R-68). */
+            List<RunScenario.Step> stepList = new ArrayList<RunScenario.Step>();
+            SessionApprove.State approve;
+            /** True when the run was stopped before this scenario ran. Null in all other cases. */
+            Boolean notRun;
         }
     }
 
@@ -112,12 +119,16 @@ final class SessionData {
         List<String> warnings = new ArrayList<String>();
         boolean hasDetails;
         SessionApprove.State approve;
+        /** True when the run was stopped before this scenario ran. Null in all other cases. */
+        Boolean notRun;
         List<Step> steps = new ArrayList<Step>();
 
         static final class Step {
             String id;
             String name;
             String group;
+            /** The action line of the step with the same id in the present scenario file. Null when there is none. */
+            String action;
             RunResult.Status status;
             long durationMs;
             int differences;
@@ -290,6 +301,83 @@ final class SessionData {
     private static final String FIRST_GOLDEN = "first golden: no earlier step to compare";
     private static final String GOLDEN_UNREADABLE = "golden file is not readable";
 
+    /**
+     * The files that one request reads (R-68). A file is read one time; the next call for the same path gives the first
+     * value, also null and an error. {@link #mostReadsOfOneFile} is for the tests.
+     */
+    static final class Reads {
+        private final Map<Path, JobResult> jobs = new HashMap<Path, JobResult>();
+        private final Map<Path, RunResult> results = new HashMap<Path, RunResult>();
+        private final Map<Path, Object> scenarios = new HashMap<Path, Object>();
+        private final Map<Path, Integer> counts = new HashMap<Path, Integer>();
+
+        JobResult job(Path runFolder) {
+            Path k = key(runFolder);
+            if (!jobs.containsKey(k)) {
+                count(k);
+                jobs.put(k, readJob(runFolder));
+            }
+            return jobs.get(k);
+        }
+
+        RunResult runResult(Path runFolder, String dir) {
+            Path k = key(runFolder.resolve(dir));
+            if (!results.containsKey(k)) {
+                count(k);
+                results.put(k, readRunResult(runFolder, dir));
+            }
+            return results.get(k);
+        }
+
+        /** The scenario, or null when the file is missing, damaged or has the wrong form. */
+        Scenario scenario(Path file) {
+            try {
+                return scenarioOrThrow(file);
+            } catch (IOException e) {
+                return null;
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        /** The scenario with the error of the reader (the same error at each call). */
+        Scenario scenarioOrThrow(Path file) throws IOException {
+            Path k = key(file);
+            if (!scenarios.containsKey(k)) {
+                count(k);
+                Object v;
+                try {
+                    v = readScenarioStrict(file);
+                } catch (IOException e) {
+                    v = e;
+                } catch (RuntimeException e) {
+                    v = e;
+                }
+                scenarios.put(k, v);
+            }
+            Object v = scenarios.get(k);
+            if (v instanceof IOException) throw (IOException) v;
+            if (v instanceof RuntimeException) throw (RuntimeException) v;
+            return (Scenario) v;
+        }
+
+        /** The highest number of reads of one file through this object. */
+        int mostReadsOfOneFile() {
+            int most = 0;
+            for (int n : counts.values()) most = Math.max(most, n);
+            return most;
+        }
+
+        private void count(Path k) {
+            Integer n = counts.get(k);
+            counts.put(k, n == null ? 1 : n + 1);
+        }
+
+        private static Path key(Path p) {
+            return p.toAbsolutePath().normalize();
+        }
+    }
+
     // ---- runs ----
 
     /** The runs of the session, newest first. */
@@ -307,9 +395,13 @@ final class SessionData {
     }
 
     static RunDetail run(SessionFile s, String runId, SessionRuns.Running running) {
+        return run(s, runId, running, new Reads());
+    }
+
+    static RunDetail run(SessionFile s, String runId, SessionRuns.Running running, Reads reads) {
         Path folder = runFolder(s, runId);
         boolean live = running.is(folder);
-        JobResult job = readJob(folder);
+        JobResult job = reads.job(folder);
         RunDetail d = new RunDetail();
         d.summary = summary(folder, job, live);
         if (job == null) {
@@ -322,6 +414,7 @@ final class SessionData {
         d.timeZone = job.timeZone;
         d.lookAndFeel = job.lookAndFeel;
         SuiteResult suite = readSuite(folder);
+        Map<String, Path> files = keyedFiles(s);
         if (suite != null) {
             d.applicationStarts = suite.applicationStarts;
             if (suite.commandErrors != null) {
@@ -341,7 +434,9 @@ final class SessionData {
             o.warnings = warnings(js);
             o.dir = singleName(js.dir) ? js.dir : null;
             o.steps = jobSteps(js).size();
-            RunResult.StepResult failed = o.dir == null ? null : firstFailedStep(readRunResult(folder, o.dir));
+            o.notRun = notRun(js);
+            RunResult rr = o.dir == null ? null : reads.runResult(folder, o.dir);
+            RunResult.StepResult failed = firstFailedStep(rr);
             if (failed != null) {
                 o.firstFailedStep = new RunDetail.FirstFailedStep();
                 o.firstFailedStep.id = failed.stepId;
@@ -349,14 +444,20 @@ final class SessionData {
                 o.firstFailedStep.differences = differences(failed).size();
                 o.firstFailedStep.logHits = logHits(failed).size();
             }
+            o.approve = SessionApprove.state(s, runId, js.key, running, reads);
+            o.stepList = stepList(rr, o.approve, files.get(js.key), reads);
             d.scenarios.add(o);
         }
         return d;
     }
 
     static RunScenario runScenario(SessionFile s, String runId, String key, SessionRuns.Running running) {
+        return runScenario(s, runId, key, running, new Reads());
+    }
+
+    static RunScenario runScenario(SessionFile s, String runId, String key, SessionRuns.Running running, Reads reads) {
         Path folder = runFolder(s, runId);
-        JobResult.Scenario js = detailScenario(folder, key, running);
+        JobResult.Scenario js = detailScenario(folder, key, running, reads);
         RunScenario o = new RunScenario();
         o.key = js.key;
         o.name = js.name;
@@ -364,32 +465,25 @@ final class SessionData {
         o.note = js.note;
         o.error = js.error;
         o.warnings = warnings(js);
-        RunResult rr = singleName(js.dir) ? readRunResult(folder, js.dir) : null;
+        o.notRun = notRun(js);
+        RunResult rr = singleName(js.dir) ? reads.runResult(folder, js.dir) : null;
         o.hasDetails = rr != null;
-        o.approve = SessionApprove.state(s, runId, key, running);
-        if (rr != null) {
-            for (RunResult.StepResult sr : steps(rr)) {
-                RunScenario.Step st = new RunScenario.Step();
-                st.id = sr.stepId;
-                st.name = sr.stepName;
-                st.group = sr.group;
-                st.status = stepStatus(sr);
-                st.durationMs = sr.durationMs;
-                st.differences = differences(sr).size();
-                st.logHits = logHits(sr).size();
-                st.needsApprove = o.approve.steps != null && o.approve.steps.contains(sr.stepId);
-                o.steps.add(st);
-            }
-        }
+        o.approve = SessionApprove.state(s, runId, key, running, reads);
+        o.steps = stepList(rr, o.approve, keyedFiles(s).get(key), reads);
         return o;
     }
 
     /** @param urlPrefix the encoded URL prefix of the run, without a trailing slash */
     static RunStep runStep(SessionFile s, String runId, String key, String stepId, String urlPrefix, SessionRuns.Running running) {
+        return runStep(s, runId, key, stepId, urlPrefix, running, new Reads());
+    }
+
+    static RunStep runStep(SessionFile s, String runId, String key, String stepId, String urlPrefix, SessionRuns.Running running,
+                           Reads reads) {
         Path folder = runFolder(s, runId);
-        JobResult.Scenario js = detailScenario(folder, key, running);
+        JobResult.Scenario js = detailScenario(folder, key, running, reads);
         if (!singleName(js.dir)) throw new NotFound("no details for scenario " + key);
-        RunResult rr = readRunResult(folder, js.dir);
+        RunResult rr = reads.runResult(folder, js.dir);
         if (rr == null) throw new NotFound("no details for scenario " + key);
         for (RunResult.StepResult sr : steps(rr)) {
             if (stepId == null || !stepId.equals(sr.stepId)) continue;
@@ -403,9 +497,9 @@ final class SessionData {
             o.logHits = logHits(sr);
             o.error = sr.error;
             o.threadDump = sr.threadDump;
-            o.action = actionOf(s, key, sr.stepId);
-            o.approve = SessionApprove.stepState(s, runId, key, sr.stepId, running);
-            o.newState = SessionApprove.newState(s, runId, key, sr.stepId);
+            o.action = actionOf(s, key, sr.stepId, reads);
+            o.approve = SessionApprove.stepState(s, runId, key, sr.stepId, running, reads);
+            o.newState = SessionApprove.newState(s, runId, key, sr.stepId, reads);
             if (Approve.waitTimeout(sr)) o.waitTimeout = Boolean.TRUE;
             String file = bareName(sr.screenshot);
             if (singleName(file) && file.toLowerCase(Locale.ROOT).endsWith(".png") && Files.isRegularFile(folder.resolve(js.dir).resolve(file), LinkOption.NOFOLLOW_LINKS)) {
@@ -414,6 +508,42 @@ final class SessionData {
             return o;
         }
         throw new NotFound("no step " + stepId + " in scenario " + key);
+    }
+
+    /** The steps of a run result with the approve marks and the action lines of the present scenario file. */
+    private static List<RunScenario.Step> stepList(RunResult rr, SessionApprove.State approve, Path scenarioFile, Reads reads) {
+        List<RunScenario.Step> out = new ArrayList<RunScenario.Step>();
+        if (rr == null) return out;
+        Map<String, String> actions = actionsOf(scenarioFile, reads);
+        for (RunResult.StepResult sr : steps(rr)) {
+            RunScenario.Step st = new RunScenario.Step();
+            st.id = sr.stepId;
+            st.name = sr.stepName;
+            st.group = sr.group;
+            st.action = sr.stepId == null ? null : actions.get(sr.stepId);
+            st.status = stepStatus(sr);
+            st.durationMs = sr.durationMs;
+            st.differences = differences(sr).size();
+            st.logHits = logHits(sr).size();
+            st.needsApprove = approve.steps != null && approve.steps.contains(sr.stepId);
+            out.add(st);
+        }
+        return out;
+    }
+
+    /** The action line of each step of the scenario file by step id. Empty when the file is not readable. */
+    private static Map<String, String> actionsOf(Path file, Reads reads) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        Scenario sc = file == null ? null : reads.scenario(file);
+        if (sc == null) return out;
+        for (Step st : steps(sc)) {
+            if (st.id != null && st.action != null) out.put(st.id, ActionText.of(st.action));
+        }
+        return out;
+    }
+
+    private static Boolean notRun(JobResult.Scenario js) {
+        return SuiteRunner.NOT_RUN.equals(js.error) ? Boolean.TRUE : null;
     }
 
     /**
@@ -632,12 +762,26 @@ final class SessionData {
     /** The scenario, or null when the file is missing, damaged or has the wrong form. */
     static Scenario readScenario(Path file) {
         try {
-            return ScenarioFiles.readScenario(file);
+            return readScenarioStrict(file);
         } catch (IOException e) {
             return null;
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** The scenario with the errors of the reader. */
+    static Scenario readScenarioStrict(Path file) throws IOException {
+        seen(file);
+        return ScenarioFiles.readScenario(file);
+    }
+
+    /** Test hook: gets the path of each read of a job file, a run result or a scenario file. Null in production. */
+    static volatile Consumer<Path> readHook;
+
+    private static void seen(Path file) {
+        Consumer<Path> h = readHook;
+        if (h != null) h.accept(file);
     }
 
     static List<Step> steps(Scenario sc) {
@@ -874,14 +1018,8 @@ final class SessionData {
     }
 
     /** The action line of the step with this id in the scenario file of the key, or null. */
-    private static String actionOf(SessionFile s, String key, String stepId) {
-        Path file = keyedFiles(s).get(key);
-        Scenario sc = file == null ? null : readScenario(file);
-        if (sc == null) return null;
-        for (Step st : steps(sc)) {
-            if (stepId.equals(st.id)) return st.action == null ? null : ActionText.of(st.action);
-        }
-        return null;
+    private static String actionOf(SessionFile s, String key, String stepId, Reads reads) {
+        return actionsOf(keyedFiles(s).get(key), reads).get(stepId);
     }
 
     // ---- helpers ----
@@ -942,6 +1080,7 @@ final class SessionData {
         try {
             Path f = runFolder.resolve(name);
             if (!Files.isRegularFile(f)) return null;
+            seen(f);
             JobResult j = Json.read(f, JobResult.class);
             return j == null || j.scenarios == null ? null : j;
         } catch (IOException e) {
@@ -969,6 +1108,7 @@ final class SessionData {
             if (!Files.isDirectory(d, LinkOption.NOFOLLOW_LINKS)) return null;
             Path f = d.resolve("run-result.json");
             if (!Files.isRegularFile(f)) return null;
+            seen(f);
             RunResult r = Json.read(f, RunResult.class);
             return r == null || r.steps == null ? null : r;
         } catch (IOException e) {
@@ -1061,9 +1201,9 @@ final class SessionData {
      * gives the entry of {@code job-progress.json}, else the final {@code run-result.json} of the folder of the scenario.
      * The lock is read first (see {@link #runSummary}).
      */
-    private static JobResult.Scenario detailScenario(Path folder, String key, SessionRuns.Running running) {
+    private static JobResult.Scenario detailScenario(Path folder, String key, SessionRuns.Running running, Reads reads) {
         boolean live = running.is(folder);
-        JobResult job = readJob(folder);
+        JobResult job = reads.job(folder);
         if (job != null) return findScenario(job, key);
         JobResult source = SessionLive.source(folder);
         if (source != null && key != null) {
@@ -1071,7 +1211,7 @@ final class SessionData {
                 if (usable(js) && js.key.equals(key)) return js;
             }
         }
-        RunResult rr = singleName(key) ? readRunResult(folder, key) : null;
+        RunResult rr = singleName(key) ? reads.runResult(folder, key) : null;
         if (rr != null && rr.finishedAt != 0) {
             JobResult.Scenario js = new JobResult.Scenario();
             js.key = key;

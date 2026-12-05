@@ -287,6 +287,18 @@ public class UiApiTest {
     }
 
     @Test
+    public void theRunHasTheStepListAndTheCountOfSteps() {
+        JsonObject o = tree(ok(get("/sessions/s1/runs/r%201"))).getAsJsonObject();
+        for (com.google.gson.JsonElement e : o.getAsJsonArray("scenarios")) {
+            JsonObject sc = e.getAsJsonObject();
+            assertTrue(sc.get("steps").getAsJsonPrimitive().isNumber());
+            assertTrue(sc.get("stepList").isJsonArray());
+            assertTrue(sc.getAsJsonObject("approve").get("state").getAsJsonPrimitive().isString());
+            assertFalse(sc.has("notRun"));
+        }
+    }
+
+    @Test
     public void runScenario() {
         JsonObject o = tree(ok(get("/sessions/s1/runs/r%201/scenarios/a"))).getAsJsonObject();
         assertEquals("a", o.get("key").getAsString());

@@ -53,7 +53,11 @@ final class SessionApprove {
 
     /** The state of the scenario of a run. */
     static State state(SessionFile s, String runId, String key, SessionRuns.Running runs) {
-        Target t = load(s, runId, key, runs);
+        return state(s, runId, key, runs, new SessionData.Reads());
+    }
+
+    static State state(SessionFile s, String runId, String key, SessionRuns.Running runs, SessionData.Reads reads) {
+        Target t = load(s, runId, key, runs, reads);
         if (t.reason != null) return refused(t.reason);
         if (!t.needed.isEmpty()) return open(t, t.needed);
         for (RunResult.StepResult sr : t.rr.steps) {
@@ -64,7 +68,12 @@ final class SessionApprove {
 
     /** The state of one step of a run: the same rules for this step. */
     static State stepState(SessionFile s, String runId, String key, String stepId, SessionRuns.Running runs) {
-        Target t = load(s, runId, key, runs);
+        return stepState(s, runId, key, stepId, runs, new SessionData.Reads());
+    }
+
+    static State stepState(SessionFile s, String runId, String key, String stepId, SessionRuns.Running runs,
+                           SessionData.Reads reads) {
+        Target t = load(s, runId, key, runs, reads);
         if (t.reason != null) return refused(t.reason);
         if (t.needed.contains(stepId)) return open(t, Collections.singletonList(stepId));
         for (RunResult.StepResult sr : t.rr.steps) {
@@ -75,8 +84,12 @@ final class SessionApprove {
 
     /** The lines of the new golden of a step that has no golden in the file, or null. */
     static List<String> newState(SessionFile s, String runId, String key, String stepId) {
+        return newState(s, runId, key, stepId, new SessionData.Reads());
+    }
+
+    static List<String> newState(SessionFile s, String runId, String key, String stepId, SessionData.Reads reads) {
         Target t = new Target();
-        if (!locate(s, runId, key, t) || !read(t)) return null;
+        if (!locate(s, runId, key, t, reads) || !read(t, reads)) return null;
         if (t.golden.containsKey(stepId)) return null;
         Map<String, RunResult.StepResult> byId = new LinkedHashMap<String, RunResult.StepResult>();
         for (RunResult.StepResult sr : t.rr.steps) {
@@ -112,7 +125,7 @@ final class SessionApprove {
         SessionWrite.noRun(s, runs, "approve");
         SessionWrite.noRecording(s, runs, "approve");
         if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
-        Target t = load(s, runId, key, runs);
+        Target t = load(s, runId, key, runs, new SessionData.Reads());
         if (t.reason != null) throw new SessionWrite.Refused(t.reason);
         List<String> ids = new ArrayList<String>();
         if (steps == null) {
@@ -202,7 +215,7 @@ final class SessionApprove {
     }
 
     /** The refusals of the design, section 6.4, in their sequence, then the steps that need an approve. */
-    private static Target load(SessionFile s, String runId, String key, SessionRuns.Running runs) {
+    private static Target load(SessionFile s, String runId, String key, SessionRuns.Running runs, SessionData.Reads reads) {
         Target t = new Target();
         if (runs.sessionRunning(s.runs())) {
             t.reason = "approve: a run of this session is in progress";
@@ -216,14 +229,14 @@ final class SessionApprove {
             t.reason = "approve: the session has no scenario file for the key " + key;
             return t;
         }
-        if (!locate(s, runId, key, t)) {
+        if (!locate(s, runId, key, t, reads)) {
             t.reason = "approve: this run has no result for the scenario";
             return t;
         }
         List<Path> folders = SessionRuns.list(s.runs());
         for (int i = folders.size() - 1; i >= 0; i--) {
-            JobResult job = SessionData.readJob(folders.get(i));
-            if (job == null || !hasUsable(folders.get(i), job, key)) continue;
+            JobResult job = reads.job(folders.get(i));
+            if (job == null || !hasUsable(folders.get(i), job, key, reads)) continue;
             String id = folders.get(i).getFileName().toString();
             if (!id.equals(runId)) {
                 t.reason = "approve: a newer run of this scenario exists (" + id + ")";
@@ -240,7 +253,7 @@ final class SessionApprove {
             t.reason = "approve: " + e.getMessage();
             return t;
         }
-        if (!read(t)) {
+        if (!read(t, reads)) {
             return t;
         }
         String compare = Approve.compareRefusal(t.rr, t.sc);
@@ -254,23 +267,27 @@ final class SessionApprove {
 
     /** The one test of a usable result: a key, no stop request, a folder name in {@code dir} and its run-result.json. */
     static boolean usableEntry(Path runFolder, JobResult.Scenario js) {
-        return SessionData.usableResult(js) && SessionData.singleName(js.dir)
-                && SessionData.readRunResult(runFolder, js.dir) != null;
+        return usableEntry(runFolder, js, new SessionData.Reads());
     }
 
-    private static boolean hasUsable(Path runFolder, JobResult job, String key) {
+    static boolean usableEntry(Path runFolder, JobResult.Scenario js, SessionData.Reads reads) {
+        return SessionData.usableResult(js) && SessionData.singleName(js.dir)
+                && reads.runResult(runFolder, js.dir) != null;
+    }
+
+    private static boolean hasUsable(Path runFolder, JobResult job, String key, SessionData.Reads reads) {
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.key.equals(key) && usableEntry(runFolder, js)) return true;
+            if (SessionData.usableResult(js) && js.key.equals(key) && usableEntry(runFolder, js, reads)) return true;
         }
         return false;
     }
 
     /** Finds the entry, the run result and the scenario file. False when the run has no usable result for the key. */
-    private static boolean locate(SessionFile s, String runId, String key, Target t) {
+    private static boolean locate(SessionFile s, String runId, String key, Target t, SessionData.Reads reads) {
         t.file = SessionData.keyedFiles(s).get(key);
         if (t.file == null) return false;
         Path folder = SessionData.runFolder(s, runId);
-        JobResult job = SessionData.readJob(folder);
+        JobResult job = reads.job(folder);
         if (job == null) return false;
         for (JobResult.Scenario js : job.scenarios) {
             if (SessionData.usableResult(js) && js.key.equals(key)) {
@@ -280,15 +297,15 @@ final class SessionApprove {
         }
         if (t.js == null || !SessionData.singleName(t.js.dir)) return false;
         t.runDir = folder.resolve(t.js.dir);
-        t.rr = SessionData.readRunResult(folder, t.js.dir);
+        t.rr = reads.runResult(folder, t.js.dir);
         return t.rr != null;
     }
 
     /** Reads the scenario and the golden file. A reader error gives the reason with its text. */
-    private static boolean read(Target t) {
+    private static boolean read(Target t, SessionData.Reads reads) {
         Path file = t.file;
         try {
-            t.sc = ScenarioFiles.readScenario(file);
+            t.sc = reads.scenarioOrThrow(file);
             file = ScenarioFiles.goldenPath(t.file);
             t.golden = ScenarioFiles.readGolden(t.file);
             return true;
