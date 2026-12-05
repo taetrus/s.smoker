@@ -1061,6 +1061,13 @@ Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<i
 - Tested with Vitest (`ScenarioWorkbench.test.tsx`, `ScenarioPanels.test.tsx`, `ScenarioStepDetail.test.tsx`), also a key with a blank and `ü`. Seen in Chromium on macOS (2026-12-05, Vite dev server against `ui` of an earlier build, a copy of the IT session `session-edit`, light theme): panel 1, 2 and 3 at 1280 px, a step at 1280 px and 900 px, the order 3, 2, 1 and no horizontal scroll at 480 px.
   Not tested in a browser: the empty state, the open forms in the panel heads, the undo line, the dark theme, a scenario of 200 steps, a screen reader.
 
+Differences between the WP-16 pages and the design text (the design section "Changes during the build" gives the reasons):
+- Scenario workbench between 760 px and 1099 px: panel 1 stays a row over both columns. It is not a select, because it holds `Record a scenario` and the recording line.
+- Workplace between 760 px and 1099 px: the panel `Runs` stays a row over both columns. It is not hidden, because it holds the run command.
+- A stopped run gives no failure row in `Needs action`. The verdict of a run is the first match of `No result`, `Stopped`, `<n> failed`, `<n> no golden`, `Passed`.
+- Each screen has one primary button. A button that writes a file has the second text `You can take it back.` as its accessible description.
+- The pages remove the server prefix `scenario:` from a refusal text, as they remove `approve:` and `record:`.
+
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 
 | Route | Shows |

@@ -9,6 +9,11 @@ This check is part of the completion criterion of the design (`docs/superpowers/
 Do it after the three jobs of the Windows workflow pass on the pull request of WP-13.
 The owner did this procedure on 2026-12-05 (`docs/wp-13-windows-report.md`). The corrections of that check are in steps 9.6, 15.4 and 16.
 
+Note (WP-16, 2026-12-05): this procedure uses the names of the pages before WP-16. WP-16 changed these names:
+the `Overview` is now the workplace (`Workplace` in the top bar); the breadcrumb and the tabs are gone, so use the top bar (`Workplace`, `Scenarios`, `Runs`, `Names`, `Settings`);
+`Group…` is now the button `Group` with the other step buttons (`Rename`, `Delete`); its field opens in place with `OK` and `Cancel`; `Up` and `Down` are now the icon buttons `Move up` and `Move down`; the preview `Changes of <id>` is now the side panel `Preview · <id>`; `Sessions` is now `All sessions` in the session menu.
+The record page keeps the same functions. Procedure for the pages of WP-16: `docs/wp-16-windows-check.md`. Not tested: this note against the built pages in a browser.
+
 ## What the check proves
 
 | Check | What | Where |

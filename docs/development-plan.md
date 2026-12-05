@@ -381,21 +381,23 @@ State (2026-12-05): items 1 to 17 are done. WP-13 is complete. It is merged to `
 Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. Mockup: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html`.
 Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
 
-1. The run data: `stepList`, `approve`, `notRun`, `action`, one read for each file (R-68).
-2. User settings: `settings.json`, the two requests, the theme in the page (R-67).
-3. Tokens, fonts, theme switch (R-67).
-4. Primitives: panel, rows, status mark, history strip, title hook (R-67, R-72).
-5. Frame: top bar, navigation, session menu, load rules (R-69, R-72).
-6. Run workbench: a finished run (R-68).
-7. Live run: one stream in the frame, the run control, the live workbench (R-68, R-69).
-8. Session workplace and the run list (R-69).
-9. Scenario workbench: view mode (R-70).
-10. Scenario workbench: edit mode (R-70).
-11. Record page (R-71).
-12. Home, New session, Settings, Names, error pages (R-67, R-72).
-13. CSS clean-up and the measured contrast (R-67).
-14. Documents and the check procedure.
-15. Verification, finish review, `DESIGN.md`, Windows CI, the owner check on `p2.product`.
+1. DONE: The run data: `stepList`, `approve`, `notRun`, `action`, one read for each file (R-68).
+2. DONE: User settings: `settings.json`, the two requests, the theme in the page (R-67).
+3. DONE: Tokens, fonts, theme switch (R-67).
+4. DONE: Primitives: panel, rows, status mark, history strip, title hook (R-67, R-72).
+5. DONE: Frame: top bar, navigation, session menu, load rules (R-69, R-72).
+6. DONE: Run workbench: a finished run (R-68).
+7. DONE: Live run: one stream in the frame, the run control, the live workbench (R-68, R-69).
+8. DONE: Session workplace and the run list (R-69).
+9. DONE: Scenario workbench: view mode (R-70).
+10. DONE: Scenario workbench: edit mode (R-70).
+11. DONE: Record page (R-71).
+12. DONE: Home, New session, Settings, Names, error pages (R-67, R-72).
+13. DONE: CSS clean-up and the measured contrast (R-67).
+14. DONE: Documents and the check procedure.
+15. OPEN: Verification, finish review, `DESIGN.md`, Windows CI, the owner check on `p2.product`.
+
+State on 2026-12-05: tasks 1 to 14 are built and reviewed. Task 15 is open: the full `mvn -B verify` in both locales, the browser pass, the finish review, `DESIGN.md`, the Windows workflow, the check of the owner (`docs/wp-16-windows-check.md`). WP-16 is not complete.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
 The owner checks on Windows in Chrome on `p2.product` (`docs/wp-16-windows-check.md`, report `docs/wp-16-windows-report.md`):

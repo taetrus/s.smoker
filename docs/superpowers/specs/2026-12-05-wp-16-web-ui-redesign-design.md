@@ -492,7 +492,7 @@ No new address for the run data. `types.ts` gets the new fields. The requests fo
 
 ## 15. Client structure
 
-- **Tokens and fonts.** `tokens.css` (the two sets), `base.css`, `components.css` are written again. Old class names
+- **Tokens and fonts.** `tokens.css` (the two sets), `base.css` and `controls.css` are written again; the other style files follow the new views. `components.css` was deleted in Task 13 of the build. Old class names
   that tests assert (about 40) go with their tests in the task that rebuilds their view.
 - **Frame.** `Shell` renders the top bar and `main`. A hook sets the document title and the `h1` text. `Page.tsx`
   goes at the end.
@@ -607,3 +607,15 @@ The README names the two fonts and their licence (OFL-1.1); the licence texts go
 The exact CSS, the class names, the SVG of the marks and icons, the split of the work into tasks, the text of each
 tooltip, the rows of the fold `Run details`, the width steps between 760 and 1100 px, and the order of the
 extractions.
+
+## 23. Changes during the build
+
+The build changed these points of the text above. Each change has its reason. The README states the same changes.
+
+1. Section 10.1: the scenario workbench between 760 px and 1099 px keeps panel 1 as a row over both columns. It is not a select. Reason: panel 1 holds `Record a scenario` and the recording line, and a select cannot hold them.
+2. Section 8.1: the panel `Runs` of the workplace stays as a row over both columns between 760 px and 1099 px. It is not hidden. Reason: the panel holds the run command that the user copies (WP-10).
+3. Section 8.1: a stopped run gives no failure row in `Needs action`. Reason: the verdict is `Stopped`, and the rule of the old Overview was the same. A real failure before the stop shows in the run.
+4. Section 9.1: the verdict is the first match of `No result`, `Stopped`, `<n> failed`, `<n> no golden`, `Passed`.
+5. Section 5.5: each screen has one primary button. A write button has a second text, for example `You can take it back.`, as its accessible description. Reason: each write has an undo (WP-12, WP-13).
+6. Section 13: `scenario` is a server prefix that the pages remove from a refusal text, as `approve:` and `record:`. Reason: without it the editor texts kept the prefix.
+7. Section 15: `components.css` and `Page.tsx` are deleted. The styles are in the files of the folder `styles/`.
