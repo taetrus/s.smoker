@@ -145,7 +145,7 @@ function SuiteFacts({ detail }: { detail: SessionDetail }) {
   const suiteFile = detail.session?.suite ?? 'suite.json'
   const rows = [
     { label: 'Folder', value: <span className="mono">{detail.summary.path}</span> },
-    ...other.map(([key, value]) => ({ label: key, value: <span className="mono">{JSON.stringify(value)}</span> })),
+    ...other.map(([key, value]) => ({ label: key, dataKey: true, value: <span className="mono">{JSON.stringify(value)}</span> })),
   ]
   return (
     <Panel label="Suite" count={other.length > 0 ? other.length : undefined} className="solo__side">

@@ -72,6 +72,9 @@ test('otherSuiteFieldsAreReadOnlyWithTheHint', async () => {
   expect(screen.getByText(/Edit suite\.json to change/)).toBeInTheDocument()
   expect(screen.getByText('quietMs')).toBeInTheDocument()
   expect(screen.getByText('scenarios')).toBeInTheDocument()
+  // a key of the suite is data: as written (camel case kept), in mono, not a label in capitals; `Folder` is a fixed label
+  expect(screen.getByText('quietMs', { selector: 'dt' })).toHaveClass('kv__key', 'mono')
+  expect(screen.getByText('Folder', { selector: 'dt' })).not.toHaveClass('kv__key')
   expect(screen.queryByLabelText('quietMs')).toBeNull()
 })
 

@@ -44,6 +44,8 @@
 .kv { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--sp-2); align-items: baseline; padding: 9px var(--sp-5); border-bottom: 1px solid var(--seam); }
 /* fact labels and the labels of a difference: capitals (spec section 5.5) */
 .kv dt, .diff dt { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+/* a label that is data (a key of a JSON file): as written, in mono */
+.kv dt.kv__key { font-size: var(--fs-mono); font-weight: 400; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 
 .write { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5); border-top: 1px solid var(--seam); }
