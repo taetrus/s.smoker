@@ -5,7 +5,7 @@ import { StatusMark, type StatusValue } from './StatusMark.tsx'
 export function RowList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <nav aria-label={label}>
-      <ul className="rows">{children}</ul>
+      <ul className="rl">{children}</ul>
     </nav>
   )
 }
