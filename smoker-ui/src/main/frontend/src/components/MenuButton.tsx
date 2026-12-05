@@ -26,10 +26,11 @@ export function MenuButton({ label, className, entries, onOpen }: {
     function outside(event: PointerEvent) {
       if (root.current?.contains(event.target as Node)) return
       setOpen(false)
-      // A click on another control keeps its focus; a click on the page gives the focus back to the button.
+      // A click on another control keeps its focus. A click on the page (the body, or `main`, which takes the focus for the
+      // skip link) gives the focus back to the button.
       window.setTimeout(() => {
         const active = document.activeElement
-        if (!active || active === document.body) button.current?.focus()
+        if (!active || active === document.body || active.id === 'main') button.current?.focus()
       })
     }
     document.addEventListener('pointerdown', outside)

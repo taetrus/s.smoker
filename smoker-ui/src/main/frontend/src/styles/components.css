@@ -3,6 +3,40 @@
 .pagebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
 .row:focus-visible, details.fold > summary:focus-visible { outline-offset: -2px; }
 
+/* status: a mark and a word, never color alone */
+.status { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-13); font-weight: 500; white-space: nowrap; }
+.status--pass { color: var(--muted); border: 1px solid transparent; }
+.status--pass svg { color: var(--pass-fg); }
+.status--fail, .status--warn, .status--idle { padding: 0 var(--sp-2) 0 var(--sp-1); border: 1px solid; border-radius: var(--radius-label); }
+.status--fail { background: var(--fail-bg); color: var(--fail-fg); border-color: var(--fail-border); }
+.status--warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+.status--idle { background: var(--idle-bg); color: var(--idle-fg); border-color: var(--idle-border); }
+
+/* lists of rows */
+.group { font-size: var(--fs-13); font-weight: 600; color: var(--muted); margin: var(--sp-6) 0 var(--sp-1); }
+.rows { border-top: 1px solid var(--border); }
+.rows--wide { --status-col: 144px; }
+.row { display: grid; grid-template-columns: var(--status-col, 96px) minmax(0, 1fr) fit-content(50%) 16px; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3);
+       border-bottom: 1px solid var(--border); transition: background-color var(--ease); }
+.row:hover { background: var(--sunken); }
+.row--plain { grid-template-columns: minmax(0, 1fr) fit-content(50%) 16px; }
+.row--fail { background: color-mix(in srgb, var(--fail-bg) 60%, transparent); }
+.row--fail:hover { background: var(--fail-bg); }
+.row > .status { justify-self: start; }
+.row .name { min-width: 0; overflow-wrap: anywhere; }
+.row .fact { overflow-wrap: anywhere; }
+.row .name b { font-weight: inherit; }
+.row .name small { display: block; font-size: inherit; color: var(--muted); }
+.row .fact { color: var(--muted); }
+.row > svg { color: var(--muted); }
+details.fold > summary { list-style: none; cursor: pointer; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary svg.chev { transition: transform 200ms ease-out; }
+details.fold[open] > summary svg.chev { transform: rotate(90deg); }
+/* No overflow:hidden on the box: it would clip the focus ring. The first and the last row take the rounded corners. */
+.rows--boxed { margin-top: var(--sp-6); border: 1px solid var(--border); border-radius: var(--radius-box); background: var(--surface); }
+.rows--boxed > li:first-child > .row,
+.rows--boxed > li:first-child > details > summary { border-top-left-radius: var(--radius-box); border-top-right-radius: var(--radius-box); }
 .rows--boxed > li:last-child > .row,
 .rows--boxed > li:last-child > details:not([open]) > summary,
 .rows--boxed > li:last-child > details[open] > ul > li:last-child > .row { border-bottom: 0; border-bottom-left-radius: var(--radius-box); border-bottom-right-radius: var(--radius-box); }

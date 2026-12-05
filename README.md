@@ -976,7 +976,7 @@ Frame of each page (WP-16, R-69): one top bar of 44 px, then `main`. The top bar
 in a session the navigation `Workplace`, `Scenarios`, `Runs`, `Names` and `Settings`; the session menu; the theme switch.
 `Workplace` opens `/sessions/<id>` (until WP-16 rebuilds it, that page is the Overview). The present link has `aria-current="page"`: `Scenarios` on each page below `scenarios` and on the record page, `Runs` on each page below `runs`.
 Below 760 px the navigation is the button `Menu` with the same links. The session menu is a button with the session name: it loads the session list when it opens and has a link to each session and `All sessions` (Home).
-The arrow keys, Home and End move in the menu; Escape and a click outside close it and give the focus back to the button. A link `Skip to the content` (visible only with the focus) goes to `main`.
+The arrow keys, Home and End move in the menu; Escape closes it and gives the focus back to the button. A click outside closes it: a click on the page gives the focus back to the button, and a click on another control keeps the focus on that control. A link `Skip to the content` (visible only with the focus) goes to `main`.
 The breadcrumb and the five session tabs (`Overview`, `Scenarios`, `Names`, `Runs`, `Settings`) are gone. The actions of a page that is not rebuilt yet (for example `+ New session`, `Stop run`) are in a line below the top bar.
 Load rule (R-72): a page loads its data again when the session or the run changes, when the user comes from another section of the top bar, and after a save, an approve or an undo (the same address).
 A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.

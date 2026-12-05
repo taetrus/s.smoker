@@ -13,7 +13,7 @@ function show() {
     '/api/v1/sessions': () => json([summary(), summary({ id: 't', name: 'spike.master' })]),
   })
   const router = createMemoryRouter(
-    [{ path: '*', element: <><SessionMenu session={detail()} /><p>outside</p></> }],
+    [{ path: '*', element: <><SessionMenu session={detail()} /><p>outside</p><main id="main" tabIndex={-1}><p>in main</p><input aria-label="Field" /></main></> }],
     { initialEntries: ['/sessions/s'] },
   )
   render(<RouterProvider router={router} />)
@@ -56,5 +56,23 @@ describe('SessionMenu', () => {
     await userEvent.click(screen.getByText('outside'))
     expect(screen.queryByRole('menu')).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it('a click on the content of main gives the focus back to the button', async () => {
+    show()
+    const button = screen.getByRole('button', { name: 'p2.product' })
+    await userEvent.click(button)
+    await userEvent.click(screen.getByText('in main'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it('a click on another control keeps its focus', async () => {
+    show()
+    await userEvent.click(screen.getByRole('button', { name: 'p2.product' }))
+    await userEvent.click(screen.getByRole('textbox', { name: 'Field' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Field' }))
   })
 })
