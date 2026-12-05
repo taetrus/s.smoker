@@ -185,21 +185,23 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
       className="p2"
       actions={
         <>
-          <select
-            className="p1sel"
-            aria-label="Scenario"
-            value={entry?.key ?? ''}
-            onChange={(event) => {
-              const e = ordered.find((s) => s.key === event.target.value)
-              if (e) navigate(pathOf(summary.id, run.summary.id, scenarioTarget(e)))
-            }}
-          >
-            {ordered.map((e) => (
-              <option key={e.key} value={e.key}>
-                {`${nameOf(e.name, e.key)} · ${statusWords[markOf(e)]}`}
-              </option>
-            ))}
-          </select>
+          {entry ? (
+            <select
+              className="p1sel"
+              aria-label="Scenario"
+              value={entry.key}
+              onChange={(event) => {
+                const e = ordered.find((s) => s.key === event.target.value)
+                if (e) navigate(pathOf(summary.id, run.summary.id, scenarioTarget(e)))
+              }}
+            >
+              {ordered.map((e) => (
+                <option key={e.key} value={e.key}>
+                  {`${nameOf(e.name, e.key)} · ${statusWords[markOf(e)]}`}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <button
             type="button"
             className="btn btn--small"
@@ -279,7 +281,8 @@ function useFailureKeys(run: RunDetail | undefined, at: Target | null) {
   useEffect(() => {
     if (!run || !at) return
     function onKey(event: KeyboardEvent) {
-      const dir = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0
+      const key = event.key.toLowerCase() // Caps Lock gives `J` without Shift
+      const dir = key === 'j' ? 1 : key === 'k' ? -1 : 0
       if (dir === 0 || !plainKey(event) || !run || !at) return
       const target = nextFailure(run, at, dir)
       if (!target) return

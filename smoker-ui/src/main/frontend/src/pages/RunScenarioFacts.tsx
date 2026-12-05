@@ -4,16 +4,24 @@ import { PageState } from '../components/PageState.tsx'
 import { StatusMark, statusWords } from '../components/StatusMark.tsx'
 import { nameOf } from '../lib/text.ts'
 import { useTitle } from '../lib/useTitle.ts'
-import { useRun } from './RunRoute.tsx'
+import { useRunData } from './RunRoute.tsx'
 import { DetailPanel } from './RunWorkbench.tsx'
 
 /** Panel 3 when a scenario is selected and no step: its status, note and error. */
 export function RunScenarioFacts() {
   const { key } = useParams() as { key: string }
-  const run = useRun()
+  const data = useRunData()
+  const run = 'run' in data ? data.run : undefined
   const entry = run?.scenarios.find((e) => e.key === key)
   useTitle(entry ? nameOf(entry.name, entry.key) : run ? 'Not found' : key)
-  if (!run) return null
+  // The run did not load: panel 1 shows the failure; panel 3 names the key.
+  if (!run) {
+    return (
+      <DetailPanel label={key}>
+        <PageState.Failure error={'error' in data ? data.error : undefined} />
+      </DetailPanel>
+    )
+  }
   if (!entry) {
     // The text of the server for a scenario that is not in the run.
     return (

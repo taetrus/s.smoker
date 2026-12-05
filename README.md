@@ -950,7 +950,7 @@ Without `running`, it shows the result and opens no stream.
 - After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
   A run in progress keeps the stream and the state. Only the newest load counts. When the load gets no answer, the page keeps the last state and shows the sign `No connection to the server.`; the sign goes at the next `state` event or at the next load that works. Any other failure of that load shows its error page.
 - When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and says `The live state is not available. Reload this page to look again.`. It does not open the stream again. The signs are alerts (`role="alert"`). While a sign shows, the time stops and the sign says that the rows and the time are old.
-- A `done` row opens that scenario in the run workbench while the run is in progress (the server allows it). The way back opens the live page with a new stream.
+- While the run is in progress, each address of the run (also of a scenario or a step) shows the live page (WP-16, until Task 7 brings the live run into the workbench). A `done` row changes the address, and the live page and its stream stay. From WP-16 Task 7 on, a `done` row opens that scenario.
 - Tested (Vitest, `RunLive.test.tsx`, `RunWorkbench.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
   the three results of an `error` load, no connection, a closed stream, the token in the address, the stream closes when the page ends.
   Tested (macOS, Chromium via Playwright, 1280 px and 480 px, the demo application, 8 copies of `wait.json`): a run from the Overview with the live rows, the stop question, `Stopping…`, the page `Stopped`, a normal end,
@@ -996,7 +996,7 @@ Run workbench (WP-16, R-68): a finished run shows three panels side by side. Eac
   From a step that did not fail, `J` and `K` go to the next or previous failure after or before it. The keys do nothing with Ctrl, Alt, Shift or Meta, in a field, a select or a menu.
 - Below 1100 px panel 1 is a select `Scenario` in the head of panel 2. Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`.
 - Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the layout, the scroll of each panel, the width rules (1100 px, 760 px, 480 px), the keys `J` and `K`, the colours.
-  A run in progress keeps the live page on the address of the run until WP-16 Task 7.
+  A run in progress shows the live page on each address of the run until WP-16 Task 7.
 
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 

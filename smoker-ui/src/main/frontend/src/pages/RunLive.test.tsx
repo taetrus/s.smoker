@@ -311,20 +311,20 @@ test('aRunThatIsNotInProgressOpensNoStream', async () => {
   expect(streams).toHaveLength(0)
 })
 
-test('aDoneRowOpensItsPageAndTheWayBackGivesALiveStreamAgain', async () => {
+// Until WP-16 Task 7 a running run shows the live page on each of its addresses: a done row keeps the live page and its stream.
+test('aDoneRowKeepsTheLivePageAndItsStreamWhileTheRunIsInProgress', async () => {
   const user = userEvent.setup()
-  const { router } = live(runningDetail(), {
-    [`${RUN}/scenarios/login`]: () =>
-      json({ key: 'login', name: 'login', status: 'PASS', warnings: [], steps: [] }),
-  })
+  const { router, fetchMock } = live(runningDetail())
   const es = await stream()
   es.state(liveState([liveScenario('login', { state: 'done', status: 'PASS' })]))
   await user.click(await screen.findByRole('link', { name: /login/ }))
-  await waitFor(() => expect(es.closed).toBe(true))
-  await screen.findByRole('heading', { level: 1 })
-  await act(() => router.navigate(-1))
-  await waitFor(() => expect(streams).toHaveLength(2))
-  expect(streams.at(-1)?.closed).toBe(false)
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/sessions/s/runs/${RUN_ID}/login`))
+  expect(screen.getByRole('link', { name: /login/ })).toBeInTheDocument()
+  expect(screen.queryByText('No result')).toBeNull()
+  expect(screen.queryByText(/The run has no result/)).toBeNull()
+  expect(streams).toHaveLength(1)
+  expect(es.closed).toBe(false)
+  expect(fetchMock.mock.calls.map((c) => c[0])).not.toContain(`${RUN}/scenarios/login`)
 })
 
 const gone = () => Promise.reject(new TypeError('Failed to fetch'))

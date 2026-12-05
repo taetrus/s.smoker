@@ -374,3 +374,23 @@ it('the title of the browser tab names the run', async () => {
   await act(async () => {})
   expect(document.title).toMatch(/^greet · s003 - s\.smoker$/)
 })
+
+it('the key J with Caps Lock goes to the next failure', async () => {
+  const { router } = workbench(failedRun)
+  await screen.findByRole('heading', { level: 1, name: 's003 · 1 difference' })
+  await userEvent.keyboard('J')
+  await waitFor(() => expect(router.state.location.pathname).toBe(`${base}/log/s002`))
+})
+
+it('a key that is not in the run has no scenario select', async () => {
+  workbench(failedRun, `${base}/gone`)
+  await screen.findByRole('heading', { level: 1, name: 'Not found' })
+  expect(screen.queryByRole('combobox', { name: 'Scenario' })).toBeNull()
+})
+
+it('a failed load of the run on a scenario address names the key in panel 3', async () => {
+  workbench(runDetail(), `${base}/orders`, { [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500) })
+  expect(await screen.findByRole('heading', { level: 1, name: 'orders' })).toBeInTheDocument()
+  const alerts = screen.getAllByRole('alert')
+  expect(alerts.every((a) => a.textContent?.includes('run: result.json is not readable'))).toBe(true)
+})
