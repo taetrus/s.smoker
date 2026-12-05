@@ -286,11 +286,18 @@ export function RecordPage() {
         ) : null
       ) : null}
       <span className="spacer" />
+      {view === 'ready' && state.unsaved ? (
+        <span className="writes" id="record-writes">
+          Writes the scenario file and the golden file. You can take it back.
+        </span>
+      ) : null}
+      {/* one primary on the screen (spec section 5.5): an open question or field has it, else Save with changes */}
       {view === 'ready' ? (
         <button
           type="button"
           ref={saveButton}
-          className={state.unsaved ? 'btn btn--primary' : 'btn'}
+          className={state.unsaved && !asking && !editing ? 'btn btn--primary' : 'btn'}
+          aria-describedby={state.unsaved ? 'record-writes' : undefined}
           disabled={saving}
           onClick={() => {
             giveFocusBack(() => saveButton.current)

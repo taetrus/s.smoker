@@ -20,22 +20,12 @@
   }
 }
 
-/* Old names stay as aliases until the views are rebuilt (WP-16 Task 13). */
+/* Type, space, radius and motion (spec sections 5.2 and 5.3). No other size, step or radius. */
 :root {
-  --surface: var(--raised); --sunken: var(--sel); --border-strong: var(--border); --field-border: var(--border);
-  --text: var(--ink); --muted: var(--ink-2); --accent-tint: var(--sel);
-  --fail-fg: var(--fail); --fail-border: var(--fail); --warn-fg: var(--warn); --warn-border: var(--warn);
-  --idle-fg: var(--ink-2); --idle-border: var(--seam); --pass-fg: var(--pass);
-  --fail-bg: var(--bg); --warn-bg: var(--bg); --idle-bg: var(--bg);
-}
-
-/* Scale (quality rule 8): type 12, 13, 14, 16, 20 px; space in steps of 4 px; radii 8, 6, 4 px. */
-:root {
-  --fs-12: 0.75rem; --fs-13: 0.8125rem; --fs-14: 0.875rem; --fs-16: 1rem; --fs-20: 1.25rem;
   --fs-label: .6875rem; --fs-mono: .75rem; --fs-2: .8125rem; --fs-body: .84375rem; --fs-title: 1rem; --fs-verdict: 1.375rem;
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
-  --radius-box: 8px; --radius-control: 6px; --radius-label: 4px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --radius: 4px;
   --font: "Onest Variable", system-ui, sans-serif;
   --font-mono: "Azeret Mono Variable", ui-monospace, monospace;
-  --ease: 150ms ease-out;
+  --ease: 160ms ease-out;
 }

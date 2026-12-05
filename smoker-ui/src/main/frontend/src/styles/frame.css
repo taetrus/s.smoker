@@ -8,7 +8,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .frame[aria-busy="true"] { opacity: 0.6; transition: opacity var(--ease); }
 
 .skip { position: absolute; top: -48px; left: var(--sp-2); z-index: 3; display: inline-flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3);
-        border-radius: var(--radius-label); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+        border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .skip:focus { top: 7px; }
 
 /* top bar: wordmark, navigation, spacer, session menu, theme switch, run control */
@@ -16,17 +16,20 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
    second line at the right: no horizontal scroll. */
 .appbar { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; gap: var(--sp-2) var(--sp-4); min-width: 0; padding: 7px var(--sp-4);
           border-bottom: 1px solid var(--seam); background: var(--bg); }
-.appbar__brand { flex: none; display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-title); font-weight: 600; border-radius: var(--radius-label); }
+.appbar__brand { flex: none; display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-title); font-weight: 600; border-radius: var(--radius); }
 .appbar__nav { flex: none; }
 .appbar__menu { display: none; }
 .appbar__space { flex: 1; }
 .appbar .theme-switch { flex: none; }
+/* theme switch: three icon buttons (spec section 6) */
+.theme-switch { display: flex; align-items: center; gap: var(--sp-2); }
+.theme-error { color: var(--fail); font-size: var(--fs-2); }
 #runcontrol:empty { display: none; }
 #runcontrol { flex: none; margin-left: auto; min-width: 0; max-width: 100%; }
 
 /* the run control (spec section 8.3): Run; or Running… <done>/<total> and Stop run; or the disabled Run and its reason */
 .runctl { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.runctl__live { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--radius-label);
+.runctl__live { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--radius);
                 color: var(--ink); white-space: nowrap; transition: background-color var(--ease); }
 .runctl__live:hover { background: var(--sel); }
 .runctl__live--stale svg.i { width: 14px; height: 14px; color: var(--warn); }
@@ -35,8 +38,8 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 span.runctl__why { color: var(--ink-2); }
 .runctl__stop { position: relative; flex: none; }
 /* the question of Stop run and a refusal: below the control, over the page */
-.runctl__pop { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; width: max-content; max-width: min(20rem, calc(100vw - var(--sp-6)));
-               margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-label); background: var(--raised); color: var(--ink); }
+.runctl__pop { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; width: max-content; max-width: min(20rem, calc(100vw - 2 * var(--sp-3)));
+               margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--raised); color: var(--ink); }
 .runctl__ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .runctl__error { border-color: var(--fail); font-size: var(--fs-2); }
 
@@ -45,8 +48,8 @@ span.runctl__why { color: var(--ink-2); }
 .sessmenu { max-width: 16rem; }
 .sessmenu__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-mono); }
 .sessmenu svg.i { width: 14px; height: 14px; }
-.menu { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; min-width: 12rem; max-width: min(20rem, calc(100vw - var(--sp-8))); max-height: 60vh; overflow: auto;
-        padding: var(--sp-1) 0; border: 1px solid var(--border); border-radius: var(--radius-label); background: var(--raised); }
+.menu { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--sp-4))); max-height: 60vh; overflow: auto;
+        padding: var(--sp-1) 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--raised); }
 .appbar__menu .menu { right: auto; left: 0; }
 .menu a { display: flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
           transition: background-color var(--ease); }

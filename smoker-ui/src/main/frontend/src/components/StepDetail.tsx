@@ -156,6 +156,7 @@ export function StepApprove({ step, sessionId, runId, scenarioKey, undo }: {
         done="Approved. Run the session again to see the new status."
         onApproved={() => void revalidate()}
         undo={undo}
+        primary
       />
       {note ? <p className="hint approve__note">{note}</p> : null}
     </div>

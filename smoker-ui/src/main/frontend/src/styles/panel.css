@@ -45,7 +45,7 @@
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 
-.write { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-8) var(--sp-5) var(--sp-5); border-top: 1px solid var(--seam); }
+.write { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5); border-top: 1px solid var(--seam); }
 
 @media (max-width: 640px) {
   .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }

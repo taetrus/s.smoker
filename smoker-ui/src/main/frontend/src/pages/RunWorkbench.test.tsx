@@ -237,6 +237,22 @@ it('the scenario approve is below the steps, one time', async () => {
   const button = await screen.findByRole('button', { name: 'Approve 3 steps' })
   expect(screen.getAllByRole('button', { name: /^Approve/ })).toHaveLength(1)
   expect(steps().compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // no step is selected: the scenario approve is the primary action, with the text of what it writes
+  expect(button).toHaveClass('btn--primary')
+  expect(button).toHaveAccessibleDescription('Writes the golden file. You can take it back.')
+})
+
+it('with a selected step the step approve is the primary action and the scenario approve is plain', async () => {
+  workbench(approveRun({ state: 'open', steps: ['s001', 's002', 's003'] }), `${base}/orders/s001`, {
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders/steps/s001`]: () =>
+      json({ id: 's001', status: 'NO_GOLDEN', durationMs: 1, differences: [], logHits: [], approve: { state: 'open', steps: ['s001'] } }),
+  })
+  const step = await screen.findByRole('button', { name: 'Approve this step' })
+  expect(step).toHaveClass('btn--primary')
+  expect(step).toHaveAccessibleDescription('Writes the golden file. You can take it back.')
+  const scenario = screen.getByRole('button', { name: 'Approve 3 steps' })
+  expect(scenario).not.toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
 })
 
 it('the button for one step says step', async () => {

@@ -446,12 +446,23 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             <button type="button" className="btn btn--small" onClick={() => navigate(paths.scenario(sessionId, key))}>
               Cancel
             </button>
-            <button type="button" className="btn btn--small btn--primary" disabled={!changed || busy || removedGoldens !== null} onClick={save}>
+            <button
+              type="button"
+              className="btn btn--small btn--primary"
+              disabled={!changed || busy || removedGoldens !== null}
+              aria-describedby={changed ? 'edit-writes' : undefined}
+              onClick={save}
+            >
               Save
             </button>
           </>
         }
       >
+        {changed ? (
+          <p className="writes ed__writes" id="edit-writes">
+            Save writes the scenario file. You can take it back.
+          </p>
+        ) : null}
         {!edit.canSave && edit.reason ? (
           <p className="arow arow--warn" role="alert">
             <Icon name="alert" />

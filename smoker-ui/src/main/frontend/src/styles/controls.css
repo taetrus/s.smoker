@@ -1,5 +1,5 @@
 /* Buttons, segmented groups and tabs. This file is the only home of .btn, .seg and .tabs. */
-.btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-label);
+.btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius);
        background: var(--raised); color: var(--ink); font: inherit; font-size: var(--fs-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--ease), border-color var(--ease); }
 .btn:hover { background: var(--sel); }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -10,7 +10,7 @@
 .btn--small { min-height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-mono); }
 .btn[disabled] { background: var(--raised); color: var(--ink-2); border-color: var(--seam); cursor: default; }
 
-.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-label); overflow: hidden; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .seg > * { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 var(--sp-3); border: 0; border-left: 1px solid var(--seam); background: transparent;
            color: var(--ink-2); font: inherit; font-size: var(--fs-2); font-weight: 500; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
 .seg > :first-child { border-left: 0; }

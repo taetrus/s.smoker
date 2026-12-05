@@ -28,7 +28,7 @@
 .arow > pre { flex: 1; max-height: 10em; overflow: auto; }
 
 /* the scenario select replaces panel 1 below 1100 px */
-.p1sel { display: none; min-width: 0; max-width: 12rem; height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-label);
+.p1sel { display: none; min-width: 0; max-width: 12rem; height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius);
          background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-mono); }
 .ph .btn kbd { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--seam); border-radius: 3px; font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); }
 .ph .btn[disabled] kbd { opacity: .7; }
@@ -195,8 +195,6 @@
 
 /* Edit mode of the scenario workbench (spec section 10.2): panel 2 the editable list, panel 3 the form of the selected row
    and the tab `Scenario settings`. The selected row has the buttons that move and delete it. */
-.tag { font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); white-space: nowrap; }
-.tag--warn { color: var(--warn); }
 .ed button.r__main { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ed .r__name small { font-size: var(--fs-mono); }
 .ed .r--removed .r__name { color: var(--ink-2); text-decoration: line-through; }
@@ -245,7 +243,7 @@
 .recfield { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
 .recfield label { font-weight: 500; }
 .recfield input { flex: 1 1 24ch; min-width: 0; min-height: 30px; padding: 0 var(--sp-2); font: inherit; color: var(--ink); background: var(--bg);
-                  border: 1px solid var(--border); border-radius: var(--radius-label); }
+                  border: 1px solid var(--border); border-radius: var(--radius); }
 .recfield input:hover { border-color: var(--ink); }
 .recfield .field__hint { flex-basis: 100%; }
 
@@ -308,3 +306,34 @@
   .sess .r__value { flex-basis: 100%; justify-content: flex-start; text-align: left; }
   .write .baseline { margin-left: 0; justify-items: start; }
 }
+
+/* Names (WP-16): rows of 40 px between seams, no box */
+.nrows { border-top: 1px solid var(--seam); }
+.nrows > li { border-bottom: 1px solid var(--seam); }
+.nrow > summary { display: grid; grid-template-columns: minmax(8ch, 1fr) minmax(0, 2fr) minmax(0, 2fr) 5ch 16px; align-items: center; gap: var(--sp-3);
+                  min-height: 40px; padding: var(--sp-2) var(--sp-4); cursor: pointer; list-style: none; transition: background-color var(--ease); }
+.nrow > summary::-webkit-details-marker { display: none; }
+.nrow > summary:hover { background: var(--sel); }
+.nrow > summary:focus-visible { outline-offset: -2px; }
+.nrow > summary svg { color: var(--ink-2); transition: transform var(--ease); }
+.nrow[open] > summary svg { transform: rotate(90deg); }
+.nrow__window { color: var(--ink-2); overflow-wrap: anywhere; }
+.nrow__component, .nrow__proposal { overflow-wrap: anywhere; min-width: 0; }
+.nrow__fields { padding: var(--sp-1) var(--sp-4) var(--sp-4); }
+.names-download { padding: var(--sp-4); }
+
+@media (max-width: 640px) {
+  .nrow > summary { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .nrow__window { grid-column: 1 / 3; grid-row: 2; }
+  .nrow__component { grid-column: 1; grid-row: 1; font-weight: 500; }
+  .nrow__proposal { grid-column: 1 / 3; grid-row: 3; }
+  .nrow__mark { grid-column: 2; grid-row: 1; }
+  .nrow__mark:empty { display: none; }
+  .nrow > summary svg { grid-column: 3; grid-row: 1; }
+  .nrow__fields .readonly > div, .nrow__fields > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nrow > summary, .nrow > summary svg { transition: none; }
+}
+.ed__writes { padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); max-width: none; }
+.stateline .writes { min-width: 0; }

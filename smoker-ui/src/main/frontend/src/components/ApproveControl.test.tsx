@@ -37,6 +37,32 @@ const posts = (m: ReturnType<typeof mockApi>) => m.mock.calls.filter((c) => c[1]
 test('theButtonShowsForTheStateOpen', () => {
   setup({ state: 'open', steps: ['s003'] })
   expect(screen.getByRole('button', { name: 'Approve this step' })).toBeEnabled()
+  // the second text says what the approve writes and that it can be taken back (spec section 5.5)
+  expect(screen.getByRole('button', { name: 'Approve this step' })).toHaveAccessibleDescription('Writes the golden file. You can take it back.')
+  expect(screen.getByRole('button', { name: 'Approve this step' })).not.toHaveClass('btn--primary')
+})
+
+test('primaryGivesTheButtonThePrimaryStyle', () => {
+  render(
+    <ApproveControl
+      state={{ state: 'open', steps: ['s003'] }}
+      stepIds={['s003']}
+      sessionId="s"
+      runId="r1"
+      scenarioKey="orders"
+      label="Approve this step"
+      question="Make this state the golden of s003?"
+      done="Approved."
+      onApproved={() => {}}
+      primary
+    />,
+  )
+  expect(screen.getByRole('button', { name: 'Approve this step' })).toHaveClass('btn--primary')
+})
+
+test('theSecondTextGoesWithTheButton', () => {
+  setup({ state: 'done', steps: [] })
+  expect(screen.queryByText('Writes the golden file. You can take it back.')).not.toBeInTheDocument()
 })
 
 test('aClickAsksInPlaceAndApproveSendsTheRequest', async () => {

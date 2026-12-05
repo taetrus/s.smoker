@@ -112,6 +112,7 @@ function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
             type="button"
             className="btn btn--plain"
             disabled={!names.canWrite}
+            aria-describedby={names.canWrite ? 'baseline-writes' : undefined}
             onClick={() => {
               setError(null)
               setAsking(true)
@@ -119,7 +120,13 @@ function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
           >
             Write baseline
           </button>
-          {!names.canWrite ? <p className="hint">No lint data yet. Record a scenario or run the session.</p> : null}
+          {names.canWrite ? (
+            <p className="writes" id="baseline-writes">
+              Writes the baseline file. You can take it back.
+            </p>
+          ) : (
+            <p className="hint">No lint data yet. Record a scenario or run the session.</p>
+          )}
         </>
       )}
       {names.undo ? (

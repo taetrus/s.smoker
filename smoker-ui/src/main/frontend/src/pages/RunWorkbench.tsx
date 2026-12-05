@@ -266,6 +266,7 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
                 done="Approved. Run the session again to see the new status."
                 doneAfter={(n) => `Approved ${plural(n, 'step')}.`}
                 onApproved={() => void revalidate()}
+                primary={stepId === undefined}
               />
             </div>
           ) : null}

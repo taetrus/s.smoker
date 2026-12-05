@@ -102,10 +102,13 @@ test('saveIsNotAvailableWithoutAChange', async () => {
   await ready()
   expect(button('Save')).toBeDisabled()
   expect(within(panel2()).queryByText('not saved')).not.toBeInTheDocument()
+  expect(screen.queryByText('Save writes the scenario file. You can take it back.')).not.toBeInTheDocument()
   await rename('s001', 'other')
   expect(button('Save')).toBeEnabled()
   expect(screen.getByText('changed')).toBeInTheDocument()
   expect(within(panel2()).getByText('not saved')).toBeInTheDocument()
+  // the second text of the button that writes (spec section 5.5)
+  expect(button('Save')).toHaveAccessibleDescription('Save writes the scenario file. You can take it back.')
 })
 
 // ScenarioEdit.test.tsx: aRemovedRowStaysWithRestore (`Remove` is now `Delete` of the selected row)

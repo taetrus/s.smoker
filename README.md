@@ -791,6 +791,7 @@ The page `Names` writes the baseline file (WP-12, R-61). It uses the request `PO
 2. A question shows in its place. With a baseline file: `Write the baseline? 4 new results join it. 2 entries that were not found leave it.` Without one: `Write the baseline? It gets 14 results.` The focus is on `Cancel`.
 3. Click `Write`. The page loads again and shows the new counts.
 
+- Below the button: `Writes the baseline file. You can take it back.` (WP-16, spec 5.5; the accessible description of the button). Tested with Vitest.
 - With no lint file and no run result, the button is not available. The page says `No lint data yet. Record a scenario or run the session.`
 - A refusal (for example, a run of the session is in progress) shows the text of the server below the question. The question stays.
 - Tested: Vitest (`Names`, `UndoLine`, `Ask`). Not tested: a browser, Windows, a screen reader.
@@ -819,6 +820,9 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 3. Click `Approve`. The page says `Approved. Run the session again to see the new status.` The run keeps its old status.
 4. In the run workbench, the button `Approve <n> steps` below the steps of a scenario (panel 2) approves each step that needs it. The question lists the step ids. After it the panel says `Approved <n> steps.` This is the one place of the scenario approve. `Approve this step` is at the bottom of panel 3 (WP-16).
 
+- Below each approve button: `Writes the golden file. You can take it back.` (WP-16, spec 5.5; the accessible description of the button).
+- One primary button on the screen (WP-16, spec 5.5): with a selected step, `Approve this step` has the primary style and `Approve <n> steps` the default style. With no selected step, `Approve <n> steps` has the primary style. Tested with Vitest (`ApproveControl`, `RunWorkbench`, `RunStepDetail`) and seen in Chromium on macOS (2026-12-05).
+
 - A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
 - A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
 - A refusal shows the text of the server instead of the button, without its prefix (`approve: a newer run of this scenario exists` shows as `a newer run of this scenario exists`; WP-16). An error of the request shows below the question, also without the prefix, and the question stays.
@@ -841,6 +845,7 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 3. Click `Add step` below the rows. The new step goes after the selected row; with no row selected, after the last row. Its form `New step` shows in panel 3, and the head of panel 3 says the place, for example `New step after s002`. Only one form is open at a time. When the form closes, the focus goes back to the row or to `Add step`.
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
 5. Click `Apply` in the form. Click `Save`. `Save` is not available until something changed.
+   While the draft has changes, the first row of panel 2 says `Save writes the scenario file. You can take it back.` (WP-16, spec 5.5; the accessible description of `Save`).
    When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
 6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
 
@@ -891,7 +896,8 @@ A load without an answer shows `No connection to the server. The state on this p
 - The state line: the phase mark and text (`The application starts…`, `Recording`, `Paused`, `Stopping…`, `Ended`), the scenario name in mono, `Saved` or `Not saved`, then at the right `Save` and, 16 px apart, `End recording`. The phase text is a polite live region.
   The scenario name is the way up to the scenario: a link to its page when the scenario existed at the start or after the first save. Before the first save of a new scenario it is text, and the top bar navigation gives the way back.
   The level-1 heading of the page is `Recording <name>`: the word `Recording` is for a screen reader only, the name is visible. Before the state comes, the heading is `Recording`.
-  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true; it stays available without changes.
+  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true and no question or field (`End recording`, `Rename`, `Group`) is open; it stays available without changes.
+  While `unsaved` is true, the text `Writes the scenario file and the golden file. You can take it back.` shows before `Save` (WP-16, spec 5.5; the accessible description of `Save`). Tested with Vitest and seen in Chromium on macOS (2026-12-05).
 - The panel `Steps`: the head has the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, and for the selected step `Rename`, `Group`, `Move up`, `Move down` and `Delete`.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
   Alert rows above the steps: `The application does not answer. A command acts when it answers again.` when `responds` is false, the skipped event lines, and the sign of an old state.

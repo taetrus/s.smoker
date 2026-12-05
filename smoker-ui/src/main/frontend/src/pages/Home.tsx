@@ -70,7 +70,7 @@ function SessionRow({ s }: { s: SessionSummary }) {
       <Row
         to={paths.session(s.id)}
         mark={status}
-        name={<h2 className="sess__name">{s.name}</h2>}
+        name={<span role="heading" aria-level={2} className="sess__name">{s.name}</span>}
         sub={<span className="mono">{s.path}</span>}
         value={<Facts s={s} />}
         failing={isFailing(status)}

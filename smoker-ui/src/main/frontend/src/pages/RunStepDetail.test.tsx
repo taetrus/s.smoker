@@ -304,6 +304,8 @@ test('aNeededStepWithALogHitSaysThatTheHitStays', async () => {
   step({ approve: { state: 'open', steps: ['s004'] }, differences: [changed], logHits: [{ timestamp: longAgo, source: 'stdout', line: 'x' }] })
   expect(await screen.findByText('The log hit stays after an approve.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Approve this step' })).toBeInTheDocument()
+  // the step approve is the primary action of panel 3
+  expect(screen.getByRole('button', { name: 'Approve this step' })).toHaveClass('btn--primary')
 })
 
 test('approveSendsTheRequestAndLoadsThePageAgain', async () => {

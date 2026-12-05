@@ -292,6 +292,9 @@ test('endWithChangesAsksWithSaveAndEnd', async () => {
   await user.click(await screen.findByRole('button', { name: 'End recording' }))
   const ask = screen.getByRole('group', { name: 'Changes are not saved.' })
   expect(within(ask).getAllByRole('button').map((b) => b.textContent)).toEqual(['Save and end', 'End without save', 'Cancel'])
+  // one primary on the screen: the question has it, Save in the state line is plain while the question is open
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+  expect(within(ask).getByRole('button', { name: 'Save and end' })).toHaveClass('btn--primary')
   await user.click(within(ask).getByRole('button', { name: 'End without save' }))
   await waitFor(() => expect(calls(fetchMock, 'POST', `${REC}/stop`)).toBe(1))
   expect(calls(fetchMock, 'POST', `${REC}/save`)).toBe(0)
@@ -668,8 +671,11 @@ test('Save is primary only with something to save', async () => {
   const save = await screen.findByRole('button', { name: 'Save' })
   expect(save).not.toHaveClass('btn--primary')
   expect(save).toBeEnabled()
+  expect(screen.queryByText('Writes the scenario file and the golden file. You can take it back.')).not.toBeInTheDocument()
   es.state(recordState({ unsaved: true }))
   expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('btn--primary')
+  // the second text of the button that writes (spec section 5.5)
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveAccessibleDescription('Writes the scenario file and the golden file. You can take it back.')
 })
 
 test('the name is text before the first save of a new scenario and a link after it', async () => {
