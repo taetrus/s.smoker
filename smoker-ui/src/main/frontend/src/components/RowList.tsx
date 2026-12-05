@@ -10,8 +10,8 @@ export function RowList({ label, children }: { label: string; children: ReactNod
   )
 }
 
-/** One row. With `to` the content is a link; `selected` is the only source of `aria-current`. */
-export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, actions }: {
+/** One row. With `to` the content is a link; `selected` is the only source of `aria-current`. `className` adds to the classes of the row. */
+export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, actions, className }: {
   to?: string
   mark?: StatusValue
   id?: string
@@ -22,6 +22,7 @@ export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, 
   quiet?: boolean
   failing?: boolean
   actions?: ReactNode
+  className?: string
 }) {
   const item = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -39,7 +40,7 @@ export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, 
     </>
   )
   const props = { className: 'r__main', ...(selected ? { 'aria-current': 'true' as const } : {}) }
-  const classes = ['r', selected && 'r--sel', quiet && 'r--quiet', failing && 'r--fail'].filter(Boolean).join(' ')
+  const classes = ['r', selected && 'r--sel', quiet && 'r--quiet', failing && 'r--fail', className].filter(Boolean).join(' ')
   return (
     <li ref={item} className={classes}>
       {to ? <Link to={to} {...props}>{content}</Link> : <div {...props}>{content}</div>}

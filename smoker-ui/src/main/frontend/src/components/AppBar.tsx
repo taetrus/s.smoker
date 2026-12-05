@@ -4,6 +4,7 @@ import { sectionOf } from '../lib/reload.ts'
 import { SESSION_ROUTE } from '../pages/SessionLayout.tsx'
 import type { SessionDetail } from '../types.ts'
 import { MenuButton } from './MenuButton.tsx'
+import { RunControl } from './RunControl.tsx'
 import { SessionMenu } from './SessionMenu.tsx'
 import { ThemeSwitch } from './ThemeSwitch.tsx'
 
@@ -18,7 +19,7 @@ const links = (id: string) => [
 
 /**
  * The top bar of every page: the wordmark, in a session the navigation, the session menu, the theme switch and the place of
- * the run control. Below 760 px the navigation is the menu button `Menu`.
+ * the run control (`RunControl`). Below 760 px the navigation is the menu button `Menu`.
  */
 export function AppBar() {
   const session = useRouteLoaderData(SESSION_ROUTE) as SessionDetail | undefined
@@ -46,7 +47,11 @@ export function AppBar() {
       <span className="appbar__space" />
       {session ? <SessionMenu session={session} /> : null}
       <ThemeSwitch />
-      {session ? <div id="runcontrol" /> : null}
+      {session ? (
+        <div id="runcontrol">
+          <RunControl session={session} />
+        </div>
+      ) : null}
     </header>
   )
 }

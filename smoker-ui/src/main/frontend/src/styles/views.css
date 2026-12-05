@@ -108,3 +108,8 @@
 @media (prefers-reduced-motion: reduce) {
   .fold > summary svg, .hit > summary svg { transition: none; }
 }
+
+/* the live workbench of a run in progress (spec section 9.3) */
+.r--done .r__id { color: var(--ink); }
+.r--done .r__main::before { content: ""; flex: none; width: 8px; }
+.livefacts__line { margin: 0; padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--seam); font-weight: 600; }

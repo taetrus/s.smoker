@@ -97,11 +97,8 @@ a.card:hover { border-color: var(--border-strong); }
 .runline { margin-top: var(--sp-4); font-size: var(--fs-16); border-radius: var(--radius-label); }
 .runline:focus-visible { outline-offset: 4px; }
 .runline__clock { color: var(--muted); font-variant-numeric: tabular-nums; }
-.stopcontrol { display: grid; justify-items: end; gap: var(--sp-1); }
-.stopcontrol__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
 .page > .scroll { margin-top: var(--sp-4); }
 .runsign { margin-top: var(--sp-4); max-width: 60ch; }
-.runstart { display: grid; justify-items: start; gap: var(--sp-2); }
 
 /* forms */
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); max-width: 560px; margin-top: var(--sp-6); }

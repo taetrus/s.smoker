@@ -1,0 +1,234 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  detail,
+  json,
+  liveApi,
+  liveScenario,
+  liveState,
+  mockApi,
+  open,
+  RUN_ID,
+  runningDetail,
+  stubEventSource,
+} from '../test-utils.tsx'
+
+const RUN = `/api/v1/sessions/s/runs/${RUN_ID}`
+const SESSION = '/api/v1/sessions/s'
+let streams: ReturnType<typeof stubEventSource>
+
+beforeEach(() => {
+  streams = stubEventSource()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const bar = () => screen.getByRole('banner')
+/** Waits for the top bar, then for the element in it. */
+const inBar = async (role: string, options: { name: string | RegExp }) => within(await screen.findByRole('banner')).findByRole(role, options)
+const posts = (fetchMock: { mock: { calls: unknown[][] } }) => fetchMock.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'POST')
+
+async function liveAt(path = '/sessions/s', extra: Record<string, () => Response> = {}) {
+  const api = liveApi(runningDetail(), extra)
+  const router = open(path)
+  await waitFor(() => expect(streams).toHaveLength(1))
+  return { ...api, router, es: streams[0] }
+}
+
+// Overview.test.tsx: theRunButtonStartsARunAndOpensItsPage
+it('Run starts a run and opens its workbench', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi({
+    [SESSION]: () => json(detail()),
+    'POST /api/v1/sessions/s/runs': () => json({ id: RUN_ID }, 201),
+    [RUN]: () => json({ error: 'stop here' }, 500),
+  })
+  const router = open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/sessions/s/runs/${RUN_ID}`))
+  expect(posts(fetchMock)).toHaveLength(1)
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+  // The session data loads again, so the run control can see the new run.
+  await vi.waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === SESSION).length).toBeGreaterThanOrEqual(2))
+})
+
+// Overview.test.tsx: theButtonDoesNotActWhileTheRequestIsOpen
+it('theButtonDoesNotActWhileTheRequestIsOpen', async () => {
+  let release: (r: Response) => void = () => {}
+  const fetchMock = mockApi({
+    [SESSION]: () => json(detail()),
+    'POST /api/v1/sessions/s/runs': () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response,
+    '/api/v1/sessions/s/runs/r1': () => json({ error: 'x' }, 500),
+  })
+  const router = open('/sessions/s')
+  const button = await inBar('button', { name: 'Run' })
+  button.click()
+  button.click()
+  expect(posts(fetchMock)).toHaveLength(1)
+  release(json({ id: 'r1' }, 201))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/runs/r1'))
+  expect(posts(fetchMock)).toHaveLength(1)
+})
+
+// Overview.test.tsx: aRefusedStartShowsTheTextOfTheServerAndTheButtonWorksAgain (the text has no server prefix, spec section 13)
+it('a refused start shows its reason', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi({
+    [SESSION]: () => json(detail()),
+    'POST /api/v1/sessions/s/runs': () => json({ error: 'run: a run is in progress' }, 409),
+  })
+  const router = open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('a run is in progress')
+  expect(router.state.location.pathname).toBe('/sessions/s')
+  const button = within(bar()).getByRole('button', { name: 'Run' })
+  expect(button).toBeEnabled()
+  await user.click(button)
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(2))
+})
+
+it('a stream that drops keeps the run control in progress', async () => {
+  const { es } = await liveAt()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await inBar('link', { name: 'Running… 0/1' })
+  es.error(true)
+  await waitFor(() => expect(es.closed).toBe(true))
+  expect(within(bar()).getByRole('link', { name: 'Running… 0/1' })).toBeInTheDocument()
+  expect(screen.queryAllByRole('button', { name: 'Run' }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
+})
+
+it('Run is the primary button on the workplace only', async () => {
+  mockApi({
+    [SESSION]: () => json(detail()),
+    '/api/v1/sessions/s/runs': () => json([]),
+  })
+  const router = open('/sessions/s')
+  expect(await inBar('button', { name: 'Run' })).toHaveClass('btn--primary')
+  await act(() => router.navigate('/sessions/s/runs'))
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(within(bar()).getByRole('button', { name: 'Run' })).not.toHaveClass('btn--primary')
+})
+
+it('shows Running… 1/3 with a link to the run', async () => {
+  const { es } = await liveAt()
+  es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' }), liveScenario('b', { state: 'running' }), liveScenario('c')]))
+  const link = await inBar('link', { name: 'Running… 1/3' })
+  expect(link).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
+  expect(link.querySelector('[data-mark="ring"].pulse')).not.toBeNull()
+  expect(within(bar()).queryByRole('button', { name: 'Run' })).toBeNull()
+})
+
+// Overview.test.tsx: aRunOfThisSessionShowsTheLinkAndNoButton. Before the first state the count is not known.
+it('aRunOfThisSessionShowsTheLinkAndNoButton', async () => {
+  await liveAt()
+  expect(await inBar('link', { name: 'Running…' })).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
+  expect(within(bar()).queryByRole('button', { name: 'Run' })).toBeNull()
+})
+
+// RunLive.test.tsx: stopAsksInPlace. The question opens below the control; after `Stop` the focus goes to the link of the run.
+it('Stop run asks, sends the request, and gives the focus to the link', async () => {
+  const user = userEvent.setup()
+  const { es, fetchMock } = await liveAt(`/sessions/s/runs/${RUN_ID}`, { [`POST ${RUN}/stop`]: () => json({}, 202) })
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  const open = await inBar('button', { name: 'Stop run' })
+  expect(open).toHaveAttribute('aria-expanded', 'false')
+  await user.click(open)
+  expect(open).toHaveAttribute('aria-expanded', 'true')
+  const group = screen.getByRole('group', { name: 'Stop this run?' })
+  expect(group).toHaveTextContent('Stop this run?')
+  expect(within(group).getByRole('button', { name: 'Stop' })).toHaveFocus()
+
+  await user.click(within(group).getByRole('button', { name: 'Continue' }))
+  expect(screen.queryByRole('group', { name: 'Stop this run?' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Stop run' })).toHaveFocus()
+  expect(posts(fetchMock)).toHaveLength(0)
+
+  await user.click(screen.getByRole('button', { name: 'Stop run' }))
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(fetchMock.mock.calls.filter((c) => c[0] === `${RUN}/stop` && (c[1] as RequestInit | undefined)?.method === 'POST')).toHaveLength(1)
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Stop/ })).toBeNull())
+  expect(within(bar()).getByRole('link', { name: 'Running… 0/1' })).toHaveFocus()
+  expect(screen.getByTestId('runline')).toHaveTextContent('Stopping…')
+})
+
+it('Escape closes the question and gives the focus back to Stop run', async () => {
+  const user = userEvent.setup()
+  const { es } = await liveAt()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await user.click(await inBar('button', { name: 'Stop run' }))
+  expect(screen.getByRole('button', { name: 'Stop' })).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'Stop this run?' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Stop run' })).toHaveFocus()
+})
+
+it('noStopButtonWhenTheStopWasRequestedBeforeTheLoad', async () => {
+  const { es } = await liveAt(`/sessions/s/runs/${RUN_ID}`)
+  es.state(liveState([liveScenario('a', { state: 'running' })], { stopRequested: true }))
+  await screen.findByText(/Stopping…/)
+  expect(screen.queryByRole('button', { name: 'Stop run' })).toBeNull()
+})
+
+it('aRefusedStopShowsTheServerTextAndKeepsThePage', async () => {
+  const user = userEvent.setup()
+  const { es } = await liveAt(`/sessions/s/runs/${RUN_ID}`, { [`POST ${RUN}/stop`]: () => json({ error: 'The run has ended.' }, 409) })
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await user.click(await inBar('button', { name: 'Stop run' }))
+  await user.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('The run has ended.')
+  expect(screen.getByRole('button', { name: 'Stop run' })).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Scenarios' })).getByText('a')).toBeInTheDocument()
+})
+
+it('noStopButtonAfterEnd', async () => {
+  const { es, fetchMock } = await liveAt(`/sessions/s/runs/${RUN_ID}`)
+  es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' })]))
+  await screen.findByText('Finishing…')
+  expect(screen.getByRole('button', { name: 'Stop run' })).toBeInTheDocument()
+  fetchMock.mockImplementation(() => new Promise(() => {}))
+  es.end()
+  expect(screen.queryByRole('button', { name: 'Stop run' })).toBeNull()
+})
+
+// Overview.test.tsx: aRecordingInProgressShowsTheLineAndRunIsNotAvailable
+it('a recording in progress disables Run and shows the text of today', async () => {
+  mockApi({
+    [SESSION]: () =>
+      json(detail({
+        run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders create' } },
+        record: { canRecord: false, reason: 'active', activeRecord: { sessionId: 's', sessionName: 'p2.product', key: 'orders create' } },
+      })),
+  })
+  open('/sessions/s')
+  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(within(bar()).getByRole('link', { name: 'A recording is in progress.' })).toHaveAttribute('href', '/sessions/s/record')
+  expect(streams).toHaveLength(0)
+})
+
+// Overview.test.tsx: aRunOfAnotherSessionNamesIt
+it('aRunOfAnotherSessionNamesIt', async () => {
+  mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'active', activeRun: { sessionId: 'p1', sessionName: 'p1', runId: 'r7' } } })) })
+  open('/sessions/s')
+  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(within(bar()).getByRole('link', { name: 'A run of p1 is in progress.' })).toHaveAttribute('href', '/sessions/p1/runs/r7')
+  expect(streams).toHaveLength(0)
+})
+
+// Overview.test.tsx: withoutAnAgentJarTheHintShows (spec 8.2: the reason is a tooltip of the control)
+it('withoutAnAgentJarRunIsDisabledWithItsReason', async () => {
+  mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'noAgent' } })) })
+  open('/sessions/s')
+  const button = await inBar('button', { name: 'Run' })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('title', 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.')
+})
+
+it('anInvalidSessionHasADisabledRunWithItsReason', async () => {
+  mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'invalid' } })) })
+  open('/sessions/s')
+  const button = await inBar('button', { name: 'Run' })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('title', 'The session files are not valid.')
+})

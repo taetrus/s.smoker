@@ -19,7 +19,7 @@ import { useRun, useRunData, useRunId } from './RunRoute.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 /** The id of panel 2, for the link `Back to the steps` of panel 3 (below 760 px panel 3 comes first). */
-const STEPS_ID = 'run-steps'
+export const STEPS_ID = 'run-steps'
 
 /** The address of a selection. */
 export function pathOf(sessionId: string, runId: string, t: Target): string {
@@ -37,7 +37,8 @@ const markOf = (e: Entry) => (e.notRun ? 'NOT_RUN' : e.status)
 /** Panel 3 of the run workbench: a head with the title of the page (h1), and below 760 px the link back to the steps. */
 export function DetailPanel({ label, actions, children }: { label: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const run = useRun()
-  const steps = run !== undefined && run.summary.status !== 'NO_RESULT' && run.scenarios.length > 0
+  // A run in progress has panel 2 too (the live workbench).
+  const steps = run !== undefined && (run.summary.running === true || (run.summary.status !== 'NO_RESULT' && run.scenarios.length > 0))
   return (
     <Panel
       level={1}
@@ -137,9 +138,37 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
 const stepValue = (s: RunStepEntry) => (s.status === 'PASS' ? seconds(s.durationMs) : counts(s.differences, s.logHits) || statusWords[s.status])
 
 /** The name of a step, else its action in mono; a step that the present file does not have shows its id only. */
-const stepName = (s: RunStepEntry) => (nameOf(s.name, '') !== '' ? s.name : s.action ? <span className="mono">{s.action}</span> : '')
+export const stepName = (s: { name?: string; action?: string }) => (nameOf(s.name, '') !== '' ? s.name : s.action ? <span className="mono">{s.action}</span> : '')
 
-function StepRows({ entry, stepId }: { entry: Entry; stepId: string | undefined }) {
+/** The note, the warnings and the error of a scenario of a run: one alert row each, above its steps. */
+export function ScenarioAlerts({ entry }: { entry: { note?: string; warnings: string[]; error?: string; notRun?: boolean } }) {
+  if (!entry.note && entry.warnings.length === 0 && !entry.error) return null
+  return (
+    <div className="arows">
+      {entry.note ? (
+        <div className="arow">
+          <Icon name="alert" />
+          <span>{entry.note}</span>
+        </div>
+      ) : null}
+      {entry.warnings.map((w, i) => (
+        <div key={i} className="arow arow--warn">
+          <Icon name="alert" />
+          <span>{w}</span>
+        </div>
+      ))}
+      {entry.error ? (
+        <div className={entry.notRun ? 'arow' : 'arow arow--fail'} role="alert">
+          <Icon name="alert" />
+          <pre className="mono longtext">{entry.error}</pre>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** The steps of a scenario of a run (`stepList`, or the steps of `GET .../runs/{runId}/scenarios/{key}`): links to the step detail. */
+export function StepRows({ entry, stepId }: { entry: { key: string; stepList: RunStepEntry[] }; stepId: string | undefined }) {
   const { summary } = useSession()
   const runId = useRunId()
   const items: ReactNode[] = []
@@ -217,28 +246,7 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
     >
       {entry ? (
         <>
-          {entry.note || entry.warnings.length > 0 || entry.error ? (
-            <div className="arows">
-              {entry.note ? (
-                <div className="arow">
-                  <Icon name="alert" />
-                  <span>{entry.note}</span>
-                </div>
-              ) : null}
-              {entry.warnings.map((w, i) => (
-                <div key={i} className="arow arow--warn">
-                  <Icon name="alert" />
-                  <span>{w}</span>
-                </div>
-              ))}
-              {entry.error ? (
-                <div className={entry.notRun ? 'arow' : 'arow arow--fail'} role="alert">
-                  <Icon name="alert" />
-                  <pre className="mono longtext">{entry.error}</pre>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+          <ScenarioAlerts entry={entry} />
           {entry.stepList.length > 0 ? (
             <StepRows entry={entry} stepId={stepId} />
           ) : (

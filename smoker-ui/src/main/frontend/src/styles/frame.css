@@ -12,13 +12,32 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .skip:focus { top: 7px; }
 
 /* top bar: wordmark, navigation, spacer, session menu, theme switch, run control */
-.appbar { display: flex; align-items: center; height: 44px; gap: var(--sp-4); min-width: 0; padding: 0 var(--sp-4); border-bottom: 1px solid var(--seam); background: var(--bg); }
+/* The bar is one line of 44 px (7 px above and below a control of 30 px). When its parts do not fit, the run control goes to a
+   second line at the right: no horizontal scroll. */
+.appbar { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; gap: var(--sp-2) var(--sp-4); min-width: 0; padding: 7px var(--sp-4);
+          border-bottom: 1px solid var(--seam); background: var(--bg); }
 .appbar__brand { flex: none; display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-title); font-weight: 600; border-radius: var(--radius-label); }
 .appbar__nav { flex: none; }
 .appbar__menu { display: none; }
 .appbar__space { flex: 1; }
 .appbar .theme-switch { flex: none; }
 #runcontrol:empty { display: none; }
+#runcontrol { flex: none; margin-left: auto; min-width: 0; max-width: 100%; }
+
+/* the run control (spec section 8.3): Run; or Running… <done>/<total> and Stop run; or the disabled Run and its reason */
+.runctl { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.runctl__live { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--radius-label);
+                color: var(--ink); white-space: nowrap; transition: background-color var(--ease); }
+.runctl__live:hover { background: var(--sel); }
+.runctl__count { font-family: var(--font-mono); font-size: var(--fs-mono); font-variant-numeric: tabular-nums; }
+.runctl__why { min-width: 0; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
+span.runctl__why { color: var(--ink-2); }
+.runctl__stop { position: relative; flex: none; }
+/* the question of Stop run and a refusal: below the control, over the page */
+.runctl__pop { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; width: max-content; max-width: min(20rem, calc(100vw - var(--sp-6)));
+               margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-label); background: var(--raised); color: var(--ink); }
+.runctl__ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.runctl__error { border-color: var(--fail); font-size: var(--fs-2); }
 
 /* a button that opens a list of links (the session menu, the navigation below 760 px) */
 .menubutton { position: relative; min-width: 0; }
@@ -35,14 +54,18 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .menu a:focus-visible { outline-offset: -2px; }
 .menu a[aria-current] { font-weight: 600; }
 
+/* Below 1100 px the word of `Running… 1/3` is hidden; the link keeps it as its name. */
+@media (max-width: 1099px) {
+  .runctl__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (max-width: 759px) {
   body { height: auto; min-height: 100vh; grid-template-rows: auto 1fr; }
   .frame { overflow: visible; }
-  .appbar { gap: var(--sp-2); padding: 0 var(--sp-3); }
+  .appbar { gap: var(--sp-2); padding: 7px var(--sp-3); }
   .appbar__nav { display: none; }
   .appbar__menu { display: block; }
   .sessmenu { max-width: 8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .frame[aria-busy="true"], .menu a { transition: none; }
+  .frame[aria-busy="true"], .menu a, .runctl__live { transition: none; }
 }

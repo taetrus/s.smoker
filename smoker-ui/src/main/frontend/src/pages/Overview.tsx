@@ -1,6 +1,5 @@
-import { type ReactNode, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { startRun } from '../api.ts'
+import { type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { RecordingLine } from '../components/RecordingLine.tsx'
 import { RunCommand } from '../components/RunCommand.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -9,7 +8,6 @@ import { Status, runStatus } from '../components/Status.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
-import type { SessionDetail } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
 
 function Block({ id, title, children, link }: { id: string; title: string; children: ReactNode; link?: ReactNode }) {
@@ -28,60 +26,8 @@ const to = (href: string, label: string) => (
   </Link>
 )
 
-/** The button `Run`, or the reason that there is none. A second click while the request is open does nothing. */
-function RunStart({ id, run }: { id: string; run: SessionDetail['run'] }) {
-  const navigate = useNavigate()
-  const busy = useRef(false)
-  const [failure, setFailure] = useState<string | null>(null)
-
-  async function start() {
-    if (busy.current) return
-    busy.current = true
-    setFailure(null)
-    try {
-      const started = await startRun(id)
-      await navigate(paths.run(id, started.id))
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'The run did not start.')
-    } finally {
-      busy.current = false
-    }
-  }
-
-  if (run.canRun) {
-    return (
-      <div className="runstart">
-        <button type="button" className="btn btn--primary" onClick={() => void start()}>
-          Run
-        </button>
-        {failure !== null ? (
-          <p className="field__error" role="alert">
-            {failure}
-          </p>
-        ) : null}
-      </div>
-    )
-  }
-  if (run.reason === 'active' && run.activeRun) {
-    const { sessionId, sessionName, runId } = run.activeRun
-    return (
-      <p className="runstart">
-        {sessionId === id ? 'A run is in progress.' : `A run of ${sessionName} is in progress.`}{' '}
-        {to(paths.run(sessionId, runId), 'Open run')}
-      </p>
-    )
-  }
-  if (run.reason === 'activeRecord') {
-    return <p className="hint">A recording is in progress.</p>
-  }
-  if (run.reason === 'noAgent') {
-    return <p className="hint">The server does not know the agent jar. Start ui with --agent &lt;path of smoker-agent.jar&gt;.</p>
-  }
-  return null
-}
-
 export function OverviewPage() {
-  const { summary, runCommand, withoutGolden, names, run: runState, record } = useSession()
+  const { summary, runCommand, withoutGolden, names, record } = useSession()
   const run = summary.lastRun
   const count = summary.scenarioCount
   // The server counts 0 when it cannot read the scenario list of a damaged session.
@@ -158,10 +104,8 @@ export function OverviewPage() {
       </div>
       <section className="runcommand" aria-labelledby="run-command">
         <h2 id="run-command">Run this session</h2>
-        <RunStart id={summary.id} run={runState} />
-        <p className="muted">
-          {runState.canRun ? 'or in a terminal:' : 'Start this command in a terminal on the PC of the application.'}
-        </p>
+        {/* The button `Run` is the run control of the top bar (WP-16, spec 8.3). */}
+        <p className="muted">Start this command in a terminal on the PC of the application.</p>
         <RunCommand text={runCommand} />
       </section>
     </Page>
