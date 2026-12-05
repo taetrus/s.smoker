@@ -13,12 +13,21 @@ const options: { theme: Theme; label: string; icon: IconName }[] = [
 export function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>(currentTheme)
   const [failed, setFailed] = useState(false)
+  const latest = useRef(0)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
 
   function choose(next: Theme) {
     setTheme(next)
     setFailed(false)
-    saveTheme(next).catch(() => setFailed(true))
+    const mine = ++latest.current
+    saveTheme(next).then(
+      () => {
+        if (mine === latest.current) setFailed(false)
+      },
+      () => {
+        if (mine === latest.current) setFailed(true)
+      },
+    )
   }
 
   function onKeyDown(event: KeyboardEvent, index: number) {

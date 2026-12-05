@@ -44,4 +44,21 @@ describe('ThemeSwitch', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The theme was not saved.')
     expect(document.documentElement.dataset.theme).toBe('light')
   })
+
+  it('an old failed save does not show an alert after a later save', async () => {
+    let failFirst: () => void = () => {}
+    let calls = 0
+    mockApi({
+      'PUT /api/v1/settings': () =>
+        ++calls === 1 ? new Promise<Response>((resolve) => (failFirst = () => resolve(json({ error: 'x' }, 500)))) : json({ theme: 'dark' }),
+    })
+    render(<ThemeSwitch />)
+    await userEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }))
+    await waitFor(() => expect(calls).toBe(2))
+    failFirst()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+  })
 })
