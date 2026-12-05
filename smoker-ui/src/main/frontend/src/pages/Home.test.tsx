@@ -72,7 +72,7 @@ test('noLineAboveTheCards', async () => {
   home([summary({ lastRun: run({ status: 'FAIL', failed: 1 }) })])
   open('/')
   const title = await screen.findByRole('heading', { name: 'Sessions' })
-  const main = title.closest('main') as HTMLElement
+  const main = title.closest('.page') as HTMLElement
   expect(Array.from(main.children).map((c) => c.tagName)).toEqual(['H1', 'UL'])
   expect(screen.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/sessions/new')
 })

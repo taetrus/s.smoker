@@ -1,10 +1,11 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
-import { stubEventSource } from './test-utils.tsx'
+import userEvent from '@testing-library/user-event'
+import { detail, json as answer, longAgo, mockApi, RUN_ID, runDetail, runScenarioRow, stubEventSource, summary } from './test-utils.tsx'
 
 const fetchMock = vi.fn()
 let slow: Promise<Response>
@@ -40,6 +41,8 @@ beforeEach(() => {
       return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'FAIL', total: 1, failed: 1 }, commandErrors: [], scenarios: [] }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
       return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
+    if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
+      return Promise.resolve(json({ id: 's002', name: 'second', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
     if (url.startsWith('/api/v1/sessions/s/scenarios/'))
       return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }))
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
@@ -62,19 +65,31 @@ test('the home page shows its title', async () => {
   expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
 })
 
-test('the five tab pages show the session tabs, a detail page does not', async () => {
-  open(paths.runs('s'))
+test('the five session pages and a detail page show the navigation of the top bar', async () => {
+  const router = open(paths.runs('s'))
   expect(await screen.findByRole('heading', { name: 'Runs' })).toBeInTheDocument()
-  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
-  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
-  expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(nav).toHaveTextContent('WorkplaceScenariosRunsNamesSettings')
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  await act(async () => {
+    await router.navigate(paths.runStep('s', '1', 'k', 's001'))
+  })
+  expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull()
 })
 
-test('a detail page has the breadcrumb and no session tabs', async () => {
-  open(paths.runStep('s', '1', 'k', 's001'))
+test('a move from one step of a run to another loads the session and the run one time', async () => {
+  const router = open(paths.runStep('s', '1', 'k', 's001'))
   expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
-  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
-  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
+  await act(async () => {
+    await router.navigate(paths.runStep('s', '1', 'k', 's002'))
+  })
+  expect(await screen.findByRole('heading', { name: /second/ })).toBeInTheDocument()
+  const calls = fetchMock.mock.calls.map((c) => c[0])
+  expect(calls.filter((u: string) => u === '/api/v1/sessions/s')).toHaveLength(1)
+  expect(calls.filter((u: string) => u === '/api/v1/sessions/s/runs/1')).toHaveLength(1)
+  expect(calls).toContain('/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
 })
 
 test.each(['a b#c%', '(application start)'])('the key %s reaches the page and the API once encoded', async (key) => {
@@ -97,12 +112,12 @@ test('an unknown address shows a failure page with a link home', async () => {
   expect(screen.getByRole('link', { name: 'Back to sessions' })).toHaveAttribute('href', '/')
 })
 
-test('a failing loader of a tab page keeps the session tabs and shows the error below them', async () => {
+test('a failing loader of a session page keeps the top bar and shows the error below it', async () => {
   open(paths.names('s'))
   expect(await screen.findByRole('alert')).toHaveTextContent('lint: file not readable')
-  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
-  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
-  expect(tabs.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(nav).toHaveTextContent('WorkplaceScenariosRunsNamesSettings')
+  expect(nav.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('a slow navigation keeps the page, marks it busy and shows a quiet sign', async () => {
@@ -159,4 +174,54 @@ test('theRecordRouteOpensTheRecordPage', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
   expect(streams).toHaveLength(1)
   expect(streams[0].url).toContain('/api/v1/sessions/s/record/events')
+})
+
+const count = (mock: ReturnType<typeof mockApi>, url: string) => mock.mock.calls.filter((c) => c[0] === url).length
+
+test('opening the workplace from another section loads the session again', async () => {
+  let answers = 0
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => {
+      answers += 1
+      return answer(detail({ summary: summary(answers === 1 ? {} : { lastRun: { id: RUN_ID, startedAt: longAgo, finishedAt: longAgo, status: 'FAIL', total: 12, failed: 1 } }) }))
+    },
+    '/api/v1/sessions/s/names': () => answer({ counts: { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }, baseline: { present: false, results: 0, inBaseline: 0, newCount: 0, notFound: 0 }, entries: [] }),
+  })
+  const router = open(paths.names('s'))
+  await screen.findByRole('heading', { name: 'Names' })
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(1)
+  await act(async () => {
+    await router.navigate(paths.session('s'))
+  })
+  expect(await screen.findByText('1 of 12 scenarios failed')).toBeInTheDocument()
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
+})
+
+test('a tab change makes no request', async () => {
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => answer(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => answer(runDetail({}, [runScenarioRow('k')])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/k/steps/s001`]: () =>
+      answer({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [], approve: { state: 'none' } }),
+  })
+  open(paths.runStep('s', RUN_ID, 'k', 's001'))
+  await screen.findByRole('tab', { name: /Differences/ })
+  const calls = fetchMock.mock.calls.length
+  await userEvent.click(screen.getByRole('tab', { name: 'Screenshot' }))
+  await userEvent.click(screen.getByRole('tab', { name: /Log hits/ }))
+  expect(screen.getByRole('tab', { name: /Log hits/ })).toHaveAttribute('aria-selected', 'true')
+  expect(fetchMock.mock.calls.length).toBe(calls)
+})
+
+test('a revalidation keeps what the user typed in the settings', async () => {
+  const fetchMock = mockApi({ '/api/v1/sessions/s': () => answer(detail()), '/api/v1/sessions': () => answer([]) })
+  const router = open(paths.settings('s'))
+  const app = await screen.findByLabelText('Application command')
+  await userEvent.type(app, ' -Dx=1')
+  await act(async () => {
+    await router.revalidate()
+  })
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
+  expect(screen.getByLabelText('Application command')).toHaveValue('java -jar p2.jar -Dx=1')
+  expect(within(screen.getByRole('main')).getByRole('button', { name: 'Save' })).toBeEnabled()
 })

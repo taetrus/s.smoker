@@ -67,7 +67,7 @@ test('startingShowsTheTextAndOnlyEndRecording', async () => {
   es.state(recordState({ phase: 'starting', id: undefined, status: { n: 1, text: 'record mode: starting the application' } }))
   expect(await screen.findByText('The application starts…')).toBeInTheDocument()
   expect(screen.getByText('record mode: starting the application')).toBeInTheDocument()
-  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['End recording'])
+  expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.textContent)).toEqual(['End recording'])
 })
 
 test('readyShowsTheControls', async () => {
@@ -77,7 +77,7 @@ test('readyShowsTheControls', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
   for (const name of ['Record', 'Pick', 'Wait for…', 'Save', 'End recording']) expect(screen.getByRole('button', { name })).toBeEnabled()
   expect(screen.getByText('Paused')).toBeInTheDocument()
-  expect(screen.getAllByRole('link', { name: 'orders create' })[0]).toHaveAttribute('href', '/sessions/s/scenarios/orders-create')
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByText('No step yet.', { exact: false })).toBeInTheDocument()
 })
 
@@ -280,7 +280,7 @@ test('endWithoutChangesAsksTheShortQuestion', async () => {
   await user.click(within(screen.getByRole('group', { name: 'End the recording and stop the application?' })).getByRole('button', { name: 'End recording' }))
   await waitFor(() => expect(calls(fetchMock, 'POST', `${REC}/stop`)).toBe(1))
   expect(await screen.findByText('Stopping…')).toBeInTheDocument()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
 })
 
 test('endWithChangesAsksWithSaveAndEnd', async () => {
@@ -320,10 +320,10 @@ test('stoppingShowsNoControl', async () => {
   const es = await stream()
   es.state(recordState({ phase: 'stopping' }))
   expect(await screen.findByText('Stopping…')).toBeInTheDocument()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
   es.state(recordState({ stopRequested: true }))
   expect(screen.getByText('Stopping…')).toBeInTheDocument()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
 })
 
 const ended = (extra: Partial<RecordState> = {}) =>
@@ -342,7 +342,7 @@ test('endedShowsTheResultTheForceTextAndOpenScenario', async () => {
   expect(screen.getByText('record: the after command failed')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Open scenario' })).toHaveAttribute('href', '/sessions/s/scenarios/orders-create')
   expect(screen.queryByText('The changes after the last save are lost.')).toBeNull()
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
 })
 
 test('endedWithUnsavedSaysTheChangesAreLost', async () => {

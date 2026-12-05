@@ -1,0 +1,48 @@
+/* The frame (WP-16, spec section 7): the top bar of 44 px, then main, which fills the rest of the window.
+   At 760 px and more the panels scroll and the window does not; below 760 px the window scrolls. */
+/* The row of the top bar is auto, with a bar of 44 px: the loading page before the first route has no bar and takes that row alone. */
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+#root { display: contents; }
+.frame { min-width: 0; min-height: 0; overflow: auto; }
+.frame:focus { outline: none; }
+.frame[aria-busy="true"] { opacity: 0.6; transition: opacity var(--ease); }
+
+.skip { position: absolute; top: -48px; left: var(--sp-2); z-index: 3; display: inline-flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3);
+        border-radius: var(--radius-label); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.skip:focus { top: 7px; }
+
+/* top bar: wordmark, navigation, spacer, session menu, theme switch, run control */
+.appbar { display: flex; align-items: center; height: 44px; gap: var(--sp-4); min-width: 0; padding: 0 var(--sp-4); border-bottom: 1px solid var(--seam); background: var(--bg); }
+.appbar__brand { flex: none; display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-title); font-weight: 600; border-radius: var(--radius-label); }
+.appbar__nav { flex: none; }
+.appbar__menu { display: none; }
+.appbar__space { flex: 1; }
+.appbar .theme-switch { flex: none; }
+#runcontrol:empty { display: none; }
+
+/* a button that opens a list of links (the session menu, the navigation below 760 px) */
+.menubutton { position: relative; min-width: 0; }
+.sessmenu { max-width: 16rem; }
+.sessmenu__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-mono); }
+.sessmenu svg.i { width: 14px; height: 14px; }
+.menu { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; min-width: 12rem; max-width: min(20rem, calc(100vw - var(--sp-8))); max-height: 60vh; overflow: auto;
+        padding: var(--sp-1) 0; border: 1px solid var(--border); border-radius: var(--radius-label); background: var(--raised); }
+.appbar__menu .menu { right: auto; left: 0; }
+.menu a { display: flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          transition: background-color var(--ease); }
+.menu a.mono { font-size: var(--fs-mono); }
+.menu a:hover, .menu a:focus { background: var(--sel); }
+.menu a:focus-visible { outline-offset: -2px; }
+.menu a[aria-current] { font-weight: 600; }
+
+@media (max-width: 759px) {
+  body { height: auto; min-height: 100vh; grid-template-rows: auto 1fr; }
+  .frame { overflow: visible; }
+  .appbar { gap: var(--sp-2); padding: 0 var(--sp-3); }
+  .appbar__nav { display: none; }
+  .appbar__menu { display: block; }
+  .sessmenu { max-width: 8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame[aria-busy="true"], .menu a { transition: none; }
+}

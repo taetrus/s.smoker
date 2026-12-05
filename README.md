@@ -943,7 +943,7 @@ Without `running`, it shows the result and opens no stream.
   `again in a new JVM` shows for a scenario of attempt 2. A name that is empty shows the key.
 - The line below the title: `Starting…`, `Running · scenario <n> of <total> · <time>`, `Stopping… The application closes after the step in work.` or `Finishing…`.
   The words are a polite live region (`role="status"`). The time is outside of it: the browser counts it each second from `startedAt` and never shows less than `0:00`, and a screen reader does not announce it.
-- `Stop run` is in the top bar. A click shows `Stop this run?` with `Stop` and `Continue` in its place. The focus goes to `Stop`; after `Continue` it goes back to `Stop run`; after `Stop` it goes to the line.
+- `Stop run` is in the line of page actions below the top bar (WP-16: until the run control comes into the top bar). A click shows `Stop this run?` with `Stop` and `Continue` in its place. The focus goes to `Stop`; after `Continue` it goes back to `Stop run`; after `Stop` it goes to the line.
   After `Stop`, after `end`, and also when the state has `stopRequested`, the button does not show. A refused or failed stop (for example 409) shows the text of the server below the button.
 - After `end`, the page closes the stream and loads the run until the run is not in progress, then shows the result. The next load starts 1 s after the last one ended. After 10 loads it shows `The run did not end yet. Reload this page to look again.` and loads no more.
 - After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
@@ -971,6 +971,16 @@ Tested (macOS, 2026-11-30): the pages in Chromium 1243 (playwright-core) at 1280
 The check covered all routes below, the states (no scenario, damaged `session.json`, missing folder, not found, server stopped), the keyboard
 (Tab, arrow keys, Home and End in the tabs), reduced motion and the width of 200 % zoom.
 Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
+
+Frame of each page (WP-16, R-69): one top bar of 44 px, then `main`. The top bar has, from left to right: the wordmark `s.smoker` (a link to Home);
+in a session the navigation `Workplace`, `Scenarios`, `Runs`, `Names` and `Settings`; the session menu; the theme switch.
+`Workplace` opens `/sessions/<id>` (until WP-16 rebuilds it, that page is the Overview). The present link has `aria-current="page"`: `Scenarios` on each page below `scenarios` and on the record page, `Runs` on each page below `runs`.
+Below 760 px the navigation is the button `Menu` with the same links. The session menu is a button with the session name: it loads the session list when it opens and has a link to each session and `All sessions` (Home).
+The arrow keys, Home and End move in the menu; Escape and a click outside close it and give the focus back to the button. A link `Skip to the content` (visible only with the focus) goes to `main`.
+The breadcrumb and the five session tabs (`Overview`, `Scenarios`, `Names`, `Runs`, `Settings`) are gone. The actions of a page that is not rebuilt yet (for example `+ New session`, `Stop run`) are in a line below the top bar.
+Load rule (R-72): a page loads its data again when the session or the run changes, when the user comes from another section of the top bar, and after a save, an approve or an undo (the same address).
+A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.
+Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Not tested in a browser: the layout, the width rules (760 px, 480 px), the scroll of `main` and the skip link.
 
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 

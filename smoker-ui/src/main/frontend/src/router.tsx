@@ -1,4 +1,4 @@
-import type { RouteObject, ShouldRevalidateFunctionArgs } from 'react-router'
+import type { RouteObject } from 'react-router'
 import {
   getNames,
   getRun,
@@ -32,6 +32,7 @@ import { SettingsPage } from './pages/Settings.tsx'
 import { NotFoundPage, RouteError } from './pages/RouteError.tsx'
 import { SESSION_ROUTE, SessionLayout, SessionRoute } from './pages/SessionLayout.tsx'
 import { Shell } from './pages/Shell.tsx'
+import { reloadFor } from './lib/reload.ts'
 
 // Router decodes the params, so a loader gets the exact key and api.ts encodes it once.
 type Args = { params: Record<string, string | undefined> }
@@ -42,17 +43,6 @@ const loading = (
     <PageState.Loading />
   </Page>
 )
-
-/**
- * A page loads its data again when the path changes, so a run that was started in a terminal shows when the user
- * opens the page again. A change of the query (the `?tab=` of the step page) loads nothing.
- * The same address (`revalidate()` after a save) keeps the default.
- */
-function freshOnNewPath({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (currentUrl.pathname !== nextUrl.pathname) return true
-  if (currentUrl.search !== nextUrl.search) return false
-  return defaultShouldRevalidate
-}
 
 /** The run is loaded for the pages below it. A failure does not throw: the scenario and the step page have their own data. */
 async function loadRun(id: string, runId: string): Promise<RunData> {
@@ -71,14 +61,14 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: loading,
     errorElement: <RouteError />,
     children: [
-      { index: true, loader: () => getSessions(), element: <HomePage /> },
+      { index: true, loader: () => getSessions(), element: <HomePage />, errorElement: <RouteError bar={false} /> },
       { path: 'sessions/new', element: <NewSessionPage /> },
       {
         path: 'sessions/:id',
         id: SESSION_ROUTE,
         element: <SessionRoute />,
         loader: (a: Args) => getSession(p(a, 'id')),
-        shouldRevalidate: freshOnNewPath,
+        shouldRevalidate: reloadFor(['id']),
         errorElement: <RouteError />,
         children: [
           {
@@ -88,20 +78,21 @@ export const routes: RouteObject[] = [
               {
                 path: 'scenarios',
                 loader: (a: Args) => getScenarios(p(a, 'id')),
-                shouldRevalidate: freshOnNewPath,
+                shouldRevalidate: reloadFor(['id']),
                 element: <ScenariosPage />,
                 errorElement: <RouteError bar={false} />,
               },
               {
                 path: 'names',
                 loader: (a: Args) => getNames(p(a, 'id')),
-                shouldRevalidate: freshOnNewPath,
+                shouldRevalidate: reloadFor(['id']),
                 element: <NamesPage />,
                 errorElement: <RouteError bar={false} />,
               },
               {
                 path: 'runs',
                 loader: (a: Args) => getRuns(p(a, 'id')),
+                shouldRevalidate: reloadFor(['id']),
                 element: <RunsPage />,
                 errorElement: <RouteError bar={false} />,
               },
@@ -111,14 +102,14 @@ export const routes: RouteObject[] = [
           {
             path: 'scenarios/:key',
             loader: (a: Args) => getScenario(p(a, 'id'), p(a, 'key')),
-            shouldRevalidate: freshOnNewPath,
+            shouldRevalidate: reloadFor(['id', 'key']),
             element: <ScenarioPage />,
             errorElement: <RouteError />,
           },
           {
             path: 'scenarios/:key/edit',
             loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
-            shouldRevalidate: freshOnNewPath,
+            shouldRevalidate: reloadFor(['id', 'key']),
             element: <ScenarioEditPage />,
             errorElement: <RouteError />,
           },
@@ -127,7 +118,7 @@ export const routes: RouteObject[] = [
           {
             path: 'scenarios/:key/:stepId',
             loader: (a: Args) => getScenarioStep(p(a, 'id'), p(a, 'key'), p(a, 'stepId')),
-            shouldRevalidate: freshOnNewPath,
+            shouldRevalidate: reloadFor(['id', 'key', 'stepId']),
             element: <ScenarioStepPage />,
             errorElement: <RouteError />,
           },
@@ -135,7 +126,7 @@ export const routes: RouteObject[] = [
             path: 'runs/:runId',
             id: RUN_ROUTE,
             loader: (a: Args) => loadRun(p(a, 'id'), p(a, 'runId')),
-            shouldRevalidate: freshOnNewPath,
+            shouldRevalidate: reloadFor(['id', 'runId']),
             element: <RunRoute />,
             errorElement: <RouteError />,
             children: [
@@ -143,13 +134,14 @@ export const routes: RouteObject[] = [
               {
                 path: ':key',
                 loader: (a: Args) => getRunScenario(p(a, 'id'), p(a, 'runId'), p(a, 'key')),
+                shouldRevalidate: reloadFor(['id', 'runId', 'key']),
                 element: <RunScenarioPage />,
                 errorElement: <RouteError />,
               },
               {
                 path: ':key/:stepId',
                 loader: (a: Args) => getRunStep(p(a, 'id'), p(a, 'runId'), p(a, 'key'), p(a, 'stepId')),
-                shouldRevalidate: freshOnNewPath,
+                shouldRevalidate: reloadFor(['id', 'runId', 'key', 'stepId']),
                 element: <RunStepPage />,
                 errorElement: <RouteError />,
               },

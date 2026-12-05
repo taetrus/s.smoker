@@ -53,11 +53,11 @@ test('theCopyButtonCopiesTheFolder', async () => {
   expect(writeText).toHaveBeenCalledWith('C:\\work\\p2\\scenarios')
 })
 
-test('aFailedLoadKeepsTheTabs', async () => {
+test('aFailedLoadKeepsTheTopBar', async () => {
   mockApi({ '/api/v1/sessions/s': () => json(detail()), '/api/v1/sessions/s/scenarios': () => json({ error: 'scenarios: folder unreadable' }, 500) })
   open('/sessions/s/scenarios')
   expect(await screen.findByRole('alert')).toHaveTextContent('scenarios: folder unreadable')
-  expect(screen.getByRole('navigation', { name: 'p2.product' })).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('theKeyApplicationStartIsEncodedInTheLink', async () => {

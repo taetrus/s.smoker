@@ -98,13 +98,11 @@ test('anUnknownTabGivesTheDefault', async () => {
   expect(await screen.findByRole('tab', { name: 'Golden changes' })).toHaveAttribute('aria-selected', 'true')
 })
 
-test('breadcrumbHasTheScenarioAndTheStepAndThereAreNoSessionTabs', async () => {
+test('theTopBarMarksScenarios', async () => {
   step({ changes: [changed] })
   await screen.findByRole('heading', { level: 1, name: 'set quantity' })
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: 'orders-create' })[0]).toHaveAttribute('href', '/sessions/s/scenarios/orders-create')
-  expect(within(nav).getByText('s004')).toHaveAttribute('aria-current', 'page')
-  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(within(nav).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('aMoveToAnotherStepKeepsNoStateOfTheFirst', async () => {

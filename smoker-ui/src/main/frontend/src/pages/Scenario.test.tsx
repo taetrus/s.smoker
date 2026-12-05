@@ -84,13 +84,12 @@ test('descriptionAndStepCountAreFacts', async () => {
   expect(screen.getByText(/2 steps/)).toBeInTheDocument()
 })
 
-test('breadcrumbEndsWithTheScenarioAndThereAreNoSessionTabs', async () => {
+test('theTopBarMarksScenarios', async () => {
   scenario({ steps: [st('s001')] })
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: 'Scenarios' })[0]).toHaveAttribute('href', '/sessions/s/scenarios')
-  expect(within(nav).getByText('Orders create')).toHaveAttribute('aria-current', 'page')
-  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(within(nav).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
+  expect(within(nav).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('href', '/sessions/s/scenarios')
 })
 
 test('aKeyWithSpecialCharactersReachesTheApiOnce', async () => {

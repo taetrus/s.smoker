@@ -18,10 +18,10 @@ export function Page({
     document.title = tabTitle ? `${tabTitle} - s.smoker` : 's.smoker'
   }, [tabTitle])
   return (
-    <main className="page">
+    <div className="page">
       <h1 className="title">{title}</h1>
       {meta ? <p className="meta">{meta}</p> : null}
       {children}
-    </main>
+    </div>
   )
 }

@@ -171,12 +171,11 @@ test('noScreenshotSaysSo', async () => {
   expect(screen.getByText('This step has no screenshot.')).toBeInTheDocument()
 })
 
-test('breadcrumbEndsWithTheStep', async () => {
+test('theTopBarMarksRuns', async () => {
   step({ differences: [changed] })
   await screen.findByRole('heading', { level: 1, name: /set quantity/ })
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: 'Orders create' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create`)
-  expect(within(nav).getByText('s004')).toHaveAttribute('aria-current', 'page')
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('aFailedLoadOfTheRunDoesNotHideTheStep', async () => {
@@ -188,10 +187,7 @@ test('aFailedLoadOfTheRunDoesNotHideTheStep', async () => {
   open(base)
   await screen.findByRole('heading', { level: 1, name: /set quantity/ })
   expect(screen.getByText('[Orders]/#orders.total')).toBeInTheDocument()
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: RUN_ID })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
-  expect(within(nav).getAllByRole('link', { name: 'orders-create' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/orders-create`)
-  expect(within(nav).getByText('s004')).toHaveAttribute('aria-current', 'page')
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('aFailedLoadOfTheStepShowsTheFailureOnTheStepPage', async () => {
@@ -215,8 +211,6 @@ test.each([['a b#c%', 's 1'], ['(application start)', 's001']])('the key %s and 
   open(`/sessions/s/runs/${RUN_ID}/${k}/${st}`)
   expect(await screen.findByRole('heading', { level: 1, name: /the step/ })).toBeInTheDocument()
   expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`)
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: key })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}/${k}`)
 })
 
 test('aStepWithoutANameHasTheIdAsTitle', async () => {

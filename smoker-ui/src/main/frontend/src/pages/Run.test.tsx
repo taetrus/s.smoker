@@ -112,13 +112,12 @@ test('runDetailsAreInAFold', async () => {
   expect(fold).not.toHaveTextContent('Look and feel')
 })
 
-test('breadcrumbEndsWithTheTimeOfTheRun', async () => {
+test('theTopBarMarksRuns', async () => {
   run(runDetail({}, [runScenarioRow('a')]))
   await screen.findByRole('heading', { level: 1, name: 'The scenario passed' })
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: 'Runs' })[0]).toHaveAttribute('href', '/sessions/s/runs')
-  expect(within(nav).getByText('15 Jan 2024 09:30')).toHaveAttribute('aria-current', 'page')
-  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('href', '/sessions/s/runs')
 })
 
 test('aFailedLoadOfTheRunShowsTheFailureOnThePage', async () => {

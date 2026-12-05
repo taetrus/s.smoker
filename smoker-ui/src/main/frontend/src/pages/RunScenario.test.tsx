@@ -58,12 +58,11 @@ test('withoutDetailsShowsTheVerdictAndAHint', async () => {
   expect(screen.getByText('This run has no step details for this scenario.')).toBeInTheDocument()
 })
 
-test('breadcrumbHasTheRunTimeAndTheScenarioName', async () => {
+test('theTopBarMarksRuns', async () => {
   scenario({ steps: [step('s001')] })
   await screen.findByRole('heading', { level: 1, name: /orders-create/ })
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: '15 Jan 2024 09:30' })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
-  expect(within(nav).getByText('orders-create')).toHaveAttribute('aria-current', 'page')
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('aScenarioWithoutGroupsShowsNoHeading', async () => {
@@ -94,9 +93,7 @@ test('aFailedLoadOfTheRunDoesNotHideTheScenario', async () => {
   open(`/sessions/s/runs/${RUN_ID}/orders-create`)
   await screen.findByRole('heading', { level: 1, name: /Orders/ })
   expect(screen.getByRole('link', { name: /s001/ })).toBeInTheDocument()
-  const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-  expect(within(nav).getAllByRole('link', { name: RUN_ID })[0]).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
-  expect(within(nav).getByText('Orders')).toHaveAttribute('aria-current', 'page')
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('aStepWithoutANameShowsItsIdAndNeverUndefined', async () => {
