@@ -204,7 +204,7 @@ test('endClosesTheStreamAndLoadsTheRunAgain', async () => {
   state.run = runDetail({}, [runScenarioRow('a')])
   es.end()
   expect(es.closed).toBe(true)
-  expect(await screen.findByRole('heading', { level: 1, name: 'The scenario passed' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'a' })).toBeInTheDocument()
   expect(runLoads(fetchMock)).toBe(before + 1)
   expect(streams).toHaveLength(1)
 })
@@ -245,7 +245,7 @@ test('afterAnErrorARunThatIsNotInProgressGivesTheNormalPage', async () => {
   await screen.findByText('a')
   state.run = runDetail({}, [runScenarioRow('a')])
   es.error()
-  expect(await screen.findByRole('heading', { level: 1, name: 'The scenario passed' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'a' })).toBeInTheDocument()
   // React runs the cleanup that closes the stream after the new page shows.
   await waitFor(() => expect(es.closed).toBe(true))
 })
@@ -307,7 +307,7 @@ test('leavingThePageClosesTheStream', async () => {
 
 test('aRunThatIsNotInProgressOpensNoStream', async () => {
   live(runDetail({}, [runScenarioRow('a')]))
-  await screen.findByRole('heading', { level: 1, name: 'The scenario passed' })
+  await screen.findByRole('heading', { level: 1, name: 'a' })
   expect(streams).toHaveLength(0)
 })
 

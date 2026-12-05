@@ -1,0 +1,110 @@
+/* The views of WP-16. Run workbench (spec section 9): panel 1 scenarios 300 px, panel 2 steps 420 px, panel 3 detail.
+   At 760 px and more each panel scrolls alone and the window does not. */
+.wb { display: grid; grid-template-columns: 300px 420px minmax(0, 1fr); height: 100%; min-height: 0; }
+.wb--merged { grid-template-columns: 300px minmax(0, 1fr); }
+.wb .pad { padding: 0 var(--sp-4); }
+
+/* label rows in capitals: a group of steps, the history caption */
+.grp, .hist .cap { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.grp { padding: var(--sp-3) var(--sp-4) var(--sp-1); }
+
+/* verdict: the count in the state colour, the other counts below */
+.verdict { display: grid; gap: 2px; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.verdict b { font-size: var(--fs-verdict); font-weight: 600; line-height: 1.2; }
+.verdict .verdict--fail { color: var(--fail); }
+.verdict .verdict--warn { color: var(--warn); }
+.verdict span { font-size: var(--fs-2); color: var(--ink-2); }
+
+/* steps: rows of 32 px, the id and the action in mono */
+.p2 .r, .p2 .r__main { min-height: 32px; }
+.p2 .r__name .mono { font-size: var(--fs-mono); }
+.p2 .hint { margin: var(--sp-3) 0; }
+
+/* alert rows above the steps: a mark and a seam, no tinted box */
+.arow { display: flex; align-items: flex-start; gap: 10px; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); color: var(--ink); }
+.arow > svg { margin-top: 2px; color: var(--ink-2); }
+.arow--warn > svg { color: var(--warn); }
+.arow--fail > svg { color: var(--fail); }
+.arow > pre { flex: 1; max-height: 10em; overflow: auto; }
+
+/* the scenario select replaces panel 1 below 1100 px */
+.p1sel { display: none; min-width: 0; max-width: 12rem; height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-label);
+         background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-mono); }
+.ph .btn kbd { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--seam); border-radius: 3px; font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); }
+.ph .btn[disabled] kbd { opacity: .7; }
+.backsteps { display: none; font-size: var(--fs-2); }
+
+/* the fold Run details: a drawn chevron, no native triangle */
+.fold { border-top: 1px solid var(--seam); }
+.fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; padding: 0 var(--sp-4); color: var(--ink-2); font-weight: 500; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { color: var(--ink); }
+.fold > summary:focus-visible { outline-offset: -2px; }
+.fold > summary svg { transition: transform var(--ease); }
+.fold[open] > summary svg { transform: rotate(90deg); }
+.fold .kv { padding: var(--sp-2) var(--sp-4); grid-template-columns: 120px minmax(0, 1fr); }
+
+/* panel 3: tabs, bodies, the history strip, the approve alone at the bottom */
+.p3 [role="tabpanel"] { padding: var(--sp-4) var(--sp-5); }
+.p3 [role="tabpanel"] > .kvs { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) var(--sp-4); }
+.p3 [role="tabpanel"] > .hint { margin-top: 0; }
+.p3 > .pb > .kvs .longtext { max-height: 20em; overflow: auto; }
+.hist { padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--seam); }
+.statusfact { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.approve.write { display: grid; justify-items: start; gap: var(--sp-2); margin-top: 0; }
+.p23 .hint { margin: var(--sp-4) 0; }
+.cli { margin: 0 var(--sp-4) var(--sp-4); max-height: none; padding: var(--sp-3); border: 1px solid var(--seam); background: var(--raised); }
+
+/* one difference: the expected line `-` is neutral, the line of the run `+` has the fail colour; the sign is text */
+.diffs { display: grid; }
+.diff { min-width: 0; padding: var(--sp-3) 0; border-bottom: 1px solid var(--seam); }
+.diff:first-child { padding-top: 0; }
+.diff__path { overflow-wrap: anywhere; font-size: var(--fs-mono); }
+.diff dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); align-items: baseline; }
+.diff dt { color: var(--ink-2); font-size: var(--fs-2); }
+.diff dd { display: flex; gap: var(--sp-2); min-width: 0; }
+.diff .sign { flex: none; font-size: var(--fs-mono); color: var(--ink-2); }
+.val { min-width: 0; font-size: var(--fs-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.dd--actual .sign, .val--actual { color: var(--fail); }
+
+/* log hits: one line each, the full text on demand */
+.hits > li { border-bottom: 1px solid var(--seam); }
+.hit > summary { display: grid; grid-template-columns: 16px auto auto minmax(0, 1fr); align-items: baseline; gap: var(--sp-3); min-height: 32px; padding: var(--sp-2) 0; cursor: pointer; list-style: none; }
+.hit > summary::-webkit-details-marker { display: none; }
+.hit > summary:hover { background: var(--sel); }
+.hit > summary:focus-visible { outline-offset: -2px; }
+.hit > summary svg { align-self: center; color: var(--ink-2); transition: transform var(--ease); }
+.hit[open] > summary svg { transform: rotate(90deg); }
+.hit__source, .hit__line { font-size: var(--fs-mono); }
+.hit__time { font-size: var(--fs-2); }
+.hit__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit > pre { padding: var(--sp-2) 0 var(--sp-4) calc(16px + var(--sp-3)); }
+
+.shot { display: inline-block; max-width: 100%; border: 1px solid var(--seam); }
+.shot img { display: block; max-width: 100%; height: auto; }
+
+@media (max-width: 1099px) {
+  .wb { grid-template-columns: minmax(300px, 2fr) 3fr; }
+  .wb--merged { grid-template-columns: 300px minmax(0, 1fr); }
+  .wb:not(.wb--merged) > .p1 { display: none; }
+  .p1sel { display: block; }
+}
+@media (max-width: 759px) {
+  .wb, .wb--merged { display: flex; flex-direction: column; height: auto; }
+  .wb > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+  .wb:not(.wb--merged) > .p1 { display: block; }
+  .wb > .p3 { order: 1; }
+  .wb > .p2 { order: 2; }
+  .wb > .p1 { order: 3; }
+  .wb .ph { flex-wrap: wrap; min-height: 36px; padding: var(--sp-1) var(--sp-4); }
+  .wb .pb { overflow: visible; }
+  .p1sel { display: none; }
+  .backsteps { display: inline; }
+  .hit > summary { grid-template-columns: 16px minmax(0, 1fr) auto; }
+  .hit__line { grid-column: 2 / 4; }
+  .diff dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .diff dd { margin-bottom: var(--sp-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary svg, .hit > summary svg { transition: none; }
+}

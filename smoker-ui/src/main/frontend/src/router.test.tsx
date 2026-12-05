@@ -38,7 +38,7 @@ beforeEach(() => {
     if (url === '/api/v1/sessions/s/runs') return Promise.resolve(json([]))
     if (url === '/api/v1/sessions/s/runs/slow') return slow
     if (url === '/api/v1/sessions/s/runs/1')
-      return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'FAIL', total: 1, failed: 1 }, commandErrors: [], scenarios: [] }))
+      return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'PASS', total: 1, failed: 0 }, commandErrors: [], scenarios: [runScenarioRow('k')] }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
       return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
@@ -74,18 +74,18 @@ test('the five session pages and a detail page show the navigation of the top ba
   await act(async () => {
     await router.navigate(paths.runStep('s', '1', 'k', 's001'))
   })
-  expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 's001 · Passed' })).toBeInTheDocument()
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
   expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull()
 })
 
 test('a move from one step of a run to another loads the session and the run one time', async () => {
   const router = open(paths.runStep('s', '1', 'k', 's001'))
-  expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 's001 · Passed' })).toBeInTheDocument()
   await act(async () => {
     await router.navigate(paths.runStep('s', '1', 'k', 's002'))
   })
-  expect(await screen.findByRole('heading', { name: /second/ })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 's002 · Passed' })).toBeInTheDocument()
   const calls = fetchMock.mock.calls.map((c) => c[0])
   expect(calls.filter((u: string) => u === '/api/v1/sessions/s')).toHaveLength(1)
   expect(calls.filter((u: string) => u === '/api/v1/sessions/s/runs/1')).toHaveLength(1)

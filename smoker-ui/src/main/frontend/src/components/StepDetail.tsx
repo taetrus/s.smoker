@@ -1,23 +1,27 @@
-import { useState } from 'react'
-import { useLoaderData, useParams, useRevalidator } from 'react-router'
-import { ApproveControl } from '../components/ApproveControl.tsx'
-import { Diffs } from '../components/Diffs.tsx'
-import { Icon } from '../components/Icon.tsx'
-import { Page } from '../components/Page.tsx'
-import { Status } from '../components/Status.tsx'
-import { TabPanel, Tabs, useTabParam, type TabItem } from '../components/Tabs.tsx'
-import { TopBar } from '../components/TopBar.tsx'
+import { useState, type ReactNode } from 'react'
+import { useRevalidator } from 'react-router'
 import { firstLine, nameOf } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
-import { paths } from '../lib/paths.ts'
 import { withToken } from '../lib/token.ts'
 import type { RunStep } from '../types.ts'
-import { useRun, useRunCrumbs, useRunId } from './RunRoute.tsx'
-import { useSession } from './SessionLayout.tsx'
+import { ApproveControl } from './ApproveControl.tsx'
+import { Diffs } from './Diffs.tsx'
+import { FactRows } from './FactRows.tsx'
+import { Icon } from './Icon.tsx'
+import { TabPanel, Tabs, useTabParam, type TabItem } from './Tabs.tsx'
 
-function Differences({ lines }: { lines: string[] }) {
-  if (lines.length === 0) return <p className="hint">This step has no differences.</p>
-  return <Diffs lines={lines} />
+/** The name and the action of the step, then its differences. */
+function Differences({ step }: { step: RunStep }) {
+  const facts = [
+    ...(nameOf(step.name, '') !== '' ? [{ label: 'Name', value: step.name as string }] : []),
+    ...(step.action ? [{ label: 'Action', value: <span className="mono">{step.action}</span> }] : []),
+  ]
+  return (
+    <>
+      {facts.length > 0 ? <FactRows rows={facts} /> : null}
+      {step.differences.length === 0 ? <p className="hint">This step has no differences.</p> : <Diffs lines={step.differences} />}
+    </>
+  )
 }
 
 function LogHits({ hits }: { hits: RunStep['logHits'] }) {
@@ -61,7 +65,7 @@ function NewGolden({ lines }: { lines: string[] }) {
   return <Diffs lines={lines} first="Before" second="After" neutral />
 }
 
-function tabsOf(step: RunStep): TabItem[] {
+export function tabsOf(step: RunStep): TabItem[] {
   return [
     ...(step.newState ? [{ id: 'golden', label: `New golden · ${step.newState.length}` }] : []),
     { id: 'differences', label: `Differences · ${step.differences.length}` },
@@ -73,7 +77,7 @@ function tabsOf(step: RunStep): TabItem[] {
 }
 
 /** No differences: the error, else the log hits, show first. */
-function defaultTab(step: RunStep): string {
+export function defaultTab(step: RunStep): string {
   if (step.newState) return 'golden'
   if (step.differences.length > 0) return 'differences'
   if (step.error) return 'error'
@@ -81,21 +85,19 @@ function defaultTab(step: RunStep): string {
   return 'differences'
 }
 
-/** The state of the panels (an open log hit, a failed image) belongs to one step: the page keys this by step. */
-function StepBody({ step }: { step: RunStep }) {
+/** The tab of the address (`?tab=`) for this step, and the function that selects another tab. */
+export const useStepTab = (step: RunStep) => useTabParam(tabsOf(step), defaultTab(step))
+
+/** The tabs of a step of a run and their bodies. The state of the bodies (an open log hit, a failed image) belongs to one step: the caller keys this by step. */
+export function StepBody({ step }: { step: RunStep }) {
   const items = tabsOf(step)
-  const [active, select] = useTabParam(items, defaultTab(step))
+  const [active, select] = useStepTab(step)
   return (
     <>
-      <Tabs
-        items={items}
-        active={active}
-        label="Details of the step"
-        onChange={select}
-      />
+      <Tabs items={items} active={active} label="Details of the step" onChange={select} />
       <TabPanel id={active}>
         {active === 'golden' ? <NewGolden lines={step.newState ?? []} /> : null}
-        {active === 'differences' ? <Differences lines={step.differences} /> : null}
+        {active === 'differences' ? <Differences step={step} /> : null}
         {active === 'log' ? <LogHits hits={step.logHits} /> : null}
         {active === 'screenshot' ? <Screenshot step={step} /> : null}
         {active === 'thread' ? (
@@ -109,8 +111,17 @@ function StepBody({ step }: { step: RunStep }) {
   )
 }
 
-/** What an approve does for this step. A step that needs none says why an approve would not repair it. */
-function StepApprove({ step, sessionId, runId, scenarioKey }: { step: RunStep; sessionId: string; runId: string; scenarioKey: string }) {
+/**
+ * What an approve does for this step. A step that needs none says why an approve would not repair it. `undo` (the undo
+ * line of the scenario) shows below it in the state `done`.
+ */
+export function StepApprove({ step, sessionId, runId, scenarioKey, undo }: {
+  step: RunStep
+  sessionId: string
+  runId: string
+  scenarioKey: string
+  undo?: ReactNode
+}) {
   const { revalidate } = useRevalidator()
   const none = step.approve.state === 'none'
   const done = step.approve.state === 'done'
@@ -126,13 +137,14 @@ function StepApprove({ step, sessionId, runId, scenarioKey }: { step: RunStep; s
   if (none && note === null) return null
   if (done && note !== null) {
     return (
-      <div className="approve">
+      <div className="approve write">
         <p className="hint approve__note">{note}</p>
+        {undo}
       </div>
     )
   }
   return (
-    <div className="approve">
+    <div className="approve write">
       <ApproveControl
         state={step.approve}
         stepIds={[step.id]}
@@ -143,42 +155,9 @@ function StepApprove({ step, sessionId, runId, scenarioKey }: { step: RunStep; s
         question={`Make this state the golden of ${step.id}?`}
         done="Approved. Run the session again to see the new status."
         onApproved={() => void revalidate()}
+        undo={undo}
       />
       {note ? <p className="hint approve__note">{note}</p> : null}
     </div>
-  )
-}
-
-export function RunStepPage() {
-  const step = useLoaderData() as RunStep
-  const { key } = useParams() as { key: string }
-  const { summary } = useSession()
-  const runId = useRunId()
-  const run = useRun()
-  const crumbs = useRunCrumbs()
-  const scenario = run?.scenarios.find((s) => s.key === key)
-  return (
-    <>
-      <TopBar
-        crumbs={[
-          ...crumbs,
-          { label: nameOf(scenario?.name, key), to: paths.runScenario(summary.id, runId, key) },
-          { label: step.id },
-        ]}
-      />
-      <Page
-        title={
-          <>
-            {nameOf(step.name, step.id)}
-            <Status value={step.status} />
-          </>
-        }
-        documentTitle={nameOf(step.name, step.id)}
-        meta={step.action ? <span className="mono">{step.action}</span> : undefined}
-      >
-        <StepApprove key={`approve/${key}/${step.id}`} step={step} sessionId={summary.id} runId={runId} scenarioKey={key} />
-        <StepBody key={`${key}/${step.id}`} step={step} />
-      </Page>
-    </>
   )
 }

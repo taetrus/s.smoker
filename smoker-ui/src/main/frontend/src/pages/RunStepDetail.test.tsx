@@ -1,33 +1,51 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { detail, json, longAgo, mockApi, open, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
-import type { RunStep } from '../types.ts'
+import type { RunStep, ScenarioDetail, ScenarioStep } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const base = `/sessions/s/runs/${RUN_ID}/orders-create/s004`
+const stepUrl = `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`
+const historyUrl = '/api/v1/sessions/s/scenarios/orders-create/steps/s004'
+const scenarioUrl = '/api/v1/sessions/s/scenarios/orders-create'
 const changed = 'CHANGED [Orders]/#orders.total .text: expected="total 10" actual="total 9"'
 
-function step(extra: Partial<RunStep>, query = '') {
+const run = runDetail({}, [
+  runScenarioRow('orders-create', {
+    name: 'Orders create',
+    status: 'FAIL',
+    stepList: [{ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: 1, logHits: 0, needsApprove: false }],
+  }),
+])
+
+function step(extra: Partial<RunStep>, query = '', answers: Record<string, () => Response> = {}) {
   const body: RunStep = { id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [], logHits: [], approve: { state: 'none' }, ...extra }
   const fetchMock = mockApi({
     '/api/v1/sessions/s': () => json(detail()),
-    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('orders-create', { name: 'Orders create' })])),
-    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`]: () => json(body),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(run),
+    [stepUrl]: () => json(body),
+    ...answers,
   })
   const router = open(base + query)
   return { router, fetchMock }
 }
 
 const tabs = () => screen.getAllByRole('tab').map((t) => t.textContent)
+const head = (name: string | RegExp) => screen.findByRole('heading', { level: 1, name })
 
-test('titleIsTheStepNameAndTheActionIsInMonospace', async () => {
+test('theHeadHasTheStepIdAndTheCountAndTheFactsHaveTheNameAndTheActionInMonospace', async () => {
   step({ action: 'SET_CELL #orders.table [2, qty] = "5"', differences: [changed] })
-  const title = await screen.findByRole('heading', { level: 1, name: /set quantity/ })
-  expect(title).toHaveTextContent('set quantity')
-  expect(within(title).getByText('Failed')).toBeInTheDocument()
-  expect(screen.getByText('SET_CELL #orders.table [2, qty] = "5"')).toHaveClass('mono')
+  expect(await head('s004 · 1 difference')).toBeInTheDocument()
+  const panel = screen.getByRole('tabpanel')
+  expect(within(panel).getByText('set quantity')).toBeInTheDocument()
+  expect(within(panel).getByText('SET_CELL #orders.table [2, qty] = "5"')).toHaveClass('mono')
+})
+
+test('theHeadCountsTheLogHitsOrNamesTheStatus', async () => {
+  step({ logHits: [{ timestamp: longAgo, source: 'stdout', line: 'x' }, { timestamp: longAgo, source: 'stdout', line: 'y' }] })
+  expect(await head('s004 · 2 log hits')).toBeInTheDocument()
 })
 
 test('theTabLabelsHaveTheCounts', async () => {
@@ -49,6 +67,8 @@ test('expectedIsNeutralAndActualHasTheFailureClass', async () => {
   const actual = screen.getByText('"total 9"')
   expect(expected).not.toHaveClass('val--actual')
   expect(actual).toHaveClass('val--actual')
+  expect(expected.parentElement).toHaveTextContent(/^-/)
+  expect(actual.parentElement).toHaveTextContent(/^\+/)
   expect(screen.getByText('Expected')).toBeInTheDocument()
   expect(screen.getByText('Actual')).toBeInTheDocument()
   expect(screen.getByText('· text')).toBeInTheDocument()
@@ -98,6 +118,7 @@ test('anUnknownTabValueGivesTheDefault', async () => {
 test('aTabChangeReplacesTheHistoryEntryAndKeepsTheData', async () => {
   const { router, fetchMock } = step({ differences: [changed], logHits: [{ timestamp: longAgo, source: 'stdout', line: 'x' }] })
   await screen.findByRole('tab', { name: /Differences/ })
+  await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(historyUrl))
   const length = window.history.length
   const calls = fetchMock.mock.calls.length
   await userEvent.click(screen.getByRole('tab', { name: /Log hits/ }))
@@ -115,7 +136,7 @@ test('logHitShowsItsFirstLineAndOpens', async () => {
   const first = await screen.findByText('line 1')
   expect(first).toBeVisible()
   expect(screen.getByText('file:demo.log')).toBeVisible()
-  const full = document.querySelector('pre') as HTMLElement
+  const full = screen.getByRole('tabpanel').querySelector('pre') as HTMLElement
   expect(full).not.toBeVisible()
   await userEvent.click(first)
   expect(full).toBeVisible()
@@ -142,6 +163,20 @@ test('screenshotIsAnImageInALink', async () => {
   const image = screen.getByRole('img', { name: 'Screenshot of step s004' })
   expect(image).toHaveAttribute('src', '/api/v1/sessions/s/files/a%20b.png')
   expect(image.closest('a')).toHaveAttribute('href', '/api/v1/sessions/s/files/a%20b.png')
+})
+
+test('theScreenshotButtonInTheHeadOpensTheTab', async () => {
+  const { router } = step({ screenshot: '/api/v1/sessions/s/files/a.png', differences: [changed] })
+  await head('s004 · 1 difference')
+  await userEvent.click(screen.getByRole('button', { name: 'Screenshot' }))
+  expect(router.state.location.search).toBe('?tab=screenshot')
+  expect(screen.getByRole('img', { name: 'Screenshot of step s004' })).toBeInTheDocument()
+})
+
+test('aStepWithoutAScreenshotHasNoScreenshotButton', async () => {
+  step({ differences: [changed] })
+  await head('s004 · 1 difference')
+  expect(screen.queryByRole('button', { name: 'Screenshot' })).toBeNull()
 })
 
 test('theScreenshotAddressHasTheToken', async () => {
@@ -173,7 +208,7 @@ test('noScreenshotSaysSo', async () => {
 
 test('theTopBarMarksRuns', async () => {
   step({ differences: [changed] })
-  await screen.findByRole('heading', { level: 1, name: /set quantity/ })
+  await head('s004 · 1 difference')
   const nav = screen.getByRole('navigation', { name: 'Session' })
   expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
@@ -182,22 +217,25 @@ test('aFailedLoadOfTheRunDoesNotHideTheStep', async () => {
   mockApi({
     '/api/v1/sessions/s': () => json(detail()),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500),
-    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`]: () => json({ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [changed], logHits: [], approve: { state: 'none' } }),
+    [stepUrl]: () => json({ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [changed], logHits: [], approve: { state: 'none' } }),
   })
   open(base)
-  await screen.findByRole('heading', { level: 1, name: /set quantity/ })
+  await head('s004 · 1 difference')
   expect(screen.getByText('[Orders]/#orders.total')).toBeInTheDocument()
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('aFailedLoadOfTheStepShowsTheFailureOnTheStepPage', async () => {
+test('aFailedLoadOfTheStepShowsTheFailureInPanel3AndKeepsTheOtherPanels', async () => {
   mockApi({
     '/api/v1/sessions/s': () => json(detail()),
-    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('orders-create')])),
-    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`]: () => json({ error: 'step: not found' }, 404),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(run),
+    [stepUrl]: () => json({ error: 'no step s004 in scenario orders-create' }, 404),
   })
   open(base)
-  expect(await screen.findByRole('alert')).toHaveTextContent('step: not found')
+  expect(await screen.findByRole('alert')).toHaveTextContent('no step s004 in scenario orders-create')
+  expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'Scenarios' })).toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'Steps' })).toBeInTheDocument()
 })
 
 test.each([['a b#c%', 's 1'], ['(application start)', 's001']])('the key %s and the step %s reach the API once encoded', async (key, stepId) => {
@@ -209,13 +247,15 @@ test.each([['a b#c%', 's 1'], ['(application start)', 's001']])('the key %s and 
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`]: () => json({ id: stepId, name: 'the step', status: 'FAIL', durationMs: 1, differences: [changed], logHits: [], approve: { state: 'none' } }),
   })
   open(`/sessions/s/runs/${RUN_ID}/${k}/${st}`)
-  expect(await screen.findByRole('heading', { level: 1, name: /the step/ })).toBeInTheDocument()
-  expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`)
+  expect(await head(`${stepId} · 1 difference`)).toBeInTheDocument()
+  const calls = fetchMock.mock.calls.map((c) => c[0])
+  expect(calls).toContain(`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/${k}/steps/${st}`)
+  await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(`/api/v1/sessions/s/scenarios/${k}/steps/${st}`))
 })
 
-test('aStepWithoutANameHasTheIdAsTitle', async () => {
+test('aStepWithoutANameHasTheIdAndTheStatusInTheHead', async () => {
   step({ name: undefined })
-  expect(await screen.findByRole('heading', { level: 1, name: /s004/ })).toBeInTheDocument()
+  expect(await head('s004 · Failed')).toBeInTheDocument()
   expect(document.body).not.toHaveTextContent('undefined')
 })
 
@@ -267,17 +307,90 @@ test('aNeededStepWithALogHitSaysThatTheHitStays', async () => {
 })
 
 test('approveSendsTheRequestAndLoadsThePageAgain', async () => {
-  const { fetchMock } = step({ approve: { state: 'open', steps: ['s004'] }, differences: [changed] })
-  const approveUrl = `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/approve`
-  const answers = fetchMock.getMockImplementation()!
-  fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-    url === approveUrl && init?.method === 'POST'
-      ? Promise.resolve(json({ approved: ['s004'], changed: [], warnings: [] }))
-      : answers(url, init),
-  )
+  const { fetchMock } = step({ approve: { state: 'open', steps: ['s004'] }, differences: [changed] }, '', {
+    [`POST /api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/approve`]: () => json({ approved: ['s004'], changed: [], warnings: [] }),
+  })
   await userEvent.click(await screen.findByRole('button', { name: 'Approve this step' }))
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
   expect(await screen.findByText('Approved. Run the session again to see the new status.')).toBeInTheDocument()
-  const loads = fetchMock.mock.calls.filter((c) => c[0] === `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/steps/s004`)
-  expect(loads.length).toBeGreaterThan(1)
+  await waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === stepUrl).length).toBeGreaterThan(1))
+})
+
+test('theStepApproveIsAtTheBottomOfPanel3AloneBelowTheHistory', async () => {
+  const history: ScenarioStep = { id: 's004', action: 'CLICK #a', changes: [], history: [{ runId: RUN_ID, startedAt: longAgo, status: 'FAIL' }] }
+  step({ approve: { state: 'open', steps: ['s004'] }, differences: [changed] }, '', { [historyUrl]: () => json(history) })
+  const button = await screen.findByRole('button', { name: 'Approve this step' })
+  const strip = await screen.findByRole('link', { name: /^Run .*: Failed$/ })
+  expect(strip.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(button.closest('.write')).not.toBeNull()
+})
+
+test('shows the history strip of the step with a link for each run', async () => {
+  const history: ScenarioStep = {
+    id: 's004', action: 'CLICK #a', changes: [],
+    history: [
+      { runId: '20240116-100000', startedAt: longAgo + 86_400_000, status: 'PASS' },
+      { runId: '20240115-093000', startedAt: longAgo, status: 'FAIL' },
+      { runId: '20240114-080000', startedAt: longAgo - 86_400_000, status: 'NONE' },
+    ],
+  }
+  step({ differences: [changed] }, '', { [historyUrl]: () => json(history) })
+  const strip = (await screen.findByText('History')).parentElement as HTMLElement
+  const links = within(strip).getAllByRole('link')
+  expect(links.map((l) => l.getAttribute('href'))).toEqual([
+    '/sessions/s/runs/20240114-080000',
+    `/sessions/s/runs/20240115-093000/orders-create/s004`,
+    `/sessions/s/runs/20240116-100000/orders-create/s004`,
+  ])
+  expect(links[1]).toHaveAccessibleName(/: Failed$/)
+})
+
+test('a failed history request shows no error', async () => {
+  const { fetchMock } = step({ differences: [changed] }, '', { [historyUrl]: () => json({ error: 'scenario: no scenario orders-create' }, 404) })
+  await head('s004 · 1 difference')
+  await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(historyUrl))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText('History')).toBeNull()
+})
+
+const scenario = (undo?: ScenarioDetail['undo']): ScenarioDetail => ({
+  key: 'orders-create', name: 'Orders create', file: 'orders-create.json', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1,
+  ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [], ...(undo ? { undo } : {}),
+})
+
+test('after an approve the undo line shows below the control', async () => {
+  const undo = { what: 'approve' as const, text: 'approve of orders-create s004', at: longAgo, can: true }
+  const { fetchMock } = step({ approve: { state: 'done' }, differences: [changed] }, '', {
+    [scenarioUrl]: () => json(scenario(undo)),
+    'POST /api/v1/sessions/s/scenarios/orders-create/undo': () => json(scenario()),
+  })
+  const done = await screen.findByText('Approved. Run the session again to see the new status.')
+  const line = await screen.findByText(/^Last change in the UI: approve of orders-create s004/)
+  expect(done.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
+  await waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === stepUrl).length).toBeGreaterThan(1))
+  expect(fetchMock.mock.calls.some((c) => c[0] === '/api/v1/sessions/s/scenarios/orders-create/undo' && c[1]?.method === 'POST')).toBe(true)
+})
+
+test('an undo of another kind or a failed scenario request shows no undo line', async () => {
+  const { fetchMock } = step({ approve: { state: 'done' }, differences: [changed] }, '', {
+    [scenarioUrl]: () => json(scenario({ what: 'edit', text: 'edit of orders-create', at: longAgo, can: true })),
+  })
+  await screen.findByText('Approved. Run the session again to see the new status.')
+  await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(scenarioUrl))
+  expect(screen.queryByText(/Last change in the UI/)).toBeNull()
+})
+
+test('a step that is not done does not load the scenario', async () => {
+  const { fetchMock } = step({ approve: { state: 'open', steps: ['s004'] }, differences: [changed] })
+  await screen.findByRole('button', { name: 'Approve this step' })
+  await waitFor(() => expect(fetchMock.mock.calls.map((c) => c[0])).toContain(historyUrl))
+  expect(fetchMock.mock.calls.map((c) => c[0])).not.toContain(scenarioUrl)
+})
+
+test('a refusal shows without the server prefix', async () => {
+  step({ approve: { state: 'refused', reason: 'approve: a newer run of this scenario exists' }, differences: [changed] })
+  expect(await screen.findByText('a newer run of this scenario exists')).toBeInTheDocument()
+  expect(screen.queryByText(/approve:/)).toBeNull()
 })

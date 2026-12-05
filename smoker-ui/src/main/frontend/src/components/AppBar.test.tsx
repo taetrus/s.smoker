@@ -54,7 +54,7 @@ describe('AppBar', () => {
     await screen.findByRole('heading', { level: 1, name: 'Recording' })
     expect(current()).toEqual(['Scenarios'])
     await router.navigate(paths.runStep('s', RUN_ID, 'a', 's001'))
-    await screen.findByRole('heading', { level: 1, name: /first/ })
+    await screen.findByRole('heading', { level: 1, name: 's001 · Passed' })
     expect(current()).toEqual(['Runs'])
   })
 

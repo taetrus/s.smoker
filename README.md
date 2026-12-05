@@ -817,15 +817,16 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 1. Open the page of a step of a run. A step that needs an approve has the button `Approve this step`.
 2. Click the button. A question shows in its place: `Make this state the golden of <id>?` with `Approve` and `Cancel`. The focus is on `Cancel`. Escape cancels.
 3. Click `Approve`. The page says `Approved. Run the session again to see the new status.` The run keeps its old status.
-4. On the page of a scenario of a run, the button `Approve <n> steps` approves each step that needs it. The question lists the step ids. After it the page says `Approved <n> steps.` A step row that needs an approve has the mark `needs approve`.
+4. In the run workbench, the button `Approve <n> steps` below the steps of a scenario (panel 2) approves each step that needs it. The question lists the step ids. After it the panel says `Approved <n> steps.` This is the one place of the scenario approve. `Approve this step` is at the bottom of panel 3 (WP-16).
 
 - A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
 - A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
-- A refusal shows the text of the server instead of the button. An error of the request shows below the question, and the question stays.
+- A refusal shows the text of the server instead of the button, without its prefix (`approve: a newer run of this scenario exists` shows as `a newer run of this scenario exists`; WP-16). An error of the request shows below the question, also without the prefix, and the question stays.
+- When the step has the approve state `done`, the undo line of the scenario (`Last change in the UI: …` and `Undo`) shows below `Approved.` when the last change of the scenario is an approve (WP-16, D-12). Tested with Vitest only.
 - The 409 `approve: step <id> needs no approve` closes the question and loads the page again. Nothing was written, so the page shows no `Approved` text of its own: the state of the server after the load decides what shows.
 - A step that needs no approve but has a log hit (state `none` or `done`) shows `An approve does not repair this step: the log has a hit.`, not `Approved.` A step with a `WAIT_FOR` timeout shows `An approve does not repair this step: the wait condition did not become true.` A step that needs an approve and has a log hit shows the button and `The log hit stays after an approve.` These notes are tested with unit tests only.
 - Two clicks on `Approve` while the request is open send one request (unit test).
-- Tested: Vitest (`Ask`, `ApproveControl`, `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
+- Tested: Vitest (`Ask`, `ApproveControl`, `RunStepDetail`, `RunWorkbench`; before WP-16 `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
   Not tested: Windows, a browser other than Chromium, a screen reader, a step with a log hit or a `WAIT_FOR` timeout in a browser, keyboard use in a browser.
 
 #### Scenario editor
@@ -949,8 +950,8 @@ Without `running`, it shows the result and opens no stream.
 - After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
   A run in progress keeps the stream and the state. Only the newest load counts. When the load gets no answer, the page keeps the last state and shows the sign `No connection to the server.`; the sign goes at the next `state` event or at the next load that works. Any other failure of that load shows its error page.
 - When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and says `The live state is not available. Reload this page to look again.`. It does not open the stream again. The signs are alerts (`role="alert"`). While a sign shows, the time stops and the sign says that the rows and the time are old.
-- The page of a `done` scenario opens while the run is in progress (the server allows it). The way back opens the live page with a new stream.
-- Tested (Vitest, `RunLive.test.tsx`, `Run.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
+- A `done` row opens that scenario in the run workbench while the run is in progress (the server allows it). The way back opens the live page with a new stream.
+- Tested (Vitest, `RunLive.test.tsx`, `RunWorkbench.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
   the three results of an `error` load, no connection, a closed stream, the token in the address, the stream closes when the page ends.
   Tested (macOS, Chromium via Playwright, 1280 px and 480 px, the demo application, 8 copies of `wait.json`): a run from the Overview with the live rows, the stop question, `Stopping…`, the page `Stopped`, a normal end,
   a `done` row and the way back, and the token state after a restart of `ui` during a live page.
@@ -982,6 +983,21 @@ Load rule (R-72): a page loads its data again when the session or the run change
 A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.
 Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Not tested in a browser: the layout, the width rules (760 px, 480 px), the scroll of `main` and the skip link.
 
+Run workbench (WP-16, R-68): a finished run shows three panels side by side. Each panel has a head of 36 px and a body that scrolls alone.
+- Panel 1 (300 px), head `Run · <time>` and the scenario count: the verdict, the scenarios, and the fold `Run details` (run folder, Java, operating system, locale, time zone, look and feel, label, application starts, command errors).
+  The verdict is the first match of `No result`, `Stopped`, `<n> failed` (fail colour), `<n> no golden` (warn colour) and `Passed`. Its second line has the other counts (`<n> failed` for a stopped run, `<n> no golden`, `<n> passed`, `<n> not run`) and the duration, joined with ` · `.
+  The order of the scenarios is failed, no golden, passed, not run; inside a group the order of the run. A row has the status mark, the name and a value: `s003 · 1 difference`, `s001 · 2 log hits`, `1 log hit`, `no golden`, `Not run` or `<n> steps`. A failed scenario without a failed step shows the first line of its error.
+  A scenario that did not run because the run was stopped (`notRun`) shows `Not run` with the ring mark. It is not a failure: not in the count `failed`, not a target of `Next failure`.
+- Panel 2 (420 px), head `<scenario> · <n> steps`: the note, the warnings and the error of the scenario as alert rows; the steps of the run result (mark, id, the step name, else its action in mono, else the id only; the duration of a passed step, else the counts or the status); a group as a label row; below the steps the scenario approve.
+- Panel 3, head `<step> · <n> differences`, `<step> · <n> log hits` or `<step> · <status>`, and `Screenshot` (opens the tab) when the step has a screenshot. The tabs of the step, then `History` with one cell for each kept run (a link to the step in that run, or to the run when the step was not in it), then `Approve this step`.
+  The history comes from the request of the scenario step after the detail; a failure of that request shows nothing.
+- A click on a scenario selects its first failed step, else the scenario (panel 3 then shows its status, note and error). A click on a step selects it.
+- `Next failure` in the head of panel 2 and the key `J` go to the next failed step of the run, over scenarios in the order of panel 1. `K` goes to the previous one. There is no wrap: after the last failure the button is not available.
+  From a step that did not fail, `J` and `K` go to the next or previous failure after or before it. The keys do nothing with Ctrl, Alt, Shift or Meta, in a field, a select or a menu.
+- Below 1100 px panel 1 is a select `Scenario` in the head of panel 2. Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`.
+- Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the layout, the scroll of each panel, the width rules (1100 px, 760 px, 480 px), the keys `J` and `K`, the colours.
+  A run in progress keeps the live page on the address of the run until WP-16 Task 7.
+
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 
 | Route | Shows |
@@ -995,11 +1011,11 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR). Home and the Overview show the same words; these pages do not open a stream |
-| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
+| `/sessions/<id>/runs/<run>` | the run workbench (see "Run workbench" above). The address goes on with replace to the first failed step, else to the first scenario |
 | `/sessions/<id>/runs/<run>` while the run is in progress | the live page (see "Live page of a run" above). A run in progress that the `Runs` page lists opens this page |
-| `/sessions/<id>/runs/<run>` of a run without a result | `No result`, and below it the `cliOutput` (the end of `cli-output.log`) in a box (`max-height` 480 px, `overflow: auto`, focus with the Tab key, label `End of the log of the run`; the scroll itself is not tested in a browser). A stopped run shows the title `Stopped`, and its rows show `run stopped by the user` and `not run: the run was stopped` |
-| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run, and `Approve <n> steps` (see "Approve in the UI") |
-| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error; `Approve this step` and the tab `New golden` (see "Approve in the UI") |
+| `/sessions/<id>/runs/<run>` of a run without a result | panel 1 with `No result`; panels 2 and 3 are one panel with `The run has no result. If it has a log, the end of it shows below.` and the `cliOutput` (the end of `cli-output.log`; focus with the Tab key, label `End of the log of the run`). A run with a result and no scenario shows `No scenario ran` |
+| `/sessions/<id>/runs/<run>/<key>` | the workbench with this scenario: its steps in panel 2, its status, note and error in panel 3. A key that is not in the run shows `no scenario <key>` in panel 3 |
+| `/sessions/<id>/runs/<run>/<key>/<step>` | the workbench with this step in panel 3: the tabs (the differences, the log hits, the screenshot, and the thread dump or the error; the tab `New golden`), the history strip and `Approve this step` (see "Approve in the UI") |
 | `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
 
 Data of a run in progress (WP-11, R-55; tested with unit tests; the live page showed it in Chromium, see "Live page of a run"). A run folder whose `run.lock` is held

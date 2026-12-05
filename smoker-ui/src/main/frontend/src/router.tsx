@@ -2,7 +2,6 @@ import type { RouteObject } from 'react-router'
 import {
   getNames,
   getRun,
-  getRunScenario,
   getRunStep,
   getScenarioEdit,
   getRuns,
@@ -22,9 +21,10 @@ import { ScenariosPage } from './pages/Scenarios.tsx'
 import { ScenarioStepPage } from './pages/ScenarioStep.tsx'
 import { RunPage } from './pages/Run.tsx'
 import { RUN_ROUTE, RunRoute, type RunData } from './pages/RunRoute.tsx'
-import { RunScenarioPage } from './pages/RunScenario.tsx'
+import { RunScenarioFacts } from './pages/RunScenarioFacts.tsx'
 import { RunsPage } from './pages/Runs.tsx'
-import { RunStepPage } from './pages/RunStep.tsx'
+import { RunStepDetail, RunStepError } from './pages/RunStepDetail.tsx'
+import { RunIndex } from './pages/RunWorkbench.tsx'
 import { HomePage } from './pages/Home.tsx'
 import { NewSessionPage } from './pages/NewSession.tsx'
 import { OverviewPage } from './pages/Overview.tsx'
@@ -130,20 +130,21 @@ export const routes: RouteObject[] = [
             element: <RunRoute />,
             errorElement: <RouteError />,
             children: [
-              { index: true, element: <RunPage />, errorElement: <RouteError /> },
               {
-                path: ':key',
-                loader: (a: Args) => getRunScenario(p(a, 'id'), p(a, 'runId'), p(a, 'key')),
-                shouldRevalidate: reloadFor(['id', 'runId', 'key']),
-                element: <RunScenarioPage />,
+                // The workbench: panels 1 and 2 from the run, panel 3 from the child route (spec section 9).
+                element: <RunPage />,
                 errorElement: <RouteError />,
-              },
-              {
-                path: ':key/:stepId',
-                loader: (a: Args) => getRunStep(p(a, 'id'), p(a, 'runId'), p(a, 'key'), p(a, 'stepId')),
-                shouldRevalidate: reloadFor(['id', 'runId', 'key', 'stepId']),
-                element: <RunStepPage />,
-                errorElement: <RouteError />,
+                children: [
+                  { index: true, element: <RunIndex /> },
+                  { path: ':key', element: <RunScenarioFacts /> },
+                  {
+                    path: ':key/:stepId',
+                    loader: (a: Args) => getRunStep(p(a, 'id'), p(a, 'runId'), p(a, 'key'), p(a, 'stepId')),
+                    shouldRevalidate: reloadFor(['id', 'runId', 'key', 'stepId']),
+                    element: <RunStepDetail />,
+                    errorElement: <RunStepError />,
+                  },
+                ],
               },
             ],
           },

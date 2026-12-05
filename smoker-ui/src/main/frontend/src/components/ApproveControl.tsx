@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiFailure, approveSteps } from '../api.ts'
+import { withoutPrefix } from '../lib/text.ts'
 import type { ApproveResult, ApproveState } from '../types.ts'
 import { Ask } from './Ask.tsx'
 import { Icon } from './Icon.tsx'
@@ -14,6 +15,7 @@ const needsNoApprove = (failure: unknown) => failure instanceof ApiFailure && fa
  * one that the server gave. After a 200 the control shows the result itself and calls `onApproved`, so the page loads
  * its data again. After the 409 `needs no approve` nothing was written: the question closes and `onApproved(null)` loads
  * the page again, with no text of its own. Nothing is stored here: a new page load shows the state of the server.
+ * A refusal shows without its server prefix (`approve: `). `undo` shows below the control in the state `done`.
  */
 export function ApproveControl({
   state,
@@ -26,6 +28,7 @@ export function ApproveControl({
   done,
   doneAfter,
   onApproved,
+  undo,
 }: {
   state: ApproveState
   /** The steps that the request names. */
@@ -40,6 +43,8 @@ export function ApproveControl({
   /** The text after an approve of this control, with the number of steps. Default: `done`. */
   doneAfter?: (count: number) => string
   onApproved: (result: ApproveResult | null) => void
+  /** The undo line of the scenario, for the state `done`. */
+  undo?: ReactNode
 }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -74,7 +79,7 @@ export function ApproveControl({
         // Nothing was written: the page loads again, and the state of the server decides what shows.
         setAsking(false)
         onApproved(null)
-      } else setError(failure instanceof Error ? failure.message : 'The approve did not go through.')
+      } else setError(failure instanceof Error ? withoutPrefix(failure.message) : 'The approve did not go through.')
     } finally {
       sending.current = false
       setBusy(false)
@@ -84,13 +89,16 @@ export function ApproveControl({
   if (approved !== null || state.state === 'done') {
     const text = approved !== null && doneAfter ? doneAfter(approved) : done
     return (
-      <p className="approved" role="status">
-        <Icon name="check" />
-        <span>{text}</span>
-      </p>
+      <>
+        <p className="approved" role="status">
+          <Icon name="check" />
+          <span>{text}</span>
+        </p>
+        {undo}
+      </>
     )
   }
-  if (state.state === 'refused') return <p className="hint approve__note">{state.reason}</p>
+  if (state.state === 'refused') return <p className="hint approve__note">{withoutPrefix(state.reason ?? '')}</p>
   if (state.state === 'none') return null
 
   if (asking) {

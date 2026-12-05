@@ -11,6 +11,7 @@ import './styles/controls.css'
 import './styles/panel.css'
 import './styles/frame.css'
 import './styles/components.css'
+import './styles/views.css'
 
 takeTokenFromAddress()
 
