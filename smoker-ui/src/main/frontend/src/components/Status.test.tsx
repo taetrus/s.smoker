@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { Status, runStatus } from './Status.tsx'
+import { Status, isFailing, runStatus } from './Status.tsx'
 
 const words: [Parameters<typeof Status>[0]['value'], string][] = [
   ['PASS', 'Passed'],
@@ -11,6 +11,7 @@ const words: [Parameters<typeof Status>[0]['value'], string][] = [
   ['NO_RESULT', 'No result'],
   ['NONE', 'Not in this run'],
   ['NO_RUN', 'No run'],
+  ['NOT_RUN', 'Not run'],
   ['RUNNING', 'Running'],
   ['WAITING', 'Waiting'],
   ['STOPPED', 'Stopped'],
@@ -58,4 +59,14 @@ test('NO_RESULT, NONE and NO_RUN use the idle tint', () => {
     const { container } = render(<Status value={value} />)
     expect(container.firstElementChild).toHaveClass('status--idle')
   }
+})
+
+test('NOT_RUN uses the idle tint', () => {
+  const { container } = render(<Status value="NOT_RUN" />)
+  expect(container.firstElementChild).toHaveClass('status--idle')
+})
+
+test('only FAIL, ERROR and HANG are failing', () => {
+  for (const value of ['FAIL', 'ERROR', 'HANG'] as const) expect(isFailing(value)).toBe(true)
+  for (const value of ['NOT_RUN', 'STOPPED', 'RUNNING', 'PASS', 'NO_GOLDEN', undefined] as const) expect(isFailing(value)).toBe(false)
 })

@@ -13,19 +13,10 @@
 /* overflow-x also clips vertically: the focus ring of a tab is drawn inside its box (offset -2px), so nothing is cut. */
 .sessiontabs a { position: relative; padding: var(--sp-3) var(--sp-2) 10px; color: var(--muted); white-space: nowrap; }
 /* The padding keeps the focus ring off the text; the indicator is as wide as the text (mockup), with 24 px between two tabs. */
-.sessiontabs a[aria-current]::after, .tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: 0; height: 2px; background: var(--accent); }
-.sessiontabs a:focus-visible, .tabs button:focus-visible, .row:focus-visible, details.fold > summary:focus-visible { outline-offset: -2px; }
+.sessiontabs a[aria-current]::after { content: ''; position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: 0; height: 2px; background: var(--accent); }
+.sessiontabs a:focus-visible, .row:focus-visible, details.fold > summary:focus-visible { outline-offset: -2px; }
 .sessiontabs a:hover { color: var(--text); }
 .sessiontabs a[aria-current] { color: var(--text); font-weight: 600; }
-
-/* buttons */
-.btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: var(--sp-1) var(--sp-3); border: 1px solid transparent; border-radius: var(--radius-control);
-       font: inherit; font-weight: 500; cursor: pointer; transition: background-color var(--ease), border-color var(--ease); }
-.btn--primary { background: var(--accent); color: var(--on-accent); }
-.btn--primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
-.btn--plain { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
-.btn--plain:hover { background: var(--sunken); }
-.btn[disabled] { background: var(--sunken); color: var(--muted); border-color: var(--border); cursor: not-allowed; }
 
 /* status: a mark and a word, never color alone */
 .status { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-13); font-weight: 500; white-space: nowrap; }
@@ -67,12 +58,6 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
 /* A row without a status, inside a fold, lines up with the name of the fold line. */
 .fold__list .row--plain { padding-left: calc(var(--sp-3) + 96px + var(--sp-3)); }
 
-/* tabs of one page */
-.tabs { display: flex; gap: var(--sp-2); margin: var(--sp-6) calc(-1 * var(--sp-2)) var(--sp-5); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.tabs button { position: relative; padding: var(--sp-2); background: none; border: 0; font: inherit; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
-
 /* a slow navigation: the page stays, dimmed, with a thin line at the top */
 .shell[aria-busy="true"] { opacity: 0.6; transition: opacity var(--ease); }
 .pending { position: fixed; inset: 0 0 auto 0; height: 2px; background: var(--accent); z-index: 1; }
@@ -82,7 +67,6 @@ details.fold[open] > summary svg.chev { transform: rotate(90deg); }
 .empty__title { font-weight: 600; }
 .empty__text { color: var(--muted); margin: var(--sp-2) 0 var(--sp-4); }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--warn-border); border-radius: var(--radius-box); background: var(--warn-bg); color: var(--warn-fg); margin-top: var(--sp-6); }
-.alert .btn--plain { color: var(--text); }
 .loading { display: grid; gap: var(--sp-4); margin-top: var(--sp-6); }
 .sk { height: 12px; border-radius: var(--radius-label); background: var(--sunken); }
 .sk--w46 { width: 46%; } .sk--w64 { width: 64%; } .sk--w72 { width: 72%; }
@@ -157,8 +141,6 @@ a.card:hover { border-color: var(--border-strong); }
 .form__buttons { display: flex; align-items: center; gap: var(--sp-4); }
 .saved { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); min-height: 1.5em; }
 .saved svg { color: var(--pass-fg); }
-.btn--danger { background: var(--fail-fg); color: var(--surface); }
-.btn--danger:hover { background: color-mix(in srgb, var(--fail-fg) 86%, var(--text)); }
 .confirm { display: grid; gap: var(--sp-3); max-width: 560px; padding: var(--sp-4); border: 1px solid var(--fail-border); border-radius: var(--radius-box); background: var(--surface); }
 .confirm__buttons { display: flex; gap: var(--sp-2); }
 .plain-fold summary { cursor: pointer; padding: var(--sp-1) 0; }
@@ -335,7 +317,6 @@ a.card:hover { border-color: var(--border-strong); }
 .recbar__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .recbar__group--end { justify-content: flex-end; }
 .recbar__starting { margin-top: 0; }
-.btn--plain[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); }
 .recstate { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 11ch; font-weight: 600; }
 /* The word says the state; the dot repeats it (filled while recording, a ring while paused). */
 .recstate__dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
@@ -380,9 +361,4 @@ a.card:hover { border-color: var(--border-strong); }
 
 /* Theme switch (WP-16): three icon buttons in the top bar. */
 .theme-switch { display: flex; align-items: center; gap: var(--sp-2); }
-.theme-switch .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-label); overflow: hidden; }
-.theme-switch .seg button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; transition: background var(--ease), color var(--ease); }
-.theme-switch .seg button:hover { background: var(--sel); color: var(--ink); }
-.theme-switch .seg button[aria-checked=true] { background: var(--sel); color: var(--ink); }
-.theme-switch .seg button:focus-visible { outline-offset: -2px; }
 .theme-error { color: var(--fail); font-size: var(--fs-2); }

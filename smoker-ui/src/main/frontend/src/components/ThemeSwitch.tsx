@@ -41,7 +41,7 @@ export function ThemeSwitch() {
 
   return (
     <div className="theme-switch">
-      <div role="radiogroup" aria-label="Theme" className="seg">
+      <div role="radiogroup" aria-label="Theme" className="seg seg--icons">
         {options.map((o, i) => (
           <button
             key={o.theme}
