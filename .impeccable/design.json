@@ -1,0 +1,652 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T21:05:30+00:00",
+  "title": "Design System: s.smoker web UI",
+  "extensions": {
+    "colorMeta": {
+      "graphite-ground": {
+        "role": "neutral",
+        "displayName": "Graphite Ground",
+        "canonical": "#1b1d21",
+        "cssVariable": "--bg",
+        "theme": "dark",
+        "oklch": "oklch(23.0% 0.008 264)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#404246",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c7c9cd",
+          "#edeef1"
+        ]
+      },
+      "paper-ground": {
+        "role": "neutral",
+        "displayName": "Paper Ground",
+        "canonical": "#f2f3f1",
+        "cssVariable": "--bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#404246",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c7c9cd",
+          "#edeef1"
+        ]
+      },
+      "graphite-raised": {
+        "role": "neutral",
+        "displayName": "Graphite Raised",
+        "canonical": "#22252a",
+        "cssVariable": "--raised",
+        "theme": "dark",
+        "oklch": "oklch(26.4% 0.010 261)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232528",
+          "#404246",
+          "#5e6167",
+          "#7f8288",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#eceef2"
+        ]
+      },
+      "paper-raised": {
+        "role": "neutral",
+        "displayName": "Paper Raised",
+        "canonical": "#fafaf9",
+        "cssVariable": "--raised",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232528",
+          "#404246",
+          "#5e6167",
+          "#7f8288",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#eceef2"
+        ]
+      },
+      "graphite-selection": {
+        "role": "neutral",
+        "displayName": "Graphite Selection",
+        "canonical": "#262a30",
+        "cssVariable": "--sel",
+        "theme": "dark",
+        "oklch": "oklch(28.4% 0.012 258)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#232529",
+          "#3f4247",
+          "#5d6268",
+          "#7e8389",
+          "#a1a5ab",
+          "#c6c9ce",
+          "#eceff3"
+        ]
+      },
+      "paper-selection": {
+        "role": "neutral",
+        "displayName": "Paper Selection",
+        "canonical": "#e4e7ea",
+        "cssVariable": "--sel",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#232529",
+          "#3f4247",
+          "#5d6268",
+          "#7e8389",
+          "#a1a5ab",
+          "#c6c9ce",
+          "#eceff3"
+        ]
+      },
+      "graphite-seam": {
+        "role": "neutral",
+        "displayName": "Graphite Seam",
+        "canonical": "#2e3238",
+        "cssVariable": "--seam",
+        "theme": "dark",
+        "oklch": "oklch(31.6% 0.012 258)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#232529",
+          "#3f4247",
+          "#5d6168",
+          "#7e8389",
+          "#a1a5ab",
+          "#c6c9ce",
+          "#eceff2"
+        ]
+      },
+      "paper-seam": {
+        "role": "neutral",
+        "displayName": "Paper Seam",
+        "canonical": "#d0d4d7",
+        "cssVariable": "--seam",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#232529",
+          "#3f4247",
+          "#5d6168",
+          "#7e8389",
+          "#a1a5ab",
+          "#c6c9ce",
+          "#eceff2"
+        ]
+      },
+      "graphite-border": {
+        "role": "neutral",
+        "displayName": "Graphite Border",
+        "canonical": "#717882",
+        "cssVariable": "--border",
+        "theme": "dark",
+        "oklch": "oklch(57.0% 0.018 257)",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252b",
+          "#3d4249",
+          "#5b626b",
+          "#7c838c",
+          "#a0a5ae",
+          "#c5c9d1",
+          "#ebeff4"
+        ]
+      },
+      "paper-border": {
+        "role": "neutral",
+        "displayName": "Paper Border",
+        "canonical": "#7d848c",
+        "cssVariable": "--border",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252b",
+          "#3d4249",
+          "#5b626b",
+          "#7c838c",
+          "#a0a5ae",
+          "#c5c9d1",
+          "#ebeff4"
+        ]
+      },
+      "console-ink": {
+        "role": "neutral",
+        "displayName": "Console Ink",
+        "canonical": "#e6e8eb",
+        "cssVariable": "--ink",
+        "theme": "dark",
+        "oklch": "oklch(93.0% 0.005 258)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9cb",
+          "#edeef0"
+        ]
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "canonical": "#1b1d21",
+        "cssVariable": "--ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9cb",
+          "#edeef0"
+        ]
+      },
+      "console-ink-2": {
+        "role": "neutral",
+        "displayName": "Console Ink 2",
+        "canonical": "#9aa1ab",
+        "cssVariable": "--ink-2",
+        "theme": "dark",
+        "oklch": "oklch(70.7% 0.017 257)",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252a",
+          "#3e4249",
+          "#5c626a",
+          "#7d838c",
+          "#a0a5ad",
+          "#c5c9d0",
+          "#ebeff4"
+        ]
+      },
+      "paper-ink-2": {
+        "role": "neutral",
+        "displayName": "Paper Ink 2",
+        "canonical": "#565d66",
+        "cssVariable": "--ink-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252a",
+          "#3e4249",
+          "#5c626a",
+          "#7d838c",
+          "#a0a5ad",
+          "#c5c9d0",
+          "#ebeff4"
+        ]
+      },
+      "signal-fail": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "canonical": "#f2777a",
+        "cssVariable": "--fail",
+        "theme": "dark",
+        "oklch": "oklch(71.3% 0.151 20)",
+        "tonalRamp": [
+          "#220001",
+          "#490610",
+          "#741f26",
+          "#a2373e",
+          "#c85b5e",
+          "#e68586",
+          "#ffb0af",
+          "#ffdbda"
+        ]
+      },
+      "paper-fail": {
+        "role": "secondary",
+        "displayName": "Paper Red",
+        "canonical": "#b3262b",
+        "cssVariable": "--fail",
+        "theme": "light",
+        "tonalRamp": [
+          "#220001",
+          "#490610",
+          "#741f26",
+          "#a2373e",
+          "#c85b5e",
+          "#e68586",
+          "#ffb0af",
+          "#ffdbda"
+        ]
+      },
+      "signal-warn": {
+        "role": "secondary",
+        "displayName": "Signal Amber",
+        "canonical": "#ffcc66",
+        "cssVariable": "--warn",
+        "theme": "dark",
+        "oklch": "oklch(87.1% 0.133 83)",
+        "tonalRamp": [
+          "#180600",
+          "#381f00",
+          "#5c3a00",
+          "#835800",
+          "#a67a08",
+          "#c59f54",
+          "#e4c589",
+          "#ffebbd"
+        ]
+      },
+      "paper-warn": {
+        "role": "secondary",
+        "displayName": "Paper Amber",
+        "canonical": "#855400",
+        "cssVariable": "--warn",
+        "theme": "light",
+        "tonalRamp": [
+          "#180600",
+          "#381f00",
+          "#5c3a00",
+          "#835800",
+          "#a67a08",
+          "#c59f54",
+          "#e4c589",
+          "#ffebbd"
+        ]
+      },
+      "signal-pass": {
+        "role": "secondary",
+        "displayName": "Signal Green",
+        "canonical": "#99cc99",
+        "cssVariable": "--pass",
+        "theme": "dark",
+        "oklch": "oklch(79.6% 0.089 145)",
+        "tonalRamp": [
+          "#011002",
+          "#112c13",
+          "#294c2a",
+          "#426e43",
+          "#639063",
+          "#8ab18a",
+          "#b3d3b3",
+          "#ddf7dd"
+        ]
+      },
+      "paper-pass": {
+        "role": "secondary",
+        "displayName": "Paper Green",
+        "canonical": "#2a6e3f",
+        "cssVariable": "--pass",
+        "theme": "light",
+        "tonalRamp": [
+          "#011002",
+          "#112c13",
+          "#294c2a",
+          "#426e43",
+          "#639063",
+          "#8ab18a",
+          "#b3d3b3",
+          "#ddf7dd"
+        ]
+      },
+      "console-accent": {
+        "role": "primary",
+        "displayName": "Console Blue",
+        "canonical": "#6699cc",
+        "cssVariable": "--accent",
+        "theme": "dark",
+        "oklch": "oklch(66.8% 0.094 249)",
+        "tonalRamp": [
+          "#000c1d",
+          "#0a2641",
+          "#204467",
+          "#376491",
+          "#5886b5",
+          "#82a9d2",
+          "#accdef",
+          "#d8f2ff"
+        ]
+      },
+      "paper-accent": {
+        "role": "primary",
+        "displayName": "Paper Blue",
+        "canonical": "#245a9c",
+        "cssVariable": "--accent",
+        "theme": "light",
+        "tonalRamp": [
+          "#000c1d",
+          "#0a2641",
+          "#204467",
+          "#376491",
+          "#5886b5",
+          "#82a9d2",
+          "#accdef",
+          "#d8f2ff"
+        ]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "On Accent",
+        "canonical": "#14161a",
+        "cssVariable": "--on-accent",
+        "theme": "dark",
+        "oklch": "oklch(20.0% 0.009 264)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#404246",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c7c9cd",
+          "#edeef1"
+        ]
+      },
+      "paper-on-accent": {
+        "role": "neutral",
+        "displayName": "Paper On Accent",
+        "canonical": "#ffffff",
+        "cssVariable": "--on-accent",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#404246",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c7c9cd",
+          "#edeef1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "verdict": {
+        "displayName": "Verdict",
+        "purpose": "The count of the worst status at the top of the scenario panel, in its state colour."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The wordmark and the title of a section of a detail; sentence case."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Names, sentences and row text; tabular figures on the whole page."
+      },
+      "second": {
+        "displayName": "Second",
+        "purpose": "Row values, hints, counts, buttons (weight 500), the message line."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Ids, locators, actions, values, times, counts, paths."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Panel heads, group rows, fact labels, table heads; uppercase."
+      }
+    },
+    "shadows": [
+      {
+        "name": "selection-edge",
+        "value": "inset 2px 0 var(--accent)",
+        "purpose": "The 2 px accent edge at the left of the selected row. An inset stroke, not a drop shadow."
+      },
+      {
+        "name": "empty-cell-outline",
+        "value": "inset 0 0 0 1px var(--border)",
+        "purpose": "The outline of a history cell of no golden or no result."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "160ms ease-out",
+        "purpose": "The state change of a control (background, border, colour, chevron rotation)."
+      },
+      {
+        "name": "pulse",
+        "value": "1.2s ease-in-out infinite, opacity .35 at 50%",
+        "purpose": "The ring of the status Running."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Stops each transition and the pulse."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "1100px",
+        "purpose": "Three panels at full width; below it the first panel folds."
+      },
+      {
+        "name": "panels",
+        "value": "760px",
+        "purpose": "At and above it the panels scroll alone; below it the panels stack and the window scrolls."
+      },
+      {
+        "name": "narrow",
+        "value": "640px",
+        "purpose": "Fact labels go above their values; form pairs become one column."
+      }
+    ],
+    "contrast": {
+      "source": "WP-16 Task 13, Chromium",
+      "lowestTextDark": "5.12:1",
+      "lowestTextLight": "5.24:1",
+      "lowestNonTextDark": "3.24:1",
+      "lowestNonTextLight": "3.05:1",
+      "focusRing": ">= 4.80:1"
+    }
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "The default button: raised fill and a 1 px border.",
+      "html": "<button class=\"ds-btn\">Edit</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 12px;border:1px solid var(--border);border-radius:4px;background:var(--raised);color:var(--ink);font:500 .8125rem/1.5 'Onest Variable',system-ui,sans-serif;cursor:pointer;transition:background-color 160ms ease-out}.ds-btn:hover{background:var(--sel)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action in each state of a view (Run, Approve, Save).",
+      "html": "<button class=\"ds-btn-primary\">Approve</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 12px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:var(--on-accent);font:600 .8125rem/1.5 'Onest Variable',system-ui,sans-serif;cursor:pointer;transition:background-color 160ms ease-out}.ds-btn-primary:hover{background:color-mix(in srgb,var(--accent) 86%,var(--ink))}.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Only for a write that deletes, inside a confirm question.",
+      "html": "<button class=\"ds-btn-danger\">Remove</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border:1px solid var(--fail);border-radius:4px;background:var(--fail);color:var(--bg);font:500 .8125rem/1.5 'Onest Variable',system-ui,sans-serif;cursor:pointer;transition:background-color 160ms ease-out}.ds-btn-danger:hover{background:color-mix(in srgb,var(--fail) 86%,var(--ink))}.ds-btn-danger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A labelled field; mono for locators and values; red border when invalid.",
+      "html": "<label class=\"ds-field\"><span>Locator</span><input class=\"ds-input\" value=\"demo.greet\"></label>",
+      "css": ".ds-field{display:grid;gap:4px;font:500 .84375rem/1.5 'Onest Variable',system-ui,sans-serif;color:var(--ink)}.ds-input{width:100%;padding:8px 12px;font:400 .75rem/1.5 'Azeret Mono Variable',ui-monospace,monospace;color:var(--ink);background:var(--raised);border:1px solid var(--border);border-radius:4px}.ds-input:hover{border-color:var(--ink)}.ds-input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.ds-input[aria-invalid=true]{border-color:var(--fail)}"
+    },
+    {
+      "name": "Segmented Navigation",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "The navigation of the top bar and the theme switch.",
+      "html": "<nav class=\"ds-seg\"><a aria-current=\"page\">Workplace</a><a>Scenarios</a><a>Runs</a></nav>",
+      "css": ".ds-seg{display:inline-flex;border:1px solid var(--border);border-radius:4px;overflow:hidden}.ds-seg>a{display:inline-flex;align-items:center;min-height:28px;padding:0 12px;border-left:1px solid var(--seam);color:var(--ink-2);font:500 .8125rem/1.5 'Onest Variable',system-ui,sans-serif;cursor:pointer;transition:background-color 160ms ease-out,color 160ms ease-out}.ds-seg>a:first-child{border-left:0}.ds-seg>a:hover,.ds-seg>a[aria-current]{background:var(--sel);color:var(--ink)}.ds-seg>a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}"
+    },
+    {
+      "name": "Panel with Row List",
+      "kind": "custom",
+      "refersTo": "panel-head",
+      "description": "A panel head in capitals and rows with a status mark, a mono id, a name and a value; the selected row has the accent edge.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-ph\"><span class=\"ds-cap\">Steps</span><span class=\"ds-count\">3</span></header><ul class=\"ds-rl\"><li class=\"ds-r\"><svg width=\"8\" height=\"8\" style=\"color:var(--pass);margin:0 2px\"><circle cx=\"4\" cy=\"4\" r=\"4\" fill=\"currentColor\"/></svg><span class=\"ds-id\">s001</span><span class=\"ds-name ds-quiet\">SET_TEXT demo.name</span><span class=\"ds-val\">120 ms</span></li><li class=\"ds-r ds-sel\"><svg width=\"12\" height=\"12\" style=\"color:var(--fail)\"><rect width=\"12\" height=\"12\" fill=\"currentColor\"/><path d=\"M3.5 3.5l5 5M8.5 3.5l-5 5\" stroke=\"var(--bg)\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg><span class=\"ds-id\">s002</span><span class=\"ds-name\">CLICK demo.greet</span><span class=\"ds-val ds-fail\">Failed</span></li></ul></section>",
+      "css": ".ds-panel{border:1px solid var(--seam);background:var(--bg);color:var(--ink);font:400 .84375rem/1.5 'Onest Variable',system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-ph{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 16px;border-bottom:1px solid var(--seam);background:var(--raised)}.ds-cap{font-size:.6875rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}.ds-count{font-size:.8125rem;color:var(--ink-2)}.ds-rl{list-style:none;margin:0;padding:0}.ds-r{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 16px}.ds-r:hover{background:var(--sel)}.ds-sel{background:var(--sel);box-shadow:inset 2px 0 var(--accent)}.ds-id{width:7ch;font:400 .75rem 'Azeret Mono Variable',ui-monospace,monospace;color:var(--ink-2)}.ds-name{flex:1;font:400 .75rem 'Azeret Mono Variable',ui-monospace,monospace}.ds-quiet{color:var(--ink-2)}.ds-val{font-size:.8125rem;color:var(--ink-2)}.ds-fail{color:var(--fail)}"
+    },
+    {
+      "name": "Difference",
+      "kind": "custom",
+      "description": "One difference: the expected line in ink, the run line in red; the sign is text.",
+      "html": "<div class=\"ds-diff\"><div class=\"ds-path\">[#demo.frame]/#demo.lang</div><dl><dt>Golden</dt><dd><span>-</span><span>en</span></dd><dt>Run</dt><dd class=\"ds-act\"><span>+</span><span>tr</span></dd></dl></div>",
+      "css": ".ds-diff{padding:12px 0;border-bottom:1px solid var(--seam);color:var(--ink);font:400 .84375rem/1.5 'Onest Variable',system-ui,sans-serif}.ds-path,.ds-diff dd{font:400 .75rem/1.5 'Azeret Mono Variable',ui-monospace,monospace}.ds-diff dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:8px 0 0}.ds-diff dt{font-size:.6875rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}.ds-diff dd{display:flex;gap:8px;margin:0}.ds-diff dd>span:first-child{color:var(--ink-2)}.ds-act,.ds-act>span:first-child{color:var(--fail)}"
+    },
+    {
+      "name": "History Strip",
+      "kind": "custom",
+      "description": "The last runs, newest at the right: half height for passed, full red for failed, an outline for no golden.",
+      "html": "<div class=\"ds-strip\"><a></a><a></a><a data-cell=\"none\"></a><a></a><a data-cell=\"fail\"></a></div>",
+      "css": ".ds-strip{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:16px;width:160px}.ds-strip>a{flex:1 1 0;max-width:24px;height:8px;background:var(--border)}.ds-strip>a[data-cell=fail]{height:16px;background:var(--fail)}.ds-strip>a[data-cell=none]{background:none;box-shadow:inset 0 0 0 1px var(--border)}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "description": "Text tabs of a detail panel with the accent underline.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Difference</button><button role=\"tab\">Log</button><button role=\"tab\">Screenshot</button></div>",
+      "css": ".ds-tabs{display:flex;gap:20px;padding:0 20px;border-bottom:1px solid var(--seam)}.ds-tabs>button{position:relative;padding:8px 0;background:none;border:0;font:500 .84375rem/1.5 'Onest Variable',system-ui,sans-serif;color:var(--ink-2);cursor:pointer}.ds-tabs>button:hover{color:var(--ink)}.ds-tabs>button[aria-selected=true]{color:var(--ink);font-weight:600}.ds-tabs>button[aria-selected=true]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent)}.ds-tabs>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Developer Console",
+    "overview": "The UI is a console of panels that stay on the screen. Scenarios, steps and the detail stand side by side, and a failure is the first thing that is lit. The ground is graphite. One-pixel seams divide the panels and the rows. The selection is one step lighter than the ground. There is no card, no drop shadow and no tinted box.\n\nColour carries state. Red is failed, amber is caution and no golden, green is passed. Blue marks the one primary action, the edge of the selected row, the focus ring and the mark `Running`. Each status also has a shape, so a status reads without colour. Names and sentences are in a compact sans (Onest). Ids, locators, values, times, counts and paths are in mono (Azeret Mono). Panel heads and fact labels are small tracked capitals.\n\nThe world is dark first. The light theme keeps the seams, the roles and the shapes on a paper-grey ground, with darker state colours for contrast. A switch in the top bar sets System (the default), Dark or Light. The density is high: rows of 32 px, buttons of 30 px, body text of 13.5 px.",
+    "keyCharacteristics": [
+      "Panels that scroll alone, side by side, divided by 1 px seams.",
+      "Colour only for state; a shape for each status.",
+      "Sans for names and prose, mono for data.",
+      "One primary button in each state of a view.",
+      "Flat: depth is a step of tone, never a shadow."
+    ],
+    "rules": [
+      {
+        "name": "The State Colour Rule",
+        "body": "`--fail`, `--warn` and `--pass` show a status, an error or a write that deletes. No decoration uses them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Pass Rule",
+        "body": "A passed row is dim (`--ink-2`). A failed row keeps full ink, and its value is red.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Accent Rule",
+        "body": "Blue is for the primary action, the selection edge, the focus ring and `Running`. A link is `--ink` with a 1 px underline (2 px on hover), not blue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Data Is Mono Rule",
+        "body": "An id, a locator, a value, a time, a count or a path is mono. A name or a sentence is never mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The Six Sizes Rule",
+        "body": "The page uses the six sizes above and no other.",
+        "section": "typography"
+      },
+      {
+        "name": "The Key As Written Rule",
+        "body": "A fact label that is data (a key of a JSON file) is mono, in its own case, not in capitals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Seam Rule",
+        "body": "Panels and rows are divided by 1 px seams. No panel has a shadow. No element is a card.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Mark Not Box Rule",
+        "body": "An alert is a row with a status mark and seams above and below, not a tinted box.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take each colour, size, space step and radius from `tokens.css`.",
+      "**Do** give each status its shape and its word; use the five marks of `StatusMark.tsx`.",
+      "**Do** put a 1 px seam (`--seam`) between panels and rows, and keep panel bodies scrolling alone at 760 px and wider.",
+      "**Do** set ids, locators, values, times, counts and paths in mono.",
+      "**Do** keep one primary button in each state of a view.",
+      "**Do** show a link as `--ink` with an underline.",
+      "**Do** stop each transition and the pulse when the user asks for reduced motion."
+    ],
+    "donts": [
+      "**Don't** put a drop shadow on a panel, a row or a menu, and don't make a card.",
+      "**Don't** use `--fail`, `--warn` or `--pass` for decoration.",
+      "**Don't** colour a link with `--accent`.",
+      "**Don't** put an alert in a tinted box; use a row with a mark and seams.",
+      "**Don't** add a sixth status shape or a mark without its status word.",
+      "**Don't** set a name or a sentence in mono.",
+      "**Don't** use a modal dialog for a question; ask inline in the panel.",
+      "**Don't** load a font or an asset from the network."
+    ]
+  }
+}
