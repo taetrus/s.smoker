@@ -222,6 +222,7 @@
              border-bottom: 1px solid var(--seam); }
 .stateline > .m[data-mark="dot"], .stateline > .m[data-mark="ring"] { margin-inline: 2px; }
 .stateline__phase { flex: none; font-weight: 600; }
+.stateline__title { display: flex; min-width: 0; font: inherit; }
 .stateline__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-mono); }
 .stateline .spacer { flex: 1; }
 .stateline__end { margin-left: var(--sp-4); }

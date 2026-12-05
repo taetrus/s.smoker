@@ -172,7 +172,8 @@ export function RecordPage() {
 
   // The focus after a control or a form went (spec section 11): back to the control that opened it, or to the selected step
   // row (the list box) or the heading of the steps when that control is gone. It waits while the control is not available
-  // (`Saving…`) and while the end question is open (`afterAsk`), and it gives up when the user put the focus on another element.
+  // (`Saving…`) and while the end question is open (`afterAsk`). It gives up when the user put the focus on another element, and
+  // when the focus never left the opener and the target is available again (so a later loss does not pull the focus to it).
   const focusBack = useRef<{ target: () => HTMLElement | null; from: Element | null; afterAsk: boolean } | null>(null)
   function giveFocusBack(target: () => HTMLElement | null, afterAsk = false) {
     focusBack.current = { target, from: document.activeElement, afterAsk }
@@ -181,7 +182,8 @@ export function RecordPage() {
     const back = focusBack.current
     if (back === null || (back.afterAsk && asking)) return
     if (!focusLost()) {
-      if (document.activeElement !== back.from) focusBack.current = null
+      const target = back.target()
+      if (document.activeElement !== back.from || (target !== null && (target as HTMLButtonElement).disabled !== true)) focusBack.current = null
       return
     }
     const element = back.target() ?? listRef.current ?? stepsHead.current
@@ -261,18 +263,21 @@ export function RecordPage() {
   const linked = !state.newScenario || state.savedAt !== undefined
   const stateLine = (
     <div className="stateline" data-testid="stateline">
-      {heading}
       <StatusMark value={phase.mark} />
       <span className="stateline__phase" aria-live="polite">
         {phase.text}
       </span>
-      {linked ? (
-        <Link className="link mono stateline__name" to={paths.scenario(id, state.key)}>
-          {state.name}
-        </Link>
-      ) : (
-        <span className="mono stateline__name">{state.name}</span>
-      )}
+      {/* the heading names the scenario: `Recording <name>`; the visible part is the name */}
+      <h1 className="stateline__title">
+        <span className="vh">Recording</span>{' '}
+        {linked ? (
+          <Link className="link mono stateline__name" to={paths.scenario(id, state.key)}>
+            {state.name}
+          </Link>
+        ) : (
+          <span className="mono stateline__name">{state.name}</span>
+        )}
+      </h1>
       {view === 'ready' ? (
         state.unsaved && saved === null ? (
           <span className="tag tag--warn">Not saved</span>

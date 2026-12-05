@@ -74,7 +74,8 @@ test('readyShowsTheControls', async () => {
   page()
   const es = await stream()
   es.state(recordState())
-  expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
+  // the heading names the scenario, so a screen reader does not read the bare word of the phase two times
+  expect(await screen.findByRole('heading', { level: 1, name: 'Recording orders create' })).toBeInTheDocument()
   for (const name of ['Record', 'Pick', 'Wait for…', 'Save', 'End recording']) expect(screen.getByRole('button', { name })).toBeEnabled()
   expect(screen.getByText('Paused')).toBeInTheDocument()
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
@@ -708,6 +709,7 @@ test('a server prefix does not show', async () => {
 })
 
 const picked = { locator: { name: 'orders.state' }, text: '#orders.state', values: { text: 'Open' } }
+let saveGate = deferred()
 
 test.each([
   {
@@ -733,6 +735,11 @@ test.each([
     start: recordState({ unsaved: true, steps: [recStep('s001')] }),
     act: async (user: ReturnType<typeof userEvent.setup>) => {
       await user.click(await screen.findByRole('button', { name: 'Save' }))
+      // a browser takes the focus from a button that becomes disabled (`Saving…`); jsdom does not, so the test does it
+      expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+      ;(document.activeElement as HTMLElement).blur()
+      expect(document.body).toHaveFocus()
+      await act(async () => saveGate.resolve(json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, message: 'saved' })))
       await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\./))
     },
     target: () => screen.getByRole('button', { name: 'Save' }),
@@ -773,7 +780,8 @@ test.each([
   },
 ])('$name gives the focus back', async ({ start, act, target }) => {
   const user = userEvent.setup()
-  page({ [SAVE]: () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, message: 'saved' }) })
+  saveGate = deferred()
+  page({ [SAVE]: () => saveGate.promise })
   const es = await stream()
   es.state(start)
   await act(user, es)
@@ -824,4 +832,20 @@ test('a failed Save and end keeps the focus in the question', async () => {
   await act(async () => {})
   expect(screen.getByRole('listbox', { name: 'Steps' })).not.toHaveFocus()
   expect(screen.getByRole('group', { name: 'Changes are not saved.' })).toBeInTheDocument()
+})
+
+// a focus-back entry that was not needed (the focus never left Save) does not pull the focus to Save at a later loss
+test('a focus-back entry does not stay pending', async () => {
+  const user = userEvent.setup()
+  page({ [SAVE]: () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, message: 'saved' }) })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await user.click(await screen.findByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\./))
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus()
+  // a later loss of the focus that has nothing to do with Save
+  ;(document.activeElement as HTMLElement).blur()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001'), recStep('s002')] }))
+  await act(async () => {})
+  expect(document.body).toHaveFocus()
 })

@@ -890,6 +890,7 @@ A load without an answer shows `No connection to the server. The state on this p
 - The layout (WP-16, R-71): one state line below the top bar, the panel `Steps` (flexible) and a side panel (420 px; 320 px below 1100 px). Each panel body scrolls alone. Below 760 px the panels stack and the window scrolls.
 - The state line: the phase mark and text (`The application starts…`, `Recording`, `Paused`, `Stopping…`, `Ended`), the scenario name in mono, `Saved` or `Not saved`, then at the right `Save` and, 16 px apart, `End recording`. The phase text is a polite live region.
   The scenario name is the way up to the scenario: a link to its page when the scenario existed at the start or after the first save. Before the first save of a new scenario it is text, and the top bar navigation gives the way back.
+  The level-1 heading of the page is `Recording <name>`: the word `Recording` is for a screen reader only, the name is visible. Before the state comes, the heading is `Recording`.
   `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true; it stays available without changes.
 - The panel `Steps`: the head has the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, and for the selected step `Rename`, `Group`, `Move up`, `Move down` and `Delete`.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
