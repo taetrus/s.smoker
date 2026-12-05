@@ -28,7 +28,7 @@ import {
 import { nameOf, withoutPrefix } from '../lib/text.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { Components, FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
-import { BackToSteps, SCENARIO_STEPS_ID } from './ScenarioPanels.tsx'
+import { BackToScenarioSteps, SCENARIO_STEPS_ID } from './ScenarioPanels.tsx'
 import { useSession } from './SessionLayout.tsx'
 import { scrollRowIntoView } from '../lib/scroll.ts'
 
@@ -537,7 +537,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
           </button>
         </div>
       </Panel>
-      <Panel label={head} className="p3 ed" actions={<BackToSteps />}>
+      <Panel label={head} className="p3 ed" actions={<BackToScenarioSteps />}>
         <Tabs items={TABS} active={tab} onChange={setTab} label="Step and scenario settings" />
         <TabPanel id={tab}>
           {tab === 'step' ? (

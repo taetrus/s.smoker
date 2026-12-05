@@ -105,12 +105,17 @@ export function useRecording(id: string) {
     if (!next.inProgress) {
       source.current?.close()
       setEnded(true)
-      if (!sessionLoaded.current) {
-        sessionLoaded.current = true
-        void reloadSession.current()
-      }
+      reloadSessionOnce()
     }
   }
+  /** One load of the session after the end, so the top bar drops `A recording is in progress.` */
+  function reloadSessionOnce() {
+    if (sessionLoaded.current) return
+    sessionLoaded.current = true
+    void reloadSession.current()
+  }
+  const reloadSessionOnceRef = useRef(reloadSessionOnce)
+  reloadSessionOnceRef.current = reloadSessionOnce
   const applyRef = useRef(apply)
   applyRef.current = apply
 
@@ -155,7 +160,8 @@ export function useRecording(id: string) {
     es.addEventListener('end', () => {
       es.close()
       setEnded(true)
-      void loadRef.current(true)
+      // The session loads again also when the load of the record state fails (final review M-4).
+      void loadRef.current(true).finally(() => mounted.current && reloadSessionOnceRef.current())
     })
     es.addEventListener('error', () => {
       // A permanent failure (404, 401 or 503 on the stream) ends the connection: it does not come back by itself.

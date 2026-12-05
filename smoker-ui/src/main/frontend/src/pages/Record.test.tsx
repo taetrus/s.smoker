@@ -373,6 +373,18 @@ test('endedWithoutAResultShowsTheLog', async () => {
   expect(screen.getByText(/the application ended/)).toBeInTheDocument()
 })
 
+test('afterEndAFailedLoadOfTheStateStillLoadsTheSessionAgain', async () => {
+  // final review M-4: the top bar drops `A recording is in progress.` also when the load of the record state fails
+  const fetchMock = page({}, { state: json({ error: 'record: record.json is not readable' }, 500) })
+  const es = await stream()
+  es.state(recordState())
+  await screen.findByRole('button', { name: 'Record' })
+  const before = calls(fetchMock, 'GET', '/api/v1/sessions/s')
+  es.end()
+  await waitFor(() => expect(calls(fetchMock, 'GET', REC)).toBe(1))
+  await waitFor(() => expect(calls(fetchMock, 'GET', '/api/v1/sessions/s')).toBe(before + 1))
+})
+
 test('noRecordingShowsTheLinkToScenarios', async () => {
   page({}, { state: json({ error: 'record: no recording' }, 404) })
   const es = await stream()

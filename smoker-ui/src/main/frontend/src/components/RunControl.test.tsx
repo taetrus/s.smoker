@@ -84,6 +84,8 @@ it('a refused start shows its reason', async () => {
   await user.click(await inBar('button', { name: 'Run' }))
   expect((await screen.findByRole('alert')).textContent).toBe('a run is in progress')
   expect(router.state.location.pathname).toBe('/sessions/s')
+  // The session loads again, so a run that started from a terminal shows in the top bar (final review M-2).
+  await vi.waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === SESSION).length).toBeGreaterThanOrEqual(2))
   const button = within(bar()).getByRole('button', { name: 'Run' })
   expect(button).toBeEnabled()
   await user.click(button)
@@ -103,6 +105,24 @@ it('a stream that drops keeps the run control in progress', async () => {
   expect(link).toHaveAccessibleDescription(sign)
   expect(link.querySelector('[data-mark]')).toBeNull()
   expect(screen.queryAllByRole('button', { name: 'Run' }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
+})
+
+it('after ten loads the top bar shows the sign of the run page on another view (final review M-3)', async () => {
+  const { es } = await liveAt('/sessions/s')
+  es.state(liveState([liveScenario('a', { state: 'done', status: 'PASS' })]))
+  await inBar('link', { name: 'Running… 1/1' })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    es.end()
+    for (let i = 0; i < 40; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+  } finally {
+    vi.useRealTimers()
+  }
+  const link = within(bar()).getByRole('link', { name: /^Running…/ })
+  const sign = 'The run did not end yet. Reload this page to look again.'
+  expect(link).toHaveAttribute('title', sign)
+  expect(link).toHaveAccessibleDescription(sign)
+  expect(link.querySelector('[data-mark]')).toBeNull()
 })
 
 it('Run is the primary button on the workplace only', async () => {

@@ -24,7 +24,7 @@ Status of this procedure: written, not done. No step was run on Windows.
 | Y-10 | A reload keeps the theme (criterion 5). | step 11 |
 | Y-11 | A restart of `ui` on another port keeps the theme (criterion 5). | step 12 |
 | Y-12 | `System` follows the Windows setting (criterion 5). | step 13 |
-| Y-13 | At a narrow window, the page has no horizontal scroll and the menu button works. | step 14 |
+| Y-13 | At a narrow window, the page has no horizontal scroll and the menu button works. At about 1024 px, a run shows its verdict and `Run details`. | step 14 |
 | Y-14 | You say whether the look is generic (criterion 6). | step 15 |
 | Y-15 | At the end, no application JVM and no `record --session` process stays. | step 16 |
 
@@ -118,7 +118,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
       Write the hash as hash 1.
    2. In panel 2, select a step that failed. Click `Approve this step`. Expected: a question. Click the button that confirms it.
    3. Expected: the text `Approved.` and the undo line `Last change in the UI: …` with `Undo`.
-   4. Click `Undo`, then confirm. Expected: the approve goes. The golden file has its old bytes.
+   4. Click `Undo`, then confirm. Expected: the approve goes. `Approve this step` shows again in panel 3, and `Approve 1 step` in panel 2. The text `Approved.` does not show. The golden file has its old bytes.
    5. In window B, get the hash again. Expected: it equals hash 1.
 9. Edit a step and save it (Y-7):
    1. Click `Scenarios` in the top bar. Click the scenario of step 5.3.
@@ -159,7 +159,9 @@ Use Chrome on the second monitor. The application runs full screen and always on
     1. Make the Chrome window about 480 px wide (or use the device mode of the developer tools).
     2. Expected: no horizontal scroll bar. The navigation is the button `Menu`. A click opens `Workplace`, `Scenarios`, `Runs`, `Names` and `Settings`.
     3. Press Escape. Expected: the menu closes and the button has the focus. Write the result.
-    4. Make the window wide again.
+    4. Make the window about 1024 px wide (half of a 1920 px screen is 960 px). Open a finished run.
+    5. Expected: three regions: the steps and the detail at the top, the run panel below them. The run panel shows the verdict, the scenarios and `Run details`. Open `Run details`. Write the result.
+    6. Make the window wide again.
 15. Judge the look (Y-14):
     1. Look at the workplace, a run, a scenario and the record page in both themes.
     2. Write one answer: is the look generic? Give a reason in one or two sentences. This answer is your decision. Nobody else gives it.

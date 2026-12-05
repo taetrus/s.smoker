@@ -28,6 +28,9 @@ const LOADS_AFTER_END = 10
 
 const LiveRunContext = createContext<LiveRun | null>(null)
 
+/** The sign after `end` when the run stayed in progress for 10 loads (`gaveUp`). */
+export const GAVE_UP_TEXT = 'The run did not end yet. Reload this page to look again.'
+
 /** The sign of an old state (the texts of the WP-11 live page), or null while the state is new. */
 export function staleText(run: LiveRun): string | null {
   if (!run.stale) return null

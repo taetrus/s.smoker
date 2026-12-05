@@ -12,7 +12,7 @@ import { nameOf, stepLabel } from '../lib/text.ts'
 import { formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { ScenarioStep } from '../types.ts'
-import { BackToSteps, useScenario } from './ScenarioPanels.tsx'
+import { BackToScenarioSteps, useScenario } from './ScenarioPanels.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 function History({ step, id, scenario }: { step: ScenarioStep; id: string; scenario: string }) {
@@ -47,7 +47,7 @@ export function ScenarioStepDetail() {
     { label: 'Action', value: <span className="mono">{step.action}</span> },
   ]
   return (
-    <Panel label={stepLabel(step)} className="p3" actions={<BackToSteps />}>
+    <Panel label={stepLabel(step)} className="p3" actions={<BackToScenarioSteps />}>
       <FactRows rows={facts} />
       <h3 className="title sect">{`Changes of ${step.id}`}</h3>
       <div className="sbody">
@@ -70,7 +70,7 @@ export function ScenarioStepError() {
   const label = shown instanceof ApiFailure && shown.status === 404 ? 'Not found' : 'Problem'
   useTitle(label)
   return (
-    <Panel label={label} className="p3" actions={<BackToSteps />}>
+    <Panel label={label} className="p3" actions={<BackToScenarioSteps />}>
       <div className="pad">
         <PageState.Failure error={shown} />
       </div>

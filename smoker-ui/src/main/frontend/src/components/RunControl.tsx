@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useRevalidator } from 'react-router'
 import { startRun } from '../api.ts'
-import { doneOf, staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
+import { doneOf, GAVE_UP_TEXT, staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { withoutPrefix } from '../lib/text.ts'
@@ -60,6 +60,8 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
       void revalidate()
     } catch (error) {
       setFailure(messageOf(error, 'The run did not start.'))
+      // A refusal can name a run that started from a terminal: the session data then shows it in the top bar.
+      void revalidate()
     } finally {
       busy.current = false
     }
@@ -182,8 +184,9 @@ function StopControl({ live, onSent }: { live: LiveRun; onSent: () => void }) {
 function LiveControl({ id, runId, live }: { id: string; runId: string; live: LiveRun | null }) {
   const link = useRef<HTMLAnchorElement>(null)
   const count = live?.live ? doneOf(live.live) : null
-  // An old state (the stream dropped): a warn mark, and the sign of today as the tooltip and the description of the link.
-  const sign = live ? staleText(live) : null
+  // An old state (the stream dropped), or a run that did not end after the loads of the end: a warn mark, and the sign of
+  // today as the tooltip and the description of the link.
+  const sign = live ? (staleText(live) ?? (live.gaveUp ? GAVE_UP_TEXT : null)) : null
   const signId = useId()
   return (
     <div className="runctl">

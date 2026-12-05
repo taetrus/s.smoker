@@ -57,7 +57,7 @@ test('serverErrorShowsBesideTheForm', async () => {
   await user.type(screen.getByLabelText('Application command'), 'x')
   await user.click(screen.getByRole('button', { name: 'Create session' }))
   const alert = await screen.findByRole('alert')
-  expect(alert).toHaveTextContent("session: 'path' must be an absolute path")
+  expect(alert.textContent).toBe("'path' must be an absolute path")
   expect(alert).toHaveFocus()
   expect(screen.getByLabelText('Folder')).toHaveValue('rel')
 })

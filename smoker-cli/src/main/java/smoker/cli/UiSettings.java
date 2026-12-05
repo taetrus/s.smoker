@@ -22,6 +22,8 @@ final class UiSettings {
     static final String FILE = "settings.json";
 
     private final Path file;
+    /** The last line about a damaged file; the same damage gives no second line (final review M-5). */
+    private String reported;
 
     UiSettings(Path home) {
         this.file = home.resolve(FILE);
@@ -51,28 +53,34 @@ final class UiSettings {
         Json.writeAtomic(file, o);
     }
 
-    /** The object of the file, or null when the file is missing or damaged. */
+    /** The object of the file, or null when the file is missing or damaged. A damage gives one line, not one at each read. */
     private JsonObject read() {
         byte[] bytes;
         try {
             bytes = Files.readAllBytes(file);
         } catch (NoSuchFileException e) {
+            reported = null;
             return null;
         } catch (IOException e) {
-            System.err.println("ui: settings.json was not readable (" + e + ")");
-            return null;
+            return damaged("(" + e + ")");
         }
         try {
             String text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
             JsonElement tree = Json.parse(text);
+            reported = null;
             return tree != null && tree.isJsonObject() ? tree.getAsJsonObject() : null;
         } catch (CharacterCodingException e) {
-            System.err.println("ui: settings.json was not readable (not valid UTF-8)");
-            return null;
+            return damaged("(not valid UTF-8)");
         } catch (RuntimeException e) {
-            System.err.println("ui: settings.json was not readable (not valid JSON)");
-            return null;
+            return damaged("(not valid JSON)");
         }
+    }
+
+    private JsonObject damaged(String why) {
+        String line = "ui: settings.json was not readable " + why;
+        if (!line.equals(reported)) System.err.println(line);
+        reported = line;
+        return null;
     }
 }

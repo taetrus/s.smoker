@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
-  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, needsApprove: false, ...extra,
+  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, ...extra,
 })
 const summaryOf = (run: RunDetail): RunSummary => run.summary
 

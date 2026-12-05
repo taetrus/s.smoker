@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { isRouteErrorResponse, Link, Outlet, useLocation, useNavigate, useParams, useRevalidator, useRouteError, useRouteLoaderData } from 'react-router'
 import { ApiFailure, undoScenario } from '../api.ts'
+import { BackToSteps } from '../components/BackToSteps.tsx'
 import { CopyText } from '../components/CopyText.tsx'
 import { FactRows } from '../components/FactRows.tsx'
 import { Icon } from '../components/Icon.tsx'
@@ -20,11 +21,7 @@ import { useSession } from './SessionLayout.tsx'
 export const SCENARIO_STEPS_ID = 'scenario-steps'
 
 /** The link of panel 3 to panel 2; it shows below 760 px only. */
-export const BackToSteps = () => (
-  <a className="link backsteps" href={`#${SCENARIO_STEPS_ID}`}>
-    Back to the steps
-  </a>
-)
+export const BackToScenarioSteps = () => <BackToSteps target={SCENARIO_STEPS_ID} />
 
 /** The id of the route that loads one scenario. */
 export const SCENARIO_ROUTE = 'scenario'
@@ -153,7 +150,7 @@ export function ScenarioFacts() {
       })),
   ]
   return (
-    <Panel label="Settings and file" className="p3" actions={<BackToSteps />}>
+    <Panel label="Settings and file" className="p3" actions={<BackToScenarioSteps />}>
       <FactRows rows={rows} />
     </Panel>
   )

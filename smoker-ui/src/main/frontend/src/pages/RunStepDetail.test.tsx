@@ -16,7 +16,7 @@ const run = runDetail({}, [
   runScenarioRow('orders-create', {
     name: 'Orders create',
     status: 'FAIL',
-    stepList: [{ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: 1, logHits: 0, needsApprove: false }],
+    stepList: [{ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: 1, logHits: 0 }],
   }),
 ])
 
@@ -395,4 +395,37 @@ test('a refusal shows without the server prefix', async () => {
   step({ approve: { state: 'refused', reason: 'approve: a newer run of this scenario exists' }, differences: [changed] })
   expect(await screen.findByText('a newer run of this scenario exists')).toBeInTheDocument()
   expect(screen.queryByText(/approve:/)).toBeNull()
+})
+
+test('approveThenUndoBringsTheApproveBackInPanel2AndPanel3', async () => {
+  // I-1 of the final review: a server that gives `done` after the approve and `open` after the undo.
+  let golden = false
+  const undo = { what: 'approve' as const, text: 'approve of orders-create s004', at: longAgo, can: true }
+  const runNow = () =>
+    runDetail({}, [
+      runScenarioRow('orders-create', {
+        name: 'Orders create', status: 'FAIL', approve: golden ? { state: 'done' } : { state: 'open', steps: ['s004'] },
+        stepList: [{ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: 1, logHits: 0 }],
+      }),
+    ])
+  step({ differences: [changed] }, '', {
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runNow()),
+    [stepUrl]: () => json({ id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [changed], logHits: [], approve: golden ? { state: 'done' } : { state: 'open', steps: ['s004'] } }),
+    [scenarioUrl]: () => json(scenario(golden ? undo : undefined)),
+    [`POST /api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/approve`]: () => {
+      golden = true
+      return json({ approved: ['s004'], changed: [], warnings: [] })
+    },
+    'POST /api/v1/sessions/s/scenarios/orders-create/undo': () => {
+      golden = false
+      return json(scenario())
+    },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Approve this step' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
+  expect(await screen.findByRole('button', { name: 'Approve this step' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Approve 1 step' })).toBeInTheDocument()
+  expect(screen.queryByText(/^Approved/)).toBeNull()
 })

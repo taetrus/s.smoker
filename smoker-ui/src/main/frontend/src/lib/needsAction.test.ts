@@ -4,7 +4,7 @@ import type { RunStepEntry } from '../types.ts'
 import { needsAction } from './needsAction.ts'
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
-  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, needsApprove: false, ...extra,
+  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, ...extra,
 })
 const quiet = detail({ withoutGolden: 0, names: { unnamed: 0, newCount: 0 } })
 

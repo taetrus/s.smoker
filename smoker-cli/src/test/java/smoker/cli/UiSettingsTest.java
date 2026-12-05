@@ -5,6 +5,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import smoker.core.io.Json;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,6 +66,39 @@ public class UiSettingsTest {
         assertEquals("system", s.theme());
         s.setTheme("dark");
         assertEquals("dark", s.theme());
+    }
+
+    /** A damaged file gives one line for each damage, not one line at each read (final review M-5). */
+    @Test
+    public void aDamagedFilePrintsOneLineForEachDamage() throws Exception {
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        PrintStream old = System.err;
+        System.setErr(new PrintStream(err, true, "UTF-8"));
+        try {
+            UiSettings s = new UiSettings(tmp.getRoot().toPath());
+            Files.write(file(), "{".getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < 3; i++) assertEquals("system", s.theme());
+            assertEquals(1, lines(err, "ui: settings.json was not readable"));
+            // another damage gives a new line
+            Files.write(file(), new byte[] {(byte) 0xFF});
+            for (int i = 0; i < 3; i++) assertEquals("system", s.theme());
+            assertEquals(2, lines(err, "ui: settings.json was not readable"));
+            // a good file, then the same damage again: a new line
+            s.setTheme("dark");
+            assertEquals("dark", s.theme());
+            Files.write(file(), new byte[] {(byte) 0xFF});
+            s.theme();
+            s.theme();
+            assertEquals(3, lines(err, "ui: settings.json was not readable"));
+        } finally {
+            System.setErr(old);
+        }
+    }
+
+    private static int lines(ByteArrayOutputStream out, String start) throws Exception {
+        int n = 0;
+        for (String line : out.toString("UTF-8").split("\r?\n")) if (line.startsWith(start)) n++;
+        return n;
     }
 
     @Test

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { withoutPrefix } from '../lib/text.ts'
 import { Icon } from './Icon.tsx'
 
 type ControlProps = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }
@@ -43,7 +44,10 @@ export function Field({
   )
 }
 
-/** The answer of the server to a form. It takes the focus when it appears. `error` is a new object for each answer. */
+/**
+ * The answer of the server to a form. It takes the focus when it appears. `error` is a new object for each answer.
+ * The text shows without its server prefix (`session: `, spec section 13).
+ */
 export function FormError({ error }: { error: { message: string } | null }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -53,7 +57,7 @@ export function FormError({ error }: { error: { message: string } | null }) {
   return (
     <div className="alert alert--form" role="alert" tabIndex={-1} ref={box}>
       <Icon name="alert" />
-      <span>{error.message}</span>
+      <span>{withoutPrefix(error.message)}</span>
     </div>
   )
 }

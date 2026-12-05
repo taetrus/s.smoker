@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, Outlet, useNavigate, useParams, useRevalidator } from 'react-router'
+import { BackToSteps } from '../components/BackToSteps.tsx'
 import { ApiFailure } from '../api.ts'
 import { ApproveControl } from '../components/ApproveControl.tsx'
 import { FactRows } from '../components/FactRows.tsx'
@@ -48,9 +49,7 @@ export function DetailPanel({ label, actions, children }: { label: ReactNode; ac
         <>
           {actions}
           {steps ? (
-            <a className="link backsteps" href={`#${STEPS_ID}`}>
-              Back to the steps
-            </a>
+            <BackToSteps target={STEPS_ID} />
           ) : null}
         </>
       }
@@ -205,7 +204,6 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
   const { revalidate } = useRevalidator()
   const at: Target | null = entry ? { key: entry.key, stepId } : firstTarget(run)
   const next = at ? nextFailure(run, at, 1) : null
-  const ordered = orderScenarios(run.scenarios)
   const needed = entry?.approve.steps ?? []
   return (
     <Panel
@@ -214,23 +212,6 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
       className="p2"
       actions={
         <>
-          {entry ? (
-            <select
-              className="p1sel"
-              aria-label="Scenario"
-              value={entry.key}
-              onChange={(event) => {
-                const e = ordered.find((s) => s.key === event.target.value)
-                if (e) navigate(pathOf(summary.id, run.summary.id, scenarioTarget(e)))
-              }}
-            >
-              {ordered.map((e) => (
-                <option key={e.key} value={e.key}>
-                  {`${nameOf(e.name, e.key)} · ${statusWords[markOf(e)]}`}
-                </option>
-              ))}
-            </select>
-          ) : null}
           <button
             type="button"
             className="btn btn--small"

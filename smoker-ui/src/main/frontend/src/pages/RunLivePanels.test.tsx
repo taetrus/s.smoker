@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
-  id, name: `name ${id}`, action: `CLICK #${id}`, status: 'PASS', durationMs: 700, differences: 0, logHits: 0, needsApprove: false, ...extra,
+  id, name: `name ${id}`, action: `CLICK #${id}`, status: 'PASS', durationMs: 700, differences: 0, logHits: 0, ...extra,
 })
 const stepAnswer = (id: string) => () => json({ id, status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } })
 const loginScenario = () =>

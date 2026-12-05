@@ -15,6 +15,7 @@ import {
   runningSession,
   runScenarioRow,
   stubEventSource,
+  summary,
 } from '../test-utils.tsx'
 import type { RunDetail } from '../types.ts'
 
@@ -110,7 +111,7 @@ it('gives up after ten loads', async () => {
   for (let i = 0; i < 40; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   const count = runLoads(fetchMock)
   expect(count).toBeLessThanOrEqual(12)
-  expect(screen.getByText(/did not end/)).toBeInTheDocument()
+  expect(screen.getAllByRole('alert').some((a) => /did not end/.test(a.textContent ?? ''))).toBe(true)
   for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   expect(runLoads(fetchMock)).toBe(count)
   expect(streams).toHaveLength(1)
@@ -201,6 +202,32 @@ it('leaving the session closes the stream', async () => {
   await act(() => router.navigate('/'))
   expect(es.closed).toBe(true)
   expect(streams).toHaveLength(1)
+})
+
+it('a change from session A to session B while both have a run in progress keeps one stream for the active run', async () => {
+  // final review M-16
+  const other = detail({
+    summary: summary({ id: 't', name: 'other' }),
+    run: { canRun: false, reason: 'active', activeRun: { sessionId: 't', sessionName: 'other', runId: 'r2' } },
+  })
+  const { router } = live(runningDetail(), {
+    '/api/v1/sessions/t': () => json(other),
+    '/api/v1/sessions/t/runs': () => json([]),
+    '/api/v1/sessions/t/runs/r2': () => json(runningDetail({ summary: { ...runningDetail().summary, id: 'r2' } })),
+    '/api/v1/sessions/s/runs': () => json([]),
+  }, '/sessions/s')
+  const a = await stream()
+  expect(a.url).toContain('/sessions/s/runs/')
+  await act(() => router.navigate('/sessions/t'))
+  await waitFor(() => expect(streams).toHaveLength(2))
+  expect(a.closed).toBe(true)
+  expect(streams[1].url).toContain('/sessions/t/runs/r2/events')
+  expect(streams[1].closed).toBe(false)
+  await act(() => router.navigate('/sessions/s'))
+  await waitFor(() => expect(streams).toHaveLength(3))
+  expect(streams[1].closed).toBe(true)
+  expect(streams[2].url).toContain(`/sessions/s/runs/${RUN_ID}/events`)
+  expect(streams.filter((es) => !es.closed)).toHaveLength(1)
 })
 
 it('aRunThatIsNotInProgressOpensNoStream', async () => {

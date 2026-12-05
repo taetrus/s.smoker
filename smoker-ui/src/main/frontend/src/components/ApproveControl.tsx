@@ -17,7 +17,8 @@ const needsNoApprove = (failure: unknown) => failure instanceof ApiFailure && fa
  * The approve of a step or of a scenario of a run: the button, the question in place, and the result. The state is the
  * one that the server gave. After a 200 the control shows the result itself and calls `onApproved`, so the page loads
  * its data again. After the 409 `needs no approve` nothing was written: the question closes and `onApproved(null)` loads
- * the page again, with no text of its own. Nothing is stored here: a new page load shows the state of the server.
+ * the page again, with no text of its own. Nothing is stored here: a new page load shows the state of the server, and a
+ * change of the server state (for example `open` again after the undo) clears the local result.
  * A refusal shows without its server prefix (`approve: `). `undo` shows below the control in the state `done`.
  * `primary`: the button is the primary action of the view (one on the screen, spec section 5.5).
  */
@@ -56,6 +57,12 @@ export function ApproveControl({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [approved, setApproved] = useState<number | null>(null)
+  // The state of the server wins after it changes: an undo of the approve gives `open` again, and the button comes back.
+  const [seen, setSeen] = useState(state.state)
+  if (seen !== state.state) {
+    setSeen(state.state)
+    if (state.state !== 'done') setApproved(null)
+  }
   const sending = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
   const writesId = useId()

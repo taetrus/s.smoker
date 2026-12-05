@@ -4,7 +4,7 @@ import type { RunDetail, RunStepEntry } from '../types.ts'
 import { failedScenario, failures, firstTarget, nextFailure, orderScenarios, scenarioValue, verdict } from './runView.ts'
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
-  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, needsApprove: false, ...extra,
+  id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, ...extra,
 })
 const keys = (list: { key: string }[]) => list.map((e) => e.key)
 

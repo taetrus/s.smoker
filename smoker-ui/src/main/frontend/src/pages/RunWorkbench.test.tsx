@@ -12,7 +12,7 @@ afterEach(() => {
 const base = `/sessions/s/runs/${RUN_ID}`
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
-  id, name: `name ${id}`, action: `CLICK #${id}`, status: 'PASS', durationMs: 700, differences: 0, logHits: 0, needsApprove: false, ...extra,
+  id, name: `name ${id}`, action: `CLICK #${id}`, status: 'PASS', durationMs: 700, differences: 0, logHits: 0, ...extra,
 })
 
 /** The API of a run: the session, the run, and a failed step for each step address. Other answers come from `extra`. */
@@ -136,8 +136,11 @@ it('the key J does nothing in a field and with Ctrl', async () => {
   await userEvent.keyboard('{Meta>}j{/Meta}')
   await userEvent.keyboard('{Shift>}J{/Shift}')
   expect(router.state.location.pathname).toBe(`${base}/greet/s003`)
-  screen.getByRole('combobox', { name: 'Scenario' }).focus()
+  const field = document.createElement('input')
+  document.body.append(field)
+  field.focus()
   await userEvent.keyboard('j')
+  field.remove()
   expect(router.state.location.pathname).toBe(`${base}/greet/s003`)
 })
 
@@ -185,7 +188,8 @@ it('two hundred steps render and the selected one is in view', async () => {
   expect(within(steps()).getAllByRole('link')).toHaveLength(200)
   const selected = within(steps()).getByRole('link', { name: /s150/ })
   expect(selected).toHaveAttribute('aria-current', 'true')
-  expect(spy.mock.contexts).toContain(selected.closest('li'))
+  // the scroll is a passive effect: under load it can come after the commit that the query saw
+  await waitFor(() => expect(spy.mock.contexts).toContain(selected.closest('li')))
 })
 
 it('a scenario that did not run shows Not run and is not counted as failed', async () => {
@@ -232,7 +236,7 @@ it('a run with a result and no scenario says so', async () => {
 })
 
 const approveRun = (approve: RunDetail['scenarios'][number]['approve']) =>
-  runDetail({}, [runScenarioRow('orders', { status: 'NO_GOLDEN', steps: 4, approve, stepList: [step('s001', { status: 'NO_GOLDEN', needsApprove: true }), step('s002', { status: 'NO_GOLDEN', needsApprove: true }), step('s003', { status: 'NO_GOLDEN', needsApprove: true }), step('s004')] })])
+  runDetail({}, [runScenarioRow('orders', { status: 'NO_GOLDEN', steps: 4, approve, stepList: [step('s001', { status: 'NO_GOLDEN' }), step('s002', { status: 'NO_GOLDEN' }), step('s003', { status: 'NO_GOLDEN' }), step('s004')] })])
 
 it('the scenario approve is below the steps, one time', async () => {
   workbench(approveRun({ state: 'open', steps: ['s001', 's002', 's003'] }), `${base}/orders`)
@@ -378,17 +382,25 @@ it('a scenario that is not in the run shows the 404 text in panel 3 and keeps pa
   expect(scenarios()).toBeInTheDocument()
 })
 
-it('the scenario select below 1100 px opens the scenario and panel 3 has a link back to the steps', async () => {
+it('panel 1 stays at each width and there is no scenario select (final review I-2)', async () => {
+  workbench(failedRun)
+  await screen.findByRole('heading', { level: 1, name: 's003 · 1 difference' })
+  expect(screen.queryByRole('combobox', { name: 'Scenario' })).toBeNull()
+  expect(scenarios().closest('section')).toHaveClass('p1')
+  expect(screen.getByText('Run details')).toBeInTheDocument()
+})
+
+it('panel 3 has a link back to the steps that moves the focus and adds no history entry (final review M-10)', async () => {
   const { router } = workbench(failedRun)
   await screen.findByRole('heading', { level: 1, name: 's003 · 1 difference' })
-  const select = screen.getByRole('combobox', { name: 'Scenario' })
-  expect(select).toHaveValue('greet')
-  expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['greet · Failed', 'log · Failed', 'locale · No golden', 'table · Passed', 'wait · Passed', 'recorder · Passed'])
-  await userEvent.selectOptions(select, 'table')
-  await waitFor(() => expect(router.state.location.pathname).toBe(`${base}/table`))
-  const back = await screen.findByRole('link', { name: 'Back to the steps' })
+  const back = screen.getByRole('link', { name: 'Back to the steps' })
   expect(back.getAttribute('href')).toMatch(/#run-steps$/)
   expect(document.getElementById('run-steps')).toBe(steps().closest('section'))
+  const before = router.state.location
+  await userEvent.click(back)
+  expect(window.location.hash).toBe('')
+  expect(router.state.location).toBe(before)
+  expect(screen.getByRole('heading', { level: 2, name: 'greet · 5 steps' })).toHaveFocus()
 })
 
 it('the title of the browser tab names the run', async () => {
@@ -403,12 +415,6 @@ it('the key J with Caps Lock goes to the next failure', async () => {
   await screen.findByRole('heading', { level: 1, name: 's003 · 1 difference' })
   await userEvent.keyboard('J')
   await waitFor(() => expect(router.state.location.pathname).toBe(`${base}/log/s002`))
-})
-
-it('a key that is not in the run has no scenario select', async () => {
-  workbench(failedRun, `${base}/gone`)
-  await screen.findByRole('heading', { level: 1, name: 'Not found' })
-  expect(screen.queryByRole('combobox', { name: 'Scenario' })).toBeNull()
 })
 
 it('a failed load of the run on a scenario address names the key in panel 3', async () => {

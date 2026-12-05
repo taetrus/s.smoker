@@ -196,12 +196,12 @@ Measured contrast (Chromium, WP-16 Task 13): the lowest text is 5.12:1 (dark) an
 
 The frame is a top bar of 44 px and a main area that fills the window. At 760 px and wider each panel body scrolls alone and the window does not scroll. Below 760 px the panels stack and the window scrolls. The page has no horizontal scroll from 480 px.
 
-- **Run and scenario workbench:** three panels, 300 px (scenarios), 420 px (steps), flexible (detail). From 760 px to 1099 px the scenario panel becomes a select in the steps head (run workbench) or a second row (scenario workbench). Below 760 px the order is detail, steps, scenarios.
+- **Run and scenario workbench:** three panels, 300 px (scenarios), 420 px (steps), flexible (detail). From 760 px to 1099 px the scenario panel is a second row over both columns, in the run workbench and in the scenario workbench. Below 760 px the order is detail, steps, scenarios.
 - **Session workplace:** 360 px (needs action), flexible (last run), 320 px (runs). Below 1100 px the run list is a second row; below 760 px the last run comes first.
 - **Record page:** a state line of 36 px, then the step panel (flexible) beside a side panel of 420 px (320 px below 1100 px).
 - **Home, Settings, New session, Names:** panels one under the other; from 1100 px a form panel of 640 px with the facts beside it.
 - **Heights:** top bar 44 px, panel head 36 px, row 32 px (34 px in a scenario list), button and field 30 px, small button 24 px, Names row 40 px.
-- **Space:** the steps 4, 8, 12, 16 and 20 px. Panel content has 16 px side padding; a detail tab body and fact rows have 20 px.
+- **Space:** the steps 4, 8, 12, 16 and 20 px. Panel content has 16 px side padding; a detail tab body and fact rows have 20 px. Known single uses off the scale: the 10 px gap of a row and of an alert row, the 9 px block padding of a fact row, the 6 px and 3 px block padding of the state line and of some panel heads, the 6 px top margin of a ring mark in an alert row, the 3 px underline offset of a link, and the 3 px radius of a `kbd` hint. They align text with the marks; use them for nothing else.
 - **Breakpoints:** 1100 px, 760 px and 640 px.
 
 ## Elevation & Depth
@@ -263,7 +263,7 @@ Icons are one drawn set of 16 x 16 px, 1.75 px stroke, round caps and joins. An 
 - **Style:** the path in mono, then `-` and the expected value in `--ink`, `+` and the run value in `--fail`. The sign is text, so the lines read without colour.
 
 ### History strip
-- **Style:** up to 20 cells, newest at the right, 2 px gaps, each cell 24 px wide or less. Passed: half height in `--border`. Failed: full height in `--fail`. No golden or no result: a 1 px `--border` outline. Each cell is a link with an accessible name.
+- **Style:** up to 20 cells, newest at the right, 2 px gaps, each cell 24 px wide or less. Each cell is a link with an accessible name and a target of 24 px height; its bar is drawn at the bottom of the target. Passed: an 8 px bar in `--border`. Failed: a 16 px bar in `--fail`. No golden or no result: an 8 px `--border` outline.
 
 ### Inputs / Fields
 - **Style:** `--raised` fill, 1 px `--border`, 4 px radius, 8 px by 12 px padding. Mono fields for locators and values.

@@ -34,10 +34,12 @@
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .m.pulse { animation: none; } }
 
-.strip { display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 16px; margin-top: var(--sp-2); }
-.strip > a { flex: 1 1 0; max-width: 24px; height: 8px; background: var(--border); }
-.strip > a[data-cell="fail"] { height: 16px; background: var(--fail); }
-.strip > a[data-cell="none"] { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+/* each cell is a link of 24 px height (the target); the bar of 8 px or 16 px is drawn at its bottom (final review M-8) */
+.strip { display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 24px; }
+.strip > a { position: relative; flex: 1 1 0; max-width: 24px; height: 24px; }
+.strip > a::before { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 8px; background: var(--border); }
+.strip > a[data-cell="fail"]::before { height: 16px; background: var(--fail); }
+.strip > a[data-cell="none"]::before { background: none; box-shadow: inset 0 0 0 1px var(--border); }
 .strip > a:focus-visible { outline-offset: 1px; }
 
 .kvs { margin: 0; }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Outlet, useNavigate, useParams } from 'react-router'
+import { Outlet, useParams } from 'react-router'
+import { BackToSteps } from '../components/BackToSteps.tsx'
 import { getRunScenario, getScenario } from '../api.ts'
 import { FactRows } from '../components/FactRows.tsx'
 import { PageState } from '../components/PageState.tsx'
@@ -7,7 +8,7 @@ import { Panel } from '../components/Panel.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing } from '../components/Status.tsx'
 import { StatusMark, statusWords, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
-import { staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
+import { GAVE_UP_TEXT, staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
@@ -125,10 +126,9 @@ function FileSteps({ s, steps }: { s: LiveScenario; steps: ScenarioDetail['steps
 type Loaded = { key: string; done: boolean; scenario?: RunScenario; file?: ScenarioDetail; error?: unknown }
 
 /** Panel 2: a finished scenario shows the steps of its result, else the steps of its file. */
-function LiveSteps({ s, list, selectedKey, stepId }: { s: LiveScenario | undefined; list: LiveScenario[]; selectedKey: string | undefined; stepId: string | undefined }) {
+function LiveSteps({ s, stepId }: { s: LiveScenario | undefined; stepId: string | undefined }) {
   const { summary } = useSession()
   const runId = useRunId()
-  const navigate = useNavigate()
   const key = s?.key
   const done = s?.state === 'done'
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -154,27 +154,7 @@ function LiveSteps({ s, list, selectedKey, stepId }: { s: LiveScenario | undefin
       ? `${nameOf(s.name, s.key)} · ${plural(s.steps, 'step')}`
       : 'Steps'
   return (
-    <Panel
-      id={STEPS_ID}
-      label={label}
-      className="p2"
-      actions={
-        list.length > 0 && selectedKey !== undefined ? (
-          <select
-            className="p1sel"
-            aria-label="Scenario"
-            value={selectedKey}
-            onChange={(event) => navigate(paths.runScenario(summary.id, runId, event.target.value))}
-          >
-            {list.map((e) => (
-              <option key={e.key} value={e.key}>
-                {`${nameOf(e.name, e.key)} · ${statusWords[liveStatus(e)]}`}
-              </option>
-            ))}
-          </select>
-        ) : null
-      }
-    >
+    <Panel id={STEPS_ID} label={label} className="p2">
       {s?.attempt === 2 ? (
         <div className="arows">
           <div className="arow">
@@ -228,11 +208,7 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
       level={1}
       label={title}
       className="p3"
-      actions={
-        <a className="link backsteps" href={`#${STEPS_ID}`}>
-          Back to the steps
-        </a>
-      }
+      actions={<BackToSteps target={STEPS_ID} />}
     >
       {sign !== null ? (
         <div className="arow arow--warn" role="alert">
@@ -243,7 +219,7 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
       {state?.gaveUp ? (
         <div className="arow arow--warn" role="alert">
           <AlertMark kind="warn" />
-          <span>The run did not end yet. Reload this page to look again.</span>
+          <span>{GAVE_UP_TEXT}</span>
         </div>
       ) : null}
       <div className="livefacts" data-testid="runline">
@@ -282,7 +258,7 @@ export function RunLivePanels() {
       <Panel label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
         {live ? <LiveScenarioRows live={live} selectedKey={selectedKey} to={(k) => paths.runScenario(summary.id, runId, k)} /> : null}
       </Panel>
-      <LiveSteps s={selected} list={list} selectedKey={selectedKey} stepId={stepId} />
+      <LiveSteps s={selected} stepId={stepId} />
       {stepId !== undefined ? <Outlet /> : <LiveFacts state={mine} s={selected} />}
     </div>
   )

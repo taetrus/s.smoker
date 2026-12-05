@@ -162,3 +162,22 @@ test('anotherErrorShowsItsTextBelowTheQuestion', async () => {
   expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
   expect(onApproved).not.toHaveBeenCalled()
 })
+
+test('afterAnApproveAndItsUndoTheServerStateOpenBringsTheButtonBack', async () => {
+  // I-1 of the final review: the local `Approved` must not win over the state of the server after the undo.
+  mockApi({ [`POST ${url}`]: () => json(result) })
+  const props = {
+    stepIds: ['s003'], sessionId: 's', runId: 'r1', scenarioKey: 'orders', label: 'Approve this step',
+    question: 'Make this state the golden of s003?', done: 'Approved. Run the session again to see the new status.', onApproved: () => {},
+  }
+  const { rerender } = render(<ApproveControl {...props} state={{ state: 'open', steps: ['s003'] }} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Approve this step' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  expect(await screen.findByText(/^Approved/)).toBeInTheDocument()
+  // the load after the approve gives `done`; the load after the undo gives `open` again
+  rerender(<ApproveControl {...props} state={{ state: 'done' }} />)
+  expect(screen.getByText(/^Approved/)).toBeInTheDocument()
+  rerender(<ApproveControl {...props} state={{ state: 'open', steps: ['s003'] }} />)
+  expect(screen.queryByText(/^Approved/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Approve this step' })).toBeInTheDocument()
+})

@@ -140,5 +140,4 @@ export const recordCommand = (id: string, body: { cmd: string; [k: string]: unkn
 export const saveRecord = (id: string) => request<SaveAnswer>(`${session(id)}/record/save`, 'POST', {})
 export const stopRecord = (id: string) => request<void>(`${session(id)}/record/stop`, 'POST', {})
 
-export const getSettings = () => request<Settings>('/settings')
 export const putSettings = (body: Settings) => request<Settings>('/settings', 'PUT', body)

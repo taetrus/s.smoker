@@ -172,7 +172,7 @@ export type RunStepEntry = {
   durationMs: number
   differences: number
   logHits: number
-  needsApprove: boolean
+  // The server also gives `needsApprove` (README); no view reads it.
 }
 
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
