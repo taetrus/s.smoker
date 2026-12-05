@@ -8,6 +8,8 @@ export default defineConfig({
     // The Maven module packs this folder into the jar of smoker-ui.
     outDir: '../../../target/classes/smoker/ui/static',
     emptyOutDir: true,
+    // The CSP has no data: source, so no font or image becomes a data: URI.
+    assetsInlineLimit: 0,
   },
   server: {
     // The server accepts only its own Host and Origin (README, "Protection"). The proxy sets both for the target.

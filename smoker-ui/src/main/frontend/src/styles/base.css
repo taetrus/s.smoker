@@ -2,7 +2,7 @@
 html { font-size: 16px; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: var(--fs-14)/1.5 var(--font);
+  font: var(--fs-body)/1.5 var(--font);
   font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%;
 }
 ::selection { background: var(--accent-tint); color: var(--text); }

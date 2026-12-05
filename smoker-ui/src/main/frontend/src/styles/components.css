@@ -377,3 +377,12 @@ a.card:hover { border-color: var(--border-strong); }
 .recwait__fields { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); max-width: 32rem; }
 .recwait__present { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: baseline; margin: 0; color: var(--muted); font-size: var(--fs-13); }
 .recwait__present code { color: var(--text); font-family: var(--font-mono); overflow-wrap: anywhere; }
+
+/* Theme switch (WP-16): three icon buttons in the top bar. */
+.theme-switch { display: flex; align-items: center; gap: var(--sp-2); }
+.theme-switch .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-label); overflow: hidden; }
+.theme-switch .seg button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; transition: background var(--ease), color var(--ease); }
+.theme-switch .seg button:hover { background: var(--sel); color: var(--ink); }
+.theme-switch .seg button[aria-checked=true] { background: var(--sel); color: var(--ink); }
+.theme-switch .seg button:focus-visible { outline-offset: -2px; }
+.theme-error { color: var(--fail); font-size: var(--fs-2); }

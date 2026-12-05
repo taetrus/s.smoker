@@ -522,7 +522,12 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   `PUT` keeps the unknown keys of the file and writes the file in one step (`Json.writeAtomic`). A missing or damaged file gives `system`; a read error prints one line `ui: settings.json was not readable (<reason>)`.
   The setting belongs to the user, not to a session: each `ui` process on the same `--home` shares it, and a second process reads it at each page request.
   For a theme `dark` or `light`, the server sets `data-theme` on `<html>` in `index.html` (`<html lang="en" data-theme="dark">`). With `system` the page is not changed.
-  Tested with unit tests (`UiSettingsTest`, `UiApiTest`, `UiServerTest`); not tested in a browser (the theme switch of the page is WP-16 task 3).
+  Tested with unit tests (`UiSettingsTest`, `UiApiTest`, `UiServerTest`).
+  The top bar has the theme switch (WP-16, R-67): a group `Theme` of three icon buttons, `System`, `Dark` and `Light`. A click, or an arrow key, changes the page at once and sends `PUT /api/v1/settings`.
+  The choice is stored on the server in `<home>/settings.json`, so it holds for each browser that opens this home folder. `System` removes `data-theme`, and the colours then follow the colour scheme of the PC (CSS media query).
+  If the save fails, the page keeps the theme and shows `The theme was not saved.` Tested with Vitest (`theme.test.ts`, `ThemeSwitch.test.tsx`); not tested in a browser, and the `System` rule with a light PC is not tested.
+  The fonts are self-hosted and licensed under the SIL Open Font License 1.1: Onest (text) and Azeret Mono (code and numbers), from the npm packages `@fontsource-variable/onest` 5.3.1 and `@fontsource-variable/azeret-mono` 5.3.0, subsets `latin` and `latin-ext`.
+  The build writes them as four hashed `woff2` files in `/assets/` (no `data:` URI, no CDN, because of the Content-Security-Policy). The licence texts are in `smoker-ui/licenses/` (`OFL-Onest.txt`, `OFL-Azeret-Mono.txt`). A build showed 4 `woff2` files and no `data:` in the CSS; the fonts in a browser are not tested.
 - The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
   `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
   Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.

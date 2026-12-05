@@ -18,6 +18,7 @@ import type {
   RunSummary,
   RecordState,
   SaveAnswer,
+  Settings,
 } from './types.ts'
 
 import { token, withToken } from './lib/token.ts'
@@ -138,3 +139,6 @@ export const recordCommand = (id: string, body: { cmd: string; [k: string]: unkn
   request<{ ok: true; data?: unknown }>(`${session(id)}/record/commands`, 'POST', body)
 export const saveRecord = (id: string) => request<SaveAnswer>(`${session(id)}/record/save`, 'POST', {})
 export const stopRecord = (id: string) => request<void>(`${session(id)}/record/stop`, 'POST', {})
+
+export const getSettings = () => request<Settings>('/settings')
+export const putSettings = (body: Settings) => request<Settings>('/settings', 'PUT', body)

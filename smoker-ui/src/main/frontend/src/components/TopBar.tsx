@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { paths } from '../lib/paths.ts'
+import { ThemeSwitch } from './ThemeSwitch.tsx'
 import { Breadcrumb, type Crumb } from './Breadcrumb.tsx'
 
 /** The brand, the breadcrumb, and (as children) the actions on the right. */
@@ -13,6 +14,7 @@ export function TopBar({ crumbs, children }: { crumbs?: Crumb[]; children?: Reac
       {crumbs ? <Breadcrumb items={crumbs} /> : null}
       <span className="grow" />
       {children}
+      <ThemeSwitch />
     </header>
   )
 }
