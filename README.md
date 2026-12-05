@@ -516,6 +516,13 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   - a `--home` where `sessions.json` cannot be written: this error comes only with `--session`, because only then does the command write the file at the start;
   - a port in use (`ui: port <n> is in use; give --port`);
   - a jar without the web UI (`ui: this jar has no web UI`).
+- The user settings are `<home>/settings.json` (WP-16, R-67). Today the file has one key, `theme`: `dark` or `light`. No key means `system`: the page follows the setting of the browser.
+  `GET /api/v1/settings` gives `{"theme":"system"}`. `PUT /api/v1/settings` with `{"theme":"dark"}` (`system`, `dark` or `light`) writes the file and gives 200 and the same form.
+  Another value gives 400 with `"field":"theme"` and the error `settings: the theme must be system, dark or light`. A write error gives 500. A request needs the start token, like each API request.
+  `PUT` keeps the unknown keys of the file and writes the file in one step (`Json.writeAtomic`). A missing or damaged file gives `system`; a read error prints one line `ui: settings.json was not readable (<reason>)`.
+  The setting belongs to the user, not to a session: each `ui` process on the same `--home` shares it, and a second process reads it at each page request.
+  For a theme `dark` or `light`, the server sets `data-theme` on `<html>` in `index.html` (`<html lang="en" data-theme="dark">`). With `system` the page is not changed.
+  Tested with unit tests (`UiSettingsTest`, `UiApiTest`, `UiServerTest`); not tested in a browser (the theme switch of the page is WP-16 task 3).
 - The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
   `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
   Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.

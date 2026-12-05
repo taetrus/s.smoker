@@ -1737,4 +1737,68 @@ public class UiApiTest {
         assertFalse(Files.exists(folder.resolve("scenarios").resolve("first.golden.json")));
         assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("first.lint.json")));
     }
+
+    // ---- settings (WP-16, R-67) ----
+
+    private void withSettings() {
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE),
+                new SessionUndo(home), new UiSettings(home));
+    }
+
+    private static String body(UiApi.Response r) {
+        return new String(r.body, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    public void settingsGiveTheTheme() throws Exception {
+        withSettings();
+        UiApi.Response r = get("/settings");
+        assertEquals(200, r.status);
+        assertEquals("system", Json.parse(body(r)).getAsJsonObject().get("theme").getAsString());
+    }
+
+    @Test
+    public void aPutSetsTheTheme() throws Exception {
+        withSettings();
+        UiApi.Response r = api.handle("PUT", BASE + "/settings", bytes("{\"theme\":\"dark\"}"));
+        assertEquals(body(r), 200, r.status);
+        assertEquals("dark", Json.parse(body(r)).getAsJsonObject().get("theme").getAsString());
+        assertEquals("dark", Json.parse(body(get("/settings"))).getAsJsonObject().get("theme").getAsString());
+        assertEquals("dark", api.theme());
+    }
+
+    @Test
+    public void anUnknownThemeGives400WithTheField() throws Exception {
+        withSettings();
+        for (String b : new String[] {"{\"theme\":\"blue\"}", "{}", "{\"theme\":1}"}) {
+            UiApi.Response r = api.handle("PUT", BASE + "/settings", bytes(b));
+            assertEquals(b, 400, r.status);
+            com.google.gson.JsonObject o = Json.parse(body(r)).getAsJsonObject();
+            assertEquals("theme", o.get("field").getAsString());
+            assertEquals("settings: the theme must be system, dark or light", o.get("error").getAsString());
+        }
+        assertEquals("system", api.theme());
+    }
+
+    @Test
+    public void aWriteErrorGives500() throws Exception {
+        Path notAFolder = root.resolve("file");
+        Files.write(notAFolder, new byte[0]);
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE),
+                new SessionUndo(home), new UiSettings(notAFolder));
+        assertEquals(500, api.handle("PUT", BASE + "/settings", bytes("{\"theme\":\"dark\"}")).status);
+    }
+
+    @Test
+    public void withoutSettingsTheThemeIsSystemAndAPutGives500() throws Exception {
+        assertEquals("system", api.theme());
+        assertEquals(200, get("/settings").status);
+        assertEquals(500, api.handle("PUT", BASE + "/settings", bytes("{\"theme\":\"dark\"}")).status);
+    }
+
+    @Test
+    public void settingsRefuseAnotherMethod() throws Exception {
+        withSettings();
+        assertEquals(405, api.handle("DELETE", BASE + "/settings", null).status);
+    }
 }

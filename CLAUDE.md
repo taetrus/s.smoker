@@ -52,6 +52,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
   `runs/` and `record/` of a session are folders that belong to the tool and are not for Git. Each file of `record/` has one writer; a reader opens a file only for the time of one read.
   The server writes scenario, golden and baseline files only on a request of the user (`POST` or `PUT`, WP-12), never while a run of the session is in progress.
   The `Save` of a recording writes the scenario, golden and lint files with the rules of WP-12 (WP-13). While a recording of the session is in progress, the server refuses each other write of the session.
+  The user settings (the theme, WP-16) are `<home>/settings.json`; `PUT /api/v1/settings` writes it, and the server sets `data-theme` on `<html>` of `index.html`.
   Before each write it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder.
 
 ## Commands

@@ -281,3 +281,7 @@ export type Components = {
   components: ComponentEntry[]
   unnamed: number
 }
+
+/** The theme of the user, kept on the server in `<home>/settings.json` (WP-16, R-67). */
+export type Theme = 'system' | 'dark' | 'light'
+export type Settings = { theme: Theme }

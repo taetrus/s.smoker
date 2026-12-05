@@ -48,6 +48,11 @@ final class UiServer {
         default UiApi.Response handle(String method, String rawPath, String rawQuery, byte[] body) {
             return handle(method, rawPath, body);
         }
+
+        /** The user theme for the page: {@code system}, {@code dark} or {@code light} (WP-16). */
+        default String theme() {
+            return "system";
+        }
     }
 
     static final int MAX_BODY = 1024 * 1024;
@@ -78,6 +83,11 @@ final class UiServer {
             @Override
             public UiApi.Response handle(String method, String rawPath, String rawQuery, byte[] body) {
                 return api.handle(method, rawPath, rawQuery, body);
+            }
+
+            @Override
+            public String theme() {
+                return api.theme();
             }
         }, port, token);
     }
@@ -248,7 +258,19 @@ final class UiServer {
         if (asset) return errorResponse(404, "ui: not found");
         bytes = read(STATIC + INDEX);
         if (bytes == null) return errorResponse(404, "ui: this jar has no web UI");
-        return new UiApi.Response(200, contentType(INDEX), bytes, null);
+        return new UiApi.Response(200, contentType(INDEX), withTheme(bytes), null);
+    }
+
+    /** The page of a user theme {@code dark} or {@code light} has {@code data-theme} on {@code <html>} (WP-16, R-67). */
+    private byte[] withTheme(byte[] page) {
+        String theme = handler.theme();
+        if (!theme.equals("dark") && !theme.equals("light")) return page;
+        String html = new String(page, StandardCharsets.UTF_8);
+        String tag = "<html lang=\"en\">";
+        int at = html.indexOf(tag);
+        if (at < 0) return page;
+        return (html.substring(0, at) + "<html lang=\"en\" data-theme=\"" + theme + "\">"
+                + html.substring(at + tag.length())).getBytes(StandardCharsets.UTF_8);
     }
 
     /** The relative name for a decoded path, or null when it is the root or has a part that is not allowed. */
