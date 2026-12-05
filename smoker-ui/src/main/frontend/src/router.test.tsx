@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -176,7 +176,8 @@ test('theRecordRouteOpensTheRecordPage', async () => {
   const router = createMemoryRouter(routes, { initialEntries: [paths.record('s')] })
   render(<RouterProvider router={router} />)
   expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
-  expect(streams).toHaveLength(1)
+  // the stream opens in an effect after the first render: wait for it, no timing assumption (a flake under the load of a full build)
+  await waitFor(() => expect(streams).toHaveLength(1))
   expect(streams[0].url).toContain('/api/v1/sessions/s/record/events')
 })
 

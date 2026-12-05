@@ -45,7 +45,7 @@ test('aGroupShowsAsAHeader', () => {
   render(<Harness steps={[recStep('s001'), recStep('s002', { group: 'Order' }), recStep('s003')]} />)
   const group = screen.getByRole('group', { name: 'Order' })
   expect(within(group).getAllByRole('option').map((o) => o.id.endsWith('s002') || o.id.endsWith('s003'))).toEqual([true, true])
-  expect(within(group).getByText('Order')).toHaveClass('group')
+  expect(within(group).getByText('Order')).toHaveClass('grp')
   // the step before the first group is in no named group
   expect(screen.getAllByRole('option')).toHaveLength(3)
 })

@@ -15,3 +15,13 @@ test('levelOneGivesAnH1', () => {
   render(<Panel label="Run" level={1}>x</Panel>)
   expect(screen.getByRole('heading', { level: 1, name: 'Run' })).toBeInTheDocument()
 })
+
+test('aFootIsTheLastRowAfterTheBodyAndTheHeadingCanTakeTheFocus', () => {
+  const heading = { current: null as HTMLHeadingElement | null }
+  render(<Panel label="Steps" headingRef={heading} foot={<p data-testid="foot">message</p>}><p>body</p></Panel>)
+  const region = screen.getByRole('region', { name: 'Steps' })
+  expect(region.lastElementChild).toBe(screen.getByTestId('foot'))
+  expect(region.querySelector('.pb')).not.toContainElement(screen.getByTestId('foot'))
+  heading.current?.focus()
+  expect(screen.getByRole('heading', { name: 'Steps' })).toHaveFocus()
+})

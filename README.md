@@ -887,28 +887,37 @@ It has no loader: it opens one `EventSource` on `.../record/events` and shows ea
 After an `error` of the stream it loads the state one time. Only the newest load counts, and a load that started before the last `state` changes nothing.
 A load without an answer shows `No connection to the server. The state on this page is old.`; the next `state` removes it.
 
-- The bar: the state `Recording` or `Paused`, the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, the mark `Not saved` while `unsaved` is true, `Save` and `End recording`.
-  The status line below the bar shows the status text of the recorder in a polite live region.
+- The layout (WP-16, R-71): one state line below the top bar, the panel `Steps` (flexible) and a side panel (420 px; 320 px below 1100 px). Each panel body scrolls alone. Below 760 px the panels stack and the window scrolls.
+- The state line: the phase mark and text (`The application starts…`, `Recording`, `Paused`, `Stopping…`, `Ended`), the scenario name in mono, `Saved` or `Not saved`, then at the right `Save` and, 16 px apart, `End recording`. The phase text is a polite live region.
+  The scenario name is the way up to the scenario: a link to its page when the scenario existed at the start or after the first save. Before the first save of a new scenario it is text, and the top bar navigation gives the way back.
+  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true; it stays available without changes.
+- The panel `Steps`: the head has the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, and for the selected step `Rename`, `Group`, `Move up`, `Move down` and `Delete`.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
-- `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
-- `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
+  Alert rows above the steps: `The application does not answer. A command acts when it answers again.` when `responds` is false, the skipped event lines, and the sign of an old state.
+- The message line is the last row of the panel `Steps`, a polite live region. It shows the newest message only, and a new message replaces the old one:
+  the save answer `Saved. <n> steps, <m> goldens.` (`1 step`, `1 golden` in the singular), the error of a request, or the status text of the recorder when it is newer.
+  It does not show the file names of the draft: the save text of the recorder (`saved <draft file> (…)`, with the lint count) does not show. `Saved.` goes at the first change after the save, and an error goes when the next request starts. A status text that the recorder sent in the mode `Pick` or `Wait for…` goes when the mode ends.
+  The row keeps its height when it is empty.
+- The side panel shows one of three contents, with its name in the head: `Preview · <id>` (the changes of the selected step; the page asks for them when the selection changes and when the entry of the selected step changes),
+  `Pick` (the text of the component under the mouse, or `Move the mouse over a component of the application.`) or `Wait for…`.
+- `Wait for…`: in the select mode the side panel says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in the side panel: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
   `Matches` (default: a regular expression that matches the present value literally, or for a value over 2000 characters its start and then any text; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
   An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
-- Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
+- Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. Each row has the id, the name (and the action when it differs) and the golden mark: `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`; a step with a golden has no mark.
   A new step gets the selection when the last step, or no step, was selected.
-- Step buttons for the selected step: `Rename` and `Group…` open a field in place with `OK` and `Cancel`. `Up`, `Down` and `Delete` act at once. `Up` is not available for the first step, `Down` not for the last.
+- `Rename` and `Group` open a field in a row of the panel over its full width, with `OK` and `Cancel`. `Move up`, `Move down` and `Delete` act at once. `Move up` is not available for the first step, `Move down` not for the last.
   The page does not change the list itself: the list changes when the stream gives the new state.
-  While a field of `Rename` or `Group…` is open, a new step does not take the selection.
-  When `Up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
-- `Changes of <id>`: the preview of the selected step. The page asks for it when the selection changes and when the entry of the selected step changes.
-- `Save` shows `Saving…` during the request, then `Saved. <n> steps, <n> goldens.`, or the error.
-- `End recording` asks `End the recording and stop the application?`. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
-  After the stop request the page shows `Stopping…` and no control.
-- A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server as an alert line. Status 504 shows `The application did not answer.`
-  When `responds` is false, the page says `The application does not answer. A command acts when it answers again.`
-- `phase` `starting`: `The application starts…`, the status line and `End recording` only.
-- The end: `The recording ended.` (in a polite live region), `The application was stopped with force.` when the stop used force, the error of the result, and the last lines of `cli-output.log` when the application ended before it was ready.
-  `Open scenario` shows when a save passed. `The changes after the last save are lost.` shows when changes were not saved.
+  While a field of `Rename` or `Group` is open, a new step does not take the selection.
+  When `Move up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
+- The focus after a form or a control went: after `Cancel` or `Add step` of the `Wait for…` form (when the state leaves the mode) the focus goes to `Wait for…`; after `Save` to `Save`; after `OK`, `Cancel` or Esc of `Rename` and `Group` to the button that opened the field;
+  after `Cancel` of the end question to `End recording`; after `End without save` (and the other ends) to the step list with the selected step, or to the heading `Steps` when the list is empty.
+- `Save` shows `Saving…` during the request.
+- `End recording` asks `End the recording and stop the application?` in a row below the state line. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
+  After the stop request the state line says `Stopping…`, and the page has no control. The step list stays.
+- A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server in the message line, without the server prefix `record:`. Status 504 shows `The application did not answer.`
+- `phase` `starting`: the state line says `The application starts…` and has only `End recording`; the message line shows the status text of the recorder.
+- The end: the state line says `Ended`, the message line `The recording ended.`. Alert rows above the steps say `The application was stopped with force.` when the stop used force, the error of the result, and `The changes after the last save are lost.` when changes were not saved.
+  The side panel `Result` has the last lines of `cli-output.log` when the application ended before it was ready, and `Open scenario` when a save passed.
 - No recording (404): `No recording.` and a link to the Scenarios page.
 - Leaving the page does not stop the recording. A second browser tab shows the same state and can send commands too.
 
@@ -919,7 +928,8 @@ What you must know:
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
 
-Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`). Not tested: Windows, a browser other than Chromium, a screen reader.
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The WP-13 pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`).
+Not tested: the WP-16 layout of this page in a browser (the widths 1100 px and 760 px, the focus ring, the contrast, the live region with a screen reader); Windows, a browser other than Chromium, a screen reader.
 The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 (macOS) it passed alone and in `mvn -B verify` and `mvn -B verify -Plocale-tr`. The `type` input of the demo needs a screen that is not locked.
 
 #### Live state of a run

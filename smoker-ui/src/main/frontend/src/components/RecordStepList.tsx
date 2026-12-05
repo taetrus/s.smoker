@@ -22,7 +22,8 @@ function blocks(steps: RecStep[]): { group?: string; steps: RecStep[] }[] {
 
 /**
  * The steps of a recording as one list box: one tab stop, the arrow keys, Home and End move the selection.
- * A group shows as a header line. The page holds the selection by step id.
+ * A group shows as a header line. The page holds the selection by step id. The rows have the look of `Row` (32 px, the id in
+ * mono, the golden mark at the right); they are options of the list box, not links, so they do not use `Row` itself.
  */
 export function RecordStepList({
   steps,
@@ -68,30 +69,31 @@ export function RecordStepList({
       {blocks(steps).map((block, n) => {
         const headId = `${base}-g${n}`
         return (
-          <ul key={n} role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
+          <ul key={n} className="rl" role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
             {block.group ? (
-              <li role="presentation" id={headId} className="group">
+              <li role="presentation" id={headId} className="grp">
                 {block.group}
               </li>
             ) : null}
             {block.steps.map((step) => {
               const mark = MARKS[step.golden]
+              const isSelected = step.id === selected
               return (
                 <li
                   key={step.id}
                   id={optionId(step.id)}
                   role="option"
-                  aria-selected={step.id === selected}
-                  className="erow reclist__step"
+                  aria-selected={isSelected}
+                  className={isSelected ? 'r r--sel reclist__step' : 'r reclist__step'}
                   onClick={() => onSelect(step.id)}
                 >
-                  <span className="erow__line">
-                    <span className="erow__id mono">{step.id}</span>
-                    <span className="erow__text">
-                      <b>{step.name}</b>
+                  <span className="r__main">
+                    <span className="r__id">{step.id}</span>
+                    <span className="r__name">
+                      {step.name}
                       {step.action !== step.name ? <small className="mono">{step.action}</small> : null}
                     </span>
-                    <span className="erow__marks">{mark ? <span className="mark mark--quiet">{mark}</span> : null}</span>
+                    {mark ? <span className={step.golden === 'none' ? 'r__value tag tag--warn' : 'r__value tag'}>{mark}</span> : null}
                   </span>
                 </li>
               )

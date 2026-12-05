@@ -214,3 +214,67 @@
 @media (max-width: 759px) {
   .ed__problem { padding-left: var(--sp-4); }
 }
+
+/* The record page (spec section 11): the state line of 36 px, then the panel `Steps` (flexible, the message line as its last
+   row) beside the side panel of 420 px. Each panel body scrolls alone; below 760 px the panels stack and the window scrolls. */
+.rec { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.stateline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; min-height: 36px; padding: 3px var(--sp-4);
+             border-bottom: 1px solid var(--seam); }
+.stateline > .m[data-mark="dot"], .stateline > .m[data-mark="ring"] { margin-inline: 2px; }
+.stateline__phase { flex: none; font-weight: 600; }
+.stateline__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-mono); }
+.stateline .spacer { flex: 1; }
+.stateline__end { margin-left: var(--sp-4); }
+.rec__state { padding: var(--sp-4); }
+.rec__state .loading { margin-top: 0; }
+.rec__state .arow { margin: 0 calc(-1 * var(--sp-4)) var(--sp-4); }
+.rec__ask { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.rec__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-height: 0; }
+.rec__body > .panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+.rec .ph { flex-wrap: wrap; min-height: 36px; padding-block: 6px; }
+.rec__gap { flex: none; width: var(--sp-2); }
+
+.reclist:focus { outline: none; }
+.reclist:focus-visible .r--sel, .reclist:focus-visible:not(:has(.r--sel)) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.reclist .r, .reclist .r__main { min-height: 32px; }
+.reclist__step { cursor: pointer; transition: background-color var(--ease); }
+.reclist .r__name small { font-size: var(--fs-mono); }
+.recsteps .pempty { margin: 0; }
+
+.recfield { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.recfield label { font-weight: 500; }
+.recfield input { flex: 1 1 24ch; min-width: 0; min-height: 30px; padding: 0 var(--sp-2); font: inherit; color: var(--ink); background: var(--bg);
+                  border: 1px solid var(--border); border-radius: var(--radius-label); }
+.recfield input:hover { border-color: var(--ink); }
+.recfield .field__hint { flex-basis: 100%; }
+
+/* the message line: one row of 32 px or more, also when it is empty */
+.msg { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: var(--sp-1) var(--sp-4); border-top: 1px solid var(--seam);
+       color: var(--ink-2); font-size: var(--fs-2); overflow-wrap: anywhere; }
+.msg svg.i { width: 14px; height: 14px; }
+.msg--saved svg.i { color: var(--pass); }
+.msg--error { color: var(--ink); }
+.msg--error svg.i { color: var(--fail); }
+
+.recside__text { margin: 0; padding: var(--sp-3) var(--sp-4); overflow-wrap: anywhere; }
+.recside pre.recside__text { font-size: var(--fs-mono); }
+.recside .hint.recside__text { max-width: none; }
+.recside__plain { font-family: var(--font); font-size: var(--fs-body); color: var(--ink-2); }
+.recside .loading.recside__text { margin-top: 0; }
+.recside .recwait { max-width: none; margin: 0; padding: var(--sp-4); border: 0; border-radius: 0; background: none; }
+
+@media (max-width: 1099px) {
+  .rec__body { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (max-width: 759px) {
+  .rec { height: auto; }
+  .rec__body { display: flex; flex-direction: column; }
+  .rec__body > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+  .rec .pb { overflow: visible; }
+  .stateline { padding-block: 6px; }
+  .stateline .spacer { display: none; }
+  .stateline__end { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reclist__step { transition: none; }
+}

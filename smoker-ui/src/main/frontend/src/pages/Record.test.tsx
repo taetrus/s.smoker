@@ -89,7 +89,7 @@ test('theToggleShowsRecordOrPause', async () => {
   await user.click(await screen.findByRole('button', { name: 'Record' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'record' }]))
   es.state(recordState({ recording: true }))
-  expect(screen.getByText('Recording', { selector: '.recstate span' })).toBeInTheDocument()
+  expect(within(screen.getByTestId('stateline')).getByText('Recording', { selector: '.stateline__phase' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Pause' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'record' }, { cmd: 'pause' }]))
 })
@@ -160,13 +160,13 @@ test('renameAndGroupOpenAFieldInPlace', async () => {
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'rename', step: 's001', name: 'new order' }]))
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull())
 
-  await user.click(screen.getByRole('button', { name: 'Group…' }))
+  await user.click(screen.getByRole('button', { name: 'Group' }))
   const group = screen.getByRole('textbox', { name: 'Group' })
   expect(group).toHaveFocus()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('textbox', { name: 'Group' })).toBeNull()
   expect(commands(fetchMock)).toHaveLength(1)
-  await user.click(screen.getByRole('button', { name: 'Group…' }))
+  await user.click(screen.getByRole('button', { name: 'Group' }))
   await user.type(screen.getByRole('textbox', { name: 'Group' }), 'Order{Enter}')
   await waitFor(() => expect(commands(fetchMock).at(-1)).toEqual({ cmd: 'group', step: 's001', group: 'Order' }))
 })
@@ -179,14 +179,14 @@ test('upIsNotAvailableForTheFirstStepAndDownForTheLast', async () => {
   await screen.findByRole('listbox')
   // no step was selected: the new last step gets the selection
   expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true')
-  expect(screen.getByRole('button', { name: 'Down' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Up' })).toBeEnabled()
-  await user.click(screen.getByRole('button', { name: 'Up' }))
+  expect(screen.getByRole('button', { name: 'Move down' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Move up' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Move up' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'move', step: 's002', delta: -1 }]))
   await user.click(screen.getAllByRole('option')[0])
-  expect(screen.getByRole('button', { name: 'Up' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Down' })).toBeEnabled()
-  await user.click(screen.getByRole('button', { name: 'Down' }))
+  expect(screen.getByRole('button', { name: 'Move up' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Move down' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Move down' }))
   await waitFor(() => expect(commands(fetchMock).at(-1)).toEqual({ cmd: 'move', step: 's001', delta: 1 }))
 })
 
@@ -225,7 +225,7 @@ test('theChangesPaneAsksPreviewWhenTheSelectedStepChanges', async () => {
   const es = await stream()
   const previews = () => commands(fetchMock, true).filter((b) => b.cmd === 'preview')
   es.state(recordState({ steps: [recStep('s001', { golden: 'pending' })] }))
-  expect(await screen.findByRole('heading', { name: 'Changes of s001' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Preview · s001' })).toBeInTheDocument()
   expect(await screen.findByText(/^changes of s001/)).toBeInTheDocument()
   expect(previews()).toEqual([{ cmd: 'preview', step: 's001' }])
   // the same entry: no new request
@@ -240,7 +240,7 @@ test('theChangesPaneAsksPreviewWhenTheSelectedStepChanges', async () => {
   await waitFor(() => expect(previews().at(-1)).toEqual({ cmd: 'preview', step: 's002' }))
   await user.click(screen.getAllByRole('option')[0])
   await waitFor(() => expect(previews().at(-1)).toEqual({ cmd: 'preview', step: 's001' }))
-  expect(screen.getByRole('heading', { name: 'Changes of s001' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Preview · s001' })).toBeInTheDocument()
 })
 
 test('saveShowsSavingAndThenSavedWithTheCounts', async () => {
@@ -307,7 +307,9 @@ test('saveAndEndEndsOnlyAfterASaveThatPassed', async () => {
   es.state(recordState({ unsaved: true }))
   await user.click(await screen.findByRole('button', { name: 'End recording' }))
   await user.click(screen.getByRole('button', { name: 'Save and end' }))
-  expect(await screen.findByText('record: a run of this session is in progress')).toBeInTheDocument()
+  // the server prefix `record:` does not show (spec section 13)
+  expect(await screen.findByText('a run of this session is in progress')).toBeInTheDocument()
+  expect(screen.queryByText(/record:/)).toBeNull()
   expect(calls(fetchMock, 'POST', `${REC}/save`)).toBe(1)
   expect(calls(fetchMock, 'POST', `${REC}/stop`)).toBe(0)
   await user.click(screen.getByRole('button', { name: 'Save and end' }))
@@ -387,7 +389,8 @@ test('a409ShowsTheTextOfTheAgent', async () => {
   const es = await stream()
   es.state(recordState({ steps: [recStep('s001')] }))
   await user.click(await screen.findByRole('button', { name: 'Delete' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('no step s001')
+  // a command error is the newest message of the message line (spec section 11)
+  await waitFor(() => expect(screen.getByTestId('message')).toHaveTextContent('no step s001'))
 })
 
 test('a504ShowsTheApplicationDidNotAnswer', async () => {
@@ -396,7 +399,7 @@ test('a504ShowsTheApplicationDidNotAnswer', async () => {
   const es = await stream()
   es.state(recordState())
   await user.click(await screen.findByRole('button', { name: 'Record' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(/^The application did not answer\.$/)
+  await waitFor(() => expect(screen.getByTestId('message')).toHaveTextContent(/^The application did not answer\.$/))
 })
 
 test('aButtonDoesNotActWhileItsRequestIsOpen', async () => {
@@ -501,7 +504,7 @@ test('theFocusStaysOnThePageAfterUpToTheTopAndTheDeleteOfTheLastStep', async () 
   page()
   const es = await stream()
   es.state(recordState({ steps: [recStep('s001'), recStep('s002')] }))
-  await user.click(await screen.findByRole('button', { name: 'Up' }))
+  await user.click(await screen.findByRole('button', { name: 'Move up' }))
   es.state(recordState({ steps: [recStep('s002'), recStep('s001')] }))
   await waitFor(() => expect(screen.getByRole('listbox', { name: 'Steps' })).toHaveFocus())
   // only one step: Delete removes the list, the focus goes to the heading of the steps
@@ -568,4 +571,257 @@ test('aRefusalDoesNotStayAfterTheFormClosedAnotherWay', async () => {
   expect(matches).not.toHaveAttribute('aria-invalid')
   expect(screen.queryByText('matches: not a regular expression')).toBeNull()
   expect(screen.getByRole('combobox', { name: 'Attribute' })).toHaveFocus()
+})
+
+// ---- WP-16 Task 11: the record page (R-71, spec section 11) ----
+
+const stateLine = () => screen.getByTestId('stateline')
+const messageLine = () => screen.getByTestId('message')
+
+test('shows one state line and one message line', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ recording: true, unsaved: true, steps: [recStep('s001')] }))
+  await screen.findByRole('listbox')
+  expect(screen.getAllByTestId('stateline')).toHaveLength(1)
+  const line = within(stateLine())
+  expect(line.getByText('Recording', { selector: '.stateline__phase' })).toBeInTheDocument()
+  expect(line.getByText('orders create')).toHaveClass('mono')
+  expect(line.getByText('Not saved')).toBeInTheDocument()
+  expect(line.getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'End recording'])
+  // the message line: the last row of the steps panel, one polite live region, empty without a message
+  expect(screen.getAllByTestId('message')).toHaveLength(1)
+  expect(messageLine()).toHaveAttribute('role', 'status')
+  expect(messageLine()).toHaveAttribute('aria-live', 'polite')
+  expect(messageLine()).toBeEmptyDOMElement()
+  const steps = screen.getByRole('region', { name: 'Steps' })
+  expect(steps).toContainElement(messageLine())
+  expect(steps.lastElementChild).toBe(messageLine())
+})
+
+test('after a save the message line says Saved. 3 steps, 3 goldens. and names no file', async () => {
+  const user = userEvent.setup()
+  const answers = [
+    () => json({ saved: true, key: 'orders-create', steps: 3, snapshots: 3, lint: 0, message: 'saved record/draft/orders-create.json and record/draft/orders-create.golden.json' }),
+    () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, lint: 0, message: 'saved record/draft/orders-create.json' }),
+  ]
+  page({ [SAVE]: () => (answers.shift() as () => Response)() })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, status: { n: 3, text: 'saved to record/draft/orders-create.json' } }))
+  await user.click(await screen.findByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 3 steps, 3 goldens\.$/))
+  // the save text of the recorder names the draft files; it can come on the stream after the answer, and it does not show
+  es.state(recordState({ unsaved: true, status: { n: 4, text: 'saved /w/s/record/draft/orders-create.json (3 steps, 3 snapshots); 0 component(s) without a real name in /w/s/record/draft/orders-create.lint.json' } }))
+  await act(async () => {})
+  expect(messageLine()).toHaveTextContent(/^Saved\. 3 steps, 3 goldens\.$/)
+  expect(screen.queryByText(/draft|\.json/)).toBeNull()
+  // one step and one golden: the singular
+  es.state(recordState({ unsaved: true, status: { n: 3, text: 'saved to record/draft/orders-create.json' } }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
+})
+
+test('a new message replaces the old one', async () => {
+  const user = userEvent.setup()
+  const fetchMock: ReturnType<typeof mockApi> = page({
+    [SAVE]: () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, message: 'saved' }),
+    [CMD]: () => {
+      const body = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)) as { cmd: string }
+      return body.cmd === 'delete' ? json({ error: 'no step s001' }, 409) : json({ ok: true, data: { lines: [] } })
+    },
+  })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')], status: { n: 1, text: 'password field: typing is not recorded' } }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent('password field: typing is not recorded'))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
+  expect(screen.queryByText('password field: typing is not recorded')).toBeNull()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')], status: { n: 2, text: 'spinner with a custom editor: the value is not recorded' } }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^spinner with a custom editor: the value is not recorded$/))
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^no step s001$/))
+  // the same agent text again (no new count) does not come back
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')], status: { n: 2, text: 'spinner with a custom editor: the value is not recorded' } }))
+  expect(messageLine()).toHaveTextContent(/^no step s001$/)
+})
+
+// WP-13 audit P2: the text of the agent for a mode (`Wait for: …`) stayed after the mode ended
+test('an agent text of a mode goes when the mode ends', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ picking: 'waitFor', status: { n: 5, text: 'Wait for: click a named component (ESC cancels)' } }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent('Wait for: click a named component (ESC cancels)'))
+  es.state(recordState({ picking: 'off', status: { n: 5, text: 'Wait for: click a named component (ESC cancels)' } }))
+  await waitFor(() => expect(messageLine()).toBeEmptyDOMElement())
+  // a text that came outside a mode stays when a mode starts
+  es.state(recordState({ picking: 'off', status: { n: 6, text: 'password field: typing is not recorded' } }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent('password field: typing is not recorded'))
+  es.state(recordState({ picking: 'pick', status: { n: 6, text: 'password field: typing is not recorded' } }))
+  expect(messageLine()).toHaveTextContent('password field: typing is not recorded')
+})
+
+test('Save is primary only with something to save', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ unsaved: false }))
+  const save = await screen.findByRole('button', { name: 'Save' })
+  expect(save).not.toHaveClass('btn--primary')
+  expect(save).toBeEnabled()
+  es.state(recordState({ unsaved: true }))
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('btn--primary')
+})
+
+test('the name is text before the first save of a new scenario and a link after it', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ newScenario: true, key: 'rec-greet', name: 'rec-greet' }))
+  const name = await within(await screen.findByTestId('stateline')).findByText('rec-greet')
+  expect(name.closest('a')).toBeNull()
+  expect(within(stateLine()).queryByRole('link')).toBeNull()
+  es.state(recordState({ newScenario: true, key: 'rec-greet', name: 'rec-greet', savedAt: 5 }))
+  expect(within(stateLine()).getByRole('link', { name: 'rec-greet' })).toHaveAttribute('href', '/sessions/s/scenarios/rec-greet')
+  // more steps for a scenario that exists: a link from the start
+  es.state(recordState({ newScenario: false }))
+  expect(within(stateLine()).getByRole('link', { name: 'orders create' })).toHaveAttribute('href', '/sessions/s/scenarios/orders-create')
+})
+
+test('a server prefix does not show', async () => {
+  const user = userEvent.setup()
+  const fetchMock: ReturnType<typeof mockApi> = page({
+    [SAVE]: () => json({ error: 'record: the draft has no step' }, 409),
+    [CMD]: () => {
+      const body = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body)) as { cmd: string }
+      if (body.cmd === 'addWaitFor') return json({ error: 'record: matches: not a regular expression', field: 'matches' }, 409)
+      return body.cmd === 'record' ? json({ error: 'record: no recording is in progress' }, 409) : json({ ok: true, data: { lines: [] } })
+    },
+  })
+  const es = await stream()
+  es.state(recordState())
+  await user.click(await screen.findByRole('button', { name: 'Record' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^no recording is in progress$/))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^the draft has no step$/))
+  es.state(recordState({ picking: 'waitForForm', picked: { locator: {}, text: '#a', values: { text: 'Open' } } }))
+  await user.click(await screen.findByRole('button', { name: 'Add step' }))
+  expect(await screen.findByText('matches: not a regular expression')).toBeInTheDocument()
+  expect(screen.queryByText(/record:/)).toBeNull()
+})
+
+const picked = { locator: { name: 'orders.state' }, text: '#orders.state', values: { text: 'Open' } }
+
+test.each([
+  {
+    name: 'Cancel of Wait for',
+    start: recordState({ picking: 'waitForForm', picked }),
+    act: async (user: ReturnType<typeof userEvent.setup>, es: Awaited<ReturnType<typeof stream>>) => {
+      await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+      es.state(recordState())
+    },
+    target: () => screen.getByRole('button', { name: 'Wait for…' }),
+  },
+  {
+    name: 'Add step',
+    start: recordState({ picking: 'waitForForm', picked }),
+    act: async (user: ReturnType<typeof userEvent.setup>, es: Awaited<ReturnType<typeof stream>>) => {
+      await user.click(await screen.findByRole('button', { name: 'Add step' }))
+      es.state(recordState({ steps: [recStep('s001', { type: 'WAIT_FOR' })] }))
+    },
+    target: () => screen.getByRole('button', { name: 'Wait for…' }),
+  },
+  {
+    name: 'Save',
+    start: recordState({ unsaved: true, steps: [recStep('s001')] }),
+    act: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\./))
+    },
+    target: () => screen.getByRole('button', { name: 'Save' }),
+  },
+  {
+    name: 'Rename',
+    start: recordState({ steps: [recStep('s001')] }),
+    act: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'Rename' }))
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+    },
+    target: () => screen.getByRole('button', { name: 'Rename' }),
+  },
+  {
+    name: 'Cancel of the end question',
+    start: recordState({ steps: [recStep('s001')] }),
+    act: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'End recording' }))
+      await user.click(within(screen.getByRole('group', { name: 'End the recording and stop the application?' })).getByRole('button', { name: 'Cancel' }))
+    },
+    target: () => screen.getByRole('button', { name: 'End recording' }),
+  },
+  {
+    name: 'End without save',
+    start: recordState({ unsaved: true, steps: [recStep('s001'), recStep('s002')] }),
+    act: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'End recording' }))
+      await user.click(screen.getByRole('button', { name: 'End without save' }))
+      expect(await screen.findByText('Stopping…')).toBeInTheDocument()
+    },
+    // End recording is gone: the selected step row (the list box with the selected option s002 active) has the focus
+    target: () => {
+      const list = screen.getByRole('listbox', { name: 'Steps' })
+      expect(list.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1].id)
+      return list
+    },
+  },
+])('$name gives the focus back', async ({ start, act, target }) => {
+  const user = userEvent.setup()
+  page({ [SAVE]: () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, message: 'saved' }) })
+  const es = await stream()
+  es.state(start)
+  await act(user, es)
+  await waitFor(() => expect(target()).toHaveFocus())
+})
+
+test('the side panel shows Pick with the hover text and Wait for with the picked values', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ steps: [recStep('s001')] }))
+  expect(await screen.findByRole('heading', { name: 'Preview · s001' })).toBeInTheDocument()
+  es.state(recordState({ steps: [recStep('s001')], picking: 'pick', hover: { text: '#orders.new JButton', named: true } }))
+  const pick = screen.getByRole('region', { name: 'Pick' })
+  expect(within(pick).getByText('#orders.new JButton')).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: /^Preview/ })).toBeNull()
+  es.state(recordState({ steps: [recStep('s001')], picking: 'waitForForm', picked: { ...picked, values: { text: 'Open', enabled: 'true' } } }))
+  const wait = screen.getByRole('region', { name: 'Wait for…' })
+  expect(within(wait).getByText('#orders.state')).toBeInTheDocument()
+  expect(within(wait).getByRole('textbox', { name: 'Matches' })).toHaveValue('Open')
+  expect(within(wait).getAllByRole('option').map((o) => o.textContent)).toEqual(['text', 'enabled'])
+})
+
+// spec section 16: `Stopping…` stays a polite live region (Record.tsx:414 of WP-13); the phase text of the state line is one
+test('the phase text of the state line is a polite live region', async () => {
+  const user = userEvent.setup()
+  page()
+  const es = await stream()
+  es.state(recordState())
+  const phase = within(await screen.findByTestId('stateline')).getByText('Paused')
+  expect(phase).toHaveAttribute('aria-live', 'polite')
+  await user.click(screen.getByRole('button', { name: 'End recording' }))
+  await user.click(within(screen.getByRole('group', { name: 'End the recording and stop the application?' })).getByRole('button', { name: 'End recording' }))
+  expect(await screen.findByText('Stopping…')).toBe(phase)
+})
+
+// a failed save of `Save and end` keeps the question; the focus does not go to the step list behind it
+test('a failed Save and end keeps the focus in the question', async () => {
+  const user = userEvent.setup()
+  page({ [SAVE]: () => json({ error: 'record: a run of this session is in progress' }, 409) })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await user.click(await screen.findByRole('button', { name: 'End recording' }))
+  const ask = screen.getByRole('group', { name: 'Changes are not saved.' })
+  await user.click(within(ask).getByRole('button', { name: 'Save and end' }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent('a run of this session is in progress'))
+  ;(document.activeElement as HTMLElement).blur()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')], status: { n: 9, text: 'x' } }))
+  await act(async () => {})
+  expect(screen.getByRole('listbox', { name: 'Steps' })).not.toHaveFocus()
+  expect(screen.getByRole('group', { name: 'Changes are not saved.' })).toBeInTheDocument()
 })
