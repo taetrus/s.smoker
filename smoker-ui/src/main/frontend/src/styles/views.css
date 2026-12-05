@@ -114,8 +114,8 @@
 .r--done .r__main::before { content: ""; flex: none; width: 8px; }
 .livefacts__line { margin: 0; padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--seam); font-weight: 600; }
 
-/* The session workplace (spec section 8): Needs action 360 px, Last run, Runs 320 px. Below 1100 px the run list goes (the
-   top bar links to it); below 760 px the panels stack: the last run first. */
+/* The session workplace (spec section 8): Needs action 360 px, Last run, Runs 320 px. Below 1100 px the run list is a second
+   row over both columns; below 760 px the panels stack: the last run first. */
 .work { display: grid; grid-template-columns: 360px minmax(0, 1fr) 320px; height: 100%; min-height: 0; }
 .pempty { padding: var(--sp-3) var(--sp-4); color: var(--ink-2); }
 .arow__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -142,13 +142,14 @@
 .tr--fail td:nth-child(4) { color: var(--fail); }
 
 @media (max-width: 1099px) {
-  .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .work > .runs { display: none; }
+  /* The run list and the fold `Run from a terminal` stay: a third row over both columns. */
+  .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .work > .runs { grid-column: 1 / -1; border-top: 1px solid var(--seam); }
+  .work > .last { border-right: 0; }
 }
 @media (max-width: 759px) {
   .work, .full { display: flex; flex-direction: column; height: auto; }
   .work > .panel, .full > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
-  .work > .runs { display: block; }
   .work > .last { order: 1; }
   .work > .todo { order: 2; }
   .work > .runs { order: 3; }

@@ -56,6 +56,8 @@ function workplace(d: SessionDetail, runs: RunSummary[] = [], last?: RunDetail |
 }
 
 const panel = (name: string | RegExp) => screen.findByRole('region', { name })
+/** The reason row of a disabled `Run` in panel 1 (the alert rows of panel 1 are `.arow`). */
+const reasonRow = (todo: HTMLElement) => todo.querySelector('.arow')
 const quiet = (extra: Partial<SessionDetail> = {}) => detail({ withoutGolden: 0, names: { unnamed: 0, newCount: 0 }, ...extra })
 
 it('one click on the first row of Needs action shows the failed step', async () => {
@@ -185,6 +187,7 @@ it('a damaged session shows its error of today', async () => {
   const run = failedRun()
   workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 2, error }), run: { canRun: false, reason: 'invalid' } }), [summaryOf(run)], run)
   const last = await panel(/Last run/)
+  expect(reasonRow(await panel(/Needs action/))).toBeNull()
   expect(within(last).getByRole('alert')).toHaveTextContent(error)
   expect(within(last).getByRole('link', { name: 'Open settings' })).toHaveAttribute('href', '/sessions/s/settings')
   expect(last.querySelector('.verdict b')).toHaveTextContent('1 failed')
@@ -196,10 +199,12 @@ it.each([
   'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF',
   'suite: scenario file not found: C:\\work\\p2\\gone.json',
 ])('other damage (%s) shows the alert with the error', async (error) => {
-  workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error }), withoutGolden: 0 }))
+  workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error }), withoutGolden: 0, run: { canRun: false, reason: 'invalid' } }))
   const last = await panel('Last run')
   expect(within(last).getByRole('alert')).toHaveTextContent(error)
   expect(document.querySelector('.hint')).toBeNull()
+  // Panel 2 explains the state, so panel 1 has no reason row (the server gives `invalid` for each such session).
+  expect(reasonRow(await panel(/Needs action/))).toBeNull()
 })
 
 // Overview.test.tsx: aDamagedSessionSaysThatScenariosAndNamesAreNotKnown (the server refuses the run list of a damaged session.json)
@@ -215,6 +220,7 @@ it('a damaged session whose run list is not readable keeps the page', async () =
   const list = await panel('Runs')
   expect(within(list).queryByRole('alert')).toBeNull()
   expect(within(list).queryByRole('navigation', { name: 'Runs' })).toBeNull()
+  expect(reasonRow(await panel(/Needs action/))).toBeNull()
 })
 
 it('a run list that is not readable in a valid session shows the problem in its panel', async () => {
@@ -235,7 +241,7 @@ it('a failed load of the newest run keeps the page and its run list', async () =
 // Overview.test.tsx: aSessionWhoseFolderIsMissingShowsTheProblemAndALinkToSettings
 it('a session whose folder is missing shows the problem and a link to Settings', async () => {
   mockApi({
-    [SESSION]: () => json(detail({ summary: summary({ state: 'missing', scenarioCount: 0, error: 'session: folder not found' }), session: undefined, suite: undefined })),
+    [SESSION]: () => json(detail({ summary: summary({ state: 'missing', scenarioCount: 0, error: 'session: folder not found' }), session: undefined, suite: undefined, run: { canRun: false, reason: 'invalid' } })),
     [RUNS]: () => json({ error: 'session: folder not found' }, 404),
   })
   open('/sessions/s')
@@ -243,11 +249,16 @@ it('a session whose folder is missing shows the problem and a link to Settings',
   expect(within(last).getByRole('alert')).toHaveTextContent('session: folder not found')
   expect(within(last).getByRole('link', { name: 'Open settings' })).toHaveAttribute('href', '/sessions/s/settings')
   expect(screen.getAllByRole('alert')).toHaveLength(1)
+  const todo = await panel(/Needs action/)
+  expect(reasonRow(todo)).toBeNull()
+  // The run list was not readable, so the page does not say that the session has no run.
+  expect(within(todo).queryByText('No run yet. Start a run.')).toBeNull()
+  expect(screen.queryByText('No run yet')).toBeNull()
 })
 
 // Overview.test.tsx: aNewEmptySessionShowsAHintWithALinkAndNoAlert, aSessionWithoutScenarioSaysSo
 it('a new empty session shows a hint with a link and no alert', async () => {
-  workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }), withoutGolden: 0, names: { unnamed: 0, newCount: 0 } }))
+  workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" }), withoutGolden: 0, names: { unnamed: 0, newCount: 0 }, run: { canRun: false, reason: 'invalid' } }))
   const last = await panel('Last run')
   expect(screen.queryByRole('alert')).toBeNull()
   const hint = last.querySelector('.hint') as HTMLElement
@@ -255,15 +266,22 @@ it('a new empty session shows a hint with a link and no alert', async () => {
   expect(hint).not.toHaveTextContent("has no scenario'")
   expect(within(hint).getByRole('link', { name: 'Open the Scenarios page' })).toHaveAttribute('href', '/sessions/s/scenarios')
   expect(document.querySelector('.arow--fail, .arow--warn')).toBeNull()
+  expect(reasonRow(await panel(/Needs action/))).toBeNull()
 })
 
 // Overview.test.tsx: anInvalidSessionHasADisabledRunButton (spec 8.2: the reason shows in panel 1 too)
-it('an invalid session has a disabled Run and its reason in Needs action', async () => {
+it('an invalid session has a disabled Run and the alert of its error, and no second reason row', async () => {
   workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error: 'suite: broken' }), run: { canRun: false, reason: 'invalid' } }))
   expect(await within(await screen.findByRole('banner')).findByRole('button', { name: 'Run' })).toBeDisabled()
-  const todo = await panel(/Needs action/)
-  expect(todo.querySelector('.arow')).toHaveTextContent('The session files are not valid.')
   expect(within(await panel('Last run')).getByRole('alert')).toHaveTextContent('suite: broken')
+  expect(reasonRow(await panel(/Needs action/))).toBeNull()
+})
+
+it('the reason invalid without a state row of panel 2 is the first row of Needs action', async () => {
+  workplace(detail({ summary: summary({ error: 'suite: broken' }), run: { canRun: false, reason: 'invalid' } }))
+  const todo = await panel(/Needs action/)
+  expect(reasonRow(todo)).toHaveTextContent('The session files are not valid.')
+  expect(within(todo).queryByText(/Nothing to do|No run yet/)).toBeNull()
 })
 
 it('without an agent jar the reason of the disabled Run is the first row of Needs action', async () => {
@@ -308,4 +326,28 @@ it('the top bar marks Workplace and the tab title names the session', async () =
   await panel(/Needs action/)
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Workplace' })).toHaveAttribute('aria-current', 'page')
   expect(document.title).toBe('p2.product - s.smoker')
+})
+
+it('a stopped run gives no failure rows and the verdict Stopped', async () => {
+  const run = runDetail({ summary: { id: RUN_ID, startedAt: longAgo, finishedAt: longAgo + 1000, status: 'ERROR', total: 2, failed: 2, stopped: true } }, [
+    runScenarioRow('wait', { status: 'ERROR', error: 'run stopped by the user', firstFailedStep: { id: 's002', differences: 0, logHits: 0 } }),
+    runScenarioRow('xtail', { status: 'ERROR', error: 'not run: the run was stopped', notRun: true }),
+  ])
+  workplace(quiet(), [summaryOf(run)], run)
+  const todo = await panel(/Needs action/)
+  expect(within(todo).queryAllByRole('link')).toHaveLength(0)
+  expect(within(todo).getByText('Nothing to do.')).toBeInTheDocument()
+  expect((await panel(/Last run/)).querySelector('.verdict b')).toHaveTextContent('Stopped')
+})
+
+it('a run in progress before the first state shows the scenarios of the run without a verdict', async () => {
+  const running = runningDetail({ scenarios: [runScenarioRow('a', { steps: 3 })] })
+  liveApi(running, { [RUNS]: () => json([running.summary]) })
+  open('/sessions/s')
+  await waitFor(() => expect(streams).toHaveLength(1))
+  const last = await panel(/Last run/)
+  const rows = await within(last).findAllByRole('link')
+  expect(rows.map((r) => r.getAttribute('href'))).toEqual([`/sessions/s/runs/${RUN_ID}/a`])
+  expect(last.querySelector('.verdict')).toBeNull()
+  expect(within(await panel(/Needs action/)).getByText('A run is in progress.')).toBeInTheDocument()
 })

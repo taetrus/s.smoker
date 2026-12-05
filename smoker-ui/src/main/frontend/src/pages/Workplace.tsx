@@ -47,6 +47,27 @@ const markOf = (e: Entry) => (e.notRun ? 'NOT_RUN' : e.status)
 /** A run with a final count: not in progress, not stopped, with a result. */
 const final = (run: RunSummary) => !run.running && !run.stopped && run.status !== 'NO_RESULT'
 
+/** The scenarios of a run, each a link to the scenario in the run. */
+function ScenarioRows({ id, run }: { id: string; run: RunDetail }) {
+  if (run.scenarios.length === 0) return null
+  return (
+    <RowList label="Scenarios">
+      {orderScenarios(run.scenarios).map((e) => (
+        <Row
+          key={e.key}
+          to={paths.runScenario(id, run.summary.id, e.key)}
+          mark={markOf(e)}
+          markLabel
+          name={nameOf(e.name, e.key)}
+          value={scenarioValue(e)}
+          quiet={e.status === 'PASS' && !e.notRun}
+          failing={failedScenario(e)}
+        />
+      ))}
+    </RowList>
+  )
+}
+
 /** One row of `Needs action`. A scenario row reads its entry of the last run for the mark and the value. */
 function ActionRow({ item, last }: { item: ActionItem; last: RunDetail | undefined }) {
   switch (item.kind) {
@@ -126,11 +147,19 @@ export function WorkplacePage() {
   const live = useLiveRun()
   const running = live !== null || last?.summary.running === true
   const items = needsAction(session, last, running)
-  const reason = !run.canRun && run.reason ? REASON_TEXTS[run.reason] : undefined
   const hasRun = last !== undefined || runs.length > 0 || running
   const state = stateRow(session)
+  // The server gives `invalid` for each session that is not ok, also a missing folder and a new empty session. Panel 2
+  // explains these states, so panel 1 shows the reason `invalid` only when panel 2 has no state row.
+  const reason = !run.canRun && (run.reason === 'noAgent' || (run.reason === 'invalid' && state === null)) ? REASON_TEXTS[run.reason] : undefined
   // The empty text of panel 1. Without a run it asks for a run, so panel 2 does not say `No run yet` again.
-  const empty = items.length === 0 && reason === undefined && summary.state !== 'missing' ? (hasRun ? 'Nothing to do.' : 'No run yet. Start a run.') : null
+  // When the run list was not readable, it is not known whether the session has a run.
+  const empty =
+    items.length === 0 && reason === undefined && summary.state !== 'missing' && (hasRun || runsError === undefined)
+      ? hasRun
+        ? 'Nothing to do.'
+        : 'No run yet. Start a run.'
+      : null
   const startedAt = live?.live?.startedAt ?? last?.summary.startedAt
   const times = formatTimes(runs.slice(0, NEWEST).map((r) => r.startedAt), Date.now())
   const v = last && !running ? verdict(last) : null
@@ -158,31 +187,21 @@ export function WorkplacePage() {
       <Panel level={1} label={startedAt !== undefined ? `Last run · ${formatTime(startedAt, Date.now())}` : 'Last run'} className="last">
         {state}
         {running ? (
-          live?.live ? <LiveScenarioRows live={live.live} to={(k) => paths.runScenario(id, live.runId, k)} /> : null
+          live?.live ? (
+            <LiveScenarioRows live={live.live} to={(k) => paths.runScenario(id, live.runId, k)} />
+          ) : last ? (
+            // Before the first state of the stream: the scenarios of the run as the server gives them, without a verdict.
+            <ScenarioRows id={id} run={last} />
+          ) : null
         ) : last && v ? (
           <>
             <p className="verdict">
               <b className={`verdict--${v.tone}`}>{v.text}</b>
               {v.second ? <span>{v.second}</span> : null}
             </p>
-            {last.scenarios.length > 0 ? (
-              <RowList label="Scenarios">
-                {orderScenarios(last.scenarios).map((e) => (
-                  <Row
-                    key={e.key}
-                    to={paths.runScenario(id, last.summary.id, e.key)}
-                    mark={markOf(e)}
-                    markLabel
-                    name={nameOf(e.name, e.key)}
-                    value={scenarioValue(e)}
-                    quiet={e.status === 'PASS' && !e.notRun}
-                    failing={failedScenario(e)}
-                  />
-                ))}
-              </RowList>
-            ) : null}
+            <ScenarioRows id={id} run={last} />
           </>
-        ) : !hasRun && state === null && empty === null ? (
+        ) : !hasRun && state === null && empty === null && runsError === undefined ? (
           <p className="pempty">No run yet</p>
         ) : null}
       </Panel>

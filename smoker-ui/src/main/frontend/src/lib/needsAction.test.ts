@@ -73,3 +73,11 @@ it('the scenario rows keep the order of the run view: failed, then no golden', (
   ])
   expect(needsAction(quiet, run, false).map((i) => ('key' in i ? i.key : i.kind))).toEqual(['f', 'g'])
 })
+
+it('a stopped run gives no failure row (the verdict says Stopped)', () => {
+  const run = runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'ERROR', total: 2, failed: 1, stopped: true } }, [
+    runScenarioRow('wait', { status: 'ERROR', error: 'run stopped by the user', firstFailedStep: { id: 's002', differences: 0, logHits: 0 } }),
+    runScenarioRow('g', { status: 'NO_GOLDEN', approve: { state: 'open', steps: ['s001'] } }),
+  ])
+  expect(needsAction(quiet, run, false).map((i) => i.kind)).toEqual(['approve'])
+})

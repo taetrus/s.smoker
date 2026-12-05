@@ -11,12 +11,17 @@ export type ActionItem =
   | { kind: 'names'; count: number; to: string }
   | { kind: 'running' }
 
-/** The scenario rows of the last run: a failed scenario (one row, also when it needs an approve), else an open approve. */
+/**
+ * The scenario rows of the last run: a failed scenario (one row, also when it needs an approve), else an open approve.
+ * A stopped run gives no failure row (the rule of the Overview; the verdict says `Stopped`).
+ */
 function scenarioItems(id: string, run: RunDetail): ActionItem[] {
   const runId = run.summary.id
+  const stopped = run.summary.stopped === true
   return orderScenarios(run.scenarios).flatMap((e): ActionItem[] => {
     const name = nameOf(e.name, e.key)
     if (failedScenario(e)) {
+      if (stopped) return []
       const step = e.firstFailedStep
       return [
         step
