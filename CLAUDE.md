@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 and WP-15 are not designed; WP-16, the redesign of the web UI, is built and not verified: tasks 1 to 14 are done, task 15 is open, see the state of 2026-12-05 and decision 11). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 and WP-15 are not designed; WP-16, the redesign of the web UI, is code complete and not verified: tasks 1 to 15 are done, the check of the owner is open, see the state of 2026-12-06 and decision 11). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -25,7 +25,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
    `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md` — WP-13 design (record folder, `record --session`, recorder control, save, record page).
-   `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; approved by the owner on 2026-12-05; built, not verified). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md` (15 tasks: 1 to 14 done, 15 open). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
+   `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; approved by the owner on 2026-12-05; code complete, not verified). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md` (15 tasks, all done). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
    `docs/wp-16-windows-check.md` — WP-16 check procedure for the owner (Windows, `p2.product`; written, not done).
    `PRODUCT.md` and `.impeccable/surfaces/smoker-ui-src-main-frontend.md` — product record and direction contract of the web UI (Impeccable).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
@@ -138,18 +138,24 @@ the undo of the scenario puts back the bytes of the scenario file and of the gol
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
-## State on 2026-12-05 (WP-16)
+## State on 2026-12-06 (WP-16)
 
-- WP-16 (web UI redesign; R-67 to R-72) is built and not verified. Tasks 1 to 14 of the plan are done and each was reviewed. Task 15 (full verify, browser pass, finish review, `DESIGN.md`, final review) is open. The check of the owner on `p2.product` is not done (`docs/wp-16-windows-check.md`, Y-1 to Y-15).
+- WP-16 (web UI redesign; R-67 to R-72) is code complete, not complete. Tasks 1 to 15 of the plan are done. The check of the owner on `p2.product` is not done (`docs/wp-16-windows-check.md`, Y-1 to Y-15). The Windows CI did not run.
   Branch `wp-16-ui-redesign` (not merged, no pull request yet). Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`, with the list "Changes during the build" (section 23). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
 - Built: the run data with `stepList`, `approve`, `notRun` and `action` (one read for each file); `UiSettings` and `GET` and `PUT /api/v1/settings` (the theme in `<home>/settings.json`, `data-theme` on `<html>`); tokens, two fonts and the theme switch;
   the frame (`Shell`, top bar, session menu, run control, one run stream for each session); the session workplace; the run workbench (finished and live); the scenario workbench (view and edit mode); the record page; Home, New session, Settings, Names and the error pages; the CSS clean-up (`components.css` deleted).
-  The breadcrumb, the five session tabs and the Overview are gone. README sections "Web UI", "Session workplace", "Run workbench", "Scenario workbench", "Recording page". `docs/architecture.md` section 3c.
-- Changes against the design text (reasons in section 23 of the design): the scenario workbench and the workplace keep a spanning row between 760 px and 1099 px; a stopped run gives no failure row in `Needs action`; the verdict order is `No result`, `Stopped`, `<n> failed`, `<n> no golden`, `Passed`; one primary button for each screen with the second text `You can take it back.`; `scenario` is a removed server prefix.
-- Tests known so far (macOS, Maven on JDK 27, `mvn -B package` in Task 13, after its fix): `smoker-core` 173, `smoker-agent` 518 (7 skipped), `smoker-ui` 696 (Vitest), `smoker-cli` 879 (3 skipped). The integration test (`mvn -B verify`) and `-Plocale-tr` did not run for WP-16 yet.
+  The breadcrumb, the five session tabs and the Overview are gone. README sections "Web UI", "Session workplace", "Run workbench", "Scenario workbench", "Recording page". `docs/architecture.md` section 3c. `DESIGN.md` and `.impeccable/design.json` (3dc5aa5).
+- Changes against the design text (reasons in section 23 of the design): the scenario workbench and the workplace keep a spanning row between 760 px and 1099 px; the run workbench keeps panel 1 as a spanning row between 760 px and 1099 px (the scenario select is removed); Names stays a list, not a table;
+  a stopped run gives no failure row in `Needs action`; the verdict order is `No result`, `Stopped`, `<n> failed`, `<n> no golden`, `Passed`; one primary button for each screen with the second text `You can take it back.`; `scenario` is a removed server prefix.
+- Task 15: live browser pass (Playwright, Chromium, about 40 views and states, 1280 px and 480 px, both themes, the theme kept after a restart of `ui`): no P0 and no P1. The P2 items D-1, D-2 and D-4 and the P3 items are fixed in 1826193 and ce9c734. The design finish review (8 items) is fixed in the same wave.
+  Final whole-branch review (Fable): "With fixes", 0 Critical, 3 Important, 16 Minor. I-1 (approve, then undo kept `Approved.`), I-2 (the run workbench hid panel 1 from 760 px to 1099 px) and I-3 (the state documents) are fixed. The fix wave 2a41c38 fixed also M-2 to M-6, M-8, M-10 to M-12, M-15 and M-16. The re-review found all addressed.
+  The undo line shows its reason without the prefix `undo: ` (ed34c6b).
+  Left by ruling: M-1 (the editor `canSave` and `reason` do not refresh on an outside load; the server 409 guards the write), M-7 (two fast theme choices can arrive in the other order; the next choice repairs it), M-9 (the semantics are not checked with a screen reader),
+  M-13 (the test hook `SessionData.readHook` is in production code; safe with one Surefire fork), M-14 (two steps with the same id: the last one wins in `actionsOf`; needs a hand-edited file).
+- Tests (macOS, Maven on JDK 27, head 2a41c38): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 173, `smoker-agent` 518 (7 skipped), `smoker-cli` 880 (3 skipped), `smoker-ui` 715 (Vitest), IT 25. After ed34c6b only `npm run build` ran: 715 tests pass.
 - Measured contrast (Task 13, Chromium headless, live `ui` with the demo session, 1280 px and 480 px, both themes): the lowest text value is 5.12 to 1 (dark) and 5.24 to 1 (light); the lowest non-text value is 3.24 to 1 (dark) and 3.05 to 1 (light). Hover and pressed states are not measured.
-- Not tested: Windows, Chrome on Windows, fonts on Windows at 125 % scale, a screen reader, touch, Linux, a browser other than Chromium, the layouts between 760 px and 1099 px in a browser (partly seen on macOS for the scenario workbench).
-- Open: Task 15. `DESIGN.md` and `.impeccable/design.json` do not exist yet. `docs/wp-16-windows-report.md` does not exist yet.
+- Not tested: Windows, Chrome on Windows, fonts on Windows at 125 % scale, a screen reader, touch, Linux, a browser other than Chromium, the layouts between 760 px and 1099 px in a browser (the run workbench was seen at 1024 px with a stopped run; the scenario workbench partly).
+- Open: the check of the owner, the Windows CI, the pull request, `docs/wp-16-windows-report.md` (does not exist yet).
 
 ## State on 2026-12-03 (WP-13)
 

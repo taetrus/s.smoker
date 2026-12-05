@@ -315,7 +315,7 @@ Details:
   (`Passed`, `Failed`, `Error`, `Hang`, `No golden`, `No run`), never as color only. `Passed` is a quiet mark and
   word with no tint. Each other status has a tinted label, so a failure is the only color in a list of passed items.
 
-Note (2026-12-05, WP-16): `DESIGN.md` and the design `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` replace the direction "Quiet" of this section and quality rule 8. The direction is now "Developer Console", with a dark and a light theme. `DESIGN.md` is not written yet (WP-16 task 15).
+Note (2026-12-05, WP-16): `DESIGN.md` and the design `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` replace the direction "Quiet" of this section and quality rule 8. The direction is now "Developer Console", with a dark and a light theme. `DESIGN.md` exists (WP-16 task 15).
 
 Look (direction "Quiet", see the mockup for the values):
 

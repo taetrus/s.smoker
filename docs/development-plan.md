@@ -395,9 +395,9 @@ Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
 12. DONE: Home, New session, Settings, Names, error pages (R-67, R-72).
 13. DONE: CSS clean-up and the measured contrast (R-67).
 14. DONE: Documents and the check procedure.
-15. OPEN: Verification, finish review, `DESIGN.md`, Windows CI, the owner check on `p2.product`.
+15. DONE: Verification, browser pass, finish review, `DESIGN.md`, final review. OPEN: Windows CI, the owner check on `p2.product`.
 
-State on 2026-12-05: tasks 1 to 14 are built and reviewed. Task 15 is open: the full `mvn -B verify` in both locales, the browser pass, the finish review, `DESIGN.md`, the Windows workflow, the check of the owner (`docs/wp-16-windows-check.md`). WP-16 is not complete.
+State on 2026-12-06: tasks 1 to 15 are done. `mvn -B verify` and `-Plocale-tr` pass on macOS (head 2a41c38). WP-16 is code complete, not complete: the Windows workflow and the check of the owner (`docs/wp-16-windows-check.md`) are open.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
 The owner checks on Windows in Chrome on `p2.product` (`docs/wp-16-windows-check.md`, report `docs/wp-16-windows-report.md`):

@@ -1019,7 +1019,7 @@ The arrow keys, Home and End move in the menu; Escape closes it and gives the fo
 The breadcrumb and the five session tabs (`Overview`, `Scenarios`, `Names`, `Runs`, `Settings`) are gone. Each page shows its panels in `main` (WP-16, R-67, R-72): Home, New session, Settings, Names and the error pages are rebuilt, and no page has the old line of actions below the top bar.
 Load rule (R-72): a page loads its data again when the session or the run changes, when the user comes from another section of the top bar, and after a save, an approve or an undo (the same address).
 A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.
-Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Not tested in a browser: the layout, the width rules (760 px, 480 px), the scroll of `main` and the skip link.
+Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Seen in Chromium on macOS (2026-12-06): the layout at 1280 px and 480 px. Not tested in a browser: the scroll of `main` at each width, the skip link, a width between 480 px and 1280 px except 1024 px.
 
 Run workbench (WP-16, R-68): a finished run shows three panels side by side. Each panel has a head of 36 px and a body that scrolls alone.
 - Panel 1 (300 px), head `Run · <time>` and the scenario count: the verdict, the scenarios, and the fold `Run details` (run folder, Java, operating system, locale, time zone, look and feel, label, application starts, command errors).
@@ -1034,7 +1034,7 @@ Run workbench (WP-16, R-68): a finished run shows three panels side by side. Eac
   From a step that did not fail, `J` and `K` go to the next or previous failure after or before it. The keys do nothing with Ctrl, Alt, Shift or Meta, in a field, a select or a menu.
 - Below 1100 px panel 1 (the verdict, the scenarios and `Run details`) is a second row over both columns; this is also true for a run in progress. Seen in Chromium on macOS at 1024 px (2026-12-06, light and dark, a stopped run of a copy of the IT session `session-live`): the verdict, the scenarios and the open `Run details` are reachable, no horizontal scroll.
   Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`. The link moves the focus to the heading of panel 2 and adds no history entry (tested with Vitest; seen in Chromium at 480 px).
-- Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the layout, the scroll of each panel, the width rules (1100 px, 760 px, 480 px), the keys `J` and `K`, the colours.
+- Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the scroll of each panel, the width rule at 760 px, the keys `J` and `K`, Windows.
   A run in progress shows the live workbench (see "Live page of a run").
 
 Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three panels side by side; it replaces the Overview. The data: the session, the run list (`GET .../runs`) and the newest run of the list (`GET .../runs/<run>`).
@@ -1047,7 +1047,7 @@ Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three pa
 - Panel `Runs` (320 px): the 10 newest runs (status mark, the time in mono, `failed/total`; `Running`, `Stopped` or `No result` in place of the count), the link `All runs`, and the fold `Run from a terminal` with the run command and `Copy command`.
   A run list that is not readable shows the error of the server in this panel for a valid session; for a missing or damaged session the server refuses the list, and the panel shows the fold only. A failed load of the newest run keeps the page.
 - Below 1100 px the panel `Runs` is a second row over both columns. Below 760 px the window scrolls, and the order is `Last run`, `Needs action`, `Runs`.
-- Tested with Vitest (`needsAction.test.ts`, `Workplace.test.tsx`). Not tested in a browser: the layout, the scroll of each panel, the width rules (1100 px, 760 px, 480 px), the colours, a screen reader.
+- Tested with Vitest (`needsAction.test.ts`, `Workplace.test.tsx`). Not tested in a browser: the scroll of each panel, the width rule at 760 px, Windows, a screen reader.
 
 Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<id>/scenarios` show three panels side by side. Each panel has a body that scrolls alone.
 - Panel 1 (300 px), head `Scenarios`, the count and `Record a scenario` (the name form of "Record from the UI" opens in the head). First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; after the undo of a new scenario, `The change was taken back.`
