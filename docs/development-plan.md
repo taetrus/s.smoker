@@ -360,14 +360,14 @@ Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan
 14. DONE: the test input of the demo application (`-Ddemo.inputFile`). Since Task 15 a click goes to the window of the component, so a visible glass pane gets it first.
 15. DONE: `SelfTestIT#uiRecordsAScenarioAndItsRunPasses`, the documents and `docs/wp-13-windows-check.md`. The test passed alone on its first run (9.2 s) and in `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS (2026-12-03, head 7a03f13). The audit in Chromium (1280 px and 480 px, light and dark) found no P0 and no P1; the open P2 and P3 findings are in `CLAUDE.md`.
 16. DONE: the three jobs of the Windows workflow pass (run 47156820965, commit 6b66ab3, 2026-12-03, branch `hosted-check/wp-13-record-from-ui`). Two earlier runs (47145475092, 47148401154) failed in `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` in 1 and 2 of 3 jobs: the demo JVM did not get the keyboard focus of the OS (`no focus demo.name`), not even after a `java.awt.Robot` click. Since 6b66ab3 the demo input `type` gives the field its focus and key events through `KeyboardFocusManager.redispatchEvent`. `mvn -B verify` on the Windows PC (JDK 25, through Rex) also passes.
-17. OPEN: `docs/wp-13-windows-report.md` (the owner on `p2.product`, procedure `docs/wp-13-windows-check.md`).
+17. DONE: `docs/wp-13-windows-report.md` (2026-12-05, commit deaee28): X-1 to X-20 pass. The owner recorded with real clicks and real keys on `p2.product`; the first run gave no ERROR. No new defect of the tool. The procedure `docs/wp-13-windows-check.md` is corrected (steps 9.6, 15.4, 16).
 
 Completion criterion: the integration test passes in `mvn -B verify` and `mvn -B verify -Plocale-tr` on macOS and in the three Windows CI jobs.
 The owner records one scenario of `p2.product` on the record page with real clicks on Windows, saves it, and its first run from the UI gives no ERROR (`docs/wp-13-windows-check.md`, report `docs/wp-13-windows-report.md`).
 The check also records what happens with a modal dialog of the application open, with a text field at a click in the browser, and after a restart of `ui` during the recording.
 WP-13 is code complete when items 1 to 16 are done. It is complete when item 17 is done too.
 
-State (2026-12-03): items 1 to 16 are done. WP-13 is code complete and merged to `master` (PR #46, commit 52b7aa5). The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f). Item 17 is open.
+State (2026-12-05): items 1 to 17 are done. WP-13 is complete. It is merged to `master` (PR #46, commit 52b7aa5). The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f). The check on `p2.product` passed (`docs/wp-13-windows-report.md`).
 
 **WP-08 Extensions (10 pd)**
 

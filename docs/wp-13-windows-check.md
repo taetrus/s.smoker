@@ -7,7 +7,7 @@ Then you write the test report `docs/wp-13-windows-report.md`.
 
 This check is part of the completion criterion of the design (`docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`, section 13).
 Do it after the three jobs of the Windows workflow pass on the pull request of WP-13.
-Nobody did this procedure yet. The steps and the expected results come from the design and the code; they are not tested on Windows.
+The owner did this procedure on 2026-12-05 (`docs/wp-13-windows-report.md`). The corrections of that check are in steps 9.6, 15.4 and 16.
 
 ## What the check proves
 
@@ -146,6 +146,8 @@ Put the browser on the second monitor. The application runs full screen and alwa
    5. Click `Cancel`, then click `Wait for…` again, click the same component, keep the default of `Matches` and click `Add step`.
       Expected: a new `WAIT_FOR` step. The step before it has the mark `no snapshot: WAIT_FOR follows`. The state goes back to what it was before step 9.1.
    6. Fill the largest text component of the product with more than 2000 characters, with recorded steps (the recorder records), so that the run makes the same text again. Or use a component that shows the same long text after each start.
+      Send or enter the text one time only, and only while the page shows `Recording`: a second send gives the golden a text that the run does not make.
+      If the component already shows text that the run cannot make (for example a message that you sent while the recorder was paused), do steps 9.6 and 9.7 in the second recording of step 15.4: it starts a new application.
       Click `Wait for…` and click this component (X-18).
       Expected: the form opens. `Present value` shows the first 2000 characters and `…`. `Matches` is the literal regex of these characters, then `[\s\S]*` (any further text).
       Write the component, about how long its text is, and what the form shows.
@@ -199,8 +201,8 @@ Put the browser on the second monitor. The application runs full screen and alwa
     1. Click `Overview`, then `Run`. Wait for the result.
     2. Expected: the status of `wp13-check` is not `Error`. The `WAIT_FOR` step of step 9.7 passes (X-18). Write the status of each step. `No golden` is possible for the steps of step 7.2 and for a step before a `WAIT_FOR` step.
     3. When the status is `Error`, open the scenario of the run, write the error and the first lines of `app-output.log`, and keep `$Session\runs`.
-    4. A second recording (X-20). Click `Scenarios`, then `wp13-check`, then `Record more steps`.
-       Expected: the record page with the steps of the save and the bar with `Paused`. No error 500.
+    4. A second recording (X-20). Click `Scenarios`, then `wp13-check`, then `Record more steps`. The page asks a question; click `Start recording`.
+       Expected: the record page with the steps of the save and the bar with `Record` and the small label `Paused` beside it. No error 500.
     5. In window B:
        ```powershell
        Get-Content $Session\record\record.json
@@ -217,6 +219,8 @@ Put the browser on the second monitor. The application runs full screen and alwa
        Get-ChildItem $Session\scenarios\wp13-check*
        ```
        Expected: only `wp13-check.lint.json` stays (the undo does not take the lint file back; the design says so).
+       When you saved the scenario two times (for example in step 12 and in the second recording of step 15.4), the undo takes back only the last save:
+       the scenario file and the golden file get the bytes of the save before it, and `Scenarios` still lists `wp13-check`.
 17. Clean up and check (X-16):
     1. In window A, press Ctrl+C.
     2. In window B, check that no application JVM and no `record --session` process stays:

@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is code complete and merged, see the state of 2026-12-03; WP-14 and WP-15 are not designed). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-34, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 and WP-15 are not designed). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -20,6 +20,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/wp-12-windows-check.md` — WP-12 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-12-windows-report.md` — WP-12 test report (Windows, pilot application).
    `docs/wp-13-windows-check.md` — WP-13 check procedure for the owner (Windows, `p2.product`).
+   `docs/wp-13-windows-report.md` — WP-13 test report (Windows, pilot application).
    `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md` — WP-10 design (session folder, `ui` command, pages).
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
@@ -135,8 +136,11 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-03 (WP-13)
 
-- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is code complete. Merged to `master` in PR #46 (commit 52b7aa5, 2026-12-03). Tasks 0 to 15 of the plan, the final review and its fix wave are done.
-  The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f) and earlier on commit 6b66ab3 (run 47156820965). Open: the check of the owner on `p2.product` (item 17 of the plan); WP-13 is complete when it passes.
+- WP-13 (web UI, part 4: record from the UI; R-63 to R-66) is complete (check on `p2.product` passed on 2026-12-05). Merged to `master` in PR #46 (commit 52b7aa5, 2026-12-03). Tasks 0 to 15 of the plan, the final review and its fix wave are done.
+  The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f) and earlier on commit 6b66ab3 (run 47156820965). The check of the owner on `p2.product` passed on 2026-12-05 (item 17 of the plan, `docs/wp-13-windows-report.md`): X-1 to X-20 pass, so WP-13 is complete.
+  The owner recorded with real clicks and real keys; Claude Code did the build, the restart and the end of `ui` and read the files through Rex. No new defect of the tool.
+  Seen in the check: a stop of `p2.product` took about 10 s (stage 2, no force; 2 s in WP-05, cause not known); the replay of Ctrl+V pastes the clipboard of the run; text sent while the recorder is paused makes the goldens of later steps differ from the run.
+  The procedure is corrected: `Record more steps` asks a question (`Start recording`), send a long text one time only, and the undo after two saves puts back the first save.
   Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. Plan: `docs/superpowers/plans/2026-12-03-wp-13-record-from-ui.md`.
 - Built: `JsonLines` (`smoker-core`); `PickHighlight`, `RecorderControl`, `ControlEvents`, the agent key `controlDir`, the stop file in record mode (`smoker-agent`); `SuiteCommands`, `RecordSession` (`record --session`), `SessionRecord`, `UiRecord` (`smoker-cli`);
   the requests `POST .../record`, `GET .../record`, `GET .../record/events`, `POST .../record/commands`, `POST .../record/save`, `POST .../record/stop`, the `record` part of `GET /sessions/{id}`, the 409 of each other write during a recording;
@@ -199,7 +203,7 @@ after every change to `smoker-agent` or `smoker-core`.
   - M-12: the HTTP pool has 4 threads; a save holds one up to 30 s and a command up to 2 s, so a hung application makes the pages slow.
   - M-13: `The application starts…` has no end when the agent is not in the application or fails before the control starts; the stop still works.
 - Tests that can be unstable (seen in the reviews, not seen to fail): `RecorderStepsTest.aNewSnapshotSetsUnsavedTrue`, the period tests of `UiStreamsTest` (wall clock), `RecorderControlTest.aliveEdtIsFalseWhileTheEdtIsBusy` (margin about 0.9 s).
-- Not tested: a recording on Windows with real input (the IT records the demo on Windows with the demo input), `p2.product` (procedure `docs/wp-13-windows-check.md`), the select mode of `Wait for…` on an application that is always on top,
+- Not tested: Linux, a browser other than Chrome on Windows, the select mode of `Wait for…` on an application that is always on top,
   the effects of the focus loss on `p2.product`, a modal dialog of a real application during a command, Ctrl+C on `ui` during a recording, Linux, a browser other than Chromium, a screen reader.
 
 ## State on 2026-12-02 (WP-12)
