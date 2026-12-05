@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   detail,
@@ -166,7 +166,7 @@ it('aServerThatIsGoneKeepsTheLastStateAndShowsNoConnection', async () => {
   fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
   const before = fetchMock.mock.calls.length
   es.error()
-  expect(await screen.findByText(/no connection to the server/i)).toBeInTheDocument()
+  expect(await within(screen.getByRole('main')).findByText(/no connection to the server/i)).toBeInTheDocument()
   expect(await row('a')).toBeInTheDocument()
   expect(es.closed).toBe(false)
   // One load for one error, no loop.
@@ -180,7 +180,7 @@ it('aPermanentFailureOfTheStreamShowsThatTheLiveStateIsNotAvailable', async () =
   es.state(liveState([liveScenario('a', { state: 'running' })]))
   await row('a')
   es.error(true)
-  expect(await screen.findByText(/live state is not available/i)).toHaveTextContent('Reload this page')
+  expect(await within(screen.getByRole('main')).findByText(/live state is not available/i)).toHaveTextContent('Reload this page')
   expect(await row('a')).toBeInTheDocument()
 })
 
@@ -219,7 +219,7 @@ it('theConnectionSignGoesWhenTheStreamDeliversAgain', async () => {
   await screen.findByText('name s001')
   fetchMock.mockImplementation(gone)
   es.error()
-  expect(await screen.findByText(/no connection to the server/i)).toBeInTheDocument()
+  expect(await within(screen.getByRole('main')).findByText(/no connection to the server/i)).toBeInTheDocument()
   es.state(liveState([liveScenario('a', { state: 'running', doneSteps: 1 })]))
   expect(screen.queryByText(/no connection to the server/i)).toBeNull()
 })
@@ -299,4 +299,38 @@ it('a run in progress that the session data does not name yet still opens its st
   open(`/sessions/s/runs/${RUN_ID}`)
   const es = await stream()
   expect(es.url).toBe(`${RUN}/events`)
+})
+
+// The sign is also the description of the link `Running…` in the top bar, so a text search looks in `main` only.
+
+// Review finding 2: the stream lives in the frame, so a failed load of the run must not replace the page of the session.
+it('a failed load of the run after an error keeps the frame and the page', async () => {
+  const { fetchMock } = live(runningDetail(), {}, '/sessions/s')
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await screen.findByRole('link', { name: 'Running… 0/1' })
+  const before = runLoads(fetchMock)
+  fetchMock.mockImplementation((url: string) => Promise.resolve(url === RUN ? json({ error: 'run: broken' }, 500) : json(runningSession())))
+  es.error()
+  await waitFor(() => expect(runLoads(fetchMock)).toBe(before + 1))
+  const link = await screen.findByRole('link', { name: 'Running… 0/1' })
+  await waitFor(() => expect(link).toHaveAttribute('title', expect.stringMatching(/live state is not available/)))
+  expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(screen.getByRole('banner')).toBeInTheDocument()
+  expect(es.closed).toBe(false)
+  // The next state ends the sign.
+  es.state(liveState([liveScenario('a', { state: 'running', doneSteps: 1 })]))
+  expect(link).not.toHaveAttribute('title')
+})
+
+it('a failed load of the run on the run page shows the sign in panel 3', async () => {
+  const { fetchMock } = live()
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await row('a')
+  await screen.findByText('name s001')
+  fetchMock.mockImplementation((url: string) => Promise.resolve(url === RUN ? json({ error: 'run: broken' }, 500) : json(runningSession())))
+  es.error()
+  expect(await screen.findByRole('alert')).toHaveTextContent(/live state is not available/i)
+  expect(await row('a')).toBeInTheDocument()
 })

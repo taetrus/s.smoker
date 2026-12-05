@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useRevalidator } from 'react-router'
 import { startRun } from '../api.ts'
-import { doneOf, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
+import { doneOf, staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { withoutPrefix } from '../lib/text.ts'
 import type { SessionDetail } from '../types.ts'
+import { Icon } from './Icon.tsx'
 import { StatusMark } from './StatusMark.tsx'
 
 /** The texts of today for a session that cannot run: a tooltip of the disabled button (spec 8.2). */
@@ -179,10 +180,19 @@ function StopControl({ live, onSent }: { live: LiveRun; onSent: () => void }) {
 function LiveControl({ id, runId, live }: { id: string; runId: string; live: LiveRun | null }) {
   const link = useRef<HTMLAnchorElement>(null)
   const count = live?.live ? doneOf(live.live) : null
+  // An old state (the stream dropped): a warn mark, and the sign of today as the tooltip and the description of the link.
+  const sign = live ? staleText(live) : null
+  const signId = useId()
   return (
     <div className="runctl">
-      <Link ref={link} className="runctl__live" to={paths.run(id, runId)}>
-        <StatusMark value="RUNNING" />
+      <Link
+        ref={link}
+        className={sign !== null ? 'runctl__live runctl__live--stale' : 'runctl__live'}
+        to={paths.run(id, runId)}
+        title={sign ?? undefined}
+        aria-describedby={sign !== null ? signId : undefined}
+      >
+        {sign !== null ? <Icon name="alert" /> : <StatusMark value="RUNNING" />}
         <span className="runctl__word">Running…</span>
         {count ? (
           <>
@@ -191,6 +201,11 @@ function LiveControl({ id, runId, live }: { id: string; runId: string; live: Liv
           </>
         ) : null}
       </Link>
+      {sign !== null ? (
+        <span id={signId} hidden>
+          {sign}
+        </span>
+      ) : null}
       {live && !live.stopping && !live.ended ? <StopControl live={live} onSent={() => link.current?.focus()} /> : null}
     </div>
   )

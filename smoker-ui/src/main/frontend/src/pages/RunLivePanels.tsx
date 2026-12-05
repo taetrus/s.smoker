@@ -8,7 +8,7 @@ import { Panel } from '../components/Panel.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing } from '../components/Status.tsx'
 import { StatusMark, statusWords, type StatusValue } from '../components/StatusMark.tsx'
-import { useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
+import { staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
@@ -38,7 +38,8 @@ function stepText(s: LiveScenario): string {
   if (!step) return ''
   const name = nameOf(step.name, '')
   // The server names the application start and the reset itself; they have no count. Without a known count there is no `step 1 of 0`.
-  if (step.id === 'startup' || step.id === 'reset' || s.steps === 0) return name === '' ? step.id : name
+  // The stream can count more done steps than the file has now: then the count is not known either.
+  if (step.id === 'startup' || step.id === 'reset' || s.steps === 0 || s.doneSteps >= s.steps) return name === '' ? step.id : name
   return `step ${s.doneSteps + 1} of ${s.steps}${name === '' ? '' : `: ${name}`}`
 }
 
@@ -206,6 +207,7 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
   const text = lineOf(state?.live ?? null, state?.stopping ?? false)
   const startedAt = state?.live?.startedAt
   const status = s ? liveStatus(s) : undefined
+  const sign = state ? staleText(state) : null
   const rows =
     s && status
       ? [
@@ -233,16 +235,10 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
         </a>
       }
     >
-      {state?.stale && state.offline ? (
+      {sign !== null ? (
         <div className="arow arow--warn" role="alert">
           <Icon name="alert" />
-          <span>No connection to the server. The rows and the time are old: they are from the last state the page got.</span>
-        </div>
-      ) : null}
-      {state?.stale && !state.offline ? (
-        <div className="arow arow--warn" role="alert">
-          <Icon name="alert" />
-          <span>The live state is not available. The rows and the time are old. Reload this page to look again.</span>
+          <span>{sign}</span>
         </div>
       ) : null}
       {state?.gaveUp ? (

@@ -95,7 +95,12 @@ it('a stream that drops keeps the run control in progress', async () => {
   await inBar('link', { name: 'Running… 0/1' })
   es.error(true)
   await waitFor(() => expect(es.closed).toBe(true))
-  expect(within(bar()).getByRole('link', { name: 'Running… 0/1' })).toBeInTheDocument()
+  const link = within(bar()).getByRole('link', { name: 'Running… 0/1' })
+  // The sign of today shows at the link: a warn mark, the tooltip and the description.
+  const sign = 'The live state is not available. The rows and the time are old. Reload this page to look again.'
+  expect(link).toHaveAttribute('title', sign)
+  expect(link).toHaveAccessibleDescription(sign)
+  expect(link.querySelector('[data-mark]')).toBeNull()
   expect(screen.queryAllByRole('button', { name: 'Run' }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
 })
 

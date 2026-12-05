@@ -242,6 +242,9 @@ it('more done steps than the file has gives no error', async () => {
   }
   expect(line()).toHaveTextContent('9 of 9')
   expect(line()).not.toHaveTextContent(/-\d|NaN/)
+  // The step in work has no count: `step 10 of 9` would be wrong.
+  expect(line()).not.toHaveTextContent('step 10')
+  expect(screen.getByText('Current step').nextElementSibling).toHaveTextContent(/^x$/)
 })
 
 // RunLive.test.tsx: aDoneRowKeepsTheLivePageAndItsStreamWhileTheRunIsInProgress (Task 7 opens that scenario)

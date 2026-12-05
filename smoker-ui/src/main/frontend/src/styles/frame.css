@@ -29,6 +29,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .runctl__live { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-2); border-radius: var(--radius-label);
                 color: var(--ink); white-space: nowrap; transition: background-color var(--ease); }
 .runctl__live:hover { background: var(--sel); }
+.runctl__live--stale svg.i { width: 14px; height: 14px; color: var(--warn); }
 .runctl__count { font-family: var(--font-mono); font-size: var(--fs-mono); font-variant-numeric: tabular-nums; }
 .runctl__why { min-width: 0; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
 span.runctl__why { color: var(--ink-2); }

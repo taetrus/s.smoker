@@ -7,7 +7,8 @@ import type { RunLive, SessionDetail } from '../types.ts'
 
 /**
  * The live state of the run of this session (spec section 8.4). `live` is the last `state` event (null before the first one).
- * `stale`: the state is old (no answer from the server, or the stream is closed for good before `end`); `offline` tells which.
+ * `stale`: the state is old (no answer from the server, a failed load of the run, or the stream is closed for good before `end`);
+ * `offline` is true for no answer. `staleText` gives the sign of today for each case.
  * `gaveUp`: after `end` the run stayed in progress for 10 loads. `now` is the time of the clock; it stops while the state is old.
  */
 export type LiveRun = {
@@ -26,6 +27,14 @@ export type LiveRun = {
 const LOADS_AFTER_END = 10
 
 const LiveRunContext = createContext<LiveRun | null>(null)
+
+/** The sign of an old state (the texts of the WP-11 live page), or null while the state is new. */
+export function staleText(run: LiveRun): string | null {
+  if (!run.stale) return null
+  return run.offline
+    ? 'No connection to the server. The rows and the time are old: they are from the last state the page got.'
+    : 'The live state is not available. The rows and the time are old. Reload this page to look again.'
+}
 
 /** The state of the stream, with the session and the run it belongs to. */
 type Published = { key: string; run: LiveRun }
@@ -83,6 +92,7 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
   const [gaveUp, setGaveUp] = useState(false)
   const [offline, setOffline] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [stopSent, setStopSent] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const mounted = useRef(false)
@@ -90,7 +100,8 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
   const statesSeen = useRef(0)
 
   // The run is loaded one time. In progress: the stream stays. Not in progress: the routes load again and show the result.
-  // No answer: the state stays and says so. Each other failure (status 401: the token state) shows its page.
+  // No answer, or another failure of the load: the state stays and says so. Status 401 (the token state) shows its page.
+  // The stream lives in the frame of each session page, so a failure of this load must not replace the page.
   // Only the newest load counts, and a load that started before the last `state` cannot say `no connection`: the stream was alive after it.
   async function check() {
     const load = ++newestLoad.current
@@ -99,12 +110,14 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
       const run = await getRun(sessionId, runId)
       if (!mounted.current || load !== newestLoad.current) return
       setOffline(false)
+      setLoadFailed(false)
       if (!run.summary.running) void reload.current()
     } catch (error) {
       if (!mounted.current || load !== newestLoad.current) return
       if (error instanceof ApiFailure && error.status === 0) {
         if (statesSeen.current === statesAtStart) setOffline(true)
-      } else setFailure(error)
+      } else if (error instanceof ApiFailure && error.status === 401) setFailure(error)
+      else if (statesSeen.current === statesAtStart) setLoadFailed(true)
     }
   }
   const checkRef = useRef(check)
@@ -120,6 +133,7 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
         statesSeen.current += 1
         setClosed(false)
         setOffline(false)
+        setLoadFailed(false)
       } catch {
         // a line that is not JSON: keep the last state
       }
@@ -163,7 +177,7 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
   }, [ended])
 
   // The time counts from the start of the run. It stops while the state is old.
-  const stale = offline || (closed && !ended)
+  const stale = offline || ((closed || loadFailed) && !ended)
   useEffect(() => {
     if (stale) return
     setNow(Date.now())
