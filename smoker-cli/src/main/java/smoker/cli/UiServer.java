@@ -254,7 +254,7 @@ final class UiServer {
         boolean asset = path.startsWith("/assets/");
         String name = nameOf(path);
         byte[] bytes = name == null ? null : read(STATIC + name);
-        if (bytes != null) return new UiApi.Response(200, contentType(name), bytes, null);
+        if (bytes != null) return new UiApi.Response(200, contentType(name), INDEX.equals(name) ? withTheme(bytes) : bytes, null);
         if (asset) return errorResponse(404, "ui: not found");
         bytes = read(STATIC + INDEX);
         if (bytes == null) return errorResponse(404, "ui: this jar has no web UI");

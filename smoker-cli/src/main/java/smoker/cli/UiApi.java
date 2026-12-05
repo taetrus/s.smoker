@@ -305,9 +305,7 @@ final class UiApi {
             return json(400, e);
         }
         if (settings == null) throw new IOException("this server has no settings");
-        synchronized (changes) {
-            settings.setTheme(theme);
-        }
+        settings.setTheme(theme);
         return settingsJson();
     }
 

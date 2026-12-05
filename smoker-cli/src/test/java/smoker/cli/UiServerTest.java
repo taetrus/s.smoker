@@ -898,6 +898,14 @@ public class UiServerTest {
     }
 
     @Test
+    public void aDirectRequestForIndexHtmlHasTheTheme() throws Exception {
+        putTheme("dark");
+        Reply r = request("GET", "/index.html");
+        assertEquals(200, r.status);
+        assertTrue(r.text(), r.text().contains("<html lang=\"en\" data-theme=\"dark\">"));
+    }
+
+    @Test
     public void thePageOfSystemHasNoTheme() throws Exception {
         Reply r = request("GET", "/");
         assertTrue(r.text(), r.text().contains("<html lang=\"en\">"));
