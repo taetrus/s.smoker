@@ -161,3 +161,34 @@
 @media (prefers-reduced-motion: reduce) {
   .tbl tbody tr { transition: none; }
 }
+
+/* The scenario workbench (spec section 10): panel 1 scenarios 300 px, panel 2 steps 420 px, panel 3 detail (the columns of
+   `.wb`). The forms of `Record a scenario` and `Record more steps` open in the head of their panel, on a line of their own. */
+.swb > .panel { grid-template-rows: auto minmax(0, 1fr); }
+.swb .ph { flex-wrap: wrap; min-height: 36px; }
+.swb .p2 .ph h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.swb .ph .recordstart { margin: 0; }
+.swb .ph > .recordstart__reason, .swb .ph > .recordstart__form, .swb .ph > .ask { flex-basis: 100%; max-width: none; margin: 0 0 var(--sp-3); }
+.swb .ph > .recordstart__reason { margin-bottom: var(--sp-2); font-size: var(--fs-2); }
+.swb > .p23 { grid-column: 2 / -1; }
+.swb .recording-line, .swb .undo { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.swb .undo .ask { margin-bottom: var(--sp-1); }
+.arow > .arow__ok { color: var(--pass); }
+.swb .p1 .empty { padding: var(--sp-4) 0; }
+.swb .empty code { overflow-wrap: anywhere; }
+.plainlist { margin: 0; padding: 0; list-style: none; }
+.sect { margin: 0; padding: var(--sp-4) var(--sp-5) var(--sp-2); font-size: var(--fs-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.sbody { padding: 0 var(--sp-5) var(--sp-3); }
+.sbody .hint, .hint.sbody { margin: 0; }
+.p3 .rl .r__main { padding: 0 var(--sp-5); }
+.p3 .rl .r__name { font-family: var(--font-mono); font-size: var(--fs-mono); }
+
+@media (max-width: 1099px) {
+  /* Panel 1 stays (it has `Record a scenario` and the line of a recording): a second row over both columns. */
+  .swb { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .wb.swb > .p1 { display: grid; grid-column: 1 / -1; grid-row: 2; border-right: 0; border-top: 1px solid var(--seam); }
+  .swb > .p23 { grid-column: 1 / -1; }
+}
+@media (max-width: 759px) {
+  .wb.swb > .p1 { display: block; border-top: 0; }
+}

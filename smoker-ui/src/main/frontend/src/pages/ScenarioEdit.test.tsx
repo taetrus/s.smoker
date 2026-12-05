@@ -46,6 +46,8 @@ function editor(data: ScenarioEdit, put?: Put, key = KEY) {
   const fetchMock = mockApi({
     '/api/v1/sessions/s': () => json(detail()),
     [editUrl]: () => json(data),
+    // The scenario page after a save is the workbench: it loads the list too.
+    '/api/v1/sessions/s/scenarios': () => json([{ key, name: 'Orders create', steps: 0, golden: true }]),
     [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}`]: () => json({ key, name: 'Orders create', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }),
     [putUrl]: () => json(saved),
     ...Object.fromEntries(

@@ -16,9 +16,9 @@ import { Page } from './components/Page.tsx'
 import { NamesPage } from './pages/Names.tsx'
 import { RecordPage } from './pages/Record.tsx'
 import { ScenarioEditPage } from './pages/ScenarioEdit.tsx'
-import { ScenarioPage } from './pages/Scenario.tsx'
-import { ScenariosPage } from './pages/Scenarios.tsx'
-import { ScenarioStepPage } from './pages/ScenarioStep.tsx'
+import { ScenarioError, ScenarioFacts, ScenarioPanels, SCENARIO_ROUTE } from './pages/ScenarioPanels.tsx'
+import { ScenarioStepDetail, ScenarioStepError } from './pages/ScenarioStepDetail.tsx'
+import { reloadScenarios, ScenarioIndex, ScenarioWorkbench, SCENARIOS_ROUTE } from './pages/ScenarioWorkbench.tsx'
 import { RunPage } from './pages/Run.tsx'
 import { RUN_ROUTE, RunRoute, type RunData } from './pages/RunRoute.tsx'
 import { RunScenarioFacts } from './pages/RunScenarioFacts.tsx'
@@ -82,11 +82,34 @@ export const routes: RouteObject[] = [
                 errorElement: <RouteError bar={false} />,
               },
               {
+                // The scenario workbench (spec section 10): panel 1 here, panel 2 from `:key`, panel 3 from its children.
                 path: 'scenarios',
+                id: SCENARIOS_ROUTE,
                 loader: (a: Args) => getScenarios(p(a, 'id')),
-                shouldRevalidate: reloadFor(['id']),
-                element: <ScenariosPage />,
+                shouldRevalidate: reloadScenarios,
+                element: <ScenarioWorkbench />,
                 errorElement: <RouteError bar={false} />,
+                children: [
+                  { index: true, element: <ScenarioIndex /> },
+                  {
+                    path: ':key',
+                    id: SCENARIO_ROUTE,
+                    loader: (a: Args) => getScenario(p(a, 'id'), p(a, 'key')),
+                    shouldRevalidate: reloadFor(['id', 'key']),
+                    element: <ScenarioPanels />,
+                    errorElement: <ScenarioError />,
+                    children: [
+                      { index: true, element: <ScenarioFacts /> },
+                      {
+                        path: ':stepId',
+                        loader: (a: Args) => getScenarioStep(p(a, 'id'), p(a, 'key'), p(a, 'stepId')),
+                        shouldRevalidate: reloadFor(['id', 'key', 'stepId']),
+                        element: <ScenarioStepDetail />,
+                        errorElement: <ScenarioStepError />,
+                      },
+                    ],
+                  },
+                ],
               },
               {
                 path: 'names',
@@ -106,13 +129,7 @@ export const routes: RouteObject[] = [
             ],
           },
           {
-            path: 'scenarios/:key',
-            loader: (a: Args) => getScenario(p(a, 'id'), p(a, 'key')),
-            shouldRevalidate: reloadFor(['id', 'key']),
-            element: <ScenarioPage />,
-            errorElement: <RouteError />,
-          },
-          {
+            // The editor of today, outside the workbench until Task 10 (edit mode). A static `edit` ranks before `:stepId`.
             path: 'scenarios/:key/edit',
             loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
             shouldRevalidate: reloadFor(['id', 'key']),
@@ -121,13 +138,6 @@ export const routes: RouteObject[] = [
           },
           // The record page has no loader: the event stream gives its state (a GET can say 404 at the start of a recording).
           { path: 'record', element: <RecordPage />, errorElement: <RouteError /> },
-          {
-            path: 'scenarios/:key/:stepId',
-            loader: (a: Args) => getScenarioStep(p(a, 'id'), p(a, 'key'), p(a, 'stepId')),
-            shouldRevalidate: reloadFor(['id', 'key', 'stepId']),
-            element: <ScenarioStepPage />,
-            errorElement: <RouteError />,
-          },
           {
             path: 'runs/:runId',
             id: RUN_ROUTE,

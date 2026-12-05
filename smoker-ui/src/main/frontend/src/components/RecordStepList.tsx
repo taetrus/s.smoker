@@ -9,7 +9,7 @@ const MARKS: Record<RecStep['golden'], string | null> = {
   none: 'no golden: run and approve',
 }
 
-/** Blocks of steps: a step with a group starts a block, as on the scenario page (`StepGroups`). */
+/** Blocks of steps: a step with a group starts a block, as on the scenario workbench and in the editor (`StepGroups`). */
 function blocks(steps: RecStep[]): { group?: string; steps: RecStep[] }[] {
   const result: { group?: string; steps: RecStep[] }[] = []
   for (const step of steps) {

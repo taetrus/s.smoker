@@ -549,7 +549,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
   without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
   a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
-  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
+  `\\server\D$\x` stays copyable. The `record` hint of the empty Scenarios panel puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
@@ -797,18 +797,18 @@ The page `Names` writes the baseline file (WP-12, R-61). It uses the request `PO
 
 #### Undo
 
-A change of the UI can be taken back (WP-12, R-62). The pages `Names` and `Scenario` show one line when the slot has a change: `Last change in the UI: approved s003 · today 07:12` and the button `Undo`.
+A change of the UI can be taken back (WP-12, R-62). The page `Names` and the scenario workbench (the first row of panel 2) show one line when the slot has a change: `Last change in the UI: approved s003 · today 07:12` and the button `Undo`.
 
 1. Click `Undo`. The question is `Take back "approved s003"?` with `Take back` and `Cancel`.
 2. Click `Take back`. The tool puts back the files as they were before the change. The page loads again.
 
 - The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
 - When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
-- A step without a golden shows the quiet mark `no golden` on the page `Scenario`. A step directly before a `WAIT_FOR` step has no mark.
+- A step without a golden shows the quiet mark `no golden` in panel 2 of the scenario workbench. A step directly before a `WAIT_FOR` step has no mark.
 - The save of a recording can be taken back after the end of the recording (WP-13, R-65). While the recording is in progress, the undo is refused.
   The undo puts back the scenario file and the golden file. For a new scenario it deletes the two files. The lint file is not in the undo: it stays as the save wrote it.
   Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`). Not tested: the page, Windows.
-- Tested: Vitest (`UndoLine`, `Names`, `Scenario`). Not tested: a browser, Windows, a screen reader.
+- Tested: Vitest (`UndoLine`, `Names`, `ScenarioPanels`). Not tested: a browser, Windows, a screen reader.
 
 #### Approve in the UI
 
@@ -1017,6 +1017,21 @@ Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three pa
 - Below 1100 px the panel `Runs` is a second row over both columns. Below 760 px the window scrolls, and the order is `Last run`, `Needs action`, `Runs`.
 - Tested with Vitest (`needsAction.test.ts`, `Workplace.test.tsx`). Not tested in a browser: the layout, the scroll of each panel, the width rules (1100 px, 760 px, 480 px), the colours, a screen reader.
 
+Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<id>/scenarios` show three panels side by side. Each panel has a body that scrolls alone.
+- Panel 1 (300 px), head `Scenarios`, the count and `Record a scenario` (the name form of "Record from the UI" opens in the head). First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; after the undo of a new scenario, `The change was taken back.`
+  Then one row for each scenario: the mark of the last status (its name is the status word; `No run` without a run), the name, `<n> steps` and ` · no golden` when the scenario has no golden. Without a scenario: `No scenario yet`, the folder of the scenarios with `Copy path` and the `record` hint; damaged session files show the error with `Open settings`.
+- Panel 2 (420 px), head: the scenario name (the `h1` of the page), the step count, `Edit` and `Record more steps` (the question opens in the head). The first row is the undo line when the scenario has one (see "Undo"); after a save of the editor, `Saved. Run the session and approve the changed steps.`
+  Then the steps: id, the step name, else its action in mono; a group as a label row; the quiet mark `no golden` for a step without a golden (not for the step directly before a `WAIT_FOR`).
+- Panel 3, no step selected: head `Settings and file`, the file with `Copy path`, the description, the three time limits and each ignore list that is not empty.
+  A step selected: head `<step> · <name>`, the name and the action, `Changes of <step>` (the golden changes against the step before, as `Before` and `After`), and `History`: one row for each kept run (mark, time, status word), a link to the step in that run, or to the run when the step was not in it.
+- `/sessions/<id>/scenarios` goes on with replace to the first scenario. Without a scenario panels 2 and 3 are one panel with `Record a scenario, or put a scenario file into the folder.`
+- The list loads one time; a click on another scenario loads only that scenario, a click on a step only that step. The list loads again from another section of the top bar, after an undo, a save or a recording (same address), and when the address goes back from a scenario to `/sessions/<id>/scenarios`.
+- During a run or a recording, `Record a scenario`, `Record more steps` and `Undo` are not available; the panels show the reasons of today. A refusal text of the server shows without its prefix `record:`.
+- Below 1100 px panel 1 is a second row over both columns (it has `Record a scenario`). Below 760 px the window scrolls, and the order is panel 3, 2, 1.
+- `/sessions/<id>/scenarios/<key>/edit` is the page `Edit` of today, outside the workbench (see "Scenario editor").
+- Tested with Vitest (`ScenarioWorkbench.test.tsx`, `ScenarioPanels.test.tsx`, `ScenarioStepDetail.test.tsx`), also a key with a blank and `ü`. Seen in Chromium on macOS (2026-12-05, Vite dev server against `ui` of an earlier build, a copy of the IT session `session-edit`, light theme): panel 1, 2 and 3 at 1280 px, a step at 1280 px and 900 px, the order 3, 2, 1 and no horizontal scroll at 480 px.
+  Not tested in a browser: the empty state, the open forms in the panel heads, the undo line, the dark theme, a scenario of 200 steps, a screen reader.
+
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 
 | Route | Shows |
@@ -1024,10 +1039,10 @@ Pages (all data comes from the files of the session folder; the page shows new d
 | `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint. A card of a damaged `session.json` keeps the name (when the text parses) and the last run. A card of a missing folder shows the id |
 | `/sessions/new` | the form to create a session and the form to add a present folder |
 | `/sessions/<id>` | the session workplace (see "Session workplace" above): `Needs action`, `Last run` and `Runs`. The button `Run` is the run control of the top bar (see "Live page of a run"). A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert row with the error |
-| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps. When a damaged suite gives no scenario, the page shows an alert with the error |
-| `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
+| `/sessions/<id>/scenarios` | the scenario workbench (see "Scenario workbench" above). The address goes on with replace to the first scenario. Without a scenario: `No scenario yet` in panel 1; a damaged suite that gives no scenario shows the error |
+| `/sessions/<id>/scenarios/<key>` | the workbench with this scenario: its steps in panel 2, the file, the description, the time limits and the ignore rules in panel 3 |
 | `/sessions/<id>/scenarios/<key>/edit` | the page `Edit` (WP-12, R-60): the description, the time limits, the ignore rules, the step list with `Up`, `Down`, `Remove`, `Restore`, the form of a step with the component list, and a save that sends a dry run first. See the section "Scenario editor" |
-| `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
+| `/sessions/<id>/scenarios/<key>/<step>` | the workbench with this step in panel 3: its action, its golden changes and its history in the kept runs |
 | `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
 | `/sessions/<id>/runs` | one panel `Runs` with a table over the full width: `Time` (a link to the run that covers the row), `Label`, `Status` (mark and word), `Failed` (`failed/total`) and `First failed scenario`. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR), a run without a result `No result`; these three have no count and no first failed scenario. Home and the workplace show the same words. No run: `No run yet`, `Start this command in a terminal on the PC of the application.` and the command (tested with Vitest; the table is not tested in a browser). These pages open no stream of their own; while a run of the session is in progress, the one stream of the session frame stays open on them |
 | `/sessions/<id>/runs/<run>` | the run workbench (see "Run workbench" above). The address goes on with replace to the first failed step, else to the first scenario |
