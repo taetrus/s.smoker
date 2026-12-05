@@ -211,6 +211,8 @@ it('a run without a result shows the alert and the CLI output', async () => {
   workbench(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 0, status: 'NO_RESULT', total: 0, failed: 0 }, cliOutput: 'suite: broken\n\tat Suite.read' }, []))
   expect(await screen.findByText('The run has no result. If it has a log, the end of it shows below.')).toBeInTheDocument()
   expect(screen.getAllByText('No result').length).toBeGreaterThan(0)
+  // no scenario: the head of panel 1 has no count `0` (WP-16 browser pass D-9)
+  expect(document.querySelector('.p1 .ph .count')).toBeNull()
   const output = screen.getByText(/suite: broken/)
   expect(output.tagName).toBe('PRE')
   expect(output).toHaveAttribute('tabindex', '0')
@@ -360,13 +362,13 @@ it('the top bar marks Runs', async () => {
 
 it('a failed load of the run shows the failure and keeps the step', async () => {
   workbench(runDetail(), `${base}/orders/s004`, { [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500) })
-  expect(await screen.findByRole('alert')).toHaveTextContent('run: result.json is not readable')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^result.json is not readable/)
   expect(await screen.findByRole('heading', { level: 1, name: 's004 · 1 difference' })).toBeInTheDocument()
 })
 
 it('a failed load of the run on its own address shows the failure', async () => {
   workbench(runDetail(), base, { [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500) })
-  expect(await screen.findByRole('alert')).toHaveTextContent('run: result.json is not readable')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^result.json is not readable/)
 })
 
 it('a scenario that is not in the run shows the 404 text in panel 3 and keeps panels 1 and 2', async () => {
@@ -413,5 +415,5 @@ it('a failed load of the run on a scenario address names the key in panel 3', as
   workbench(runDetail(), `${base}/orders`, { [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'run: result.json is not readable' }, 500) })
   expect(await screen.findByRole('heading', { level: 1, name: 'orders' })).toBeInTheDocument()
   const alerts = screen.getAllByRole('alert')
-  expect(alerts.every((a) => a.textContent?.includes('run: result.json is not readable'))).toBe(true)
+  expect(alerts.every((a) => a.textContent?.startsWith('result.json is not readable'))).toBe(true)
 })

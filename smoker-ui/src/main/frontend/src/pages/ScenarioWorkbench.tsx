@@ -1,4 +1,5 @@
 import { Link, matchPath, Navigate, Outlet, useLocation, useParams, useRouteLoaderData, type ShouldRevalidateFunctionArgs } from 'react-router'
+import { AlertMark } from '../components/StatusMark.tsx'
 import { CopyText } from '../components/CopyText.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PageState } from '../components/PageState.tsx'
@@ -91,7 +92,7 @@ export function ScenarioWorkbench() {
         ) : null}
         {damaged(list, summary) ? (
           <div className="arow arow--warn" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="warn" />
             <span className="arow__text">{summary.error ?? 'The session files are not valid.'}</span>
             <Link className="link" to={paths.settings(summary.id)}>
               Open settings

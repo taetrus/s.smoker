@@ -353,7 +353,14 @@ export function StepForm({
             </Field>
             {present !== undefined ? (
               <p className="stepform__present">
-                <span>Present value</span> <code>{present}</code> <span className="mono">{regexFor(present)}</span>
+                <span>Present value</span> <code>{present}</code>
+                {/* the regex shows only when it is not the same text as the value (WP-16 browser pass D-8) */}
+                {regexFor(present) !== present ? (
+                  <>
+                    {' '}
+                    <span>Regex</span> <span className="mono">{regexFor(present)}</span>
+                  </>
+                ) : null}
                 <button type="button" className="btn btn--plain" onClick={() => setField('matches', regexFor(present))}>
                   Use this regex
                 </button>
@@ -408,7 +415,10 @@ export function StepForm({
       ))}
       {more.length > 0 ? (
         <details className="plain-fold" open={foldOpen} onToggle={(e) => setFoldUser(e.currentTarget.open)}>
-          <summary>More</summary>
+          <summary>
+            <Icon name="right" className="chev" />
+            More
+          </summary>
           <div className="stepform__more">
             {more.map((field) => (
               <div key={field} className="stepform__field">

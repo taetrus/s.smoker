@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { bodyOf, detail, json, mockApi, open, recordState, recStep, stubEventSource } from '../test-utils.tsx'
-import type { RecordState } from '../types.ts'
+import type { RecordState, SessionDetail } from '../types.ts'
 
 const REC = '/api/v1/sessions/s/record'
 const CMD = `POST ${REC}/commands`
@@ -658,9 +658,9 @@ test('a new message replaces the old one', async () => {
 test('an agent text of a mode goes when the mode ends', async () => {
   page()
   const es = await stream()
-  es.state(recordState({ picking: 'waitFor', status: { n: 5, text: 'Wait for: click a named component (ESC cancels)' } }))
-  await waitFor(() => expect(messageLine()).toHaveTextContent('Wait for: click a named component (ESC cancels)'))
-  es.state(recordState({ picking: 'off', status: { n: 5, text: 'Wait for: click a named component (ESC cancels)' } }))
+  es.state(recordState({ picking: 'waitFor', status: { n: 5, text: 'not named: #demo.panel (give it a name with setName)' } }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent('not named: #demo.panel (give it a name with setName)'))
+  es.state(recordState({ picking: 'off', status: { n: 5, text: 'not named: #demo.panel (give it a name with setName)' } }))
   await waitFor(() => expect(messageLine()).toBeEmptyDOMElement())
   // a text that came outside a mode stays when a mode starts
   es.state(recordState({ picking: 'off', status: { n: 6, text: 'password field: typing is not recorded' } }))
@@ -859,4 +859,80 @@ test('a focus-back entry does not stay pending', async () => {
   es.state(recordState({ unsaved: true, steps: [recStep('s001'), recStep('s002')] }))
   await act(async () => {})
   expect(document.body).toHaveFocus()
+})
+
+// WP-16 browser pass D-4: after the end of a recording the top bar kept `A recording is in progress.` and a disabled `Run`
+test('after the end the top bar loads the session again and Run is available', async () => {
+  const recording = { canRun: false, reason: 'activeRecord' as const, activeRecord: { sessionId: 's', sessionName: 'p2.product' } }
+  const sessionNow = { run: recording as SessionDetail['run'] }
+  const current = { state: recordState() as RecordState | Response }
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ run: sessionNow.run })),
+    [REC]: () => (current.state instanceof Response ? current.state : json(current.state)),
+    [CMD]: () => json({ ok: true, data: { lines: [] } }),
+  })
+  open('/sessions/s/record')
+  const es = await stream()
+  es.state(recordState())
+  expect(await screen.findByRole('button', { name: 'Run' })).toBeDisabled()
+  // the server ends the recording: the session data then names no recording
+  sessionNow.run = { canRun: true }
+  current.state = ended()
+  es.state(ended())
+  es.end()
+  expect(await screen.findByText('The recording ended.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled())
+  expect(screen.queryByText('A recording is in progress.')).toBeNull()
+})
+
+// WP-16 finish review item 6 (browser pass D-6): the preview has the difference rows of the run workbench, both lines neutral
+test('thePreviewShowsTheDifferencesWithoutTheFailColour', async () => {
+  page({
+    [CMD]: () => json({ ok: true, data: { lines: ['CHANGED [#demo.frame]/#demo.name .text: expected= actual=Ada', 'a line of another form'] } }),
+  })
+  const es = await stream()
+  es.state(recordState())
+  // no step: one hint line, not an empty panel
+  expect(await screen.findByText('The changes of a step show here.')).toBeInTheDocument()
+  es.state(recordState({ steps: [recStep('s001')] }))
+  const side = await screen.findByRole('region', { name: 'Preview · s001' })
+  expect(await within(side).findByText('Ada')).toHaveClass('val')
+  expect(within(side).getByText('Ada')).not.toHaveClass('val--actual')
+  expect(within(side).getByText('Before')).toBeInTheDocument()
+  expect(within(side).getByText('After')).toBeInTheDocument()
+  expect(side.querySelector('.dd--actual')).toBeNull()
+  expect(within(side).getByText('a line of another form').tagName).toBe('PRE')
+})
+
+// WP-16 browser pass D-5: the page does not say the same thing two times
+test('a text that the page shows already does not show a second time', async () => {
+  const user = userEvent.setup()
+  mockApi({
+    '/api/v1/sessions/s': () => json(detail({ run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2.product' } } })),
+    [REC]: () => json(recordState()),
+    [CMD]: () => json({ ok: true, data: { lines: [] } }),
+    [SAVE]: () => json({ saved: true, key: 'orders-create', steps: 1, snapshots: 1, lint: 0, message: 'saved' }),
+  })
+  open('/sessions/s/record')
+  const es = await stream()
+  // the top bar: the disabled Run, and no link to the page that shows
+  expect(await screen.findByRole('button', { name: 'Run' })).toBeDisabled()
+  es.state(recordState({ recording: true, status: { n: 1, text: 'recording' } }))
+  await screen.findByText('Recording', { selector: '.stateline__phase' })
+  expect(screen.queryByText('A recording is in progress.')).toBeNull()
+  // the phase of the agent is the phase of the state line
+  expect(messageLine()).toBeEmptyDOMElement()
+  es.state(recordState({ recording: false, status: { n: 2, text: 'paused' } }))
+  await act(async () => {})
+  expect(messageLine()).toBeEmptyDOMElement()
+  // the select mode of Wait for…: the hint is in the side panel only
+  es.state(recordState({ picking: 'waitFor', status: { n: 3, text: 'Wait for: click a named component (ESC cancels)' } }))
+  expect(await screen.findByText('Click a named component of the application. ESC in the application cancels.')).toBeInTheDocument()
+  expect(messageLine()).toBeEmptyDOMElement()
+  // after a save the message line has the counts, and the state line has no second `Saved`
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  es.state(recordState({ unsaved: false, savedAt: 5, steps: [recStep('s001')] }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
+  expect(within(stateLine()).queryByText('Saved')).toBeNull()
 })

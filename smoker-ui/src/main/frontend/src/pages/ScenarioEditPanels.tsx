@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { AlertMark, StatusMark, statusWords } from '../components/StatusMark.tsx'
 import { type ShouldRevalidateFunctionArgs, useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
 import { ApiFailure, getComponents, saveScenario } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
@@ -29,6 +30,7 @@ import { useTitle } from '../lib/useTitle.ts'
 import type { Components, FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
 import { BackToSteps, SCENARIO_STEPS_ID } from './ScenarioPanels.tsx'
 import { useSession } from './SessionLayout.tsx'
+import { scrollRowIntoView } from '../lib/scroll.ts'
 
 type LimitName = keyof Draft['limits']
 const LIMITS: { name: LimitName; label: string }[] = [
@@ -92,11 +94,13 @@ function beforeOf(draft: Draft, form: NonNullable<FormState>): string | null {
 }
 
 /** One row of the editable list. The selected row has the buttons that move and delete it; a deleted row has `Restore`. */
-function EditRow({ id, name, sub, value, selected, removed, opener, onSelect, actions }: {
+function EditRow({ id, name, sub, value, problem, selected, removed, opener, onSelect, actions }: {
   id: string
   name: string
   sub: string
   value: string
+  /** The check of the server refused this step: the error mark (WP-16 browser pass D-8). */
+  problem?: boolean
   selected: boolean
   removed: boolean
   opener: string
@@ -105,7 +109,7 @@ function EditRow({ id, name, sub, value, selected, removed, opener, onSelect, ac
 }) {
   const item = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    if (selected) item.current?.scrollIntoView?.({ block: 'nearest' })
+    if (selected) scrollRowIntoView(item.current)
   }, [selected])
   const content = (
     <>
@@ -114,10 +118,11 @@ function EditRow({ id, name, sub, value, selected, removed, opener, onSelect, ac
         {name}
         <small className="mono">{sub}</small>
       </span>
+      {problem ? <StatusMark value="ERROR" /> : null}
       {value ? <span className="r__value">{value}</span> : null}
     </>
   )
-  const classes = ['r', selected && 'r--sel', removed && 'r--removed'].filter(Boolean).join(' ')
+  const classes = ['r', selected && 'r--sel', removed && 'r--removed', problem && 'r--fail'].filter(Boolean).join(' ')
   return (
     <li ref={item} className={classes}>
       {removed ? (
@@ -128,7 +133,7 @@ function EditRow({ id, name, sub, value, selected, removed, opener, onSelect, ac
           className="r__main"
           data-form={opener}
           // The spans of the row have no blank between them: the name of the button is the id, the name and the marks.
-          aria-label={[`${id} ${name}`, value].filter(Boolean).join(', ')}
+          aria-label={[`${id} ${name}`, value, problem ? statusWords.ERROR : ''].filter(Boolean).join(', ')}
           aria-current={selected ? 'true' : undefined}
           onClick={onSelect}
         >
@@ -353,6 +358,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         name={nameOf(row.step.name, label)}
         sub={actionLine(row.step)}
         value={marks}
+        problem={rowProblems.length > 0}
         selected={selected}
         removed={row.removed}
         opener={`edit:${row.uid}`}
@@ -465,13 +471,13 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         ) : null}
         {!edit.canSave && edit.reason ? (
           <p className="arow arow--warn" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="warn" />
             <span className="arow__text">{withoutPrefix(edit.reason)}</span>
           </p>
         ) : null}
         {error ? (
           <div className="arow arow--fail" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="fail" />
             <div className="arow__text">
               <p>{withoutPrefix(error)}</p>
               {conflict ? (
@@ -487,7 +493,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         ) : null}
         {problems.other.length > 0 ? (
           <div className="arow arow--fail" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="fail" />
             <ul className="arow__text plainlist" data-problem tabIndex={-1}>
               {problems.other.map((p, i) => (
                 <li key={i}>

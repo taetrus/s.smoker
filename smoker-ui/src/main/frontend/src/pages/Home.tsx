@@ -5,7 +5,7 @@ import { Panel } from '../components/Panel.tsx'
 import { RemoveFromList } from '../components/RemoveFromList.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
-import { statusWords } from '../components/StatusMark.tsx'
+import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
@@ -78,7 +78,7 @@ function SessionRow({ s }: { s: SessionSummary }) {
       />
       {hasAlert(s) ? (
         <li className="arow arow--warn">
-          <Icon name="alert" />
+          <AlertMark kind="warn" />
           <span className="arow__text">{s.error}</span>
         </li>
       ) : null}
@@ -92,7 +92,7 @@ function MissingRow({ s }: { s: SessionSummary }) {
     <li className="miss">
       <h2 className="sess__name">{s.name}</h2>
       <div className="arow arow--warn">
-        <Icon name="alert" />
+        <AlertMark kind="warn" />
         <span className="arow__text">
           Folder not found: <span className="mono">{s.path}</span>
         </span>

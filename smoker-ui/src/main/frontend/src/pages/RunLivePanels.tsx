@@ -2,12 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Outlet, useNavigate, useParams } from 'react-router'
 import { getRunScenario, getScenario } from '../api.ts'
 import { FactRows } from '../components/FactRows.tsx'
-import { Icon } from '../components/Icon.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing } from '../components/Status.tsx'
-import { StatusMark, statusWords, type StatusValue } from '../components/StatusMark.tsx'
+import { StatusMark, statusWords, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
 import { staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, plural } from '../lib/text.ts'
@@ -179,7 +178,7 @@ function LiveSteps({ s, list, selectedKey, stepId }: { s: LiveScenario | undefin
       {s?.attempt === 2 ? (
         <div className="arows">
           <div className="arow">
-            <Icon name="alert" />
+            <AlertMark />
             <span>{SECOND_TRY}</span>
           </div>
         </div>
@@ -237,13 +236,13 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
     >
       {sign !== null ? (
         <div className="arow arow--warn" role="alert">
-          <Icon name="alert" />
+          <AlertMark kind="warn" />
           <span>{sign}</span>
         </div>
       ) : null}
       {state?.gaveUp ? (
         <div className="arow arow--warn" role="alert">
-          <Icon name="alert" />
+          <AlertMark kind="warn" />
           <span>The run did not end yet. Reload this page to look again.</span>
         </div>
       ) : null}
@@ -280,7 +279,7 @@ export function RunLivePanels() {
   const startedAt = live?.startedAt ?? run?.summary.startedAt
   return (
     <div className="wb">
-      <Panel label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length} className="p1">
+      <Panel label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
         {live ? <LiveScenarioRows live={live} selectedKey={selectedKey} to={(k) => paths.runScenario(summary.id, runId, k)} /> : null}
       </Panel>
       <LiveSteps s={selected} list={list} selectedKey={selectedKey} stepId={stepId} />

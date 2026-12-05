@@ -103,7 +103,7 @@ test.each(['a b#c%', '(application start)'])('the key %s reaches the page and th
 
 test('a failing loader shows the message and a link home', async () => {
   open(paths.runs('gone'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('session: no session with the id gone')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^no session with the id gone/)
   expect(screen.getByRole('link', { name: 'Back to sessions' })).toBeInTheDocument()
 })
 
@@ -115,7 +115,7 @@ test('an unknown address shows a failure page with a link home', async () => {
 
 test('a failing loader of a session page keeps the top bar and shows the error below it', async () => {
   open(paths.names('s'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('lint: file not readable')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^file not readable/)
   const nav = screen.getByRole('navigation', { name: 'Session' })
   expect(nav).toHaveTextContent('WorkplaceScenariosRunsNamesSettings')
   expect(nav.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

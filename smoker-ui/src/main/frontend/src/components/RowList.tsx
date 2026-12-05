@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { StatusMark, type StatusValue } from './StatusMark.tsx'
+import { scrollRowIntoView } from '../lib/scroll.ts'
 
 export function RowList({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -30,7 +31,7 @@ export function Row({ to, mark, markLabel, id, name, sub, value, selected, quiet
 }) {
   const item = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    if (selected) item.current?.scrollIntoView?.({ block: 'nearest' })
+    if (selected) scrollRowIntoView(item.current)
   }, [selected])
   const content = (
     <>

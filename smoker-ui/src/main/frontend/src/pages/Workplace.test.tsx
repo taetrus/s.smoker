@@ -267,6 +267,8 @@ it('a new empty session shows a hint with a link and no alert', async () => {
   expect(within(hint).getByRole('link', { name: 'Open the Scenarios page' })).toHaveAttribute('href', '/sessions/s/scenarios')
   expect(document.querySelector('.arow--fail, .arow--warn')).toBeNull()
   expect(reasonRow(await panel(/Needs action/))).toBeNull()
+  // no scenario: Needs action does not ask for a run (WP-16 browser pass D-9)
+  expect(within(await panel(/Needs action/)).queryByText(/No run yet/)).toBeNull()
 })
 
 // Overview.test.tsx: anInvalidSessionHasADisabledRunButton (spec 8.2: the reason shows in panel 1 too)

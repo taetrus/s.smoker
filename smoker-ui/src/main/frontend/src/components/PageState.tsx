@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
+import { AlertMark } from './StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
-import { Icon } from './Icon.tsx'
+import { withoutPrefix } from '../lib/text.ts'
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message !== '') return error.message
+  if (error instanceof Error && error.message !== '') return withoutPrefix(error.message)
   return 'Something went wrong.'
 }
 
@@ -23,7 +24,7 @@ function Loading() {
 function Failure({ error }: { error: unknown }) {
   return (
     <div className="arow arow--fail" role="alert">
-      <Icon name="alert" />
+      <AlertMark kind="fail" />
       <span className="arow__text">{messageOf(error)}</span>
       <a className="btn btn--plain" href={paths.home}>
         Back to sessions

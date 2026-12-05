@@ -66,12 +66,14 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
   }
 
   if (!run.canRun) {
+    const onOwnRecordPage = run.reason === 'activeRecord' && sectionOf(pathname) === 'record' && (run.activeRecord?.sessionId ?? id) === id
     return (
       <div className="runctl">
         <button type="button" className="btn" disabled title={run.reason ? REASON_TEXTS[run.reason] : undefined}>
           Run
         </button>
-        {reasonLink(id, run)}
+        {/* the record page of this session is the reason itself: no second text (WP-16 browser pass D-5) */}
+        {onOwnRecordPage ? null : reasonLink(id, run)}
       </div>
     )
   }

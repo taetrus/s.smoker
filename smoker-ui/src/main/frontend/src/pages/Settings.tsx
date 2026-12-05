@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react'
+import { AlertMark } from '../components/StatusMark.tsx'
 import { useNavigate, useRevalidator } from 'react-router'
 import { changeSession } from '../api.ts'
 import { Field, FormError, useFocusFirstInvalid } from '../components/Field.tsx'
@@ -147,7 +148,7 @@ function SuiteFacts({ detail }: { detail: SessionDetail }) {
     ...other.map(([key, value]) => ({ label: key, value: <span className="mono">{JSON.stringify(value)}</span> })),
   ]
   return (
-    <Panel label="Suite" count={other.length > 0 ? other.length : undefined}>
+    <Panel label="Suite" count={other.length > 0 ? other.length : undefined} className="solo__side">
       <FactRows rows={rows} />
       <p className="hint pad">
         Other fields of the suite are read-only here. Edit {suiteFile} to change them.
@@ -169,7 +170,7 @@ export function SettingsPage() {
           <SettingsForm detail={detail} />
         ) : (
           <div className="arow arow--warn" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="warn" />
             <span className="arow__text">{summary.error ?? 'The files of this session are not readable.'}</span>
           </div>
         )}

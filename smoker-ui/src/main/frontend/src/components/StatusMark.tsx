@@ -69,3 +69,11 @@ export function StatusMark({ value, label }: { value: StatusValue; label?: boole
     </svg>
   )
 }
+
+/**
+ * The mark of an alert row: a shape of the status set, not a fifth shape (spec section 5.4). An error has the square with a
+ * cross in the fail colour, a caution the solid triangle in the warn colour, a note the ring. The text of the row says it.
+ */
+export function AlertMark({ kind }: { kind?: 'fail' | 'warn' }) {
+  return <StatusMark value={kind === 'fail' ? 'ERROR' : kind === 'warn' ? 'NO_GOLDEN' : 'NOT_RUN'} />
+}

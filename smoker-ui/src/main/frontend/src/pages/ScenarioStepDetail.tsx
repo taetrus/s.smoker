@@ -49,7 +49,7 @@ export function ScenarioStepDetail() {
   return (
     <Panel label={stepLabel(step)} className="p3" actions={<BackToSteps />}>
       <FactRows rows={facts} />
-      <h3 className="sect cap">{`Changes of ${step.id}`}</h3>
+      <h3 className="title sect">{`Changes of ${step.id}`}</h3>
       <div className="sbody">
         {step.changes.length === 0 ? (
           <p className="hint">The golden of this step is the same as the step before.</p>
@@ -57,7 +57,7 @@ export function ScenarioStepDetail() {
           <Diffs lines={step.changes} first="Before" second="After" neutral />
         )}
       </div>
-      <h3 className="sect cap">History</h3>
+      <h3 className="title sect">History</h3>
       <History step={step} id={summary.id} scenario={scenario.key} />
     </Panel>
   )

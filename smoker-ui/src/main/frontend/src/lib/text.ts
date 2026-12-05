@@ -17,8 +17,8 @@ export const nameOf = (name: string | undefined, fallback: string) => (name !== 
 /** `s001 · Click Save`; only `s001` when the step has no name. */
 export const stepLabel = (step: { id: string; name?: string }) => (nameOf(step.name, '') === '' ? step.id : `${step.id} · ${step.name}`)
 
-/** The prefixes that the server puts before a refusal text (`approve: ...`, `scenario: ...` of the editor). The page shows the text after them (spec section 13). */
-const SERVER_PREFIX = /^(approve|record|run|scenario|ui): /
+/** The prefixes that the server puts before a refusal or error text (`approve: ...`, `scenario: ...` of the editor, `session: ...` of a 404). The page shows the text after them (spec section 13). */
+const SERVER_PREFIX = /^(approve|lint|names|record|run|scenario|session|settings|ui|undo): /
 
 /** The text without its server prefix: `approve: a newer run exists` gives `a newer run exists`. Another text stays as it is. */
 export const withoutPrefix = (text: string) => text.replace(SERVER_PREFIX, '')

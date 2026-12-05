@@ -232,3 +232,22 @@ test('aMissingStepHasTheLinkBackToTheSteps', async () => {
   const head = await screen.findByRole('heading', { level: 2, name: 'Not found' })
   expect(within(head.closest('section') as HTMLElement).getByRole('link', { name: 'Back to the steps' })).toHaveAttribute('href', '#scenario-steps')
 })
+
+// WP-16 browser pass D-9: an unknown step address gives a message in panel 3, not the scenario without a word
+test('anUnknownStepAddressSaysNotFound', async () => {
+  const fetchMock = api('orders-create', [{ id: 's004', name: 'set quantity', action: 'SET_TEXT #orders.qty = "5"', changes: [], history: [] }])
+  fetchMock.mockImplementation((url: string) =>
+    Promise.resolve(
+      url.endsWith('/steps/s099')
+        ? json({ error: 'no step s099 in scenario orders-create' }, 404)
+        : url === '/api/v1/sessions/s'
+          ? json(detail())
+          : url === '/api/v1/sessions/s/scenarios'
+            ? json([{ key: 'orders-create', name: 'Orders create', steps: 1, golden: true }])
+            : json({ key: 'orders-create', name: 'Orders create', file: 'x.json', steps: [{ id: 's004', name: 'set quantity', action: 'x', golden: true, beforeWait: false }] }),
+    ),
+  )
+  open('/sessions/s/scenarios/orders-create/s099')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Not found' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('no step s099 in scenario orders-create')
+})

@@ -8,7 +8,7 @@ import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing } from '../components/Status.tsx'
-import { statusWords } from '../components/StatusMark.tsx'
+import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { failedScenario, firstTarget, nextFailure, orderScenarios, scenarioValue, seconds, verdict, type Entry, type Target } from '../lib/runView.ts'
 import { counts, firstLine, nameOf, plural } from '../lib/text.ts'
@@ -108,7 +108,7 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
   const { summary } = useSession()
   const v = verdict(run)
   return (
-    <Panel label={`Run · ${formatTime(run.summary.startedAt, Date.now())}`} count={run.scenarios.length} className="p1">
+    <Panel label={`Run · ${formatTime(run.summary.startedAt, Date.now())}`} count={run.scenarios.length > 0 ? run.scenarios.length : undefined} className="p1">
       <p className="verdict">
         <b className={`verdict--${v.tone}`}>{v.text}</b>
         {v.second ? <span>{v.second}</span> : null}
@@ -147,19 +147,19 @@ export function ScenarioAlerts({ entry }: { entry: { note?: string; warnings: st
     <div className="arows">
       {entry.note ? (
         <div className="arow">
-          <Icon name="alert" />
+          <AlertMark />
           <span>{entry.note}</span>
         </div>
       ) : null}
       {entry.warnings.map((w, i) => (
         <div key={i} className="arow arow--warn">
-          <Icon name="alert" />
+          <AlertMark kind="warn" />
           <span>{w}</span>
         </div>
       ))}
       {entry.error ? (
         <div className={entry.notRun ? 'arow' : 'arow arow--fail'} role="alert">
-          <Icon name="alert" />
+          <AlertMark kind={entry.notRun ? undefined : 'fail'} />
           <pre className="mono longtext">{entry.error}</pre>
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useRevalidator } from 'react-router'
 import { ApiFailure, getRecord, recordCommand, recordEventsUrl, saveRecord, stopRecord } from '../api.ts'
 import type { WaitAdd, WaitProblem } from '../components/RecordWaitForm.tsx'
 import type { RecordState, RecStep, SaveAnswer } from '../types.ts'
@@ -80,6 +81,12 @@ export function useRecording(id: string) {
   const focusAfter = useRef<number | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const stepsHead = useRef<HTMLHeadingElement>(null)
+  // The session data of the top bar names the recording (`run.reason` `activeRecord`). At the end it loads again one time, so
+  // `Run` is available without a reload of the page (WP-16 browser pass D-4).
+  const { revalidate } = useRevalidator()
+  const reloadSession = useRef(revalidate)
+  reloadSession.current = revalidate
+  const sessionLoaded = useRef(false)
 
   function select(next: string | null) {
     selectedRef.current = next
@@ -98,6 +105,10 @@ export function useRecording(id: string) {
     if (!next.inProgress) {
       source.current?.close()
       setEnded(true)
+      if (!sessionLoaded.current) {
+        sessionLoaded.current = true
+        void reloadSession.current()
+      }
     }
   }
   const applyRef = useRef(apply)

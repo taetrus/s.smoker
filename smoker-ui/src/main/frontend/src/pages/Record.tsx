@@ -1,12 +1,13 @@
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Ask } from '../components/Ask.tsx'
+import { Diffs } from '../components/Diffs.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RecordWaitForm } from '../components/RecordWaitForm.tsx'
 import { RecordStepList } from '../components/RecordStepList.tsx'
-import { StatusMark, type StatusValue } from '../components/StatusMark.tsx'
+import { StatusMark, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
 import { type Editing, useRecording } from '../lib/useRecording.ts'
@@ -80,7 +81,7 @@ function StepField({ editing, onChange, onDone, onCancel }: { editing: Editing; 
 function StreamSign({ offline }: { offline: boolean }) {
   return (
     <p className="arow arow--warn" role="alert">
-      <Icon name="alert" />
+      <AlertMark kind="warn" />
       <span className="arow__text">
         {offline
           ? 'No connection to the server. The state on this page is old.'
@@ -94,7 +95,7 @@ function StreamSign({ offline }: { offline: boolean }) {
 function AlertRow({ kind, role, children }: { kind: 'warn' | 'fail'; role?: 'alert'; children: ReactNode }) {
   return (
     <p className={`arow arow--${kind}`} role={role}>
-      <Icon name="alert" />
+      <AlertMark kind={kind} />
       <span className="arow__text">{children}</span>
     </p>
   )
@@ -109,10 +110,16 @@ type Message = { kind: 'saved' | 'error' | 'agent'; text: string; mode?: RecordS
 const SAVE_TEXT = /^saved /
 
 /**
+ * Texts of the agent that the page shows already (WP-16 browser pass D-5): `recording` and `paused` are the phase of the state
+ * line, and the select mode of `Wait for…` has its hint in the side panel.
+ */
+const SHOWN_ELSEWHERE = /^(recording|paused|Wait for: click a named component.*)$/
+
+/**
  * The message line (spec section 11): the newest of the save answer, the error of a request and the text of the agent.
  * A new message replaces the old one. `Saved.` goes at the first change after the save, an error when the next request starts
  * (the rules of WP-13). A text of the agent that came in a mode (`Wait for: …`) goes when the mode ends (WP-13 audit).
- * The save text of the agent does not show (`SAVE_TEXT`).
+ * The save text of the agent does not show (`SAVE_TEXT`), nor a text that the page shows already (`SHOWN_ELSEWHERE`).
  */
 function useMessage(state: RecordState | null, saved: SaveAnswer | null, alert: string | null): Message | null {
   const [message, setMessage] = useState<Message | null>(null)
@@ -123,7 +130,7 @@ function useMessage(state: RecordState | null, saved: SaveAnswer | null, alert: 
   useEffect(() => {
     if (statusN === undefined || statusN === lastN.current) return
     lastN.current = statusN
-    if (statusText !== '' && !SAVE_TEXT.test(statusText)) setMessage({ kind: 'agent', text: statusText, mode: picking })
+    if (statusText !== '' && !SAVE_TEXT.test(statusText) && !SHOWN_ELSEWHERE.test(statusText)) setMessage({ kind: 'agent', text: statusText, mode: picking })
   }, [statusN, statusText, picking])
   useEffect(() => {
     setMessage((m) => (m?.kind === 'agent' && m.mode !== 'off' && m.mode !== picking ? null : m))
@@ -281,7 +288,8 @@ export function RecordPage() {
       {view === 'ready' ? (
         state.unsaved && saved === null ? (
           <span className="tag tag--warn">Not saved</span>
-        ) : saved !== null || state.savedAt !== undefined || !state.newScenario ? (
+        ) : saved === null && (state.savedAt !== undefined || !state.newScenario) ? (
+          // after a save in this page the message line says `Saved. <n> steps, <m> goldens.`: no second `Saved`
           <span className="tag">Saved</span>
         ) : null
       ) : null}
@@ -362,7 +370,8 @@ export function RecordPage() {
     ) : null
   const stepActions =
     view === 'ready' && step ? (
-      <>
+      // one group, so a narrow window wraps the step buttons together (WP-16 browser pass D-7)
+      <span className="rec__tools">
         <span className="rec__gap" aria-hidden="true" />
         <button
           type="button"
@@ -407,7 +416,7 @@ export function RecordPage() {
         <button type="button" className="btn btn--small btn--plain" onClick={() => void stepCommand({ cmd: 'delete', step: step.id })}>
           Delete
         </button>
-      </>
+      </span>
     ) : null
 
   const result = state.result ?? null
@@ -527,7 +536,10 @@ export function RecordPage() {
         <p className="field__error recside__text">{preview.error}</p>
       ) : preview?.step === step.id && preview.lines ? (
         preview.lines.length > 0 ? (
-          <pre className="longtext recside__text">{preview.lines.join('\n')}</pre>
+          // the differences of the run workbench, both lines neutral: a recording has no failure (spec section 11)
+          <div className="recside__text">
+            <Diffs lines={preview.lines} first="Before" second="After" neutral />
+          </div>
         ) : (
           <p className="hint recside__text">No change.</p>
         )
@@ -537,6 +549,10 @@ export function RecordPage() {
           <div className="sk sk--w46" />
         </div>
       )
+  }
+
+  if (view === 'ready' && side === null && sideLabel === 'Preview') {
+    side = <p className="hint recside__text">The changes of a step show here.</p>
   }
 
   return (

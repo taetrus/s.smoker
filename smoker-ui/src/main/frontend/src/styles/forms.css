@@ -14,7 +14,13 @@
 .form__buttons { display: flex; align-items: center; gap: var(--sp-4); }
 .saved { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink-2); min-height: 1.5em; }
 .saved svg { color: var(--pass); }
-.plain-fold summary { cursor: pointer; padding: var(--sp-1) 0; }
+/* a fold in a form: a drawn chevron, no native triangle */
+.plain-fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 30px; cursor: pointer; list-style: none; color: var(--ink-2); font-weight: 500; }
+.plain-fold > summary::-webkit-details-marker { display: none; }
+.plain-fold > summary:hover { color: var(--ink); }
+.plain-fold > summary svg { transition: transform var(--ease); }
+.plain-fold[open] > summary svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .plain-fold > summary svg { transition: none; } }
 .readonly { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
 .readonly > div { display: grid; align-items: baseline; grid-template-columns: minmax(8ch, 14ch) minmax(0, 1fr); gap: var(--sp-3); }
 .readonly dt { color: var(--ink-2); overflow-wrap: anywhere; }

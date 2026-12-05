@@ -8,7 +8,7 @@ import { Row, RowList } from '../components/RowList.tsx'
 import { REASON_TEXTS } from '../components/RunControl.tsx'
 import { RunCommand } from '../components/RunCommand.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
-import { statusWords } from '../components/StatusMark.tsx'
+import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { useLiveRun } from '../lib/liveRun.tsx'
 import { needsAction, type ActionItem } from '../lib/needsAction.ts'
 import { paths } from '../lib/paths.ts'
@@ -105,7 +105,7 @@ function stateRow(session: SessionDetail): ReactNode {
   if (summary.state === 'missing') {
     return (
       <div className="arow arow--fail" role="alert">
-        <Icon name="alert" />
+        <AlertMark kind="fail" />
         <span className="arow__text">{summary.error ?? 'The folder of this session was not found.'}</span>
         {settings}
       </div>
@@ -114,7 +114,7 @@ function stateRow(session: SessionDetail): ReactNode {
   if (summary.noScenario) {
     return (
       <div className="arow">
-        <Icon name="alert" />
+        <AlertMark />
         <p className="hint">
           This session has no scenario yet.{' '}
           <Link className="link" to={paths.scenarios(summary.id)}>
@@ -128,7 +128,7 @@ function stateRow(session: SessionDetail): ReactNode {
   if (summary.state === 'invalid') {
     return (
       <div className="arow arow--fail" role="alert">
-        <Icon name="alert" />
+        <AlertMark kind="fail" />
         <span className="arow__text">{summary.error ?? 'The session files are not valid.'}</span>
         {settings}
       </div>
@@ -153,12 +153,15 @@ export function WorkplacePage() {
   // explains these states, so panel 1 shows the reason `invalid` only when panel 2 has no state row.
   const reason = !run.canRun && (run.reason === 'noAgent' || (run.reason === 'invalid' && state === null)) ? REASON_TEXTS[run.reason] : undefined
   // The empty text of panel 1. Without a run it asks for a run, so panel 2 does not say `No run yet` again.
-  // When the run list was not readable, it is not known whether the session has a run.
+  // When the run list was not readable, it is not known whether the session has a run. A session without a scenario cannot
+  // run: panel 2 says to record one, so panel 1 does not ask for a run (WP-16 browser pass D-9).
   const empty =
     items.length === 0 && reason === undefined && summary.state !== 'missing' && (hasRun || runsError === undefined)
       ? hasRun
         ? 'Nothing to do.'
-        : 'No run yet. Start a run.'
+        : summary.noScenario
+          ? null
+          : 'No run yet. Start a run.'
       : null
   const startedAt = live?.live?.startedAt ?? last?.summary.startedAt
   const times = formatTimes(runs.slice(0, NEWEST).map((r) => r.startedAt), Date.now())
@@ -170,7 +173,7 @@ export function WorkplacePage() {
         <RecordingLine active={record.activeRecord} />
         {reason !== undefined ? (
           <div className="arow arow--warn">
-            <Icon name="alert" />
+            <AlertMark kind="warn" />
             <span className="arow__text">{reason}</span>
           </div>
         ) : null}
@@ -217,7 +220,7 @@ export function WorkplacePage() {
       >
         {runsError !== undefined && summary.state === 'ok' ? (
           <div className="arow arow--fail" role="alert">
-            <Icon name="alert" />
+            <AlertMark kind="fail" />
             <span className="arow__text">{runsError instanceof Error ? runsError.message : 'The runs were not readable.'}</span>
           </div>
         ) : null}

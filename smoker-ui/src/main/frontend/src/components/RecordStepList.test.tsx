@@ -76,3 +76,12 @@ test('arrowKeysMoveTheSelection', async () => {
   await user.click(screen.getAllByRole('option')[2])
   expect(onSelect).toHaveBeenLastCalledWith('s003')
 })
+
+// WP-16 finish review item 5: the action of an unnamed step is data, so it is in mono; a name stays in the text font
+test('anUnnamedStepShowsItsActionInMono', () => {
+  render(<Harness steps={[recStep('s001'), recStep('s002', { name: 'greet' })]} />)
+  const [unnamed, named] = screen.getAllByRole('option')
+  expect(within(unnamed).getByText('CLICK #s001')).toHaveClass('mono')
+  expect(within(named).getByText('greet')).not.toHaveClass('mono')
+  expect(within(named).getByText('CLICK #s002')).toHaveClass('mono')
+})

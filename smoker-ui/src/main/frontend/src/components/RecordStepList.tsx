@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type Ref, useEffect, useId } from 'react'
 import type { RecStep } from '../types.ts'
+import { scrollRowIntoView } from '../lib/scroll.ts'
 
 /** The golden mark of a step as text (spec section 7.2). A step with a golden has none. */
 const MARKS: Record<RecStep['golden'], string | null> = {
@@ -41,7 +42,7 @@ export function RecordStepList({
   const index = steps.findIndex((s) => s.id === selected)
 
   useEffect(() => {
-    if (selected !== null) document.getElementById(optionId(selected))?.scrollIntoView?.({ block: 'nearest' })
+    if (selected !== null) scrollRowIntoView(document.getElementById(optionId(selected)))
   })
 
   function onKeyDown(event: KeyboardEvent) {
@@ -89,10 +90,15 @@ export function RecordStepList({
                 >
                   <span className="r__main">
                     <span className="r__id">{step.id}</span>
-                    <span className="r__name">
-                      {step.name}
-                      {step.action !== step.name ? <small className="mono">{step.action}</small> : null}
-                    </span>
+                    {/* an unnamed step shows its action: data, so in mono (spec section 5.2) */}
+                    {step.action === step.name ? (
+                      <span className="r__name mono">{step.action}</span>
+                    ) : (
+                      <span className="r__name">
+                        {step.name}
+                        <small className="mono">{step.action}</small>
+                      </span>
+                    )}
                     {mark ? <span className={step.golden === 'none' ? 'r__value tag tag--warn' : 'r__value tag'}>{mark}</span> : null}
                   </span>
                 </li>

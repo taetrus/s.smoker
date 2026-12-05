@@ -208,6 +208,10 @@ test('aCheckProblemShowsAtItsRow', async () => {
   const message = await within(panel3()).findByText('name must be one line')
   expect(message.closest('form')).toHaveAccessibleName('Edit s002')
   expect(rowOf('s002')).toHaveAttribute('aria-current', 'true')
+  // the row of the step has the error mark and says it (WP-16 browser pass D-8); the other row has no mark
+  expect(rowOf('s002').querySelector('[data-mark="cross"]')).not.toBeNull()
+  expect(rowOf('s002')).toHaveAccessibleName(/Error$/)
+  expect(rowOf('s001').querySelector('[data-mark="cross"]')).toBeNull()
   expect(button('Save')).toBeEnabled()
 })
 
