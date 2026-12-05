@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet, useLocation, useParams, useRouteLoaderData, type ShouldRevalidateFunctionArgs } from 'react-router'
+import { Link, matchPath, Navigate, Outlet, useLocation, useParams, useRouteLoaderData, type ShouldRevalidateFunctionArgs } from 'react-router'
 import { CopyText } from '../components/CopyText.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PageState } from '../components/PageState.tsx'
@@ -19,7 +19,8 @@ export const SCENARIOS_ROUTE = 'scenarios'
 
 export const useScenarios = () => useRouteLoaderData(SCENARIOS_ROUTE) as ScenarioSummary[]
 
-const inEditor = (url: URL) => url.pathname.endsWith('/edit')
+/** Edit mode: the address `.../scenarios/<key>/edit` (a scenario with the key `edit` is not edit mode). */
+const inEditor = (url: URL) => matchPath('/sessions/:id/scenarios/:key/edit', url.pathname) !== null
 
 /**
  * The load rule of the list: the rule of `reloadFor(['id'])`, and also a move from a scenario back to the list

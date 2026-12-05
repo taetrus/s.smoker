@@ -304,7 +304,9 @@ test('anUndoOfARecordedNewScenarioGoesToTheScenariosPage', async () => {
 test('aMissingScenarioKeepsPanelOne', async () => {
   api(() => json({ error: 'scenario: no scenario a' }, 404))
   open('/sessions/s/scenarios/a')
-  expect(await screen.findByRole('alert')).toHaveTextContent('scenario: no scenario a')
+  // Review M7: the text without the server prefix.
+  expect(await screen.findByRole('alert')).toHaveTextContent('no scenario a')
+  expect(screen.getByRole('alert')).not.toHaveTextContent('scenario: no scenario a')
   expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument()
   expect(panel1()).toBeInTheDocument()
 })

@@ -837,8 +837,8 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 1. Select a scenario in panel 1. Click `Edit` in the head of panel 2.
    The head of panel 2 shows `<name> · edit`, the step count, the mark `not saved` when the draft changed, `Cancel` and `Save` (the primary button).
 2. Click a row to select it. Its form shows in panel 3 on the tab `Step`. The focus goes to the field `Name`.
-   The selected row has the icon buttons `Move up`, `Move down` and `Delete`. A deleted row stays in the list with `Restore`, and `Restore` gets the focus. A row that changed has the mark `changed`, `new` or `moved`.
-3. Click `Add step` below the rows. The new step goes after the selected row; with no row selected, after the last row. Its form `New step` shows in panel 3. Only one form is open at a time. When the form closes, the focus goes back to the row or to `Add step`.
+   The selected row has the icon buttons `Move up`, `Move down` and `Delete`. When a move takes the row to an end, the focus goes to the other move button. A deleted row stays in the list with `Restore`, and `Restore` gets the focus. A row that changed has the mark `changed`, `new` or `moved`.
+3. Click `Add step` below the rows. The new step goes after the selected row; with no row selected, after the last row. Its form `New step` shows in panel 3, and the head of panel 3 says the place, for example `New step after s002`. Only one form is open at a time. When the form closes, the focus goes back to the row or to `Add step`.
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
 5. Click `Apply` in the form. Click `Save`. `Save` is not available until something changed.
    When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
@@ -846,7 +846,9 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 
 - The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
 - The questions of the editor show in panel 2 above the rows: the question about the goldens, and `Drop the changes of this page?` when you leave with a draft that is not saved (`Cancel`, a link of the top bar, another scenario in panel 1, or the close of the tab).
-- A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`.
+- A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`. A scenario that is not there shows `no scenario <key>` over panels 2 and 3.
+- Only `Load again` loads the editor data of the same address again. Another load of the page (the start of a run with `Run` in the top bar, the end of a run) keeps the draft.
+- A row problem shows at its row while the tab `Scenario settings` is open, and in the form when the tab `Step` is open.
 
 - Component field: a text field with a list below it. The list comes from `GET .../components?before=<step id>`, when the form opens. Typing filters the list by name, type and text. You can type a name that is not in the list.
   Keys: `ArrowDown` opens the list and moves down, `ArrowUp` moves up, `Enter` selects, `Escape` closes the list. A line below the list gives the counts, for example `3 of 41 · 12 components have no usable name and do not show`.

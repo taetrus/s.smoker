@@ -10,7 +10,7 @@ import { RecordMore } from '../components/RecordStart.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { UndoLine } from '../components/UndoLine.tsx'
 import { paths } from '../lib/paths.ts'
-import { nameOf } from '../lib/text.ts'
+import { nameOf, withoutPrefix } from '../lib/text.ts'
 import { formatLimit } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { ScenarioDetail } from '../types.ts'
@@ -165,10 +165,12 @@ export function ScenarioError() {
   const shown = isRouteErrorResponse(error) ? new Error(`${error.status} ${error.statusText}`) : error
   const label = shown instanceof ApiFailure && shown.status === 404 ? 'Not found' : 'Problem'
   useTitle(label)
+  // A refusal text of the server shows without its prefix (`scenario: no scenario a`, spec section 13).
+  const text = shown instanceof Error ? new Error(withoutPrefix(shown.message)) : shown
   return (
     <Panel level={1} label={label} className="p23">
       <div className="pad">
-        <PageState.Failure error={shown} />
+        <PageState.Failure error={text} />
       </div>
     </Panel>
   )

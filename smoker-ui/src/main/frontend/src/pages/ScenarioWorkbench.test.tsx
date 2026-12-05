@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { bodyOf, detail, json, open, summary } from '../test-utils.tsx'
 import type { ScenarioDetail, ScenarioSummary, SessionDetail } from '../types.ts'
+import { reloadScenarios } from './ScenarioWorkbench.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -284,4 +285,19 @@ test('aMoveFromAScenarioToTheListLoadsTheListAgain', async () => {
   expect(router.state.location.pathname).toBe('/sessions/s/scenarios/b')
   expect(listCalls(fetchMock)).toBe(2)
   expect(rowsOf()).toHaveLength(1)
+})
+
+// Review M5: a scenario with the key `edit` is not edit mode; a move out of edit mode loads the list.
+test('aScenarioWithTheKeyEditIsNotEditMode', () => {
+  const args = (from: string, to: string, fromKey: string, toKey: string, toStep?: string) =>
+    ({
+      currentUrl: new URL(`http://x${from}`),
+      nextUrl: new URL(`http://x${to}`),
+      currentParams: { id: 's', key: fromKey },
+      nextParams: { id: 's', key: toKey, ...(toStep ? { stepId: toStep } : {}) },
+      defaultShouldRevalidate: true,
+    }) as unknown as Parameters<typeof reloadScenarios>[0]
+  expect(reloadScenarios(args('/sessions/s/scenarios/edit', '/sessions/s/scenarios/edit/s001', 'edit', 'edit', 's001'))).toBe(false)
+  expect(reloadScenarios(args('/sessions/s/scenarios/k/edit', '/sessions/s/scenarios/k', 'k', 'k'))).toBe(true)
+  expect(reloadScenarios(args('/sessions/s/scenarios/edit/edit', '/sessions/s/scenarios/edit', 'edit', 'edit'))).toBe(true)
 })

@@ -558,3 +558,65 @@ test('panelThreeHasTheLinkBackToTheSteps', async () => {
   expect(panel2()).toHaveAttribute('id', 'scenario-steps')
   expect(within(panel3()).getByRole('link', { name: 'Back to the steps' })).toHaveAttribute('href', '#scenario-steps')
 })
+
+// Review M6: a revalidation from outside (the run control, the end of a run stream) keeps the draft; `Load again` still loads.
+test('aRevalidationFromOutsideKeepsTheDraft', async () => {
+  const { router, fetchMock } = editor(editData([step('s001'), step('s002')]))
+  await ready()
+  const edits = () => fetchMock.mock.calls.filter((c) => c[0] === EDIT).length
+  const before = edits()
+  await pick('s001')
+  await userEvent.click(button('Delete'))
+  await router.revalidate()
+  await waitFor(() => expect(router.state.revalidation).toBe('idle'))
+  expect(edits()).toBe(before)
+  expect(button('Restore s001')).toBeInTheDocument()
+  expect(within(panel2()).getByText('not saved')).toBeInTheDocument()
+})
+
+// Review M1: a row problem shows at its row while the tab `Scenario settings` is open.
+test('aRowProblemShowsAtItsRowWhileTheSettingsTabIsOpen', async () => {
+  editor(editData([step('s001'), step('s002')]), () =>
+    json({
+      error: 'scenario: s002 name',
+      fields: [
+        { field: 'quietMs', message: 'quietMs must be above 0' },
+        { step: 's002', field: 'name', message: 'name must be one line' },
+      ],
+    }, 400),
+  )
+  await ready()
+  await rename('s001', 'other')
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(within(panel3()).getByRole('tab', { name: 'Scenario settings' })).toHaveAttribute('aria-selected', 'true'))
+  expect(within(steps()).getByText('name must be one line')).toBeInTheDocument()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Step' }))
+  expect(within(panel3()).getByText('name must be one line')).toBeInTheDocument()
+  expect(within(steps()).queryByText('name must be one line')).not.toBeInTheDocument()
+})
+
+// Review M2: the head of panel 3 says where the new step goes.
+test('theHeadOfANewStepSaysWhereItGoes', async () => {
+  editor(editData([step('s001'), step('s002')]))
+  await ready()
+  await pick('s001')
+  await userEvent.click(button('Add step'))
+  expect(within(panel3()).getByRole('heading', { name: 'New step after s001' })).toBeInTheDocument()
+  await userEvent.click(within(panel3()).getByRole('button', { name: 'Close' }))
+  await userEvent.click(button('Add step'))
+  expect(within(panel3()).getByRole('heading', { name: 'New step after s002' })).toBeInTheDocument()
+})
+
+// Review M3: a move to an end disables the button that has the focus: the focus goes to the other move button.
+test('aMoveToAnEndKeepsTheFocusOnAMoveButton', async () => {
+  editor(editData([step('s001'), step('s002'), step('s003')]))
+  await ready()
+  await pick('s002')
+  await userEvent.click(button('Move up'))
+  expect(button('Move up')).toBeDisabled()
+  expect(button('Move down')).toHaveFocus()
+  await userEvent.click(button('Move down'))
+  await userEvent.click(button('Move down'))
+  expect(button('Move down')).toBeDisabled()
+  expect(button('Move up')).toHaveFocus()
+})

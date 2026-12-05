@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
+import { type ShouldRevalidateFunctionArgs, useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
 import { ApiFailure, getComponents, saveScenario } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
 import { Field } from '../components/Field.tsx'
@@ -8,6 +8,7 @@ import { Panel } from '../components/Panel.tsx'
 import { StepForm } from '../components/StepForm.tsx'
 import { TabPanel, Tabs } from '../components/Tabs.tsx'
 import { paths } from '../lib/paths.ts'
+import { reloadFor } from '../lib/reload.ts'
 import {
   bodyOf,
   canEdit,
@@ -59,6 +60,21 @@ function actionLine(step: StepTree): string {
 /** Where the problems of a refused save show: at the row of a step, or in the list of the page. */
 type Problems = { byRow: Map<number, FieldProblem[]>; other: FieldProblem[] }
 const noProblems = (): Problems => ({ byRow: new Map(), other: [] })
+
+/** True while the editor asked for a load of the same address (`Load again`). */
+let reloadAsked = false
+
+/**
+ * The load rule of the edit route: the rule of `reloadFor(['id', 'key'])`, but a load of the same address only when the editor
+ * asked for it. Another revalidation (the run control, the end of a run stream) would remount the editor and drop the draft.
+ */
+export function reloadEditor(args: ShouldRevalidateFunctionArgs): boolean {
+  const same = args.currentUrl.pathname === args.nextUrl.pathname && args.currentUrl.search === args.nextUrl.search
+  if (!same) return reloadFor(['id', 'key'])(args)
+  const asked = reloadAsked
+  reloadAsked = false
+  return asked
+}
 
 /** The selected row (its form in panel 3), or a new step after a row (null: at the start). */
 type FormState = { kind: 'edit'; uid: number } | { kind: 'add'; after: number | null } | null
@@ -130,6 +146,10 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const { key = '' } = useParams()
   const navigate = useNavigate()
   const { revalidate } = useRevalidator()
+  const loadAgain = () => {
+    reloadAsked = true
+    void revalidate()
+  }
   const name = nameOf(typeof edit.scenario.name === 'string' ? edit.scenario.name : undefined, key)
   useTitle(`Edit ${name}`)
 
@@ -302,6 +322,20 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   // `Add step` adds after the selected row; with no row selected, after the last row (null: the list is empty).
   const addAfter = form?.kind === 'edit' ? form.uid : form?.kind === 'add' ? form.after : (draft.rows.at(-1)?.uid ?? null)
 
+  // A move to an end disables the button that has the focus: the focus goes to the other move button.
+  const moveFocus = useRef('')
+  useEffect(() => {
+    if (moveFocus.current === '') return
+    document.querySelector<HTMLElement>(`[data-move="${moveFocus.current}"]`)?.focus()
+    moveFocus.current = ''
+  })
+  const moveRow = (uid: number, by: -1 | 1) => {
+    const at = live.findIndex((r) => r.uid === uid) + by
+    if (at === 0) moveFocus.current = 'down'
+    if (at === live.length - 1) moveFocus.current = 'up'
+    change(move(draft, uid, by))
+  }
+
   const renderRow = (row: Row) => {
     const label = row.step.id ?? 'new step'
     const mark = markOf(draft, row)
@@ -309,7 +343,8 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     const last = live.at(-1)?.uid === row.uid
     const rowProblems = problems.byRow.get(row.uid) ?? []
     const selected = form?.kind === 'edit' && form.uid === row.uid
-    const formOpen = selected && canEdit(row.step)
+    // The problems show at the row while its form does not show (no form, or the tab `Scenario settings`).
+    const formOpen = selected && canEdit(row.step) && tab === 'step'
     const marks = [row.removed ? 'removed' : mark, !row.removed && !canEdit(row.step) ? 'no form for this step' : null].filter(Boolean).join(' · ')
     return [
       <EditRow
@@ -329,10 +364,10 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             </button>
           ) : selected ? (
             <>
-              <button type="button" className="btn btn--small btn--icon" aria-label="Move up" title="Move up" disabled={first} onClick={() => change(move(draft, row.uid, -1))}>
+              <button type="button" className="btn btn--small btn--icon" aria-label="Move up" title="Move up" data-move="up" disabled={first} onClick={() => moveRow(row.uid, -1)}>
                 <Icon name="up" />
               </button>
-              <button type="button" className="btn btn--small btn--icon" aria-label="Move down" title="Move down" disabled={last} onClick={() => change(move(draft, row.uid, 1))}>
+              <button type="button" className="btn btn--small btn--icon" aria-label="Move down" title="Move down" data-move="down" disabled={last} onClick={() => moveRow(row.uid, 1)}>
                 <Icon name="down" />
               </button>
               <button type="button" className="btn btn--small btn--icon" aria-label="Delete" title="Delete" onClick={() => deleteRow(row.uid)}>
@@ -375,7 +410,8 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   let detail: ReactNode
   let head = 'Detail'
   if (form?.kind === 'add') {
-    head = 'New step'
+    const afterRow = form.after === null ? undefined : draft.rows.find((r) => r.uid === form.after)
+    head = afterRow ? `New step after ${afterRow.step.id ?? 'new step'}` : 'New step'
     detail = <StepForm key={formKey} step={null} components={list.components} loading={list.loading} problems={[]} onDone={applyStep} onCancel={closeForm} />
   } else if (selectedRow) {
     head = selectedRow.step.id ?? 'New step'
@@ -430,7 +466,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
               {conflict ? (
                 <>
                   <p>Load the file again. The changes of this page are lost then.</p>
-                  <button type="button" className="btn btn--small" onClick={() => void revalidate()}>
+                  <button type="button" className="btn btn--small" onClick={loadAgain}>
                     Load again
                   </button>
                 </>

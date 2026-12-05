@@ -15,7 +15,7 @@ import { PageState } from './components/PageState.tsx'
 import { Page } from './components/Page.tsx'
 import { NamesPage } from './pages/Names.tsx'
 import { RecordPage } from './pages/Record.tsx'
-import { ScenarioEditPanels } from './pages/ScenarioEditPanels.tsx'
+import { reloadEditor, ScenarioEditPanels } from './pages/ScenarioEditPanels.tsx'
 import { ScenarioError, ScenarioFacts, ScenarioPanels, SCENARIO_ROUTE } from './pages/ScenarioPanels.tsx'
 import { ScenarioStepDetail, ScenarioStepError } from './pages/ScenarioStepDetail.tsx'
 import { reloadScenarios, ScenarioIndex, ScenarioWorkbench, SCENARIOS_ROUTE } from './pages/ScenarioWorkbench.tsx'
@@ -113,7 +113,7 @@ export const routes: RouteObject[] = [
                     // Edit mode (spec section 10.2): panels 2 and 3. A static `edit` ranks before `:key/:stepId`.
                     path: ':key/edit',
                     loader: (a: Args) => getScenarioEdit(p(a, 'id'), p(a, 'key')),
-                    shouldRevalidate: reloadFor(['id', 'key']),
+                    shouldRevalidate: reloadEditor,
                     element: <ScenarioEditPanels />,
                     errorElement: <ScenarioError />,
                   },
