@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<!-- WP-16 mockup. Static HTML for the design review: no data, no API, not the product code.
+     Fonts come from a CDN here; the product has them as woff2 files in the jar (CSP default-src 'self').
+     The bar at the bottom ("Mockup") is not a part of the product. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>s.smoker · WP-16 mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Azeret+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b1d21;--raised:#22252a;--sel:#262a30;--seam:#2e3238;--border:#717882;--ink:#e6e8eb;--ink-2:#9aa1ab;
+ --fail:#f2777a;--warn:#ffcc66;--pass:#99cc99;--accent:#6699cc;--on-accent:#14161a;--shadow:0 6px 20px #0008}
+:root[data-theme=light]{color-scheme:light;--bg:#f2f3f1;--raised:#fafaf9;--sel:#e4e7ea;--seam:#d0d4d7;--border:#7d848c;--ink:#1b1d21;--ink-2:#565d66;
+ --fail:#b3262b;--warn:#855400;--pass:#2a6e3f;--accent:#245a9c;--on-accent:#fff;--shadow:0 6px 20px #0003}
+@media (prefers-color-scheme:light){:root:not([data-theme]){color-scheme:light;--bg:#f2f3f1;--raised:#fafaf9;--sel:#e4e7ea;--seam:#d0d4d7;--border:#7d848c;--ink:#1b1d21;--ink-2:#565d66;
+ --fail:#b3262b;--warn:#855400;--pass:#2a6e3f;--accent:#245a9c;--on-accent:#fff;--shadow:0 6px 20px #0003}}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:16px}
+body{font:.84375rem/1.45 Onest,system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:grid;grid-template-rows:44px 1fr 28px;font-variant-numeric:tabular-nums}
+.mono{font-family:"Azeret Mono",ui-monospace,monospace;font-size:.75rem}
+.cap{font:600 .6875rem/1 Onest,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.dim{color:var(--ink-2)}.s2{font-size:.8125rem;color:var(--ink-2)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+h1,h2{font:inherit}
+/* top bar */
+.top{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--seam);min-width:0}
+.brand{font-weight:600;font-size:.9375rem;text-decoration:none}
+.sess{display:flex;align-items:center;gap:6px;font-weight:500}
+.seg{display:flex;border:1px solid var(--seam);border-radius:4px;overflow:hidden}
+.seg>*{font:500 .8125rem Onest,sans-serif;color:var(--ink-2);background:none;border:0;border-left:1px solid var(--seam);padding:0 12px;height:28px;display:grid;place-items:center;text-decoration:none;cursor:pointer}
+.seg>*:first-child{border-left:0}
+.seg>[aria-current],.seg>[aria-checked=true]{background:var(--sel);color:var(--ink)}
+.seg.icons>*{padding:0 8px}
+.seg svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sp{flex:1}
+.menu{display:none}
+/* controls */
+.btn{font:500 .8125rem Onest,sans-serif;border:1px solid var(--border);background:var(--raised);color:var(--ink);padding:0 12px;height:30px;border-radius:4px;white-space:nowrap;cursor:pointer;transition:background .16s}
+.btn:hover{background:var(--sel)}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.s{height:24px;padding:0 8px;font-size:.75rem}
+.btn[disabled]{color:var(--ink-2);border-color:var(--seam);cursor:default}
+kbd{font:500 .6875rem "Azeret Mono",monospace;border:1px solid var(--seam);border-radius:3px;padding:0 4px;margin-left:6px;color:var(--ink-2)}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--border);border-radius:4px;height:30px;padding:0 8px;min-width:0}
+input.mono{font-size:.75rem}
+/* panels */
+main{display:grid;min-height:0}
+main[hidden]{display:none}
+.cols3{grid-template-columns:300px 420px 1fr}
+.work{grid-template-columns:360px 1fr 320px}
+.panel{border-right:1px solid var(--seam);min-width:0;min-height:0;display:grid;grid-template-rows:36px 1fr}
+.panel:last-child{border-right:0}
+.ph{display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--seam);background:var(--raised);min-width:0}
+.ph .cap{white-space:nowrap}
+.pb{overflow:auto;min-height:0}
+.p1sel{display:none}
+/* rows */
+.r{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;min-height:34px;padding:0 16px;text-decoration:none}
+.r.st{grid-template-columns:12px 40px 1fr auto;min-height:32px}
+.r>span:last-child{font-size:.8125rem;color:var(--ink-2);white-space:nowrap}
+.r.f>span:last-child{color:var(--fail)}
+.r.sel{background:var(--sel);box-shadow:inset 2px 0 var(--accent)}
+.r.q>span:not(:last-child){color:var(--ink-2)}
+.r:hover{background:var(--sel)}
+.r>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp{padding:10px 16px 4px}
+/* status marks: shape + colour, the text is in the row */
+.m{width:12px;height:12px;position:relative;flex:none;display:inline-block}
+.m:before,.m:after{content:"";position:absolute}
+.m.pass:before{inset:2px;border-radius:50%;background:var(--pass)}
+.m.fail{background:var(--fail)}
+.m.fail:before,.m.fail:after{left:5.25px;top:1.5px;width:1.5px;height:9px;background:var(--bg);transform:rotate(45deg)}
+.m.fail:after{transform:rotate(-45deg)}
+.m.warn{background:var(--warn);clip-path:polygon(50% 4%,100% 96%,0 96%)}
+.m.none:before{inset:2px;border-radius:50%;border:1.5px solid var(--ink-2)}
+.m.run:before{inset:2px;border-radius:50%;border:1.5px solid var(--accent);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.m.run:before{animation:none}.btn{transition:none}}
+/* verdict */
+.verdict{padding:14px 16px;border-bottom:1px solid var(--seam)}
+.verdict b{font-weight:600;font-size:1.375rem;line-height:1.2;display:block}
+.verdict b.f{color:var(--fail)}
+/* detail */
+.det{grid-template-rows:36px auto 1fr auto}
+.tabs{display:flex;gap:20px;padding:0 20px;border-bottom:1px solid var(--seam)}
+.tabs a{padding:9px 0 8px;text-decoration:none;color:var(--ink-2);font-weight:500;border-bottom:2px solid transparent}
+.tabs a[aria-selected=true]{color:var(--ink);border-color:var(--accent)}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:8px;padding:9px 20px;border-bottom:1px solid var(--seam);align-items:baseline}
+.old{color:var(--ink)}.new{color:var(--fail)}.neu{color:var(--ink)}
+.hist{padding:16px 20px}
+.strip{display:grid;grid-template-columns:repeat(20,1fr);gap:2px;height:16px;margin-top:8px;align-items:end}
+.strip i{height:8px;background:var(--border)}
+.strip i.f{height:16px;background:var(--fail)}
+.strip i.n{background:none;box-shadow:inset 0 0 0 1px var(--border)}
+.write{border-top:1px solid var(--seam);padding:32px 20px 20px;display:flex;gap:12px;align-items:center}
+.title{font-size:1rem;font-weight:600;padding:14px 20px 6px}
+.alert{display:flex;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--seam)}
+details{border-top:1px solid var(--seam);padding:10px 16px}
+summary{cursor:pointer;color:var(--ink-2);font-weight:500}
+pre{white-space:pre-wrap;word-break:break-all;margin-top:8px}
+/* form */
+.form{padding:8px 20px 20px;display:grid;gap:12px;align-content:start}
+.fld{display:grid;grid-template-columns:140px 1fr;gap:8px;align-items:center}
+.fld>div{display:flex;gap:8px}.fld input,.fld select{flex:1}
+/* record */
+.rec{grid-template-columns:1fr 420px;grid-template-rows:36px 1fr}
+.state{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--seam)}
+.state .alone{margin-left:16px}
+.recp{grid-template-rows:36px 1fr 32px}
+.msg{display:flex;align-items:center;padding:0 16px;border-top:1px solid var(--seam);color:var(--ink-2);font-size:.8125rem}
+.tag{font:500 .6875rem "Azeret Mono",monospace;color:var(--ink-2)}
+.tag.w{color:var(--warn)}
+/* mockup bar: not the product */
+.mock{display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px dashed var(--border);font-size:.75rem;color:var(--ink-2);overflow:auto;white-space:nowrap}
+.mock a{color:var(--ink-2)}.mock a.on{color:var(--ink);font-weight:600}
+/* width rules */
+@media (max-width:1099px){
+ .cols3{grid-template-columns:minmax(300px,2fr) 3fr}.cols3>.p1{display:none}.p1sel{display:block;height:24px;font-size:.75rem}
+ .work{grid-template-columns:1fr 1fr}.work>.runs{display:none}
+ .rec{grid-template-columns:1fr 320px}
+}
+@media (max-width:759px){
+ body{height:auto;min-height:100vh;grid-template-rows:44px auto 28px}
+ .top .seg.nav,.sess{display:none}.menu{display:block}
+ main,main.rec{display:flex;flex-direction:column}main[hidden]{display:none}
+ .panel{border-right:0;border-bottom:1px solid var(--seam);display:block}
+ .cols3>.p1{display:block}.p1sel{display:none}.work>.runs{display:block}
+ .cols3>.p3{order:1}.cols3>.p2{order:2}.cols3>.p1{order:3}
+ .work>.last{order:1}.work>.todo{order:2}.work>.runs{order:3}
+ .ph{height:36px}.pb{overflow:visible}
+ .kv,.fld{grid-template-columns:1fr;gap:2px}.write{flex-wrap:wrap;padding-top:20px}
+ .state{flex-wrap:wrap;padding:6px 16px;gap:8px}.state .sp{display:none}.state .alone{margin-left:0}
+ .ph{flex-wrap:wrap;height:auto;min-height:36px;padding:4px 16px}
+ .msg{height:32px}
+}
+</style></head><body>
+
+<header class="top">
+ <a class="brand" href="#workplace">s.smoker</a>
+ <nav class="seg nav" aria-label="Session">
+  <a href="#workplace" data-nav="workplace">Workplace</a><a href="#scenario" data-nav="scenario edit record">Scenarios</a><a href="#run" data-nav="run">Runs</a><a href="#names">Names</a><a href="#settings">Settings</a>
+ </nav>
+ <button class="btn s menu">Menu</button>
+ <span class="sp"></span>
+ <button class="btn s sess mono" aria-haspopup="menu">demo ▾</button>
+ <div class="seg icons" role="radiogroup" aria-label="Theme" id="theme">
+  <button role="radio" data-t="" aria-label="System" title="System"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 14h4M8 11v3"/></svg></button>
+  <button role="radio" data-t="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg></button>
+  <button role="radio" data-t="light" aria-label="Light" title="Light"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg></button>
+ </div>
+ <button class="btn p" id="runbtn">Run</button>
+</header>
+
+<!-- 1. Session workplace -->
+<main class="work" id="v-workplace">
+ <section class="panel todo" aria-labelledby="h-todo">
+  <div class="ph"><h2 class="cap" id="h-todo">Needs action</h2><span class="sp"></span><span class="cap">4</span></div>
+  <div class="pb">
+   <a class="r f" href="#run"><i class="m fail"></i><span>greet</span><span>s003 · 1 difference</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span>log</span><span>s001 · 1 log hit</span></a>
+   <a class="r" href="#run"><i class="m warn"></i><span>locale</span><span>Approve 2 steps</span></a>
+   <a class="r" href="#names"><i class="m warn"></i><span>Names</span><span>4 new names</span></a>
+  </div>
+ </section>
+ <section class="panel last" aria-labelledby="h-last">
+  <div class="ph"><h1 class="cap" id="h-last">Last run · today 16:24</h1></div>
+  <div class="pb">
+   <div class="verdict"><b class="f">2 failed</b><span class="s2">1 no golden · 3 passed · 14.2 s</span></div>
+   <a class="r f" href="#run"><i class="m fail"></i><span>greet</span><span>s003 · 1 difference</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span>log</span><span>1 log hit</span></a>
+   <a class="r" href="#run"><i class="m warn"></i><span>locale</span><span>no golden</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>table</span><span>4 steps</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>wait</span><span>2 steps</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>recorder</span><span>9 steps</span></a>
+  </div>
+ </section>
+ <section class="panel runs" aria-labelledby="h-runs">
+  <div class="ph"><h2 class="cap" id="h-runs">Runs</h2><span class="sp"></span><a class="s2" href="#run">All runs</a></div>
+  <div class="pb">
+   <a class="r f sel" href="#run"><i class="m fail"></i><span class="mono">today 16:24</span><span>2/6</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span class="mono">today 15:02</span><span>2/6</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span class="mono">today 11:40</span><span>1/6</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Fri 17:31</span><span>0/6</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Fri 09:12</span><span>0/6</span></a>
+   <a class="r q" href="#run"><i class="m none"></i><span class="mono">Thu 16:55</span><span>Stopped</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Thu 14:20</span><span>0/5</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Thu 10:03</span><span>0/5</span></a>
+   <details><summary>Run from a terminal</summary><pre class="mono">java -jar smoker-cli.jar run --session C:\smoke\demo --agent C:\smoke\smoker-agent.jar</pre><button class="btn s" style="margin-top:8px">Copy</button></details>
+  </div>
+ </section>
+</main>
+
+<!-- 2. Run workbench: a finished run with two failures -->
+<main class="cols3" id="v-run" hidden>
+ <section class="panel p1" aria-labelledby="h-rs">
+  <div class="ph"><h2 class="cap" id="h-rs">Run · today 16:24</h2><span class="sp"></span><span class="cap">6</span></div>
+  <div class="pb">
+   <div class="verdict"><b class="f">2 failed</b><span class="s2">1 no golden · 3 passed · 14.2 s</span></div>
+   <a class="r f sel" href="#run" aria-current="true"><i class="m fail"></i><span>greet</span><span>s003 · 1 difference</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span>log</span><span>1 log hit</span></a>
+   <a class="r" href="#run"><i class="m warn"></i><span>locale</span><span>no golden</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>table</span><span>4 steps</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>wait</span><span>2 steps</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span>recorder</span><span>9 steps</span></a>
+   <details><summary>Run details</summary><div class="s2" style="margin-top:8px">Java 1.8.0_341 · Windows 11 · en-US · UTC<br>1 application start</div></details>
+  </div>
+ </section>
+ <section class="panel p2" aria-labelledby="h-rst">
+  <div class="ph"><select class="p1sel" aria-label="Scenario"><option>greet · failed</option><option>log · failed</option><option>locale · no golden</option><option>table</option><option>wait</option><option>recorder</option></select><h2 class="cap" id="h-rst">greet · 5 steps</h2><span class="sp"></span><button class="btn s">Next failure<kbd>J</kbd></button></div>
+  <div class="pb">
+   <a class="r st q" href="#run"><i class="m pass"></i><span class="mono">s001</span><span class="mono">SET_TEXT #demo.name = "Ada"</span><span>0.7 s</span></a>
+   <a class="r st q" href="#run"><i class="m pass"></i><span class="mono">s002</span><span class="mono">CLICK #demo.greet</span><span>0.2 s</span></a>
+   <a class="r st f sel" href="#run" aria-current="true"><i class="m fail"></i><span class="mono">s003</span><span class="mono">WAIT_FOR #demo.result text</span><span>Failed</span></a>
+   <a class="r st q" href="#run"><i class="m pass"></i><span class="mono">s004</span><span class="mono">SELECT #demo.lang = "Türkçe"</span><span>0.3 s</span></a>
+   <a class="r st q" href="#run"><i class="m pass"></i><span class="mono">s005</span><span class="mono">CLICK #demo.clear</span><span>0.2 s</span></a>
+  </div>
+ </section>
+ <section class="panel p3 det" aria-labelledby="h-rd">
+  <div class="ph"><h1 class="cap" id="h-rd">s003 · 1 difference</h1><span class="sp"></span><button class="btn s">Screenshot</button></div>
+  <div>
+   <div class="tabs" role="tablist"><a role="tab" aria-selected="true" href="#run">Differences</a><a role="tab" href="#run">Log hits</a><a role="tab" href="#run">Screenshot</a></div>
+   <div class="kv"><span class="cap">Action</span><span class="mono">WAIT_FOR #demo.result text matches "Hello, .+"</span></div>
+   <div class="kv"><span class="cap">Component</span><span class="mono">[#demo.frame] / #demo.result</span></div>
+   <div class="kv"><span class="cap">Text, golden</span><span class="mono old">- Hello, Ada</span></div>
+   <div class="kv"><span class="cap">Text, this run</span><span class="mono new">+ Hello, </span></div>
+   <div class="kv"><span class="cap">Time limit</span><span>The wait ended after 3.0 s.</span></div>
+  </div>
+  <div class="hist"><span class="cap">s003 in the last 20 runs</span>
+   <div class="strip"><i></i><i></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="f"></i><i class="f"></i><i class="f"></i></div>
+  </div>
+  <div class="write"><button class="btn p">Approve s003</button><span class="s2">Writes the golden of s003. You can take it back.</span></div>
+ </section>
+</main>
+
+<!-- 3. Scenario workbench, view mode -->
+<main class="cols3" id="v-scenario" hidden>
+ <section class="panel p1" aria-labelledby="h-ss">
+  <div class="ph"><h2 class="cap" id="h-ss">Scenarios</h2><span class="cap">6</span><span class="sp"></span><a class="btn s" style="display:grid;place-items:center;text-decoration:none" href="#record">Record a scenario</a></div>
+  <div class="pb">
+   <a class="r sel" href="#scenario" aria-current="true"><i class="m fail"></i><span>greet</span><span>5 steps</span></a>
+   <a class="r" href="#scenario"><i class="m fail"></i><span>log</span><span>3 steps</span></a>
+   <a class="r" href="#scenario"><i class="m warn"></i><span>locale</span><span>2 steps · no golden</span></a>
+   <a class="r q" href="#scenario"><i class="m pass"></i><span>table</span><span>4 steps</span></a>
+   <a class="r q" href="#scenario"><i class="m pass"></i><span>wait</span><span>2 steps</span></a>
+   <a class="r q" href="#scenario"><i class="m pass"></i><span>recorder</span><span>9 steps</span></a>
+  </div>
+ </section>
+ <section class="panel p2" aria-labelledby="h-sst">
+  <div class="ph"><select class="p1sel" aria-label="Scenario"><option>greet</option><option>log</option><option>locale</option></select><h1 class="cap" id="h-sst">greet</h1><span class="sp"></span><a class="btn s" style="display:grid;place-items:center;text-decoration:none" href="#edit">Edit</a><button class="btn s">Record more steps</button></div>
+  <div class="pb">
+   <a class="r st" href="#scenario"><i></i><span class="mono">s001</span><span class="mono">SET_TEXT #demo.name = "Ada"</span><span></span></a>
+   <a class="r st" href="#scenario"><i></i><span class="mono">s002</span><span class="mono">CLICK #demo.greet</span><span></span></a>
+   <a class="r st sel" href="#scenario" aria-current="true"><i></i><span class="mono">s003</span><span class="mono">WAIT_FOR #demo.result text</span><span></span></a>
+   <a class="r st" href="#scenario"><i></i><span class="mono">s004</span><span class="mono">SELECT #demo.lang = "Türkçe"</span><span></span></a>
+   <a class="r st" href="#scenario"><i></i><span class="mono">s005</span><span class="mono">CLICK #demo.clear</span><span></span></a>
+  </div>
+ </section>
+ <section class="panel p3" aria-labelledby="h-sd">
+  <div class="ph"><h2 class="cap" id="h-sd">s003</h2></div>
+  <div class="pb">
+   <div class="kv"><span class="cap">Action</span><span class="mono">WAIT_FOR #demo.result text matches "Hello, .+"</span></div>
+   <div class="title">Changes of s003</div>
+   <div class="kv"><span class="cap">Component</span><span class="mono">[#demo.frame] / #demo.result</span></div>
+   <div class="kv"><span class="cap">Text</span><span class="mono">Hello, Ada</span></div>
+   <div class="title">Last runs</div>
+   <a class="r f" href="#run"><i class="m fail"></i><span class="mono">today 16:24</span><span>Failed</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span class="mono">today 15:02</span><span>Failed</span></a>
+   <a class="r f" href="#run"><i class="m fail"></i><span class="mono">today 11:40</span><span>Failed</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Fri 17:31</span><span>Passed</span></a>
+   <a class="r q" href="#run"><i class="m pass"></i><span class="mono">Fri 09:12</span><span>Passed</span></a>
+  </div>
+ </section>
+</main>
+
+<!-- 4. Scenario workbench, edit mode -->
+<main class="cols3" id="v-edit" hidden>
+ <section class="panel p1" aria-labelledby="h-es">
+  <div class="ph"><h2 class="cap" id="h-es">Scenarios</h2><span class="cap">6</span></div>
+  <div class="pb">
+   <a class="r sel" href="#edit" aria-current="true"><i class="m fail"></i><span>greet</span><span>5 steps</span></a>
+   <a class="r" href="#edit"><i class="m fail"></i><span>log</span><span>3 steps</span></a>
+   <a class="r" href="#edit"><i class="m warn"></i><span>locale</span><span>2 steps · no golden</span></a>
+   <a class="r q" href="#edit"><i class="m pass"></i><span>table</span><span>4 steps</span></a>
+   <a class="r q" href="#edit"><i class="m pass"></i><span>wait</span><span>2 steps</span></a>
+   <a class="r q" href="#edit"><i class="m pass"></i><span>recorder</span><span>9 steps</span></a>
+  </div>
+ </section>
+ <section class="panel p2" aria-labelledby="h-est">
+  <div class="ph"><h1 class="cap" id="h-est">greet · edit</h1><span class="tag w">not saved</span><span class="sp"></span><a class="btn s" style="display:grid;place-items:center;text-decoration:none" href="#scenario">Cancel</a><button class="btn s p">Save</button></div>
+  <div class="pb">
+   <a class="r st" href="#edit"><i></i><span class="mono">s001</span><span class="mono">SET_TEXT #demo.name = "Ada"</span><span></span></a>
+   <a class="r st" href="#edit"><i></i><span class="mono">s002</span><span class="mono">CLICK #demo.greet</span><span></span></a>
+   <div class="r st sel"><i></i><span class="mono">s003</span><span class="mono">WAIT_FOR #demo.result text</span><span style="display:flex;gap:4px"><button class="btn s" aria-label="Move up">↑</button><button class="btn s" aria-label="Move down">↓</button><button class="btn s">Delete</button></span></div>
+   <a class="r st" href="#edit"><i></i><span class="mono">s004</span><span class="mono">SELECT #demo.lang = "Türkçe"</span><span></span></a>
+   <a class="r st" href="#edit"><i></i><span class="mono">s005</span><span class="mono">CLICK #demo.clear</span><span></span></a>
+   <div style="padding:12px 16px"><button class="btn s">Add step</button></div>
+  </div>
+ </section>
+ <section class="panel p3" aria-labelledby="h-ed">
+  <div class="ph"><h2 class="cap" id="h-ed">s003</h2></div>
+  <div class="pb">
+   <div class="tabs" role="tablist"><a role="tab" aria-selected="true" href="#edit">Step</a><a role="tab" href="#edit">Scenario settings</a></div>
+   <div class="form">
+    <label class="fld"><span class="cap">Name</span><input value=""></label>
+    <label class="fld"><span class="cap">Action</span><select><option>WAIT_FOR</option></select></label>
+    <div class="fld"><span class="cap">Component</span><div><input class="mono" value="#demo.result" aria-label="Component"><button class="btn">Select…</button></div></div>
+    <label class="fld"><span class="cap">Attribute</span><select><option>text</option></select></label>
+    <label class="fld"><span class="cap">Matches</span><input class="mono" value="Hello, .+"></label>
+    <label class="fld"><span class="cap">Time limit, ms</span><input class="mono" value="5000"></label>
+    <span class="s2">A save removes the golden of s003. The next run gives No golden for it.</span>
+   </div>
+  </div>
+ </section>
+</main>
+
+<!-- 5. Record page -->
+<main class="rec" id="v-record" hidden>
+ <div class="state"><i class="m run"></i><h1 style="font-weight:600">Recording</h1><span class="mono">rec-greet</span><span class="tag w">not saved</span><span class="sp"></span><button class="btn p">Save</button><button class="btn alone">End recording</button></div>
+ <section class="panel recp" aria-labelledby="h-rec">
+  <div class="ph"><h2 class="cap" id="h-rec">Steps</h2><span class="cap">3</span><span class="sp"></span><button class="btn s">Pause</button><button class="btn s">Pick</button><button class="btn s">Wait for…</button><span style="width:8px"></span><button class="btn s">Rename</button><button class="btn s">Group</button><button class="btn s" aria-label="Move up">↑</button><button class="btn s" aria-label="Move down">↓</button><button class="btn s">Delete</button></div>
+  <div class="pb">
+   <div class="r st"><i></i><span class="mono">s001</span><span class="mono">SET_TEXT #demo.name = "Ada"</span><span class="tag">golden ok</span></div>
+   <div class="r st sel"><i></i><span class="mono">s002</span><span class="mono">CLICK #demo.greet</span><span class="tag">before wait</span></div>
+   <div class="r st"><i></i><span class="mono">s003</span><span class="mono">WAIT_FOR #demo.result text matches "Hello, .+"</span><span class="tag">golden ok</span></div>
+  </div>
+  <div class="msg" aria-live="polite">Step s003 added.</div>
+ </section>
+ <section class="panel" aria-labelledby="h-prev">
+  <div class="ph"><h2 class="cap" id="h-prev">Preview · s002</h2></div>
+  <div class="pb">
+   <div class="kv"><span class="cap">Component</span><span class="mono">[#demo.frame] / #demo.result</span></div>
+   <div class="kv"><span class="cap">Text, before</span><span class="mono neu">- </span></div>
+   <div class="kv"><span class="cap">Text, after</span><span class="mono neu">+ Hello, Ada</span></div>
+   <div class="kv"><span class="cap">Golden</span><span>The golden of this step comes from the wait in s003.</span></div>
+  </div>
+ </section>
+</main>
+
+<footer class="mock"><b>Mockup</b><span>views:</span><a href="#workplace">1 Workplace</a><a href="#run">2 Run</a><a href="#scenario">3 Scenario</a><a href="#edit">4 Edit</a><a href="#record">5 Record</a><span>· static, no data · try the theme switch and a width of 480 px</span></footer>
+
+<script>
+// Mockup only. The product sets data-theme in main.tsx before the first render (the CSP permits no inline script).
+(function () {
+  var root = document.documentElement, views = ['workplace', 'run', 'scenario', 'edit', 'record']
+  function theme(t) {
+    if (t) root.setAttribute('data-theme', t); else root.removeAttribute('data-theme')
+    document.querySelectorAll('#theme button').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.t === t)) })
+  }
+  var saved = ''
+  try { saved = localStorage.getItem('smoker.theme') || '' } catch (e) { /* refused: the page keeps the choice */ }
+  var q = new URLSearchParams(location.search).get('theme') // mockup only: ?theme=light or ?theme=dark for a screenshot
+  if (q) saved = q
+  theme(saved)
+  document.querySelectorAll('#theme button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      theme(b.dataset.t)
+      try { if (b.dataset.t) localStorage.setItem('smoker.theme', b.dataset.t); else localStorage.removeItem('smoker.theme') } catch (e) { /* refused */ }
+    })
+  })
+  function show() {
+    var v = location.hash.slice(1)
+    if (views.indexOf(v) < 0) v = 'workplace'
+    views.forEach(function (n) { document.getElementById('v-' + n).hidden = n !== v })
+    document.querySelectorAll('[data-nav]').forEach(function (a) {
+      if (a.dataset.nav.split(' ').indexOf(v) >= 0) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current')
+    })
+    document.getElementById('runbtn').classList.toggle('p', v === 'workplace')
+    document.querySelectorAll('.mock a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + v) })
+  }
+  addEventListener('hashchange', show)
+  addEventListener('keydown', function (e) { if (/^[1-5]$/.test(e.key) && !/INPUT|SELECT/.test(e.target.tagName)) location.hash = views[e.key - 1] })
+  show()
+})()
+</script>
+</body></html>
