@@ -132,8 +132,8 @@ test('anUnknownTabShowsTheDetail', async () => {
   expect(screen.getByText('[Orders]/#orders.total')).toBeInTheDocument()
 })
 
-// ScenarioStep.test.tsx: theTopBarMarksScenarios
-test('theTopBarMarksScenarios', async () => {
+// ScenarioStep.test.tsx: theAppBarMarksScenarios
+test('theAppBarMarksScenarios', async () => {
   step({ changes: [changed] })
   await screen.findByRole('heading', { level: 2, name: 's004 · set quantity' })
   const nav = screen.getByRole('navigation', { name: 'Session' })

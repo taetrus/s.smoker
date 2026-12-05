@@ -135,8 +135,8 @@ test('theCopyButtonCopiesTheFolder', async () => {
   expect(writeText).toHaveBeenCalledWith('C:\\work\\p2\\scenarios')
 })
 
-// Scenarios.test.tsx: aFailedLoadKeepsTheTopBar
-test('aFailedLoadKeepsTheTopBar', async () => {
+// Scenarios.test.tsx: aFailedLoadKeepsTheAppBar
+test('aFailedLoadKeepsTheAppBar', async () => {
   scenarios([], detail(), { '/api/v1/sessions/s/scenarios': () => json({ error: 'scenarios: folder unreadable' }, 500) })
   expect(await screen.findByRole('alert')).toHaveTextContent('scenarios: folder unreadable')
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')

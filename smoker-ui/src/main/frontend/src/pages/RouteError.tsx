@@ -1,40 +1,51 @@
+import { type ReactNode } from 'react'
 import { isRouteErrorResponse, useRouteError } from 'react-router'
-import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
-import { TopBar } from '../components/TopBar.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { ApiFailure } from '../api.ts'
+import { useTitle } from '../lib/useTitle.ts'
 
-/** The error element of a route. `bar` is false where a layout above already shows the top bar. */
-export function RouteError({ bar = true }: { bar?: boolean }) {
+/** One panel with the problem. `standalone`: the error replaces the whole frame, so the page brings its own `main`. */
+function ErrorPanel({ title, standalone, children }: { title: string; standalone?: boolean; children: ReactNode }) {
+  useTitle(title)
+  const page = (
+    <div className="solo">
+      <Panel level={1} label={title}>
+        {children}
+      </Panel>
+    </div>
+  )
+  return standalone ? (
+    <main id="main" className="frame">
+      {page}
+    </main>
+  ) : (
+    page
+  )
+}
+
+/** The error element of a route. `standalone` is true where no frame (top bar and `main`) is above it. */
+export function RouteError({ standalone = false }: { standalone?: boolean }) {
   const error = useRouteError()
   const shown = isRouteErrorResponse(error) ? new Error(`${error.status} ${error.statusText}`) : error
   if (shown instanceof ApiFailure && shown.status === 401) {
     return (
-      <>
-        {bar ? <TopBar crumbs={[]} /> : null}
-        <Page title="This page needs the link of the server">
-          <p className="hint">Start the ui command again, or copy the line that starts with "ui:" from its terminal.</p>
-        </Page>
-      </>
+      <ErrorPanel title="This page needs the link of the server" standalone={standalone}>
+        <p className="hint pad">Start the ui command again, or copy the line that starts with "ui:" from its terminal.</p>
+      </ErrorPanel>
     )
   }
   return (
-    <>
-      {bar ? <TopBar crumbs={[]} /> : null}
-      <Page title={shown instanceof ApiFailure && shown.status === 404 ? 'Not found' : 'Problem'}>
-        <PageState.Failure error={shown} />
-      </Page>
-    </>
+    <ErrorPanel title={shown instanceof ApiFailure && shown.status === 404 ? 'Not found' : 'Problem'} standalone={standalone}>
+      <PageState.Failure error={shown} />
+    </ErrorPanel>
   )
 }
 
 export function NotFoundPage() {
   return (
-    <>
-      <TopBar crumbs={[]} />
-      <Page title="Not found">
-        <PageState.Failure error={new Error('This page does not exist.')} />
-      </Page>
-    </>
+    <ErrorPanel title="Not found">
+      <PageState.Failure error={new Error('This page does not exist.')} />
+    </ErrorPanel>
   )
 }

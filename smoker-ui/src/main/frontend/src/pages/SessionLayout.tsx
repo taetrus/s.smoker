@@ -1,5 +1,4 @@
 import { Outlet, useParams, useRouteLoaderData } from 'react-router'
-import { paths } from '../lib/paths.ts'
 import type { SessionDetail } from '../types.ts'
 
 /** The id of the route that loads the session. Pages below it read the session with `useSession`. */
@@ -21,13 +20,5 @@ export function SessionRoute() {
 /** The layout of the five session pages. The top bar of the frame has their navigation (WP-16), so it shows only the page. */
 export function SessionLayout() {
   return <Outlet />
-}
-
-/** The breadcrumb start of a page below the tabs (one run, one scenario, one step). */
-export function sessionCrumbs(session: SessionDetail) {
-  return [
-    { label: 'Sessions', to: paths.home },
-    { label: session.summary.name, to: paths.session(session.summary.id) },
-  ]
 }
 

@@ -2,11 +2,11 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiFailure, createSession } from '../api.ts'
 import { Field, FormError, useFocusFirstInvalid } from '../components/Field.tsx'
-import { Page } from '../components/Page.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { logLines, SessionFields, type SessionErrors, type SessionValues } from '../components/SessionFields.tsx'
 import { TabPanel, Tabs } from '../components/Tabs.tsx'
-import { TopBar } from '../components/TopBar.tsx'
 import { paths } from '../lib/paths.ts'
+import { useTitle } from '../lib/useTitle.ts'
 
 const FOLDER_HINT = 'Type or paste the full path of the folder. A browser cannot pick a folder.'
 
@@ -161,13 +161,13 @@ export function NewSessionPage() {
   const [active, setActive] = useState('create')
   const [draft, setDraft] = useState(emptyDraft)
   const change: Change = (next) => setDraft((d) => ({ ...d, ...next }))
+  useTitle('New session')
   return (
-    <>
-      <TopBar crumbs={[{ label: 'Sessions', to: paths.home }, { label: 'New session' }]} />
-      <Page title="New session">
+    <div className="solo solo--form">
+      <Panel level={1} label="New session">
         <Tabs items={tabs} active={active} onChange={setActive} label="How to make the session" />
         <TabPanel id={active}>{active === 'create' ? <CreateForm draft={draft} change={change} /> : <AddForm draft={draft} change={change} />}</TabPanel>
-      </Page>
-    </>
+      </Panel>
+    </div>
   )
 }

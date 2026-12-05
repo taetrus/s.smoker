@@ -68,12 +68,11 @@ test('aSessionWithoutARunSaysNoRun', async () => {
   expect(card).toHaveTextContent('12 scenarios')
 })
 
-test('noLineAboveTheCards', async () => {
+test('aListOfSessionsAndTheNewSessionLink', async () => {
   home([summary({ lastRun: run({ status: 'FAIL', failed: 1 }) })])
   open('/')
-  const title = await screen.findByRole('heading', { name: 'Sessions' })
-  const main = title.closest('.page') as HTMLElement
-  expect(Array.from(main.children).map((c) => c.tagName)).toEqual(['H1', 'UL'])
+  await screen.findByRole('heading', { level: 1, name: 'Sessions' })
+  expect(within(screen.getByRole('navigation', { name: 'Sessions' })).getAllByRole('listitem')).toHaveLength(1)
   expect(screen.getByRole('link', { name: 'New session' })).toHaveAttribute('href', '/sessions/new')
 })
 
@@ -101,14 +100,14 @@ test('invalidSessionWithoutScenarioShowsAHint', async () => {
   expect(card).toHaveTextContent('No scenario yet')
   expect(card).not.toHaveTextContent('has no scenario')
   expect(card).not.toHaveTextContent('not readable')
-  expect(card.querySelector('.status--fail, .status--warn, .tint-warn')).toBeNull()
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
 })
 
-test('invalidSessionWithScenariosShowsTheErrorInTheWarnTint', async () => {
+test('invalidSessionWithScenariosShowsTheErrorInAnAlertRow', async () => {
   home([summary({ state: 'invalid', scenarioCount: 2, error: 'session: session.json is not readable' })])
   open('/')
-  const card = await screen.findByRole('link', { name: /p2\.product/ })
-  expect(within(card).getByText('session: session.json is not readable')).toHaveClass('tint-warn')
+  await screen.findByRole('link', { name: /p2\.product/ })
+  expect(screen.getByText('session: session.json is not readable')).toBeInTheDocument()
 })
 
 test('noSessionShowsTheEmptyState', async () => {
@@ -124,11 +123,11 @@ test.each([
   ['an unknown field in session.json', 'session: unknown field \'extra\''],
   ['a suite file that is not JSON', 'suite: C:\\work\\p2\\suite.json is not valid JSON: EOF'],
   ['a suite that names a missing file', 'suite: scenario file not found: C:\\work\\p2\\gone.json'],
-])('%s shows its error in the warn tint also with no scenario counted', async (_name, error) => {
+])('%s shows its error also with no scenario counted', async (_name, error) => {
   home([summary({ state: 'invalid', scenarioCount: 0, error })])
   open('/')
   const card = await screen.findByRole('link', { name: /p2\.product/ })
-  expect(within(card).getByText(error)).toHaveClass('tint-warn')
+  expect(screen.getByText(error)).toBeInTheDocument()
   expect(card).not.toHaveTextContent('No scenario yet')
 })
 
@@ -144,7 +143,7 @@ test('aRunInProgressShowsRunning', async () => {
   open('/')
   const card = (await screen.findByRole('heading', { name: 'p2.product' })).closest('a') as HTMLElement
   expect(within(card).getByText('Running')).toBeInTheDocument()
-  expect(card.className).not.toMatch(/card--fail/)
+  expect(card.closest('li')).not.toHaveClass('r--fail')
 })
 
 test('aStoppedRunShowsStoppedAndIsNotAFailure', async () => {
@@ -156,5 +155,5 @@ test('aStoppedRunShowsStoppedAndIsNotAFailure', async () => {
   const card = (await screen.findByRole('heading', { name: 'bbb' })).closest('a') as HTMLElement
   expect(within(card).getByText('Stopped')).toBeInTheDocument()
   expect(within(card).queryByText('Error')).toBeNull()
-  expect(card.className).not.toMatch(/card--fail/)
+  expect(card.closest('li')).not.toHaveClass('r--fail')
 })

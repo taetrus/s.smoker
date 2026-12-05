@@ -279,3 +279,32 @@
 @media (prefers-reduced-motion: reduce) {
   .reclist__step { transition: none; }
 }
+
+/* Home, New session, Settings, Names and the error pages (WP-16, spec section 12): panels one under the other, not over the full height */
+.solo { max-width: 880px; }
+.solo--form { max-width: 720px; }
+.solo > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+.solo .pb { overflow: visible; }
+.solo .pad { padding: var(--sp-4); }
+.solo .pad .hint, .solo .pad.hint { margin: 0; }
+.solo .pad > .empty { max-width: 52ch; }
+.solo .tabs { padding: 0 var(--sp-5); }
+.solo .remove { display: grid; gap: var(--sp-3); }
+.solo .remove .confirm { max-width: 560px; }
+.solo .kv dd .mono { overflow-wrap: anywhere; }
+/* a session row: the name and the path, the status, the count and the time at the right */
+.sess .r__name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); white-space: normal; overflow: visible; }
+.sess__name { margin: 0; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.sess .r__name small { margin-left: 0; overflow-wrap: anywhere; }
+.sess .r__value { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--sp-3); white-space: normal; text-align: right; }
+.miss { border-bottom: 1px solid var(--seam); }
+.miss > .sess__name { padding: var(--sp-2) var(--sp-4) 0; }
+.miss > .arow { border-bottom: 0; align-items: center; flex-wrap: wrap; }
+.rl > li.arow { padding-block: var(--sp-2); }
+.write .baseline { justify-items: end; margin-left: auto; margin-top: 0; }
+.write .baseline .undo__line { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .sess .r__main { flex-wrap: wrap; padding-block: var(--sp-2); }
+  .sess .r__value { flex-basis: 100%; justify-content: flex-start; text-align: left; }
+  .write .baseline { margin-left: 0; justify-items: start; }
+}

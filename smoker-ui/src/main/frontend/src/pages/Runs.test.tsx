@@ -44,7 +44,7 @@ test('twoRunsOfTheSameMinuteShowSeconds', async () => {
   expect(rows[1]).toHaveTextContent('09:30:00')
 })
 
-test('theTopBarMarksRunsOnTheRunsPage', async () => {
+test('theAppBarMarksRunsOnTheRunsPage', async () => {
   runs([run({})])
   await screen.findByRole('heading', { name: 'Runs' })
   expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')

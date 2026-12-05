@@ -12,7 +12,7 @@ import {
   getSessions,
 } from './api.ts'
 import { PageState } from './components/PageState.tsx'
-import { Page } from './components/Page.tsx'
+import { Panel } from './components/Panel.tsx'
 import { NamesPage } from './pages/Names.tsx'
 import { RecordPage } from './pages/Record.tsx'
 import { reloadEditor, ScenarioEditPanels } from './pages/ScenarioEditPanels.tsx'
@@ -39,9 +39,11 @@ type Args = { params: Record<string, string | undefined> }
 const p = (args: Args, name: string) => args.params[name] as string
 
 const loading = (
-  <Page title="Loading">
-    <PageState.Loading />
-  </Page>
+  <div className="solo">
+    <Panel level={1} label="Loading">
+      <PageState.Loading />
+    </Panel>
+  </div>
 )
 
 /** The run is loaded for the pages below it. A failure does not throw: the scenario and the step page have their own data. */
@@ -59,9 +61,9 @@ export const routes: RouteObject[] = [
     path: '/',
     element: <Shell />,
     hydrateFallbackElement: loading,
-    errorElement: <RouteError />,
+    errorElement: <RouteError standalone />,
     children: [
-      { index: true, loader: () => getSessions(), element: <HomePage />, errorElement: <RouteError bar={false} /> },
+      { index: true, loader: () => getSessions(), element: <HomePage />, errorElement: <RouteError /> },
       { path: 'sessions/new', element: <NewSessionPage /> },
       {
         path: 'sessions/:id',
@@ -79,7 +81,7 @@ export const routes: RouteObject[] = [
                 loader: (a: Args) => loadWorkplace(p(a, 'id')),
                 shouldRevalidate: reloadFor(['id']),
                 element: <WorkplacePage />,
-                errorElement: <RouteError bar={false} />,
+                errorElement: <RouteError />,
               },
               {
                 // The scenario workbench (spec section 10): panel 1 here, panel 2 from `:key`, panel 3 from its children.
@@ -88,7 +90,7 @@ export const routes: RouteObject[] = [
                 loader: (a: Args) => getScenarios(p(a, 'id')),
                 shouldRevalidate: reloadScenarios,
                 element: <ScenarioWorkbench />,
-                errorElement: <RouteError bar={false} />,
+                errorElement: <RouteError />,
                 children: [
                   { index: true, element: <ScenarioIndex /> },
                   {
@@ -124,16 +126,16 @@ export const routes: RouteObject[] = [
                 loader: (a: Args) => getNames(p(a, 'id')),
                 shouldRevalidate: reloadFor(['id']),
                 element: <NamesPage />,
-                errorElement: <RouteError bar={false} />,
+                errorElement: <RouteError />,
               },
               {
                 path: 'runs',
                 loader: (a: Args) => getRuns(p(a, 'id')),
                 shouldRevalidate: reloadFor(['id']),
                 element: <RunsPage />,
-                errorElement: <RouteError bar={false} />,
+                errorElement: <RouteError />,
               },
-              { path: 'settings', element: <SettingsPage />, errorElement: <RouteError bar={false} /> },
+              { path: 'settings', element: <SettingsPage />, errorElement: <RouteError /> },
             ],
           },
           // The record page has no loader: the event stream gives its state (a GET can say 404 at the start of a recording).

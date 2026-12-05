@@ -4,8 +4,10 @@ import { ApiFailure, namesPatchUrl, undoBaseline, writeBaseline } from '../api.t
 import { Ask } from '../components/Ask.tsx'
 import { UndoLine } from '../components/UndoLine.tsx'
 import { plural } from '../lib/text.ts'
+import { useTitle } from '../lib/useTitle.ts'
 import { Icon } from '../components/Icon.tsx'
-import { Page } from '../components/Page.tsx'
+import { FactRows } from '../components/FactRows.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { PageState } from '../components/PageState.tsx'
 import type { LintRow, Names } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
@@ -42,17 +44,20 @@ const fieldsOf = (e: LintRow): [string, string | undefined][] => [
 function Facts({ names }: { names: Names }) {
   const { counts, baseline } = names
   return (
-    <ul className="facts">
-      <li>{counts.unnamed > 0 ? `${counts.unnamed} without a name` : 'Each component has a name'}</li>
-      <li>{counts.proposed > 0 ? `${counts.proposed} with a proposal` : 'No proposal'}</li>
-      <li>
-        {!baseline.present
-          ? 'No baseline file yet'
-          : baseline.newCount > 0
-            ? `${baseline.newCount} new since the baseline`
-            : 'Nothing new since the baseline'}
-      </li>
-    </ul>
+    <FactRows
+      rows={[
+        { label: 'Names', value: counts.unnamed > 0 ? `${counts.unnamed} without a name` : 'Each component has a name' },
+        { label: 'Proposals', value: counts.proposed > 0 ? `${counts.proposed} with a proposal` : 'No proposal' },
+        {
+          label: 'Baseline',
+          value: !baseline.present
+            ? 'No baseline file yet'
+            : baseline.newCount > 0
+              ? `${baseline.newCount} new since the baseline`
+              : 'Nothing new since the baseline',
+        },
+      ]}
+    />
   )
 }
 
@@ -162,28 +167,35 @@ function Entry({ item, baseline }: { item: LintRow; baseline: boolean }) {
 export function NamesPage() {
   const names = useLoaderData() as Names
   const { summary } = useSession()
+  useTitle('Names')
   return (
-    <Page title="Names">
-      <Baseline names={names} sessionId={summary.id} />
-      {names.entries.length === 0 ? (
-        <PageState.Empty title="No component to show">
-          The names come from the scenarios. Record a scenario and save it, and its components show here.
-        </PageState.Empty>
-      ) : (
-        <>
-          <Facts names={names} />
-          <ul className="nrows">
-            {names.entries.map((entry, index) => (
-              <Entry key={index} item={entry} baseline={names.baseline.present} />
-            ))}
-          </ul>
-          <p className="names-download">
-            <a className="btn btn--plain" href={namesPatchUrl(summary.id)} download>
-              Download names.patch
-            </a>
-          </p>
-        </>
-      )}
-    </Page>
+    <div className="solo">
+      <Panel level={1} label="Names" count={names.entries.length > 0 ? names.entries.length : undefined}>
+        {names.entries.length > 0 ? <Facts names={names} /> : null}
+        <div className="write">
+          <Baseline names={names} sessionId={summary.id} />
+        </div>
+        {names.entries.length === 0 ? (
+          <div className="pad">
+            <PageState.Empty title="No component to show">
+              The names come from the scenarios. Record a scenario and save it, and its components show here.
+            </PageState.Empty>
+          </div>
+        ) : (
+          <>
+            <ul className="nrows">
+              {names.entries.map((entry, index) => (
+                <Entry key={index} item={entry} baseline={names.baseline.present} />
+              ))}
+            </ul>
+            <p className="names-download">
+              <a className="btn btn--plain" href={namesPatchUrl(summary.id)} download>
+                Download names.patch
+              </a>
+            </p>
+          </>
+        )}
+      </Panel>
+    </div>
   )
 }

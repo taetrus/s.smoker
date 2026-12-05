@@ -22,9 +22,9 @@ function Loading() {
 /** The problem and the action. A plain link, so it works also when the router itself failed. */
 function Failure({ error }: { error: unknown }) {
   return (
-    <div className="alert" role="alert">
+    <div className="arow arow--fail" role="alert">
       <Icon name="alert" />
-      <span>{messageOf(error)}</span>
+      <span className="arow__text">{messageOf(error)}</span>
       <a className="btn btn--plain" href={paths.home}>
         Back to sessions
       </a>

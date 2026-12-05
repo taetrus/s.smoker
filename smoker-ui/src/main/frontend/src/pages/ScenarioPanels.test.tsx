@@ -118,8 +118,8 @@ test('descriptionAndStepCountAreFacts', async () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Orders create' }).parentElement).toHaveTextContent('2')
 })
 
-// Scenario.test.tsx: theTopBarMarksScenarios
-test('theTopBarMarksScenarios', async () => {
+// Scenario.test.tsx: theAppBarMarksScenarios
+test('theAppBarMarksScenarios', async () => {
   scenario({ steps: [st('s001')] })
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
   const nav = screen.getByRole('navigation', { name: 'Session' })

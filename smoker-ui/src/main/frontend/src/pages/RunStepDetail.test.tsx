@@ -206,7 +206,7 @@ test('noScreenshotSaysSo', async () => {
   expect(screen.getByText('This step has no screenshot.')).toBeInTheDocument()
 })
 
-test('theTopBarMarksRuns', async () => {
+test('theAppBarMarksRuns', async () => {
   step({ differences: [changed] })
   await head('s004 · 1 difference')
   const nav = screen.getByRole('navigation', { name: 'Session' })

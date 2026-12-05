@@ -3,10 +3,12 @@ import { useNavigate, useRevalidator } from 'react-router'
 import { changeSession } from '../api.ts'
 import { Field, FormError, useFocusFirstInvalid } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { Page } from '../components/Page.tsx'
+import { FactRows } from '../components/FactRows.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { RemoveFromList } from '../components/RemoveFromList.tsx'
 import { logLines, SessionFields, type SessionErrors, type SessionValues } from '../components/SessionFields.tsx'
 import { paths } from '../lib/paths.ts'
+import { useTitle } from '../lib/useTitle.ts'
 import type { SessionDetail } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
 
@@ -55,8 +57,6 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
   const [busy, setBusy] = useState(false)
   const body = changes(values, saved)
   const changed = Object.keys(body).length > 0
-  const other = otherSuiteFields(detail.suite)
-  const suiteFile = detail.session?.suite ?? 'suite.json'
 
   function edit(next: Values) {
     setValues(next)
@@ -134,23 +134,25 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
           ) : null}
         </span>
       </div>
-      <p className="field__hint">
+    </form>
+  )
+}
+
+/** The facts of the session files: the folder, the suite file, and the fields of the suite that the form does not edit. */
+function SuiteFacts({ detail }: { detail: SessionDetail }) {
+  const other = otherSuiteFields(detail.suite)
+  const suiteFile = detail.session?.suite ?? 'suite.json'
+  const rows = [
+    { label: 'Folder', value: <span className="mono">{detail.summary.path}</span> },
+    ...other.map(([key, value]) => ({ label: key, value: <span className="mono">{JSON.stringify(value)}</span> })),
+  ]
+  return (
+    <Panel label="Suite" count={other.length > 0 ? other.length : undefined}>
+      <FactRows rows={rows} />
+      <p className="hint pad">
         Other fields of the suite are read-only here. Edit {suiteFile} to change them.
       </p>
-      {other.length > 0 ? (
-        <details className="plain-fold">
-          <summary>Other suite fields ({other.length})</summary>
-          <dl className="readonly">
-            {other.map(([key, value]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd className="mono">{JSON.stringify(value)}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      ) : null}
-    </form>
+    </Panel>
   )
 }
 
@@ -159,21 +161,26 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const { summary } = detail
   const goHome = () => void navigate(paths.home)
+  useTitle('Settings')
   return (
-    <Page title="Settings" meta={<span className="mono">{summary.path}</span>}>
-      {detail.session ? (
-        <SettingsForm detail={detail} />
-      ) : (
-        <div className="alert" role="alert">
-          <Icon name="alert" />
-          <span>{summary.error ?? 'The files of this session are not readable.'}</span>
+    <div className="solo solo--form">
+      <Panel level={1} label="Settings">
+        {detail.session ? (
+          <SettingsForm detail={detail} />
+        ) : (
+          <div className="arow arow--warn" role="alert">
+            <Icon name="alert" />
+            <span className="arow__text">{summary.error ?? 'The files of this session are not readable.'}</span>
+          </div>
+        )}
+      </Panel>
+      {detail.session ? <SuiteFacts detail={detail} /> : null}
+      <Panel label="Remove">
+        <div className="pad remove">
+          <p className="hint">The session leaves the list. The folder and its files stay on the disk.</p>
+          <RemoveFromList id={summary.id} name={summary.name} onRemoved={goHome} />
         </div>
-      )}
-      <section className="danger-zone" aria-labelledby="remove-title">
-        <h2 id="remove-title">Remove</h2>
-        <p className="muted">The session leaves the list. The folder and its files stay on the disk.</p>
-        <RemoveFromList id={summary.id} name={summary.name} onRemoved={goHome} />
-      </section>
-    </Page>
+      </Panel>
+    </div>
   )
 }
