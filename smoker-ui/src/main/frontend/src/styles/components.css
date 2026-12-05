@@ -86,13 +86,7 @@ a.card:hover { border-color: var(--border-strong); }
 .tint-warn svg { align-self: center; }
 .card--missing .confirm, .card--missing > div { margin-top: var(--sp-3); }
 
-/* the three blocks of the overview */
-.blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-4); margin-top: var(--sp-6); }
-.block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-box); }
-.block h2, .runcommand h2, .danger-zone h2 { font-size: var(--fs-13); font-weight: 600; color: var(--muted); }
-.block .link { margin-top: auto; padding-top: var(--sp-2); }
-.runcommand { margin-top: var(--sp-8); display: grid; gap: var(--sp-2); }
-.runcommand .copytext { margin-top: var(--sp-1); }
+.danger-zone h2 { font-size: var(--fs-13); font-weight: 600; color: var(--muted); }
 .row--static:hover { background: transparent; }
 .runline { margin-top: var(--sp-4); font-size: var(--fs-16); border-radius: var(--radius-label); }
 .runline:focus-visible { outline-offset: 4px; }

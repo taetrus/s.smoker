@@ -315,7 +315,7 @@ it('a failed load of the run after an error keeps the frame and the page', async
   await waitFor(() => expect(runLoads(fetchMock)).toBe(before + 1))
   const link = await screen.findByRole('link', { name: 'Running… 0/1' })
   await waitFor(() => expect(link).toHaveAttribute('title', expect.stringMatching(/live state is not available/)))
-  expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
   expect(screen.getByRole('banner')).toBeInTheDocument()
   expect(es.closed).toBe(false)
   // The next state ends the sign.

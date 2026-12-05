@@ -10,10 +10,14 @@ export function RowList({ label, children }: { label: string; children: ReactNod
   )
 }
 
-/** One row. With `to` the content is a link; `selected` is the only source of `aria-current`. `className` adds to the classes of the row. */
-export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, actions, className }: {
+/**
+ * One row. With `to` the content is a link; `selected` is the only source of `aria-current`. `className` adds to the classes of the row.
+ * `markLabel`: the mark is an image named by the status text, for a row whose text does not say the status.
+ */
+export function Row({ to, mark, markLabel, id, name, sub, value, selected, quiet, failing, actions, className }: {
   to?: string
   mark?: StatusValue
+  markLabel?: boolean
   id?: string
   name: ReactNode
   sub?: ReactNode
@@ -30,7 +34,7 @@ export function Row({ to, mark, id, name, sub, value, selected, quiet, failing, 
   }, [selected])
   const content = (
     <>
-      {mark ? <StatusMark value={mark} /> : null}
+      {mark ? <StatusMark value={mark} label={markLabel} /> : null}
       {id ? <span className="r__id">{id}</span> : null}
       <span className="r__name">
         {name}

@@ -27,8 +27,8 @@ import { RunStepDetail, RunStepError } from './pages/RunStepDetail.tsx'
 import { RunIndex } from './pages/RunWorkbench.tsx'
 import { HomePage } from './pages/Home.tsx'
 import { NewSessionPage } from './pages/NewSession.tsx'
-import { OverviewPage } from './pages/Overview.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
+import { loadWorkplace, WorkplacePage } from './pages/Workplace.tsx'
 import { NotFoundPage, RouteError } from './pages/RouteError.tsx'
 import { SESSION_ROUTE, SessionLayout, SessionRoute } from './pages/SessionLayout.tsx'
 import { Shell } from './pages/Shell.tsx'
@@ -74,7 +74,13 @@ export const routes: RouteObject[] = [
           {
             element: <SessionLayout />,
             children: [
-              { index: true, element: <OverviewPage />, errorElement: <RouteError bar={false} /> },
+              {
+                index: true,
+                loader: (a: Args) => loadWorkplace(p(a, 'id')),
+                shouldRevalidate: reloadFor(['id']),
+                element: <WorkplacePage />,
+                errorElement: <RouteError bar={false} />,
+              },
               {
                 path: 'scenarios',
                 loader: (a: Args) => getScenarios(p(a, 'id')),

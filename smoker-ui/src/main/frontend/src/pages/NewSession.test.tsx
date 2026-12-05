@@ -34,7 +34,7 @@ test('createSendsTheFormAndOpensTheSession', async () => {
     mode: 'create', path: 'C:\\smoke\\demo', name: 'Demo', app: 'java -jar demo.jar', workDir: '',
     log: ['a.log', 'b.log'], failLevel: 'WARN',
   })
-  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
 })
 
 test('emptyRequiredFieldsShowAnErrorAndSendNothing', async () => {
@@ -83,7 +83,7 @@ test('addNeedsANameOnlyWhenTheServerAsksForIt', async () => {
   await user.type(name, 'Old app')
   await user.click(within(panel).getByRole('button', { name: 'Add session' }))
   expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions')).toEqual({ mode: 'add', path: 'C:\\old', name: 'Old app' })
-  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
 })
 
 test('aNameErrorWithOtherTextDoesNotAskForAName', async () => {

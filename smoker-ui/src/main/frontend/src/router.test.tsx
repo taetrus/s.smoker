@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
 import userEvent from '@testing-library/user-event'
-import { detail, json as answer, longAgo, mockApi, RUN_ID, runDetail, runScenarioRow, stubEventSource, summary } from './test-utils.tsx'
+import { detail, json as answer, mockApi, RUN_ID, runDetail, runScenarioRow, stubEventSource } from './test-utils.tsx'
 
 const fetchMock = vi.fn()
 let slow: Promise<Response>
@@ -122,14 +122,14 @@ test('a failing loader of a session page keeps the top bar and shows the error b
 
 test('a slow navigation keeps the page, marks it busy and shows a quiet sign', async () => {
   const router = open(paths.session('s'))
-  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
   act(() => {
     void router.navigate(paths.run('s', 'slow'))
   })
   expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
   expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Overview' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Needs action' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
   await act(async () => {
     finishSlow()
   })
@@ -183,8 +183,9 @@ test('opening the workplace from another section loads the session again', async
   const fetchMock = mockApi({
     '/api/v1/sessions/s': () => {
       answers += 1
-      return answer(detail({ summary: summary(answers === 1 ? {} : { lastRun: { id: RUN_ID, startedAt: longAgo, finishedAt: longAgo, status: 'FAIL', total: 12, failed: 1 } }) }))
+      return answer(detail(answers === 1 ? {} : { withoutGolden: 7 }))
     },
+    '/api/v1/sessions/s/runs': () => answer([]),
     '/api/v1/sessions/s/names': () => answer({ counts: { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }, baseline: { present: false, results: 0, inBaseline: 0, newCount: 0, notFound: 0 }, entries: [] }),
   })
   const router = open(paths.names('s'))
@@ -193,7 +194,7 @@ test('opening the workplace from another section loads the session again', async
   await act(async () => {
     await router.navigate(paths.session('s'))
   })
-  expect(await screen.findByText('1 of 12 scenarios failed')).toBeInTheDocument()
+  expect(await screen.findByText('7 scenarios have no golden')).toBeInTheDocument()
   expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
 })
 

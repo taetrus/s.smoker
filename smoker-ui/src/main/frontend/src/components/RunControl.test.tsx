@@ -78,6 +78,7 @@ it('a refused start shows its reason', async () => {
   const fetchMock = mockApi({
     [SESSION]: () => json(detail()),
     'POST /api/v1/sessions/s/runs': () => json({ error: 'run: a run is in progress' }, 409),
+    '/api/v1/sessions/s/runs': () => json([]),
   })
   const router = open('/sessions/s')
   await user.click(await inBar('button', { name: 'Run' }))

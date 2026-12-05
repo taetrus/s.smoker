@@ -14,30 +14,32 @@ function runs(list: RunSummary[]) {
   open('/sessions/s/runs')
 }
 
-test('eachRowHasTheTimeTheStatusAndOneFact', async () => {
+/** The rows of the table body, and the cells of one row by the column header. */
+const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
+const cells = (row: HTMLElement) => within(row).getAllByRole('cell')
+
+test('eachRowHasTheTimeTheLabelTheStatusTheCountAndTheFirstFailedScenario', async () => {
   runs([
-    run({ id: 'r3', status: 'FAIL', failed: 1, label: 'nightly', startedAt: longAgo + 7_200_000 }),
+    run({ id: 'r3', status: 'FAIL', failed: 1, label: 'nightly', firstFailed: 'orders-create', startedAt: longAgo + 7_200_000 }),
     run({ id: 'r2', status: 'NO_GOLDEN' }),
     run({ id: 'r1', startedAt: longAgo - 86_400_000 }),
   ])
   await screen.findByRole('heading', { name: 'Runs' })
-  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
+  const headers = within(screen.getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent)
+  expect(headers).toEqual(['Time', 'Label', 'Status', 'Failed', 'First failed scenario'])
+  const rows = bodyRows()
   expect(rows).toHaveLength(3)
-  expect(rows[0]).toHaveAttribute('href', '/sessions/s/runs/r3')
-  expect(rows[0]).toHaveTextContent('15 Jan 2024 11:30')
-  expect(within(rows[0]).getByText('Failed')).toBeInTheDocument()
-  expect(rows[0]).toHaveTextContent('1 of 12 failed')
-  expect(rows[0]).toHaveTextContent('nightly')
-  expect(rows[1]).toHaveTextContent('No golden')
-  expect(rows[1]).toHaveTextContent('12 scenarios')
-  expect(rows[2]).toHaveTextContent('12 passed')
-  expect(rows[2]).not.toHaveTextContent('nightly')
+  expect(within(rows[0]).getByRole('link')).toHaveAttribute('href', '/sessions/s/runs/r3')
+  expect(cells(rows[0]).map((c) => c.textContent)).toEqual(['15 Jan 2024 11:30', 'nightly', 'Failed', '1/12', 'orders-create'])
+  expect(cells(rows[1]).map((c) => c.textContent)).toEqual(['15 Jan 2024 09:30', '', 'No golden', '0/12', ''])
+  expect(cells(rows[2]).map((c) => c.textContent)).toEqual(['14 Jan 2024 09:30', '', 'Passed', '0/12', ''])
+  expect(cells(rows[0])[0].querySelector('.mono')).not.toBeNull()
 })
 
 test('twoRunsOfTheSameMinuteShowSeconds', async () => {
   runs([run({ id: 'r2', startedAt: longAgo + 8_000 }), run({ id: 'r1' })])
   await screen.findByRole('heading', { name: 'Runs' })
-  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
+  const rows = bodyRows()
   expect(rows[0]).toHaveTextContent('09:30:08')
   expect(rows[1]).toHaveTextContent('09:30:00')
 })
@@ -50,15 +52,17 @@ test('theTopBarMarksRunsOnTheRunsPage', async () => {
 
 test('aRunWithoutAResultSaysSo', async () => {
   runs([run({ status: 'NO_RESULT', total: 0 })])
-  const row = await screen.findByRole('link', { name: /No result/ })
-  expect(row).toHaveTextContent('did not end')
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(cells(bodyRows()[0]).map((c) => c.textContent)).toEqual(['15 Jan 2024 09:30', '', 'No result', '', ''])
 })
 
 test('noRunShowsTheCommandWithACopyButton', async () => {
   runs([])
   await screen.findByText('No run yet')
+  expect(screen.getByText('Start this command in a terminal on the PC of the application.')).toBeInTheDocument()
   expect(screen.getByText(/--session/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument()
+  expect(screen.queryByRole('table')).toBeNull()
 })
 
 test('noRunAndAnEmptyCommandShowsTheTextAndNoCopyButton', async () => {
@@ -72,19 +76,24 @@ test('noRunAndAnEmptyCommandShowsTheTextAndNoCopyButton', async () => {
 test('aRunInProgressShowsRunning', async () => {
   runs([run({ id: 'r2', status: 'NO_RESULT', running: true, finishedAt: 0, total: 0 }), run({ id: 'r1' })])
   await screen.findByRole('heading', { name: 'Runs' })
-  const rows = screen.getAllByRole('link').filter((l) => l.getAttribute('href')?.startsWith('/sessions/s/runs/'))
-  expect(within(rows[0]).getByText('Running')).toBeInTheDocument()
-  expect(rows[0]).not.toHaveTextContent('did not end')
-  expect(rows[0]).toHaveTextContent('in progress')
-  expect(rows[0].className).not.toMatch(/row--fail/)
+  const row = bodyRows()[0]
+  expect(cells(row)[2]).toHaveTextContent('Running')
+  expect(cells(row)[3]).toHaveTextContent('')
+  expect(row.className).not.toMatch(/fail/)
 })
 
-test('aStoppedRunShowsStopped', async () => {
-  runs([run({ id: 'r2', status: 'ERROR', stopped: true, total: 5, failed: 2 })])
+test('aStoppedRunShowsStoppedAndNoCount', async () => {
+  runs([run({ id: 'r2', status: 'ERROR', stopped: true, total: 5, failed: 2, firstFailed: 'a' })])
   await screen.findByRole('heading', { name: 'Runs' })
-  const row = screen.getAllByRole('link').find((l) => l.getAttribute('href') === '/sessions/s/runs/r2') as HTMLElement
-  expect(within(row).getByText('Stopped')).toBeInTheDocument()
-  expect(within(row).queryByText('Error')).toBeNull()
-  expect(row).toHaveTextContent('stopped by the user')
-  expect(row.className).not.toMatch(/row--fail/)
+  const row = bodyRows()[0]
+  expect(cells(row).map((c) => c.textContent)).toEqual(['15 Jan 2024 09:30', '', 'Stopped', '', ''])
+  expect(row.className).not.toMatch(/fail/)
+})
+
+test('aFailedRowHasTheFailClassAndTheMarkShape', async () => {
+  runs([run({ id: 'r2', status: 'FAIL', failed: 2 })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const row = bodyRows()[0]
+  expect(row.className).toMatch(/tr--fail/)
+  expect(row.querySelector('[data-mark="cross"]')).not.toBeNull()
 })

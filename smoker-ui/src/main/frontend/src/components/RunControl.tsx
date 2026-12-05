@@ -9,8 +9,8 @@ import type { SessionDetail } from '../types.ts'
 import { Icon } from './Icon.tsx'
 import { StatusMark } from './StatusMark.tsx'
 
-/** The texts of today for a session that cannot run: a tooltip of the disabled button (spec 8.2). */
-const TOOLTIPS: Partial<Record<NonNullable<SessionDetail['run']['reason']>, string>> = {
+/** The texts of today for a session that cannot run: a tooltip of the disabled button and a row of the workplace (spec 8.2). */
+export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reason']>, string>> = {
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
   invalid: 'The session files are not valid.',
 }
@@ -68,7 +68,7 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
   if (!run.canRun) {
     return (
       <div className="runctl">
-        <button type="button" className="btn" disabled title={run.reason ? TOOLTIPS[run.reason] : undefined}>
+        <button type="button" className="btn" disabled title={run.reason ? REASON_TEXTS[run.reason] : undefined}>
           Run
         </button>
         {reasonLink(id, run)}
