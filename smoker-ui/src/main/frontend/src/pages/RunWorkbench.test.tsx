@@ -253,6 +253,11 @@ it('with a selected step the step approve is the primary action and the scenario
   const scenario = screen.getByRole('button', { name: 'Approve 3 steps' })
   expect(scenario).not.toHaveClass('btn--primary')
   expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+  // the question of the scenario approve: its confirm is plain, the step approve stays the one primary
+  await userEvent.click(scenario)
+  expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Approve this step' })).toHaveClass('btn--primary')
 })
 
 it('the button for one step says step', async () => {

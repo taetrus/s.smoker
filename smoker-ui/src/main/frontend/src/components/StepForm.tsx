@@ -422,7 +422,7 @@ export function StepForm({
         <ul className="alert alert--fail stepform__leftover" role="alert" data-form-problem tabIndex={-1}>
           {leftover.map((p, i) => (
             <li key={i}>
-              <span className="mono">{p.field}</span> <span>{p.message}</span>
+              <Icon name="alert" /> <span className="mono">{p.field}</span> <span>{p.message}</span>
             </li>
           ))}
         </ul>

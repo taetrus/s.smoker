@@ -532,6 +532,11 @@ test('waitForFormShowsTheForm', async () => {
   es.state(recordState({ picking: 'waitForForm', recording: true, picked: { locator: { name: 'orders.state' }, text: '#orders.state', values: { text: 'Open' } } }))
   expect(await screen.findByRole('textbox', { name: 'Matches' })).toHaveValue('Open')
   await user.click(screen.getByRole('button', { name: 'Add step' }))
+  // one primary on the screen: the form has it, Save in the state line is plain also with changes
+  es.state(recordState({ unsaved: true, picking: 'waitForForm', recording: true, picked: { locator: { name: 'orders.state' }, text: '#orders.state', values: { text: 'Open' } } }))
+  expect(screen.getByRole('button', { name: 'Save' })).not.toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Add step' })).toHaveClass('btn--primary')
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'addWaitFor', locator: { name: 'orders.state' }, attribute: 'text', matches: 'Open' }]))
   // the form stays until the state says the mode went
   expect(screen.getByRole('textbox', { name: 'Matches' })).toBeInTheDocument()

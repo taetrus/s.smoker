@@ -254,6 +254,8 @@ test('canSaveFalseShowsTheReasonAndSaveStaysAvailable', async () => {
   await pick('s001')
   await userEvent.click(button('Delete'))
   expect(button('Save')).toBeEnabled()
+  // canSave false: Save stays available with the default style
+  expect(button('Save')).not.toHaveClass('btn--primary')
   await userEvent.click(button('Save'))
   await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(1))
   expect(putBodies(fetchMock)[0].dryRun).toBe(true)

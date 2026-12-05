@@ -821,7 +821,7 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 4. In the run workbench, the button `Approve <n> steps` below the steps of a scenario (panel 2) approves each step that needs it. The question lists the step ids. After it the panel says `Approved <n> steps.` This is the one place of the scenario approve. `Approve this step` is at the bottom of panel 3 (WP-16).
 
 - Below each approve button: `Writes the golden file. You can take it back.` (WP-16, spec 5.5; the accessible description of the button).
-- One primary button on the screen (WP-16, spec 5.5): with a selected step, `Approve this step` has the primary style and `Approve <n> steps` the default style. With no selected step, `Approve <n> steps` has the primary style. Tested with Vitest (`ApproveControl`, `RunWorkbench`, `RunStepDetail`) and seen in Chromium on macOS (2026-12-05).
+- One primary button on the screen (WP-16, spec 5.5): with a selected step, `Approve this step` has the primary style and `Approve <n> steps` the default style; the `Approve` of its question has the default style too. With no selected step, `Approve <n> steps` has the primary style. Tested with Vitest (`ApproveControl`, `RunWorkbench`, `RunStepDetail`) and seen in Chromium on macOS (2026-12-05).
 
 - A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
 - A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
@@ -846,7 +846,7 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
 5. Click `Apply` in the form. Click `Save`. `Save` is not available until something changed.
    While the draft has changes, the first row of panel 2 says `Save writes the scenario file. You can take it back.` (WP-16, spec 5.5; the accessible description of `Save`).
-   When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
+   When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available with the default style: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
 6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
 
 - The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
@@ -896,7 +896,7 @@ A load without an answer shows `No connection to the server. The state on this p
 - The state line: the phase mark and text (`The application starts…`, `Recording`, `Paused`, `Stopping…`, `Ended`), the scenario name in mono, `Saved` or `Not saved`, then at the right `Save` and, 16 px apart, `End recording`. The phase text is a polite live region.
   The scenario name is the way up to the scenario: a link to its page when the scenario existed at the start or after the first save. Before the first save of a new scenario it is text, and the top bar navigation gives the way back.
   The level-1 heading of the page is `Recording <name>`: the word `Recording` is for a screen reader only, the name is visible. Before the state comes, the heading is `Recording`.
-  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true and no question or field (`End recording`, `Rename`, `Group`) is open; it stays available without changes.
+  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true and no question, field or form (`End recording`, `Rename`, `Group`, `Wait for…`) is open; it stays available without changes.
   While `unsaved` is true, the text `Writes the scenario file and the golden file. You can take it back.` shows before `Save` (WP-16, spec 5.5; the accessible description of `Save`). Tested with Vitest and seen in Chromium on macOS (2026-12-05).
 - The panel `Steps`: the head has the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, and for the selected step `Rename`, `Group`, `Move up`, `Move down` and `Delete`.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.

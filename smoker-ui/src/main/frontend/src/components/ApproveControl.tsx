@@ -118,6 +118,7 @@ export function ApproveControl({
         error={error}
         onConfirm={() => void send()}
         onCancel={() => setAsking(false)}
+        confirmPrimary={primary}
       >
         {state.sharedJvm ? <p className="ask__extra">{SHARED_JVM}</p> : null}
       </Ask>

@@ -254,6 +254,8 @@ test('aProblemInTheFoldOpensTheFold', () => {
 test('aProblemOfAFieldThatIsNotShownListsAtTheEnd', () => {
   show(stepOf({ type: 'WAIT', value: '5' }), comps([]), [{ step: 's001', field: 'steps', message: 'the id "s001" is used twice' }])
   expect(screen.getByRole('alert')).toHaveTextContent('the id "s001" is used twice')
+  // a failure mark with a shape, not colour only: the alert icon in each line
+  expect(screen.getByRole('alert').querySelector('li svg')).not.toBeNull()
 })
 
 test('anActionFieldThatTheFormDoesNotShowStaysInTheStep', async () => {

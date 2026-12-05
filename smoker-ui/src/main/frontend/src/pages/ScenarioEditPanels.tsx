@@ -448,7 +448,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             </button>
             <button
               type="button"
-              className="btn btn--small btn--primary"
+              className={edit.canSave ? 'btn btn--small btn--primary' : 'btn btn--small'}
               disabled={!changed || busy || removedGoldens !== null}
               aria-describedby={changed ? 'edit-writes' : undefined}
               onClick={save}

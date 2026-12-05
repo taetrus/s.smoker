@@ -10,7 +10,8 @@
 /* an alert is a row with a mark and a seam, not a box with a tint (spec section 5.5) */
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-4); border-block: 1px solid var(--seam); color: var(--ink); }
 .alert > svg { color: var(--warn); }
-.alert--fail > svg { color: var(--fail); }
+.alert--fail svg { color: var(--fail); }
+.alert--fail li { display: flex; align-items: center; gap: var(--sp-2); }
 .alert .longtext { flex: 1 1 24ch; }
 .loading { display: grid; gap: var(--sp-4); margin-top: var(--sp-5); }
 .sk { height: 12px; border-radius: var(--radius); background: var(--sel); }

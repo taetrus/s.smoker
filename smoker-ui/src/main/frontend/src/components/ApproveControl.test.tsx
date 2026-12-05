@@ -60,6 +60,12 @@ test('primaryGivesTheButtonThePrimaryStyle', () => {
   expect(screen.getByRole('button', { name: 'Approve this step' })).toHaveClass('btn--primary')
 })
 
+test('theConfirmOfTheQuestionHasThePrimaryStyleOnlyWithPrimary', async () => {
+  setup({ state: 'open', steps: ['s003'] })
+  await userEvent.click(screen.getByRole('button', { name: 'Approve this step' }))
+  expect(screen.getByRole('button', { name: 'Approve' })).not.toHaveClass('btn--primary')
+})
+
 test('theSecondTextGoesWithTheButton', () => {
   setup({ state: 'done', steps: [] })
   expect(screen.queryByText('Writes the golden file. You can take it back.')).not.toBeInTheDocument()

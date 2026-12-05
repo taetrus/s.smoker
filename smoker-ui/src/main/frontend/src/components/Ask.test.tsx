@@ -21,6 +21,13 @@ test('theGroupIsNamedByTheQuestionAndHasTwoButtons', () => {
   expect(group).toHaveTextContent('Extra line')
   expect(screen.getByRole('button', { name: 'Take' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Leave' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Take' })).toHaveClass('btn--primary')
+})
+
+test('confirmPrimaryFalseGivesTheConfirmTheDefaultStyle', () => {
+  setup({ confirmPrimary: false })
+  expect(screen.getByRole('button', { name: 'Take' })).not.toHaveClass('btn--primary')
+  expect(screen.getByRole('button', { name: 'Take' })).toHaveClass('btn--plain')
 })
 
 test('theFocusIsOnTheCancelButtonAndEscapeCancels', async () => {
