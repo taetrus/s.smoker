@@ -874,6 +874,24 @@ public class SessionDataRunsTest {
     }
 
     @Test
+    public void aRunRequestForTheNewestRunReadsEachFileOneTimeAlsoForTheApproveRules() throws Exception {
+        threeScenariosInThreeRuns();
+        java.util.Map<Path, Integer> counts = countReads();
+        try {
+            SessionData.Reads reads = new SessionData.Reads();
+            SessionData.RunDetail d = SessionData.run(SessionFile.read(folder), "r3", running(false), reads);
+            assertFalse(d.scenarios.get(0).approve.reason, "refused".equals(d.scenarios.get(0).approve.state));
+            assertEquals(1, reads.mostReadsOfOneFile());
+            assertEachFileOneTime(counts);
+            for (String key : new String[] {"a", "b", "c"}) {
+                assertEquals(Integer.valueOf(1), counts.get(folder.resolve("scenarios").resolve(key + ".json").toAbsolutePath().normalize()));
+            }
+        } finally {
+            SessionData.readHook = null;
+        }
+    }
+
+    @Test
     public void aStepRequestReadsEachFileOneTime() throws Exception {
         threeScenariosInThreeRuns();
         java.util.Map<Path, Integer> counts = countReads();
