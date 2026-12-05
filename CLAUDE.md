@@ -25,7 +25,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md` — WP-11 design (token, run from the UI, stop, live state, pages).
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
    `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md` — WP-13 design (record folder, `record --session`, recorder control, save, record page).
-   `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; not built, waits for the approval of the owner). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
+   `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; approved by the owner on 2026-12-05, not built). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md` (15 tasks, none done). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
    `PRODUCT.md` and `.impeccable/surfaces/smoker-ui-src-main-frontend.md` — product record and direction contract of the web UI (Impeccable).
 4. `docs/architecture.md` — design decisions and class map of the current skeleton.
 5. `docs/requirements.md` — original requirements. The development plan wins where they differ.

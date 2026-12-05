@@ -10,6 +10,7 @@ Direction contract: `.impeccable/surfaces/smoker-ui-src-main-frontend.md`. Produ
 Facts in this document come from the code on `master` c453e36, read on 2026-12-05.
 Nothing in this document is built or tested. Section 21 lists what is not confirmed.
 A reviewer read the document against the code on 2026-12-05; its findings are in the text.
+The owner approved the document and the mockup on 2026-12-05.
 
 ## 1. Intent
 

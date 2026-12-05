@@ -379,7 +379,23 @@ State (2026-12-05): items 1 to 17 are done. WP-13 is complete. It is merged to `
 **WP-16 Web UI: redesign of look, layout and flows (not estimated)**
 
 Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. Mockup: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html`.
-The task list comes with the implementation plan (`docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`, not written).
+Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
+
+1. The run data: `stepList`, `approve`, `notRun`, `action`, one read for each file (R-68).
+2. User settings: `settings.json`, the two requests, the theme in the page (R-67).
+3. Tokens, fonts, theme switch (R-67).
+4. Primitives: panel, rows, status mark, history strip, title hook (R-67, R-72).
+5. Frame: top bar, navigation, session menu, load rules (R-69, R-72).
+6. Run workbench: a finished run (R-68).
+7. Live run: one stream in the frame, the run control, the live workbench (R-68, R-69).
+8. Session workplace and the run list (R-69).
+9. Scenario workbench: view mode (R-70).
+10. Scenario workbench: edit mode (R-70).
+11. Record page (R-71).
+12. Home, New session, Settings, Names, error pages (R-67, R-72).
+13. CSS clean-up and the measured contrast (R-67).
+14. Documents and the check procedure.
+15. Verification, finish review, `DESIGN.md`, Windows CI, the owner check on `p2.product`.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
 The owner checks on Windows in Chrome on `p2.product` (`docs/wp-16-windows-check.md`, report `docs/wp-16-windows-report.md`):
@@ -390,7 +406,7 @@ the owner records a scenario and saves it, and the record page shows one state l
 the theme switch changes the theme at once, a reload and a restart of `ui` on another port keep it, and System follows the Windows setting;
 the owner says that the look is not generic.
 
-State (2026-12-05): the direction is chosen (Developer Console). The design and the mockup are written and wait for the approval of the owner. No product code is changed.
+State (2026-12-05): the direction is chosen (Developer Console). The owner approved the design and the mockup. The plan is written. No task is done; no product code is changed.
 
 **WP-08 Extensions (10 pd)**
 
