@@ -111,14 +111,15 @@ Use Chrome on the second monitor. The application runs full screen and always on
    3. Wait for the end. Expected: the workbench shows the finished run. The first failed step is selected, and panel 3 shows its difference.
    4. Click `Next failure`, or press `J`. Expected: the next failed step, or no change when there is none. Write the result.
 8. Approve and take back (Y-6):
-   1. In panel 2, select a step that failed. Click `Approve this step`. Expected: a question. Click the button that confirms it.
-   2. Expected: the text `Approved.` and the undo line `Last change in the UI: …` with `Undo`.
-   3. Click `Undo`, then confirm. Expected: the approve goes. The golden file has its old bytes.
-   4. In window B, check the golden file:
+   1. In window B, get the hash of the golden file before the approve:
       ```powershell
       Get-FileHash $Session\scenarios\<name>.golden.json
       ```
-      Write the hash. Compare it with the hash before the approve (take it before step 8.1 in the same way).
+      Write the hash as hash 1.
+   2. In panel 2, select a step that failed. Click `Approve this step`. Expected: a question. Click the button that confirms it.
+   3. Expected: the text `Approved.` and the undo line `Last change in the UI: …` with `Undo`.
+   4. Click `Undo`, then confirm. Expected: the approve goes. The golden file has its old bytes.
+   5. In window B, get the hash again. Expected: it equals hash 1.
 9. Edit a step and save it (Y-7):
    1. Click `Scenarios` in the top bar. Click the scenario of step 5.3.
    2. Click `Edit`. Expected: the same three panels, with the tabs and the buttons `Move up`, `Move down` and `Delete`. The address ends with `/edit`.
@@ -132,7 +133,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
     3. Click `Record`. In the application, do two real clicks and type one text. Expected: steps in the list. Each step gets its golden.
     4. Look at the page. Write how many lines of state and message you see. Expected: one state line and one message line.
     5. Click `Save`. Expected: the text `Saved.` and the scenario file `$Session\scenarios\wp16-check.json`.
-    6. Click `End recording`. Expected: `The recording ended.` The application closes.
+    6. Click `End recording`. If a question shows, confirm it. Expected: `The recording ended.` The application closes.
 11. Change the theme (Y-9, Y-10):
     1. In the top bar, click `Dark`, then `Light`, then `System`. Expected: the page changes at once, without a reload. Write what you see.
     2. Click `Light`. In window B, look at the settings file:
