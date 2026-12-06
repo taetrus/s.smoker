@@ -11,6 +11,42 @@
         ],
         "createdAt": "2026-11-29T20:02:52.978Z",
         "reason": "model decided: the file is a mockup sheet; 'New session' repeats in the sheet of button states and 'Passed' is the status column of row lists"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html"
+        ],
+        "createdAt": "2026-12-06T05:40:07.273Z",
+        "reason": "Claude: frozen WP-16 design mockup approved by the owner at Gate B (2026-12-05); a record in docs, not shipped code; the shipped UI in smoker-ui is audited separately (18/20, detector [])"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html"
+        ],
+        "createdAt": "2026-12-06T05:40:07.289Z",
+        "reason": "Claude: frozen WP-16 design mockup approved by the owner at Gate B (2026-12-05); a record in docs, not shipped code; the shipped UI in smoker-ui is audited separately (18/20, detector [])"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "*",
+        "files": [
+          "docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html"
+        ],
+        "createdAt": "2026-12-06T05:40:07.304Z",
+        "reason": "Claude: frozen WP-16 design mockup approved by the owner at Gate B (2026-12-05); a record in docs, not shipped code; the shipped UI in smoker-ui is audited separately (18/20, detector [])"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "*",
+        "files": [
+          "docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html"
+        ],
+        "createdAt": "2026-12-06T05:40:07.320Z",
+        "reason": "Claude: frozen WP-16 design mockup approved by the owner at Gate B (2026-12-05); a record in docs, not shipped code; the shipped UI in smoker-ui is audited separately (18/20, detector [])"
       }
     ]
   }

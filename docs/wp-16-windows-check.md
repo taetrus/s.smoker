@@ -6,7 +6,7 @@ Then you write the test report `docs/wp-16-windows-report.md`.
 
 This check is the completion criterion of the design (`docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`, section 17).
 Do it after the three jobs of the Windows workflow pass on the pull request of WP-16.
-Status of this procedure: written, not done. No step was run on Windows.
+Status of this procedure: done on 2026-12-06 (`docs/wp-16-windows-report.md`); Y-1 to Y-15 passed. The corrections of that check are in steps 1, 5, 7, 9 and 10.
 
 ## What the check proves
 
@@ -52,15 +52,14 @@ Use Chrome on the second monitor. The application runs full screen and always on
 
 ## Procedure
 
-1. In window A, set the variables, go to your clone, and get the branch. Change `$Repo` to the folder of your clone.
-   Use `master` instead of the branch when WP-16 is merged.
+1. In window A, set the variables, go to your clone, and get `master` (WP-16 is merged, PR #49). Change `$Repo` to the folder of your clone.
    ```powershell
    $Repo = 'D:\dev\s.smoker'
    $Session = "$Repo\local\p2-product"
    $HomeUi = "$Repo\local\home"
    Set-Location $Repo
    git fetch origin
-   git checkout wp-16-ui-redesign
+   git checkout master
    git pull
    git log --oneline -3
    ```
@@ -97,7 +96,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
    ```
    1. In the browser, click `Run` in the top bar. Wait for the end of the run. Write the statuses.
    2. If a scenario has the status `No golden`, open it, and approve its steps (step 8 shows how). Click `Run` again. Expected: `Passed`.
-   3. Choose one scenario that passes. Open its golden file, `$Session\scenarios\<name>.golden.json`, in a text editor.
+   3. If a scenario already has the status `Failed`, use it, and go to step 6. Else choose one scenario that passes. Open its golden file, `$Session\scenarios\<name>.golden.json`, in a text editor.
       Change the text of one component in one step. Save the file. Write the scenario, the step and the change.
    4. Click `Run` again. Wait for the end. Expected: the scenario you changed has the status `Failed`.
 6. Show the difference of a failed step (Y-3):
@@ -109,7 +108,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
    1. Click `Run` in the top bar. Expected: at once the top bar shows `Running…` with a count, and `Stop run`.
    2. Click the link of the run in the top bar. Expected: the live workbench shows the scenarios and their states. A step line moves when a step ends.
    3. Wait for the end. Expected: the workbench shows the finished run. The first failed step is selected, and panel 3 shows its difference.
-   4. Click `Next failure`, or press `J`. Expected: the next failed step, or no change when there is none. Write the result.
+   4. Click `Next failure`, or press `J`. Expected: the next failed step. After the last failed step of the run the button is disabled; it does not go back to the first one (`K` goes back). Write the result.
 8. Approve and take back (Y-6):
    1. In window B, get the hash of the golden file before the approve:
       ```powershell
@@ -122,16 +121,16 @@ Use Chrome on the second monitor. The application runs full screen and always on
    5. In window B, get the hash again. Expected: it equals hash 1.
 9. Edit a step and save it (Y-7):
    1. Click `Scenarios` in the top bar. Click the scenario of step 5.3.
-   2. Click `Edit`. Expected: the same three panels, with the tabs and the buttons `Move up`, `Move down` and `Delete`. The address ends with `/edit`.
-   3. Select a `SET_TEXT` step. Change its value. Expected: the draft shows the change, and `Save` has the primary style.
+   2. Click `Edit`. Expected: the same three panels, with the tabs. The address ends with `/edit`. The buttons `Move up`, `Move down` and `Delete` show when a step is selected.
+   3. Select a `SET_TEXT` step. Change the field `Value`, not the step name (the name reads like the action), and click `Apply`. Expected: the draft shows the change, and `Save` has the primary style.
    4. Click `Save`. Expected: a question that names the golden of the step that goes. Confirm.
-   5. Expected: the text `Saved. Run the session and approve the changed steps.` You stay in the scenario workbench. No other page opens.
+   5. Expected: the text `Saved. Run the session and approve the changed steps.` The save ends the edit mode: the address loses `/edit`, and you stay in the scenario workbench. No other page opens.
    6. Write the address of the page before and after the save.
 10. Record a scenario (Y-8):
     1. Click `Scenarios`, then `Record a scenario`. Type `wp16-check`. Click `Start recording`.
-    2. Expected: the record page. First `The application starts…`, then one state line (for example `Paused`) and one message line.
+    2. Expected: the record page. First `The application starts…`, then one state line below the top bar (for example `○ Paused wp16-check`). A message line shows only when there is a message.
     3. Click `Record`. In the application, do two real clicks and type one text. Expected: steps in the list. Each step gets its golden.
-    4. Look at the page. Write how many lines of state and message you see. Expected: one state line and one message line.
+    4. Look at the page. Write how many state lines and message lines you see. Expected: one state line, and not more than one message line. The text beside `Save` is the second text of the button, not a message.
     5. Click `Save`. Expected: the text `Saved.` and the scenario file `$Session\scenarios\wp16-check.json`.
     6. Click `End recording`. If a question shows, confirm it. Expected: `The recording ended.` The application closes.
 11. Change the theme (Y-9, Y-10):
