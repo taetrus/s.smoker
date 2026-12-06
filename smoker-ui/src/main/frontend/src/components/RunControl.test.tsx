@@ -307,3 +307,20 @@ it('a 400 with the field build shows its text beside Run', async () => {
   await user.click(await inBar('button', { name: 'Run' }))
   expect((await within(await screen.findByRole('banner')).findByRole('alert')).textContent).toBe('the build 9 is not in the list')
 })
+
+it.each([
+  ['with a default', { name: 'cur', path: 'p', exists: true }, {}],
+  ['without a default', undefined, { build: '4712' }],
+])('a build that left the list is no longer sent (%s)', async (_n, def, expected) => {
+  const user = userEvent.setup()
+  let builds: object = { token: true, ...(def ? { default: def } : {}), list }
+  const fetchMock = mockApi({ ...withBuilds(builds), [SESSION]: () => json(detail()), [BUILDS]: () => json(builds) })
+  const router = open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4711')
+  builds = { token: true, ...(def ? { default: def } : {}), list: [list[1]] }
+  await act(() => router.revalidate())
+  await waitFor(() => expect((within(bar()).getByLabelText('Build') as HTMLSelectElement).value).toBe(def ? '' : '4712'))
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual(expected)
+})

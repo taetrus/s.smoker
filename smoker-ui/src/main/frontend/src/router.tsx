@@ -36,8 +36,8 @@ type Args = { params: Record<string, string | undefined> }
 /** The session and its builds. A failed read of the builds gives a list without a token: the pages show no select. */
 const NO_BUILDS: Builds = { token: false, list: [] }
 const loadSession = async (id: string) => {
-  const builds = await getBuilds(id).catch(() => NO_BUILDS)
-  return { ...(await getSession(id)), builds: Array.isArray(builds.list) ? builds : NO_BUILDS }
+  const [detail, builds] = await Promise.all([getSession(id), getBuilds(id).catch(() => NO_BUILDS)])
+  return { ...detail, builds: Array.isArray(builds.list) ? builds : NO_BUILDS }
 }
 const p = (args: Args, name: string) => args.params[name] as string
 

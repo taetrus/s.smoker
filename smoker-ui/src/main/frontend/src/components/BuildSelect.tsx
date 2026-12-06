@@ -13,12 +13,15 @@ export function BuildSelect({ id, builds }: { id: string; builds: Builds }): Rea
   const selectId = useId()
   const fallback = builds.default ? undefined : newest(builds)?.name
   // Without a default the select shows the newest build, so the choice must hold it.
+  // A chosen name that left the list is dropped: the store stays the one source of what is sent.
+  const gone = choice !== undefined && !builds.list.some((b) => b.name === choice)
   useEffect(() => {
-    if (builds.token && choice === undefined && fallback !== undefined) setChoice(fallback)
-  }, [builds.token, choice, fallback, setChoice])
+    if (!builds.token) return
+    if (gone) setChoice(undefined)
+    else if (choice === undefined && fallback !== undefined) setChoice(fallback)
+  }, [builds.token, choice, fallback, gone, setChoice])
   if (!builds.token || (!builds.default && builds.list.length === 0)) return null
-  const known = choice === undefined || builds.list.some((b) => b.name === choice)
-  const value = choice !== undefined && known ? choice : builds.default ? '' : (fallback ?? '')
+  const value = choice !== undefined && !gone ? choice : builds.default ? '' : (fallback ?? '')
   return (
     <div className="buildselect">
       <label htmlFor={selectId}>Build</label>
