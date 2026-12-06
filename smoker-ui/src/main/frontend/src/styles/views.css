@@ -355,3 +355,10 @@
 }
 .ed__writes { padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); max-width: none; }
 .stateline .writes { min-width: 0; }
+
+/* WP-14: the line of the jobs that wait, and the origin and the build of a run. The line is an info line (no tint, no mark). */
+.waitline { font-weight: 400; }
+.p1 .waitline, .rec > .waitline { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.runmeta { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); font-size: var(--fs-2); color: var(--ink-2); overflow-wrap: anywhere; }
+.runs .r__name small { display: block; margin-left: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.tbl__sub { display: block; font-size: var(--fs-2); color: var(--ink-2); overflow-wrap: anywhere; }

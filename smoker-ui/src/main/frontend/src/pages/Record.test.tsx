@@ -1024,3 +1024,11 @@ test('N-1: the state line shows the visible title Recording and the name in mono
   expect(h1.compareDocumentPosition(phase) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(document.title).toBe('Recording - s.smoker')
 })
+
+test('the wait line shows on the record page', async () => {
+  const waiting = [{ sessionName: 'spike.master', origin: 'pipeline 88', since: Date.now(), limitS: 60 }]
+  page({ '/api/v1/sessions/s': () => json(detail({ run: { canRun: false, reason: 'machine', waiting } })) })
+  const es = await stream()
+  es.state(recordState())
+  expect(await screen.findByText(/1 run waits for this machine/)).toHaveTextContent('spike.master, pipeline 88')
+})

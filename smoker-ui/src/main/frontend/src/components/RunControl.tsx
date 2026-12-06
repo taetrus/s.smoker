@@ -15,6 +15,7 @@ import { StatusMark } from './StatusMark.tsx'
 export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reason']>, string>> = {
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
   invalid: 'The session files are not valid.',
+  machine: 'This machine is in use.',
 }
 
 const NO_BUILDS: Builds = { token: false, list: [] }
@@ -39,6 +40,7 @@ function reasonLink(id: string, run: SessionDetail['run']): ReactNode {
       <span className="runctl__why">A recording is in progress.</span>
     )
   }
+  if (run.reason === 'machine') return <span className="runctl__why">{REASON_TEXTS.machine}</span>
   return null
 }
 

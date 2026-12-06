@@ -133,3 +133,17 @@ test('aWideWindowScrollsThePanelBodyAndTheTableBoxIsNoTabStop', async () => {
   await screen.findByRole('heading', { name: 'Runs' })
   expect(screen.queryByRole('region', { name: 'Runs table' })).toBeNull()
 })
+
+test('a run shows its origin and its build name', async () => {
+  runs([run({ id: 'r2', origin: 'pipeline 4711, a1b2c3d', build: '/b/current' }), run({ id: 'r1', origin: 'ui' })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = bodyRows()
+  expect(cells(rows[0])[0]).toHaveTextContent('pipeline 4711, a1b2c3d · current')
+  expect(cells(rows[1])[0]).toHaveTextContent(/UI$/)
+})
+
+test('a run without both shows no text for them', async () => {
+  runs([run({})])
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(cells(bodyRows()[0])[0].querySelector('small')).toBeNull()
+})

@@ -324,3 +324,12 @@ it.each([
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual(expected)
 })
+
+it('the reason machine shows its text', async () => {
+  mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'machine' } })) })
+  open('/sessions/s')
+  const button = await inBar('button', { name: 'Run' })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('title', 'This machine is in use.')
+  expect(within(bar()).getByText('This machine is in use.')).toBeInTheDocument()
+})

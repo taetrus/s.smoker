@@ -428,3 +428,10 @@ it('a failed load of the run on a scenario address names the key in panel 3', as
   const alerts = screen.getAllByRole('alert')
   expect(alerts.every((a) => a.textContent?.startsWith('result.json is not readable'))).toBe(true)
 })
+
+it('the rows Origin and Build show the full path', async () => {
+  workbench(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS', total: 1, failed: 0, origin: 'pipeline 4711, a1b2c3d', build: 'D:\\builds\\p2\\4712' } }, [runScenarioRow('a')]))
+  const fold = (await screen.findByText('Run details')).closest('details') as HTMLDetailsElement
+  expect(within(fold).getByText('Origin').nextSibling).toHaveTextContent('pipeline 4711, a1b2c3d')
+  expect(within(fold).getByText('Build').nextSibling).toHaveTextContent('D:\\builds\\p2\\4712')
+})

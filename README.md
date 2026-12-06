@@ -377,7 +377,7 @@ Exit codes of `run --session`:
 
 Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
 The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
-The pages do not show a job that waits yet; the server data has it (see "Run from the UI"). The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
+The pages show a job that waits (see "Shared machine on the pages"). The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 
@@ -1096,6 +1096,14 @@ Run workbench (WP-16, R-68): a finished run shows three panels side by side. Eac
   A panel head grows with large text: its items and its label wrap. Seen in Chromium at 1280 px with a root font size of 200 %: no head covers the next panel; at 100 % each head stays 36 px.
 - Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the scroll of each panel, the width rule at 760 px, the keys `J` and `K`, Windows.
   A run in progress shows the live workbench (see "Live page of a run").
+
+Shared machine on the pages (WP-14, R-74, R-76):
+- The wait line `1 run waits for this machine: <session>, <origin>, <build> (since <time>).` shows in `Needs action` of the workplace, in panel 1 of a run in progress and above the steps of the record page. For two or more jobs it reads `2 runs wait for this machine: <entry>; <entry>.` without a time. A job without an origin has `command line` in the place of the origin. The session name is a link when the session is in the list of the server. The line is an info line, with no warning tint. It shows nothing when no job waits.
+- While `Run` is not free for the reason `active`, `activeRecord` or `machine`, the pages read the session detail again each 4 s (a hidden page does not). A free `Run` is not read again.
+- The reason `machine` shows `This machine is in use.` beside the disabled `Run` and in the record forms.
+- A run shows its origin (`ui` reads `UI`) and its build folder name below the time in the `Runs` panel and in the `Runs` table, and the full texts as the rows `Origin` and `Build` in `Run details`. A run of the live page shows them under the head of panel 1. A run without both shows no text.
+- `Settings` has the fields `Default build folder` and `Folder of builds` (`build.default` and `build.dir` of `session.json`). An empty field removes the text.
+- Tested: Vitest (`WaitingLine`, `Workplace`, `Runs`, `RunWorkbench`, `RunLivePanels`, `Record`, `RunControl`, `ScenarioWorkbench`, `Settings`, `router`). Seen in Chromium on macOS (1280 px light, 480 px dark and light) with a live `ui`: a recording of the session and a second `run --wait 120` gave the wait line on the workplace and the record page; the run list, the run details and Settings showed origin and build. Not tested: two or more waiting jobs in a browser, the live page with a waiting job in a browser, Windows.
 
 Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three panels side by side; it replaces the Overview. The data: the session, the run list (`GET .../runs`) and the newest run of the list (`GET .../runs/<run>`).
 - Panel `Needs action` (360 px), with the count of its rows in the head. Its head is a label, not a heading, so the `h1` of `Last run` is the first heading. First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; the reason of the disabled `Run` (the text of its tooltip) for a session without an agent jar, and for damaged files only when the panel `Last run` has no row for the state (the server gives the reason `invalid` also for a missing folder and a new empty session).

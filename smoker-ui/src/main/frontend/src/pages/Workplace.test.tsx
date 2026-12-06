@@ -355,3 +355,29 @@ it('a run in progress before the first state shows the scenarios of the run with
   expect(last.querySelector('.verdict')).toBeNull()
   expect(within(await panel(/Needs action/)).getByText('A run is in progress.')).toBeInTheDocument()
 })
+
+const withOrigin = (extra: Partial<RunSummary>): RunSummary => ({ ...summaryOf(runDetail()), ...extra })
+
+it('a run shows its origin and its build name', async () => {
+  const pipeline = withOrigin({ id: 'r2', origin: 'pipeline 4711, a1b2c3d', build: 'D:\\builds\\p2\\current' })
+  const ui = withOrigin({ id: 'r1', startedAt: longAgo - 86_400_000, origin: 'ui' })
+  workplace(detail(), [pipeline, ui], runDetail())
+  const runs = await panel('Runs')
+  const rows = within(within(runs).getByRole('navigation', { name: 'Runs' })).getAllByRole('link')
+  expect(rows[0]).toHaveTextContent('pipeline 4711, a1b2c3d · current')
+  expect(rows[1]).toHaveTextContent('UI')
+  expect(rows[1]).not.toHaveTextContent('current')
+})
+
+it('a run without both shows no text for them', async () => {
+  workplace(detail(), [summaryOf(runDetail())], runDetail())
+  const runs = await panel('Runs')
+  expect(runs.querySelector('.r__name small')).toBeNull()
+})
+
+it('the wait line shows on the workplace', async () => {
+  const waiting = [{ sessionId: 's', sessionName: 'p2.product', origin: 'pipeline 4711, a1b2c3d', since: Date.now(), limitS: 60 }]
+  workplace(detail({ run: { canRun: false, reason: 'machine', waiting } }))
+  const todo = await panel(/Needs action/)
+  expect(within(todo).getByText(/1 run waits for this machine/)).toHaveTextContent('p2.product, pipeline 4711, a1b2c3d (since')
+})
