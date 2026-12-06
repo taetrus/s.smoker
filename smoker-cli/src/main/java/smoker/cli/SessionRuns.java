@@ -44,6 +44,32 @@ final class SessionRuns {
     private SessionRuns() {
     }
 
+    /**
+     * Copies each entry of a run folder to {@code target}, with the subfolders, except the top-level {@code run.lock} and
+     * {@code stop-request} (WP-14, R-77). It follows no link and copies none: a symbolic link or a junction is skipped.
+     * It makes {@code target} and its parents.
+     */
+    static void copyRun(final Path runFolder, final Path target) throws IOException {
+        Files.createDirectories(target);
+        Files.walkFileTree(runFolder, new java.nio.file.SimpleFileVisitor<Path>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes a) throws IOException {
+                if (a.isSymbolicLink() || a.isOther()) return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                Files.createDirectories(target.resolve(runFolder.relativize(dir).toString()));
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path file, java.nio.file.attribute.BasicFileAttributes a) throws IOException {
+                if (!a.isRegularFile()) return java.nio.file.FileVisitResult.CONTINUE;
+                String name = file.getFileName().toString();
+                if (file.getParent().equals(runFolder) && (LOCK.equals(name) || STOP.equals(name))) return java.nio.file.FileVisitResult.CONTINUE;
+                Files.copy(file, target.resolve(runFolder.relativize(file).toString()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
     /** The lock of a run folder is in use. */
     static final class InUse extends IOException {
         private static final long serialVersionUID = 1L;

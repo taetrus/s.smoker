@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -1562,6 +1563,133 @@ public class MainTest {
                 assertFalse(text, text.contains("\"origin\""));
                 assertFalse(text, text.contains("\"build\""));
             }
+        }
+    }
+
+    // ---- WP-14: --copy-to (R-77) -----------------------------------------------------------------
+
+    /** A session whose one scenario ends with {@code pass:a} (exit code 0) or {@code fail:a} (exit code 1). */
+    private Path playSession(String name, String token) throws Exception {
+        Path s = validSession(name, "a");
+        Files.write(s.resolve("suite.json"), ("{\"app\": " + q(FakeCommand.line("play", token) + " {agent}")
+                + ", \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        return s;
+    }
+
+    @Test
+    public void copyToThatIsAFileOrANonEmptyFolderGives2() throws Exception {
+        Path s = validSession("s-copy-bad", "a");
+        Path home = homeFolder("h-copy-bad");
+        Path file = tmp.getRoot().toPath().resolve("copy-file");
+        Files.write(file, new byte[] {1});
+        Path full = Files.createDirectories(tmp.getRoot().toPath().resolve("copy-full"));
+        Files.write(full.resolve("x"), new byte[] {1});
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            for (Path t : new Path[] {file, full}) {
+                err.reset();
+                assertEquals(t.toString(), 2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", t.toString(), "home", home.toString())));
+                assertTrue(err(), err().contains("run: --copy-to is not an empty folder: " + t.toAbsolutePath().normalize()));
+            }
+        } finally {
+            held.close();
+        }
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void copyToInsideTheSessionGives2() throws Exception {
+        Path s = validSession("s-copy-in", "a");
+        Path home = homeFolder("h-copy-in");
+        for (Path t : new Path[] {s.resolve("runs").resolve("x"), s.resolve("scenarios").resolve("out"), s}) {
+            err.reset();
+            assertEquals(t.toString(), 2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", t.toString(), "home", home.toString())));
+            assertTrue(err(), err().contains("run: --copy-to must not be in the session folder"));
+        }
+        assertEquals(0, runFolders(s));
+        assertFalse(Files.exists(s.resolve("scenarios").resolve("out")));
+    }
+
+    @Test
+    public void copyToWithoutSessionGives2() throws Exception {
+        assertEquals(2, Main.run(options("suite", "x.json", "agent", "a.jar", "copy-to", "x")));
+        assertTrue(err(), err().contains("run: --copy-to needs --session"));
+    }
+
+    @Test
+    public void aRunCopiesItsFolder() throws Exception {
+        String[] tokens = {"pass:a", "fail:a"};
+        for (int i = 0; i < 2; i++) {
+            Path s = playSession("s-copy-" + i, tokens[i]);
+            Path home = homeFolder("h-copy-" + i);
+            Path target = tmp.getRoot().toPath().resolve("copy-out-" + i).resolve("deep");
+            assertEquals(i, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+            Path run = onlyRun(s);
+            assertTrue(Files.isRegularFile(target.resolve("junit.xml")));
+            assertTrue(Files.isRegularFile(target.resolve("report.html")));
+            assertFalse(Files.exists(target.resolve("run.lock")));
+            assertFalse(Files.exists(target.resolve("stop-request")));
+            assertArrayEquals(Files.readAllBytes(run.resolve("job-result.json")), Files.readAllBytes(target.resolve("job-result.json")));
+            assertFalse(MachineLock.isHeld(home));
+        }
+    }
+
+    @Test
+    public void aRelativeCopyToIsTakenFromTheCurrentFolder() throws Exception {
+        Path s = playSession("s-copy-rel", "pass:a");
+        Path home = homeFolder("h-copy-rel");
+        String rel = "target/copy-rel-" + System.nanoTime();
+        try {
+            assertEquals(0, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", rel, "home", home.toString())));
+            assertTrue(Files.isRegularFile(Paths.get(rel).toAbsolutePath().resolve("job-result.json")));
+        } finally {
+            deleteTree(Paths.get(rel).toAbsolutePath());
+        }
+    }
+
+    private static void deleteTree(Path p) throws Exception {
+        if (!Files.exists(p)) return;
+        java.util.List<Path> all;
+        try (java.util.stream.Stream<Path> w = Files.walk(p)) {
+            all = w.sorted(java.util.Collections.reverseOrder()).collect(java.util.stream.Collectors.<Path>toList());
+        }
+        for (Path x : all) Files.delete(x);
+    }
+
+    @Test
+    public void aBusyMachineMakesNoCopy() throws Exception {
+        Path s = playSession("s-copy-busy", "pass:a");
+        Path home = homeFolder("h-copy-busy");
+        Path target = tmp.getRoot().toPath().resolve("copy-busy-out");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertFalse(Files.exists(target));
+    }
+
+    @Test
+    public void aCopyErrorGives2() throws Exception {
+        String[] tokens = {"pass:a", "fail:a"};
+        for (int i = 0; i < 2; i++) {
+            Path s = playSession("s-copy-err-" + i, tokens[i]);
+            Path home = homeFolder("h-copy-err-" + i);
+            // an empty folder passes the option check; it cannot take a file
+            Path target = Files.createDirectories(tmp.getRoot().toPath().resolve("copy-ro-" + i));
+            org.junit.Assume.assumeTrue(target.getFileSystem().supportedFileAttributeViews().contains("posix"));
+            org.junit.Assume.assumeTrue(target.toFile().setWritable(false));
+            org.junit.Assume.assumeFalse(Files.isWritable(target));
+            err.reset();
+            try {
+                assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+            } finally {
+                target.toFile().setWritable(true);
+            }
+            assertTrue(err(), err().contains("run: copy: "));
+            assertTrue(Files.isRegularFile(onlyRun(s).resolve("job-result.json")));
+            assertFalse(MachineLock.isHeld(home));
         }
     }
 }

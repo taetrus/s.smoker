@@ -320,7 +320,7 @@ The web UI writes files of a session only when the user asks for it (WP-12): a s
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>]` works in six steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]` works in six steps:
 
 1. It reads `session.json`.
 2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
@@ -1207,6 +1207,23 @@ The build must be a folder when the tool checks it, else exit code 2 (`run: the 
 `job-result.json` and `job-progress.json` have the field `origin` (absent without `--origin`) and the field `build` (the absolute path; absent when the suite has no token). `run --suite --build` writes `build` too. `record.json` has `build`. The wait file of `--wait` shows both (not tested).
 `report.html`, `junit.xml` and the matrix report do not change.
 Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`): the default build, the option, the errors above, a build folder removed during the wait, and the fields in the files. Not tested: Windows, a build path with a space or a `$`.
+
+#### Result copy for a job (WP-14, R-77)
+
+`run --session ... --copy-to <folder>` copies the result files of the run to `<folder>`, so that a pipeline job can keep them as artifacts.
+
+- `--copy-to` needs `--session` (`run: --copy-to needs --session`). The path is absolute, or relative to the current directory.
+- `<folder>` must not exist, or must be an empty folder, else exit code 2 (`run: --copy-to is not an empty folder: <path>`).
+  `<folder>` must not be in the session folder, else exit code 2 (`run: --copy-to must not be in the session folder`).
+  Both checks come with the other option checks, before the machine lock: a busy machine and a wrong `--copy-to` give exit code 2.
+- After the tool wrote the reports and deleted the old run folders, it copies each file and folder of `runs/<id>/` to `<folder>`, except `run.lock` and `stop-request`.
+  It holds the machine lock during the copy. The copy runs when the run folder has an entry other than `run.lock`, also when the run has no result.
+  It copies no symbolic link and no junction (skipped, not copied).
+- A copy error prints `run: copy: <message>`. The exit code is then 2, also when the run gave 0 or 1.
+- Exit code 3 (the machine was busy) makes no run folder and no copy.
+
+Tested (macOS, unit tests in `MainTest` and `SessionRunsTest`): the checks, the copy after a run with exit code 0 and 1, the skip of the two control files, symbolic links, a copy error (read-only target), a busy machine.
+Not tested: Windows (junctions), a copy during a stopped run, the copy of a very large run folder.
 
 A command is an object:
 
