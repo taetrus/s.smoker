@@ -55,7 +55,7 @@ final class RecordSession {
     /** The name rule of a new scenario (spec section 9.2). */
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
-    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new");
+    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home");
     /** The agent keys that only a replay uses: a recording does not get them. */
     private static final Set<String> REPLAY_KEYS = new HashSet<String>(Arrays.asList("out", "aliveFile", "exitWhenDone",
             "stopOnFail", "failLevel", "failRegex", "allowRegex", "logPattern", "screenshots", "label", "resetScenario"));
@@ -156,21 +156,38 @@ final class RecordSession {
                 return error("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
             }
         }
-        // Step 3: the folder and its lock.
-        Path folder = folder(session);
-        Closeable lock;
+        // Step 2a: the machine lock (WP-14, R-73). A recording and a pipeline run never operate at the same time.
+        Path home = MachineLock.home(o.get("home"));
+        Closeable machine;
         try {
-            Files.createDirectories(folder);
-            lock = SessionRuns.lock(folder, LOCK, LOCK_WAIT_MS);
-        } catch (SessionRuns.InUse e) {
-            return error("record: a recording of this session is in progress");
+            machine = MachineLock.take(home, 0, null, null);
+        } catch (MachineLock.Busy e) {
+            System.err.println("record: the machine is busy");
+            return Main.EXIT_BUSY;
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            return error("record: cannot make " + folder + ": " + e);
+            return error("record: cannot make the home folder " + home + ": " + e);
         }
-        Path agent = Paths.get(o.get("agent")).toAbsolutePath();
-        return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock).run();
+        try {
+            // Step 3: the folder and its lock.
+            Path folder = folder(session);
+            Closeable lock;
+            try {
+                Files.createDirectories(folder);
+                lock = SessionRuns.lock(folder, LOCK, LOCK_WAIT_MS);
+            } catch (SessionRuns.InUse e) {
+                return error("record: a recording of this session is in progress");
+            } catch (java.io.InterruptedIOException e) {
+                throw e;
+            } catch (IOException e) {
+                return error("record: cannot make " + folder + ": " + e);
+            }
+            Path agent = Paths.get(o.get("agent")).toAbsolutePath();
+            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock).run();
+        } finally {
+            machine.close();
+        }
     }
 
     private static int error(String text) {

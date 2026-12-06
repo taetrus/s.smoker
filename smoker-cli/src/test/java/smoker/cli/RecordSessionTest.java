@@ -249,6 +249,79 @@ public class RecordSessionTest {
         assertFalse(RecordSession.inProgress(record()));
     }
 
+    // ---- the machine lock (WP-14, R-73) -------------------------------------------------------
+
+    @Test
+    public void aBusyMachineGives3AndChangesNoFileOfTheRecordFolder() throws Exception {
+        defaultSession();
+        Path home = root().resolve("home");
+        write(record().resolve(RecordSession.RECORD), "{\"old\": true}");
+        write(record().resolve("draft/x.json"), "{\"x\": 1}");
+        byte[] a = Files.readAllBytes(record().resolve(RecordSession.RECORD));
+        byte[] b = Files.readAllBytes(record().resolve("draft/x.json"));
+        Closeable machine = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        } finally {
+            machine.close();
+        }
+        assertTrue(err(), err().contains("record: the machine is busy"));
+        assertTrue(Arrays.equals(a, Files.readAllBytes(record().resolve(RecordSession.RECORD))));
+        assertTrue(Arrays.equals(b, Files.readAllBytes(record().resolve("draft/x.json"))));
+        assertFalse(Files.exists(record().resolve(RecordSession.LOCK)));
+        assertFalse(Files.exists(marker()));
+    }
+
+    @Test
+    public void theMachineLockIsHeldDuringTheRecordingAndFreeAfterIt() throws Exception {
+        session(app(60000, 0), "", "[\"scenarios\"]");
+        final Path home = root().resolve("home");
+        final int[] code = {-1};
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    code[0] = RecordSession.run(options("scenario", "greet", "home", home.toString()));
+                } catch (Exception e) {
+                    code[0] = -2;
+                }
+            }
+        });
+        threads.add(t);
+        t.start();
+        long until = System.currentTimeMillis() + 20000;
+        while (!Files.exists(marker()) && System.currentTimeMillis() < until) Thread.sleep(20);
+        assertTrue(Files.exists(marker()));
+        assertTrue(MachineLock.isHeld(home));
+        Files.write(endFile(), new byte[0]);
+        t.join(30000);
+        assertEquals(0, code[0]);
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void theMachineLockIsFreeAfterAFailedBeforeCommand() throws Exception {
+        session(app(0, 0), "\"before\": [{\"command\": " + q(FakeCommand.line("exit", "3")) + "}],", "[\"scenarios\"]");
+        Path home = root().resolve("home");
+        assertEquals(2, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aHeldRecordLockStillGivesTheTextOfToday() throws Exception {
+        defaultSession();
+        Path home = root().resolve("home");
+        Files.createDirectories(record());
+        Closeable lock = SessionRuns.lock(record(), RecordSession.LOCK, 0);
+        try {
+            assertEquals(2, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        } finally {
+            lock.close();
+        }
+        assertTrue(err(), err().contains("record: a recording of this session is in progress"));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
     @Test
     public void aFolderWithRecordJsonIsClearedExceptTheLock() throws Exception {
         defaultSession();

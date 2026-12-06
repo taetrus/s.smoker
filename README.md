@@ -448,7 +448,7 @@ Not tested: a junction (the tests exist and run on Windows only), a delete on Wi
 
 #### Record folder
 
-`record --session <folder> --agent <agent jar> --scenario <key> [--new]` records one scenario of a session (WP-13, R-63).
+`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>]` records one scenario of a session (WP-13, R-63).
 The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
 `<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
 The command works in these steps:
@@ -457,7 +457,9 @@ The command works in these steps:
 2. It checks the key. Without `--new`, the key must be a scenario of the suite, and the scenario file must pass the check of `record`.
    With `--new`, no scenario of the suite can have the key (case ignored). The name must have 1 to 64 characters of `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`.
    The suite must have a folder entry in `scenarios`: the new scenario goes into the first folder entry. A suite with only a folder entry and no scenario file is permitted with `--new`.
-3. It makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
+3. It takes the machine lock, as `run --session` does (the folder is `--home`, default `<user home>/.smoker`). It tries for at most 2 s and does not wait longer.
+   When another job or recording holds the machine lock, the command prints `record: the machine is busy`, ends with exit code 3, and changes no file of `record/`. The lock stays until step 9.
+   Then it makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
 4. When `record/` has a `record.json`, the folder holds the files of an earlier recording: the command deletes each entry except `record.lock`.
    A folder without `record.json` keeps its files, so a `stop-request` or a command that came before this step stays.
    Then it writes `.gitignore` and `record.json`. Without `--new`, it copies the scenario file and its golden file to `draft/`. It does not copy the lint file.
@@ -480,7 +482,7 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | case | text on stderr | exit code |
 |---|---|---|
 | `--session` with `--app` or `--log` | `record: --session cannot be used with --<option>` | 2 |
-| another option than `--session`, `--agent`, `--scenario`, `--new` | `record: --<option> is not permitted with --session` | 2 |
+| another option than `--session`, `--agent`, `--scenario`, `--new`, `--home` | `record: --<option> is not permitted with --session` | 2 |
 | `--scenario` holds `/` or `\`, or ends in `.json` | `record: with --session, --scenario is a scenario key, not a path` | 2 |
 | a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
 | the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
@@ -488,6 +490,8 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | `--new`, and the name breaks the rule | `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _` | 2 |
 | `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
 | another recording holds the lock after 2 s | `record: a recording of this session is in progress` | 2 |
+| the machine lock is held (another job or recording) | `record: the machine is busy` | 3 |
+| the home folder cannot be made | `record: cannot make the home folder <path>: <error>` | 2 |
 | a `before` command failed | `suite: before[<n>]: ...`; `record-result.json` has `error` | 2 |
 | the application ended, with any exit code, or after a stop | — | 0 |
 
