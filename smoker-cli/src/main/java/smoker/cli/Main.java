@@ -204,9 +204,21 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Path home;
+        try {
+            home = MachineLock.home(o.get("home"));
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println("run: --home is not a path: " + o.get("home"));
+            return 2;
+        }
         Path copyTo = null;
         if (o.containsKey("copy-to")) {
-            copyTo = Paths.get(o.get("copy-to")).toAbsolutePath().normalize();
+            try {
+                copyTo = Paths.get(o.get("copy-to")).toAbsolutePath().normalize();
+            } catch (java.nio.file.InvalidPathException e) {
+                System.err.println("run: --copy-to is not a path: " + o.get("copy-to"));
+                return 2;
+            }
             String copyError = checkCopyTo(copyTo, session.folder.toAbsolutePath().normalize());
             if (copyError != null) {
                 System.err.println(copyError);
@@ -244,7 +256,6 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
-        Path home = MachineLock.home(o.get("home"));
         MachineLock.Waiter info = new MachineLock.Waiter();
         info.session = session.folder.toAbsolutePath().normalize().toString();
         info.origin = o.get("origin");
@@ -259,7 +270,7 @@ public final class Main {
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            System.err.println("run: cannot make the home folder " + home + ": " + e);
+            System.err.println("run: cannot take the machine lock in " + home + ": " + reason(e));
             return 2;
         }
         try {
@@ -317,7 +328,7 @@ public final class Main {
                 try {
                     SessionRuns.copyRun(folder, copyTo);
                 } catch (IOException e) {
-                    System.err.println("run: copy: " + e);
+                    System.err.println("run: copy: " + reason(e));
                     code = Math.max(code, 2);
                 }
             }
@@ -337,6 +348,28 @@ public final class Main {
     }
 
     /** The error text of a wrong {@code --copy-to} (an absolute, normalized path), or null (WP-14, R-77). */
+    /**
+     * The text of a file error for a user: the file and the reason, without the class name (WP-14 final review M-2). Some
+     * {@link java.nio.file.FileSystemException}s have only the file as their message; they get a word for the reason.
+     */
+    static String reason(IOException e) {
+        if (e instanceof java.nio.file.FileSystemException) {
+            java.nio.file.FileSystemException f = (java.nio.file.FileSystemException) e;
+            String why = f.getReason();
+            if (why == null) {
+                if (e instanceof java.nio.file.AccessDeniedException) why = "access denied";
+                else if (e instanceof java.nio.file.NoSuchFileException) why = "not found";
+                else if (e instanceof java.nio.file.FileAlreadyExistsException) why = "already exists";
+                else if (e instanceof java.nio.file.NotDirectoryException) why = "not a folder";
+                else if (e instanceof java.nio.file.DirectoryNotEmptyException) why = "folder not empty";
+            }
+            String files = f.getFile() + (f.getOtherFile() != null ? " -> " + f.getOtherFile() : "");
+            return why == null ? files : files + ": " + why;
+        }
+        String m = e.getMessage();
+        return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+    }
+
     static String checkCopyTo(Path target, Path sessionFolder) {
         if (target.startsWith(sessionFolder)) return "run: --copy-to must not be in the session folder";
         if (Files.exists(target)) {

@@ -164,7 +164,12 @@ final class RecordSession {
             }
         }
         // Step 2a: the machine lock (WP-14, R-73). A recording and a pipeline run never operate at the same time.
-        Path home = MachineLock.home(o.get("home"));
+        Path home;
+        try {
+            home = MachineLock.home(o.get("home"));
+        } catch (java.nio.file.InvalidPathException e) {
+            return error("record: --home is not a path: " + o.get("home"));
+        }
         Closeable machine;
         try {
             machine = MachineLock.take(home, 0, null, null);
@@ -174,7 +179,7 @@ final class RecordSession {
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            return error("record: cannot make the home folder " + home + ": " + e);
+            return error("record: cannot take the machine lock in " + home + ": " + Main.reason(e));
         }
         try {
             // Step 3: the folder and its lock.

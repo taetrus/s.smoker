@@ -1268,8 +1268,21 @@ public class MainTest {
         Path s = validSession("s-home", "a");
         Path file = tmp.newFile("not-a-folder").toPath();
         assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", file.resolve("h").toString())));
-        assertTrue(err(), err().contains("run: cannot make the home folder"));
+        assertTrue(err(), err().contains("run: cannot take the machine lock in " + file.resolve("h") + ": "));
+        assertFalse(err(), err().contains("Exception"));
         assertFalse(Files.exists(s.resolve("runs").resolve("x")));
+    }
+
+    /** Final review I-4: a text of --home or --copy-to that is not a path gives 2 and a text, not a stack trace. */
+    @Test
+    public void aHomeOrCopyToThatIsNotAPathGives2() throws Exception {
+        Path s = validSession("s-badpath", "a");
+        for (String k : new String[] {"home", "copy-to"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("session", s.toString(), "agent", "a.jar", k, "a\u0000b")));
+            assertTrue(k + err(), err().contains("run: --" + k + " is not a path: a\u0000b"));
+            assertEquals(0, runFolders(s));
+        }
     }
 
     private static int runFolders(Path session) throws Exception {

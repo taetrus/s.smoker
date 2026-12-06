@@ -272,6 +272,17 @@ public class RecordSessionTest {
         assertFalse(Files.exists(marker()));
     }
 
+    /** Final review I-4 and M-2: a home text that is not a path gives 2 and a text, not a stack trace; a home that cannot be made says why. */
+    @Test
+    public void aHomeThatIsNotAPathGives2() throws Exception {
+        defaultSession();
+        assertTwoAndNoFile(options("scenario", "greet", "home", "a\u0000b"), "record: --home is not a path: a\u0000b");
+        Path file = Files.createFile(root().resolve("not-a-folder"));
+        Path home = file.resolve("h");
+        assertTwoAndNoFile(options("scenario", "greet", "home", home.toString()), "record: cannot take the machine lock in " + home + ": ");
+        assertFalse(err(), err().contains("Exception"));
+    }
+
     @Test
     public void theMachineLockIsHeldDuringTheRecordingAndFreeAfterIt() throws Exception {
         session(app(60000, 0), "", "[\"scenarios\"]");
