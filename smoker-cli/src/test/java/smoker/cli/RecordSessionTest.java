@@ -572,7 +572,7 @@ public class RecordSessionTest {
         buildSession(null);
         assertTwoAndNoFile(options("scenario", "greet", "home", root().resolve("home").toString()),
                 "record: the suite has {build}: give --build, or set build.default in session.json");
-        assertTrue(err(), err().startsWith("record: "));
+        assertEquals("record: the suite has {build}: give --build, or set build.default in session.json", err().trim());
     }
 
     @Test
@@ -580,6 +580,7 @@ public class RecordSessionTest {
         buildSession(null);
         assertTwoAndNoFile(options("scenario", "greet", "build", "", "home", root().resolve("home").toString()),
                 "record: the build is not a folder: ");
+        assertEquals("record: the build is not a folder:", err().trim());
     }
 
     @Test

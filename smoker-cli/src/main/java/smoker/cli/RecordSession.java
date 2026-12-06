@@ -129,15 +129,19 @@ final class RecordSession {
         // Step 1: the session file and the suite, as run --session reads them.
         SessionFile session;
         SuiteFile suite;
-        Path build;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
             suite = SuiteFile.read(session.suite, isNew);
-            build = SessionBuild.resolve("record", suite, session, o.get("build"));
-            suite.applyBuild(build);
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }
+        Path build;
+        try {
+            build = SessionBuild.resolve("record", suite, session, o.get("build"));
+        } catch (IllegalArgumentException e) {
+            return error(e.getMessage()); // the text has its prefix
+        }
+        suite.applyBuild(build);
         // Step 2: the key.
         Map<String, Path> keyed = SessionData.keyedFiles(session);
         Path scenario = keyed.get(key);
