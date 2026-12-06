@@ -274,8 +274,10 @@ public class SuiteFileTest {
                 + " 'before': [{'command': 'b {build}'}], 'reset': [{'command': 'r {build}'}], 'after': [{'command': 'a {build}'}],"
                 + " 'agentConfig': {'log': ['{build}/1.log', '{build}/2.log']}, 'scenarios': ['a.json']}"));
         assertTrue(s.buildToken);
-        s.applyBuild(java.nio.file.Paths.get("/b/x"));
-        String b = java.nio.file.Paths.get("/b/x").toString();
+        // An absolute path of the platform: "/b/x" has no drive on Windows (Windows CI run 47687607486).
+        Path build = tmp.getRoot().toPath().resolve("b").resolve("x");
+        s.applyBuild(build);
+        String b = build.toString();
         assertEquals(b + "/x.exe {agent}", s.app);
         assertEquals("b " + b, s.before.get(0).command);
         assertEquals("r " + b, s.reset.get(0).command);
@@ -285,7 +287,7 @@ public class SuiteFileTest {
         assertEquals(java.nio.file.Paths.get(b).toAbsolutePath().normalize(), s.workDir);
         SuiteFile one = SuiteFile.read(suite("{'app': 'x', 'agentConfig': {'log': '{build}/l.log'}, 'scenarios': ['a.json']}"));
         assertTrue(one.buildToken);
-        one.applyBuild(java.nio.file.Paths.get("/b/x"));
+        one.applyBuild(build);
         assertEquals(b + "/l.log", one.logFiles.get(0));
     }
 
@@ -294,8 +296,9 @@ public class SuiteFileTest {
         oneScenario();
         SuiteFile s = SuiteFile.read(suite("{'app': 'x', 'workDir': '{build}/sub', 'scenarios': ['a.json']}"));
         assertTrue(s.buildToken);
-        s.applyBuild(java.nio.file.Paths.get("/b/x"));
-        assertEquals(java.nio.file.Paths.get("/b/x/sub").toAbsolutePath().normalize(), s.workDir);
+        Path build = tmp.getRoot().toPath().resolve("b").resolve("x");
+        s.applyBuild(build);
+        assertEquals(build.resolve("sub").toAbsolutePath().normalize(), s.workDir);
     }
 
     @Test

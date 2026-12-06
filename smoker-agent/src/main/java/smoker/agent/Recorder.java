@@ -86,7 +86,8 @@ final class Recorder implements AWTEventListener {
     /** Set by {@link #close}: the snapshot thread ends. */
     private volatile boolean closed;
     private final Thread snapshotThread;
-    private Listener listener;
+    /** Set on any thread ({@link RecorderControl#close} sets null on the EDT): read it once into a local before use. */
+    private volatile Listener listener;
     private int counter;
 
     // text editing state
@@ -338,7 +339,8 @@ final class Recorder implements AWTEventListener {
             if (!beforeWait && !pendingSnapshots.contains(s)) pendingSnapshots.add(s);
             pendingSnapshots.notifyAll();
         }
-        if (listener != null) listener.stepUpdated(s);
+        Listener l = listener;
+        if (l != null) l.stepUpdated(s);
     }
 
     /**
@@ -377,7 +379,8 @@ final class Recorder implements AWTEventListener {
                 }
             }
         }
-        if (listener != null) for (Step c : checked) listener.stepUpdated(c);
+        Listener l = listener;
+        if (l != null) for (Step c : checked) l.stepUpdated(c);
     }
 
     boolean isPending(Step s) {
@@ -407,7 +410,8 @@ final class Recorder implements AWTEventListener {
         unsaved = true;
         String g = group == null ? "" : group.trim();
         s.group = g.isEmpty() ? null : g;
-        if (listener != null) listener.stepUpdated(s);
+        Listener l = listener;
+        if (l != null) l.stepUpdated(s);
     }
 
     /** Test hook: adds a step as the recorder does for a recorded action. Must run on the EDT. */
@@ -550,7 +554,8 @@ final class Recorder implements AWTEventListener {
         synchronized (snapshots) {
             goldenRemoved.add(s.id);
         }
-        if (listener != null) listener.stepAdded(s);
+        Listener l = listener;
+        if (l != null) l.stepAdded(s);
     }
 
     /** An Enter or Tab key of a cell edit, and the lead cell of its table before the table processed the key. */
@@ -967,7 +972,8 @@ final class Recorder implements AWTEventListener {
         unsaved = true;
         Step s = newStep(a);
         scenario.steps.add(s);
-        if (listener != null) listener.stepAdded(s);
+        Listener l = listener;
+        if (l != null) l.stepAdded(s);
         synchronized (pendingSnapshots) {
             pendingSnapshots.add(s);
             pendingSnapshots.notifyAll();
@@ -992,7 +998,8 @@ final class Recorder implements AWTEventListener {
             synchronized (snapshots) {
                 snapshots.remove(last.id);
             }
-            if (listener != null) listener.stepUpdated(last);
+            Listener l = listener;
+            if (l != null) l.stepUpdated(last);
         }
         add(a);
     }
@@ -1054,7 +1061,8 @@ final class Recorder implements AWTEventListener {
                 if (!snapshots.containsKey(s.id)) snapshots.put(s.id, snap);
             }
         }
-        if (listener != null) for (Step s : steps) listener.stepUpdated(s);
+        Listener l = listener;
+        if (l != null) for (Step s : steps) l.stepUpdated(s);
     }
 
     /**
@@ -1135,7 +1143,8 @@ final class Recorder implements AWTEventListener {
 
     private void say(String s) {
         SmokerAgent.log(s);
-        if (listener != null) listener.status(s);
+        Listener l = listener;
+        if (l != null) l.status(s);
     }
 
     private static int numberOf(String id) {
