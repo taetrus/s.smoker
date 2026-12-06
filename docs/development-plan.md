@@ -488,3 +488,8 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     Direction: Developer Console (panels that stay, divided by seams; colour for state only), with a dark and a light theme and a theme switch (System, Dark, Light).
     The owner chose the direction on the Impeccable decision page after five hands. Functions and the API contract of WP-10 to WP-13 stay.
     Effects: the WP-10 design, section 8 ("Look: Quiet") and rule 8, is replaced by `DESIGN.md` after the build. The build gets two font packages from npm (Onest, Azeret Mono, OFL-1.1) through the Nexus proxy (not tested).
+12. DECIDED 2026-12-06: the Windows workflow (`.github/workflows/windows.yml`) has two jobs: `default` (JDK 21, `en`) and `locale-tr-jre8` (tests on JRE 8, `tr_TR`).
+    Each JRE of decision 9 and each locale runs once; `tr_TR` on JDK 21 is not built (the job `locale-tr` is removed). Risk: a Turkish defect that shows only with the locale data of JDK 9 and later (CLDR).
+    One run for each commit: a pull request runs the builds; a push to `hosted-check/**` runs them without a pull request; a push to `master` runs nothing.
+    A change only to `**.md`, `docs/**`, `.impeccable/**` or `.claude/**` runs no build. The jobs cache the Maven repository and the npm packages.
+    Before: three jobs of about 11.5 min, and the same commit ran up to three times (`hosted-check`, the pull request, `master`). The time with the caches is not measured yet.

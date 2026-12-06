@@ -1,16 +1,18 @@
 # Windows builds of s.smoker on GitHub-hosted runners (development aid; the corporate pipeline is .gitlab-ci.yml, WP-07).
 #
 # The repository is public: do not add a self-hosted runner. A pull request can run any code on it.
-# A push to a branch hosted-check/** runs the builds without a pull request.
 
 name: windows
 
+# One run for each commit: a pull request runs the builds. A push to a branch hosted-check/** runs them
+# without a pull request; do not push such a branch for a commit that has a pull request.
+# A push to master runs nothing: the pull request tested the same code (keep the branch up to date before the merge).
 on:
   push:
-    branches: [master, 'hosted-check/**']
-    paths-ignore: ['**.md']   # a change to documentation only does not need the three builds
+    branches: ['hosted-check/**']
+    paths-ignore: ['**.md', 'docs/**', '.impeccable/**', '.claude/**']   # a change outside the code does not need the builds
   pull_request:
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**', '.impeccable/**', '.claude/**']
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [default, locale-tr, locale-tr-jre8]
+        # each JRE (21, 8) and each locale (en, tr_TR) once (decision 12); tr_TR on JDK 21 is not built
+        build: [default, locale-tr-jre8]
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +41,13 @@ jobs:
           java-version: |
             8
             21
+          cache: maven
+
+      - name: Cache the npm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('smoker-ui/src/main/frontend/package-lock.json') }}
 
       - name: mvn verify (${{ matrix.build }})
         shell: bash
