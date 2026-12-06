@@ -128,10 +128,10 @@ Use Chrome on the second monitor. The application runs full screen and always on
    6. Write the address of the page before and after the save.
 10. Record a scenario (Y-8):
     1. Click `Scenarios`, then `Record a scenario`. Type `wp16-check`. Click `Start recording`.
-    2. Expected: the record page. First `The application starts…`, then one state line below the top bar (for example `○ Paused wp16-check`). A message line shows only when there is a message.
+    2. Expected: the record page. First `The application starts…`, then one state line below the top bar (for example `Recording wp16-check │ ○ Paused`). A message line shows only when there is a message.
     3. Click `Record`. In the application, do two real clicks and type one text. Expected: steps in the list. Each step gets its golden.
     4. Look at the page. Write how many state lines and message lines you see. Expected: one state line, and not more than one message line. The text beside `Save` is the second text of the button, not a message.
-    5. Click `Save`. Expected: the text `Saved.` and the scenario file `$Session\scenarios\wp16-check.json`.
+    5. Click `Save`. Expected: `Saved` beside `Save`, the text `Saved.` in the message line, and the scenario file `$Session\scenarios\wp16-check.json`.
     6. Click `End recording`. If a question shows, confirm it. Expected: `The recording ended.` The application closes.
 11. Change the theme (Y-9, Y-10):
     1. In the top bar, click `Dark`, then `Light`, then `System`. Expected: the page changes at once, without a reload. Write what you see.

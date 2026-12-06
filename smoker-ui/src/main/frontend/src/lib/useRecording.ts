@@ -70,7 +70,8 @@ export function useRecording(id: string) {
   const selectedRef = useRef<string | null>(null)
   const busy = useRef(new Set<string>())
   const previewSeq = useRef(0)
-  const cleanSinceSave = useRef(false)
+  /** The steps of the first clean state after the last save of this page (JSON), or null before it. */
+  const cleanSteps = useRef<string | null>(null)
   const editButton = useRef<HTMLButtonElement | null>(null)
   const editingRef = useRef<Editing | null>(null)
   editingRef.current = editing
@@ -194,13 +195,17 @@ export function useRecording(id: string) {
       })
   }, [id, entryKey, selected])
 
-  // `Saved.` stays until a change after the save: the state was clean after the save, then has changes again.
+  // `Saved.` stays until a change after the save: the state was clean after the save, then has changes again in other steps
+  // (WP-16 Windows check N-2). A state with changes and the same steps is no change of the recording: the server says
+  // `unsaved` while it cannot read `saved.json` (a file that Windows locks for one moment). The order of the answer and of
+  // the clean state does not count.
   const unsaved = state?.unsaved ?? false
+  const stepsKey = state ? JSON.stringify(state.steps) : ''
   useEffect(() => {
     if (saved === null) return
-    if (!unsaved) cleanSinceSave.current = true
-    else if (cleanSinceSave.current) setSaved(null)
-  }, [unsaved, saved])
+    if (!unsaved) cleanSteps.current = stepsKey
+    else if (cleanSteps.current !== null && cleanSteps.current !== stepsKey) setSaved(null)
+  }, [unsaved, saved, stepsKey])
 
   // A step button that is disabled or gone after its state (Up to the top, Delete of the last step) leaves the focus on the
   // body: it goes to the step list, or to the heading of the steps when the list is empty.
@@ -258,7 +263,7 @@ export function useRecording(id: string) {
     if (!mounted.current) return false
     setSaving(false)
     if (result.ok) {
-      cleanSinceSave.current = false
+      cleanSteps.current = null
       setSaved(result.value)
     }
     return result.ok
