@@ -161,6 +161,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - Windows CI: run 47603885125 (head 419e4bc, before the audit fixes) and run 47612517117 (head fac26ff, the head of PR #49): `default`, `locale-tr` and `locale-tr-jre8` pass.
 - Measured contrast (Task 13, Chromium headless, live `ui` with the demo session, 1280 px and 480 px, both themes): the lowest text value is 5.12 to 1 (dark) and 5.24 to 1 (light); the lowest non-text value is 3.24 to 1 (dark) and 3.05 to 1 (light). Hover and pressed states are not measured.
 - Not tested: two monitors with the application always on top, fonts on Windows at 125 % scale, a screen reader, touch, Linux, a browser other than Chromium, the layouts between 760 px and 1099 px in a browser (the run workbench was seen at 1024 px with a stopped run; the scenario workbench partly).
+- `RunWorkbench.test.tsx` (`two hundred steps render and the selected one is in view`) failed once in a full Maven build on the Windows PC (2026-12-06, head 207e71e): the heading did not show within the default 1 s of `findByRole`. The file alone passed 3 of 3 times (about 2.7 s), and the next full build passed. The test now waits up to 10 s (test limit 15 s). The cause (200 rows under the load of the full suite) is probable, not proven.
 - The follow-up check of N-1, N-2, N-4 (PR #52) and N-6 (PR #53) on `p2.product` passed on 2026-12-06 (commit 207e71e, owner, real clicks). No finding of WP-16 is open.
 
 ## State on 2026-12-03 (WP-13)
