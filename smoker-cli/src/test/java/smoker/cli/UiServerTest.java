@@ -54,7 +54,8 @@ public class UiServerTest {
     @Before
     public void startServer() throws Exception {
         SessionList sessions = new SessionList(tmp.newFolder("home").toPath());
-        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE), new SessionUndo(tmp.getRoot().toPath().resolve("home")));
+        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE),
+                new SessionUndo(tmp.getRoot().toPath().resolve("home")), new UiSettings(tmp.getRoot().toPath().resolve("home")));
         server = new UiServer(api, 0, TOKEN);
         port = server.start();
     }
@@ -875,5 +876,66 @@ public class UiServerTest {
             lock.close();
         }
         assertFalse(c.all.toString(), c.all.toString().contains("event: end"));
+    }
+
+    // ---- the theme in the page (WP-16, R-67) ----
+
+    private void putTheme(String theme) throws Exception {
+        Reply r = request("PUT", "/api/v1/settings", ("{\"theme\":\"" + theme + "\"}").getBytes(StandardCharsets.UTF_8), json());
+        assertEquals(r.text(), 200, r.status);
+    }
+
+    @Test
+    public void thePageHasTheThemeOfTheSettings() throws Exception {
+        putTheme("dark");
+        for (String p : new String[] {"/", "/sessions/x/runs"}) {
+            Reply r = request("GET", p);
+            assertTrue(p + r.text(), r.text().contains("<html lang=\"en\" data-theme=\"dark\">"));
+            assertTrue(p, r.text().contains("<div id=\"root\">"));
+        }
+        putTheme("light");
+        assertTrue(request("GET", "/").text().contains("<html lang=\"en\" data-theme=\"light\">"));
+    }
+
+    @Test
+    public void aDirectRequestForIndexHtmlHasTheTheme() throws Exception {
+        putTheme("dark");
+        Reply r = request("GET", "/index.html");
+        assertEquals(200, r.status);
+        assertTrue(r.text(), r.text().contains("<html lang=\"en\" data-theme=\"dark\">"));
+    }
+
+    @Test
+    public void thePageOfSystemHasNoTheme() throws Exception {
+        Reply r = request("GET", "/");
+        assertTrue(r.text(), r.text().contains("<html lang=\"en\">"));
+        assertFalse(r.text(), r.text().contains("data-theme"));
+        putTheme("dark");
+        putTheme("system");
+        assertFalse(request("GET", "/").text().contains("data-theme"));
+    }
+
+    @Test
+    public void aSecondServerOnTheSameHomeHasTheSameTheme() throws Exception {
+        putTheme("dark");
+        java.nio.file.Path home = tmp.getRoot().toPath().resolve("home");
+        SessionList sessions = new SessionList(home);
+        UiServer second = new UiServer(new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null,
+                new UiRuns(sessions, null, UiRunsTest.REFUSE), new SessionUndo(home), new UiSettings(home)), 0, TOKEN);
+        int first = port;
+        port = second.start();
+        try {
+            assertTrue(request("GET", "/").text().contains("data-theme=\"dark\""));
+        } finally {
+            second.stop();
+            port = first;
+        }
+    }
+
+    @Test
+    public void theSettingsNeedTheToken() throws Exception {
+        sendToken = false;
+        assertEquals(401, request("GET", "/api/v1/settings").status);
+        assertEquals(401, request("PUT", "/api/v1/settings", "{\"theme\":\"dark\"}".getBytes(StandardCharsets.UTF_8), json()).status);
     }
 }

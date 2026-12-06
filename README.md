@@ -516,6 +516,21 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   - a `--home` where `sessions.json` cannot be written: this error comes only with `--session`, because only then does the command write the file at the start;
   - a port in use (`ui: port <n> is in use; give --port`);
   - a jar without the web UI (`ui: this jar has no web UI`).
+- The user settings are `<home>/settings.json` (WP-16, R-67). Today the file has one key, `theme`: `dark` or `light`. No key means `system`: the page follows the setting of the browser.
+  `GET /api/v1/settings` gives `{"theme":"system"}`. `PUT /api/v1/settings` with `{"theme":"dark"}` (`system`, `dark` or `light`) writes the file and gives 200 and the same form.
+  Another value gives 400 with `"field":"theme"` and the error `settings: the theme must be system, dark or light`. A write error gives 500. A request needs the start token, like each API request.
+  `PUT` keeps the unknown keys of the file and writes the file in one step (`Json.writeAtomic`). A missing or damaged file gives `system`; a read error prints one line `ui: settings.json was not readable (<reason>)` for each damage, not one at each read (tested in `UiSettingsTest`).
+  The setting belongs to the user, not to a session: each `ui` process on the same `--home` shares it, and a second process reads it at each page request.
+  For a theme `dark` or `light`, the server sets `data-theme` on `<html>` in `index.html` (`<html lang="en" data-theme="dark">`). With `system` the page is not changed.
+  Tested with unit tests (`UiSettingsTest`, `UiApiTest`, `UiServerTest`).
+  The top bar has the theme switch (WP-16, R-67): a group `Theme` of three icon buttons, `System`, `Dark` and `Light`. A click, or an arrow key, changes the page at once and sends `PUT /api/v1/settings`.
+  The choice is stored on the server in `<home>/settings.json`, so it holds for each browser that opens this home folder. `System` removes `data-theme`, and the colours then follow the colour scheme of the PC (CSS media query).
+  If the save fails, the page keeps the theme and shows `The theme was not saved.` Tested with Vitest (`theme.test.ts`, `ThemeSwitch.test.tsx`); not tested in a browser, and the `System` rule with a light PC is not tested.
+  Each status shows a mark with its word (WP-16, R-72): a dot for `Passed`, a square with a cross for `Failed`, `Error` and `Hang`, a triangle for `No golden`, a ring for the states without a result, a ring that pulses for `Running`, and a square outline for `Stopped`. Tested with Vitest (`StatusMark.test.tsx`); not tested in a browser.
+  An alert row uses the same shapes: a square with a cross for an error, a triangle for a caution, a ring for a note. A link has the text colour and an underline; the accent colour marks the primary button, the selection and the focus ring only.
+  Fact labels and the labels `Expected`, `Actual`, `Before` and `After` are in small capitals; a section of a detail (`Changes of <id>`, `History`) has a title of 1 rem. A text of the server shows without its prefix (`session:`, `run:`, `names:`, `undo:`, ...). Tested with Vitest; not tested in a browser after this change.
+  The fonts are self-hosted and licensed under the SIL Open Font License 1.1: Onest (text) and Azeret Mono (code and numbers), from the npm packages `@fontsource-variable/onest` 5.3.1 and `@fontsource-variable/azeret-mono` 5.3.0, subsets `latin` and `latin-ext`.
+  The build writes them as four hashed `woff2` files in `/assets/` (no `data:` URI, no CDN, because of the Content-Security-Policy). The licence texts are in `smoker-ui/licenses/` (`OFL-Onest.txt`, `OFL-Azeret-Mono.txt`). A build showed 4 `woff2` files and no `data:` in the CSS; the fonts in a browser are not tested.
 - The session list is `<home>/sessions.json`. The command keeps no copy of it: it reads the file at each call. A second `ui` process on the same
   `--home` and a hand edit of the file take effect at the next request. A listed folder that is missing stays in the list.
   Two processes that add a session at the same moment can still lose one entry, and both write `sessions.json.tmp`. The tool has no lock between processes. Run one `ui` for one home.
@@ -536,7 +551,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
   double quotes, the command is an empty text and the UI shows `The path of this session has a character that a shell can change. Write the command by hand.`
   without a copy button. These characters are `"`, U+201C, U+201D and U+201E (curly double quotes; PowerShell takes them as quotes), a backtick, `%`, `!` (interactive bash), a control character,
   a `$` that is not followed by `\` or the end of the text, and a `\` at the end.
-  `\\server\D$\x` stays copyable. The `record` hint of the Scenarios page puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
+  `\\server\D$\x` stays copyable. The `record` hint of the empty Scenarios panel puts the path in double quotes (`record --scenario "<folder>/<name>.json"`) and follows the same rule for the scenario folder.
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
@@ -705,6 +720,8 @@ The server writes the golden file of a scenario from the state of a run (WP-12, 
   the `compare` text of the terminal; the text of a damaged scenario or golden file. A run that a stop request ended does not count.
 - A run of a shared JVM does not give 409. The answer has the warning `the run used a shared JVM; the golden holds the state after other scenarios`.
 - The write is atomic and holds the lock of the server for changes. A start from the UI waits for it. Before the write, the server copies the golden file to the undo store of the home folder (`<home>/undo/<session id>/scenario-<key>/`). The text of the change is `approved <id>` or `approved <n> steps`.
+- `GET .../runs/{runId}` gives for each scenario `steps` (the number of steps), `stepList` (the steps of its `run-result.json`, with the same fields as the steps of `GET .../scenarios/{key}`, `action` included), `approve` (the same state as the scenario request) and `notRun` (true when the run was stopped before the scenario ran; the member is absent in all other cases) (WP-16, R-68). A step without an entry in the present scenario file has no `action`.
+  `GET .../scenarios/{key}` has `notRun` too, and each of its steps has `action`. One request reads each `run-result.json`, `job-result.json` and scenario file one time. (Tested on macOS: `SessionDataRunsTest`, `UiApiTest`.)
 - `GET .../runs/{runId}/scenarios/{key}` has `approve` (`state` `open`, `done`, `none` or `refused`, with `steps`, `sharedJvm` or `reason`), and each step has `needsApprove`.
   `GET .../steps/{stepId}` has `approve`, `waitTimeout` and `newState`: the lines that the new golden of a step without a golden will get (`first golden: <n> components in <m> windows`, or the differences to the snapshot of the step before).
   `done` means that no step needs an approve now, and one or more steps of the run had a difference, `NO_GOLDEN`, or a log hit with a golden file that is newer than the start of the run. An approve in the terminal gives the same state.
@@ -776,24 +793,25 @@ The page `Names` writes the baseline file (WP-12, R-61). It uses the request `PO
 2. A question shows in its place. With a baseline file: `Write the baseline? 4 new results join it. 2 entries that were not found leave it.` Without one: `Write the baseline? It gets 14 results.` The focus is on `Cancel`.
 3. Click `Write`. The page loads again and shows the new counts.
 
+- Below the button: `Writes the baseline file. You can take it back.` (WP-16, spec 5.5; the accessible description of the button). Tested with Vitest.
 - With no lint file and no run result, the button is not available. The page says `No lint data yet. Record a scenario or run the session.`
 - A refusal (for example, a run of the session is in progress) shows the text of the server below the question. The question stays.
 - Tested: Vitest (`Names`, `UndoLine`, `Ask`). Not tested: a browser, Windows, a screen reader.
 
 #### Undo
 
-A change of the UI can be taken back (WP-12, R-62). The pages `Names` and `Scenario` show one line when the slot has a change: `Last change in the UI: approved s003 · today 07:12` and the button `Undo`.
+A change of the UI can be taken back (WP-12, R-62). The page `Names` and the scenario workbench (the first row of panel 2) show one line when the slot has a change: `Last change in the UI: approved s003 · today 07:12` and the button `Undo`.
 
 1. Click `Undo`. The question is `Take back "approved s003"?` with `Take back` and `Cancel`.
 2. Click `Take back`. The tool puts back the files as they were before the change. The page loads again.
 
 - The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
 - When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
-- A step without a golden shows the quiet mark `no golden` on the page `Scenario`. A step directly before a `WAIT_FOR` step has no mark.
+- A step without a golden shows the quiet mark `no golden` in panel 2 of the scenario workbench. A step directly before a `WAIT_FOR` step has no mark.
 - The save of a recording can be taken back after the end of the recording (WP-13, R-65). While the recording is in progress, the undo is refused.
   The undo puts back the scenario file and the golden file. For a new scenario it deletes the two files. The lint file is not in the undo: it stays as the save wrote it.
   Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`). Not tested: the page, Windows.
-- Tested: Vitest (`UndoLine`, `Names`, `Scenario`). Not tested: a browser, Windows, a screen reader.
+- Tested: Vitest (`UndoLine`, `Names`, `ScenarioPanels`). Not tested: a browser, Windows, a screen reader.
 
 #### Approve in the UI
 
@@ -802,41 +820,55 @@ The pages of a run have the approve (WP-12, R-59). The pages use the request of 
 1. Open the page of a step of a run. A step that needs an approve has the button `Approve this step`.
 2. Click the button. A question shows in its place: `Make this state the golden of <id>?` with `Approve` and `Cancel`. The focus is on `Cancel`. Escape cancels.
 3. Click `Approve`. The page says `Approved. Run the session again to see the new status.` The run keeps its old status.
-4. On the page of a scenario of a run, the button `Approve <n> steps` approves each step that needs it. The question lists the step ids. After it the page says `Approved <n> steps.` A step row that needs an approve has the mark `needs approve`.
+4. In the run workbench, the button `Approve <n> steps` below the steps of a scenario (panel 2) approves each step that needs it. The question lists the step ids. After it the panel says `Approved <n> steps.` This is the one place of the scenario approve. `Approve this step` is at the bottom of panel 3 (WP-16).
+
+- Below each approve button: `Writes the golden file. You can take it back.` (WP-16, spec 5.5; the accessible description of the button).
+- One primary button on the screen (WP-16, spec 5.5): with a selected step, `Approve this step` has the primary style and `Approve <n> steps` the default style; the `Approve` of its question has the default style too. With no selected step, `Approve <n> steps` has the primary style. Tested with Vitest (`ApproveControl`, `RunWorkbench`, `RunStepDetail`) and seen in Chromium on macOS (2026-12-05).
 
 - A step without a golden has the tab `New golden · <n>` as its first tab, also when a log hit gave it the status `Failed`. It shows the lines of `newState` as the tab `Golden changes` does.
 - A run of a shared JVM adds the line `This run used a shared JVM: the golden holds the state after other scenarios.` to the question.
-- A refusal shows the text of the server instead of the button. An error of the request shows below the question, and the question stays.
+- A refusal shows the text of the server instead of the button, without its prefix (`approve: a newer run of this scenario exists` shows as `a newer run of this scenario exists`; WP-16). An error of the request shows below the question, also without the prefix, and the question stays.
+- When the step has the approve state `done`, the undo line of the scenario (`Last change in the UI: …` and `Undo`) shows below `Approved.` when the last change of the scenario is an approve (WP-16, D-12). Tested with Vitest only.
 - The 409 `approve: step <id> needs no approve` closes the question and loads the page again. Nothing was written, so the page shows no `Approved` text of its own: the state of the server after the load decides what shows.
 - A step that needs no approve but has a log hit (state `none` or `done`) shows `An approve does not repair this step: the log has a hit.`, not `Approved.` A step with a `WAIT_FOR` timeout shows `An approve does not repair this step: the wait condition did not become true.` A step that needs an approve and has a log hit shows the button and `The log hit stays after an approve.` These notes are tested with unit tests only.
 - Two clicks on `Approve` while the request is open send one request (unit test).
-- Tested: Vitest (`Ask`, `ApproveControl`, `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
+- Tested: Vitest (`Ask`, `ApproveControl`, `RunStepDetail`, `RunWorkbench`; before WP-16 `RunStep`, `RunScenario`). By hand in Chromium on macOS with the demo (2026-12-02, `short.json`): `Approve this step`, the question, `Approved.`, `Approve 1 step`, `Approved 1 step.`, then a new run gave `Passed` for the scenario. Widths 1280 px and 480 px, light and dark: no horizontal scroll.
   Not tested: Windows, a browser other than Chromium, a screen reader, a step with a log hit or a `WAIT_FOR` timeout in a browser, keyboard use in a browser.
 
 #### Scenario editor
 
-The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a scenario file. It uses the requests of the section "Editor requests".
+Panel 2 of the scenario workbench has the link `Edit` (WP-12, R-60). Edit mode changes a scenario file (WP-16, R-70, spec section 10.2). It uses the requests of the section "Editor requests".
+Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of the selected step.
 
-1. Open the page `Scenario` of a scenario. Click `Edit`.
-2. Change the description, the time limits or the ignore rules. Use `Up`, `Down`, `Remove` and `Restore` on the step rows. A row that changed has the mark `changed`, `new` or `moved`.
-3. Click `Edit` on a step, or `Add step here`. One form shows in place. Only one form is open at a time. The focus goes to the field `Name`. When the form closes, the focus goes back to the button.
+1. Select a scenario in panel 1. Click `Edit` in the head of panel 2.
+   The head of panel 2 shows `<name> · edit`, the step count, the mark `not saved` when the draft changed, `Cancel` and `Save` (the primary button).
+2. Click a row to select it. Its form shows in panel 3 on the tab `Step`. The focus goes to the field `Name`.
+   The selected row has the icon buttons `Move up`, `Move down` and `Delete`. When a move takes the row to an end, the focus goes to the other move button. A deleted row stays in the list with `Restore`, and `Restore` gets the focus. A row that changed has the mark `changed`, `new` or `moved`.
+3. Click `Add step` below the rows. The new step goes after the selected row; with no row selected, after the last row. Its form `New step` shows in panel 3, and the head of panel 3 says the place, for example `New step after s002`. Only one form is open at a time. When the form closes, the focus goes back to the row or to `Add step`.
 4. Choose the action. The form shows the fields of that action. A field that the action can have, but needs not have, is in the fold `More`.
-5. Click `Apply` in the form. Click `Save` on the page. `Save` is not available until something changed.
-   When the page loaded with `canSave` false, it shows the reason, and `Save` stays available: a run can end while the page is open. The dry run then gets the 409 of the server, the page shows its text, and the changes stay.
-6. When the save removes a golden, a question names the steps. Click `Save` to confirm. After the save, the page `Scenario` says `Saved. Run the session and approve the changed steps.`
+5. Click `Apply` in the form. Click `Save`. `Save` is not available until something changed.
+   While the draft has changes, the first row of panel 2 says `Save writes the scenario file. You can take it back.` (WP-16, spec 5.5; the accessible description of `Save`).
+   When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available with the default style: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
+6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
+
+- The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
+- The questions of the editor show in panel 2 above the rows: the question about the goldens, and `Drop the changes of this page?` when you leave with a draft that is not saved (`Cancel`, a link of the top bar, another scenario in panel 1, or the close of the tab).
+- A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`. A scenario that is not there shows `no scenario <key>` over panels 2 and 3.
+- Only `Load again` loads the editor data of the same address again. Another load of the page (the start of a run with `Run` in the top bar, the end of a run) keeps the draft.
+- A row problem shows at its row while the tab `Scenario settings` is open, and in the form when the tab `Step` is open. The row of a step with a problem has the error mark (a square with a cross), and its accessible name ends with `Error`.
 
 - Component field: a text field with a list below it. The list comes from `GET .../components?before=<step id>`, when the form opens. Typing filters the list by name, type and text. You can type a name that is not in the list.
   Keys: `ArrowDown` opens the list and moves down, `ArrowUp` moves up, `Enter` selects, `Escape` closes the list. A line below the list gives the counts, for example `3 of 41 · 12 components have no usable name and do not show`.
   A name with the mark `not unique: the replay takes the first one` has more than one component in its window.
 - For a table, a list or a tree that you select, the form shows its rows from the snapshot. For a table it shows the row numbers and the column numbers. For a tree it says that the path starts with the root label.
-- `WAIT_FOR`: the form shows the present value of the attribute from the snapshot and a button `Use this regex`. The regex matches this value exactly.
+- `WAIT_FOR`: the form shows the present value of the attribute from the snapshot and a button `Use this regex`. The regex matches this value exactly. The form shows the regex (`Regex`) only when it is not the same text as the value.
 - `CLICK`: `count` and `button` are in the file only for a double click (`count` 2) and the right button (`button` 3). `KEY`: four check boxes (Ctrl, Shift, Alt, Meta) write the mask in `modifiers`. `CLOSE_WINDOW`: the field `Window` writes `locator.windowTitle`.
 - A step with a locator without `name` shows `windowTitle`, `className`, `text` and `index` as text fields. A problem of `index` shows at the field `Index`.
 - Ignore rules: one entry on each line. The save sends the three lists only when you changed one of them. A changed list is written trimmed: one entry for each line that is not empty.
 - A change of the page closes the question about the goldens. Click `Save` again to get a new question.
 - A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
 - A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
-  A step with an action type that the form does not know has no `Edit` button. A move and a save keep each field of that step.
+  A step with an action type that the form does not know has no form: panel 3 says `No form for this step. Move it or delete it in the list.`, and its row has the mark `no form for this step`. A move and a save keep each field of that step.
 - Limits of the component list: it shows only the components of one snapshot (a golden or a run) that have a name. A component that no snapshot holds, or that has no name, is not in the list: type its name.
   A new step cannot use the locator fields without a name (`windowTitle`, `className`, `text`, `index`) from the list. The agent takes no snapshot at the application start, so the list for the first step shows the state after it (`position` `after`).
   The list shows what the snapshot holds, and the page does not say these limits (from the code of the agent): with `compare` `named`, only windows and components with a name are in a snapshot.
@@ -846,8 +878,11 @@ The page `Scenario` has the link `Edit` (WP-12, R-60). The editor page changes a
 - A damaged golden file gives the mark `no golden` on each step of the page `Scenario`. The editor page shows the text of the file reader.
 - Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
-- A problem of the check shows at its field in the form of the step. The first field with a problem gets the focus.
-- Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEdit`).
+- A problem of the check selects its row, opens the form of the step in panel 3 and shows at its field. The first field with a problem gets the focus. This is also true for a new step, which the server knows only by its place (`index`).
+- Below 760 px panel 3 comes first and has the link `Back to the steps`.
+- Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEditPanels`).
+  Edit mode of WP-16 (panels 2 and 3, the tabs, the icon buttons) is not tested in a browser: the layout, the width rules, the colours, the dark theme, a screen reader.
+  The check by hand below is of the editor page of WP-12.
   By hand in Chromium on macOS with the demo `greet.json` (2026-12-02), at 1280 px and 480 px, light and dark: the value of `s001` changed. A `CLICK` on `demo.greet` was added after `s003` with the keyboard (Tab, `ArrowDown`, `Enter`). The page `Scenario` said `Saved.` after the question about the golden of `s001`.
   A run from the UI failed, `Approve 6 steps` approved it, and a second run passed.
   Not tested: Windows, a browser other than Chromium, a screen reader, the help for a table and a tree in a browser, a password field in a browser.
@@ -859,28 +894,39 @@ It has no loader: it opens one `EventSource` on `.../record/events` and shows ea
 After an `error` of the stream it loads the state one time. Only the newest load counts, and a load that started before the last `state` changes nothing.
 A load without an answer shows `No connection to the server. The state on this page is old.`; the next `state` removes it.
 
-- The bar: the state `Recording` or `Paused`, the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, the mark `Not saved` while `unsaved` is true, `Save` and `End recording`.
-  The status line below the bar shows the status text of the recorder in a polite live region.
+- The layout (WP-16, R-71): one state line below the top bar, the panel `Steps` (flexible) and a side panel (420 px; 320 px below 1100 px). Each panel body scrolls alone. Below 760 px the panels stack and the window scrolls.
+- The state line: the phase mark and text (`The application starts…`, `Recording`, `Paused`, `Stopping…`, `Ended`), the scenario name in mono, `Saved` or `Not saved` (no `Saved` while the message line says `Saved. <n> steps, <m> goldens.`), then at the right `Save` and, 16 px apart, `End recording`. The phase text is a polite live region.
+  The scenario name is the way up to the scenario: a link to its page when the scenario existed at the start or after the first save. Before the first save of a new scenario it is text, and the top bar navigation gives the way back.
+  The level-1 heading of the page is `Recording <name>`: the word `Recording` is for a screen reader only, the name is visible. Before the state comes, the heading is `Recording`.
+  `Not saved` shows while `unsaved` is true. `Save` has the primary style only while `unsaved` is true and no question, field or form (`End recording`, `Rename`, `Group`, `Wait for…`) is open; it stays available without changes.
+  While `unsaved` is true, the text `Writes the scenario file and the golden file. You can take it back.` shows before `Save` (WP-16, spec 5.5; the accessible description of `Save`). Tested with Vitest and seen in Chromium on macOS (2026-12-05).
+- The panel `Steps`: the head has the toggle `Record` or `Pause`, the toggles `Pick` and `Wait for…`, and for the selected step `Rename`, `Group`, `Move up`, `Move down` and `Delete`.
   `Record` and `Pause` are not available during `Wait for…`: the recorder refuses them there.
-- `Pick`: while it is on, a line shows the text of the component under the mouse, or `Move the mouse over a component of the application.`
-- `Wait for…`: in the select mode a line says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in place: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
+  Alert rows above the steps: `The application does not answer. A command acts when it answers again.` when `responds` is false, the skipped event lines, and the sign of an old state.
+- The message line is the last row of the panel `Steps`, a polite live region. It shows the newest message only, and a new message replaces the old one:
+  the save answer `Saved. <n> steps, <m> goldens.` (`1 step`, `1 golden` in the singular), the error of a request, or the status text of the recorder when it is newer.
+  It does not show the file names of the draft: the save text of the recorder (`saved <draft file> (…)`, with the lint count) does not show. `Saved.` goes at the first change after the save, and an error goes when the next request starts. A status text that the recorder sent in the mode `Pick` or `Wait for…` goes when the mode ends. The status texts `recording` and `paused` and the select-mode text of `Wait for…` do not show: the state line and the side panel say them.
+  The row keeps its height when it is empty.
+- The side panel shows one of three contents, with its name in the head: `Preview · <id>` (the changes of the selected step as the difference rows of the run workbench, `Before` and `After`, both lines without the fail colour; a line of another form shows as it is; without a selected step `The changes of a step show here.`; the page asks for them when the selection changes and when the entry of the selected step changes),
+  `Pick` (the text of the component under the mouse, or `Move the mouse over a component of the application.`) or `Wait for…`.
+- `Wait for…`: in the select mode the side panel says `Click a named component of the application. ESC in the application cancels.` After the click, the form of the `WAIT_FOR` step shows in the side panel: `Wait for <component>`, `Attribute` (the attributes of `picked.values`, `text` first), `Present value`,
   `Matches` (default: a regular expression that matches the present value literally, or for a value over 2000 characters its start and then any text; a change of `Attribute` sets it again, also after you typed, as the toolbar dialog does) and `Time limit (ms)` (empty: the time limit of the agent). `Add step` sends `addWaitFor`.
   An error with `field` shows at that field, and the field gets the focus. `Cancel` and Esc send `waitFor` off. The recorder stays paused until the step is added or the form is cancelled.
-- Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. A step without a golden has the mark `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`.
+- Step list: one tab stop. The arrow keys, Home and End move the selection. A group shows as a header line. Each row has the id, the name (and the action when it differs) and the golden mark: `snapshot pending…`, `no snapshot: WAIT_FOR follows` or `no golden: run and approve`; a step with a golden has no mark.
   A new step gets the selection when the last step, or no step, was selected.
-- Step buttons for the selected step: `Rename` and `Group…` open a field in place with `OK` and `Cancel`. `Up`, `Down` and `Delete` act at once. `Up` is not available for the first step, `Down` not for the last.
+- `Rename` and `Group` open a field in a row of the panel over its full width, with `OK` and `Cancel`. `Move up`, `Move down` and `Delete` act at once. `Move up` is not available for the first step, `Move down` not for the last.
   The page does not change the list itself: the list changes when the stream gives the new state.
-  While a field of `Rename` or `Group…` is open, a new step does not take the selection.
-  When `Up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
-- `Changes of <id>`: the preview of the selected step. The page asks for it when the selection changes and when the entry of the selected step changes.
-- `Save` shows `Saving…` during the request, then `Saved. <n> steps, <n> goldens.`, or the error.
-- `End recording` asks `End the recording and stop the application?`. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
-  After the stop request the page shows `Stopping…` and no control.
-- A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server as an alert line. Status 504 shows `The application did not answer.`
-  When `responds` is false, the page says `The application does not answer. A command acts when it answers again.`
-- `phase` `starting`: `The application starts…`, the status line and `End recording` only.
-- The end: `The recording ended.` (in a polite live region), `The application was stopped with force.` when the stop used force, the error of the result, and the last lines of `cli-output.log` when the application ended before it was ready.
-  `Open scenario` shows when a save passed. `The changes after the last save are lost.` shows when changes were not saved.
+  While a field of `Rename` or `Group` is open, a new step does not take the selection.
+  When `Move up` moves the step to the top, or `Delete` removes the last step, the focus goes to the step list, or to the heading `Steps` when the list is empty.
+- The focus after a form or a control went: after `Cancel` or `Add step` of the `Wait for…` form (when the state leaves the mode) the focus goes to `Wait for…`; after `Save` to `Save`; after `OK`, `Cancel` or Esc of `Rename` and `Group` to the button that opened the field;
+  after `Cancel` of the end question to `End recording`; after `End without save` (and the other ends) to the step list with the selected step, or to the heading `Steps` when the list is empty.
+- `Save` shows `Saving…` during the request.
+- `End recording` asks `End the recording and stop the application?` in a row below the state line. With changes that are not saved it asks `Changes are not saved.` with `Save and end`, `End without save` and `Cancel`. `Save and end` stops only after a save that passed.
+  After the stop request the state line says `Stopping…`, and the page has no control. The step list stays.
+- A button does not act while its request is open. A refusal (409) shows the text of the recorder or the server in the message line, without the server prefix `record:`. Status 504 shows `The application did not answer.`
+- `phase` `starting`: the state line says `The application starts…` and has only `End recording`; the message line shows the status text of the recorder.
+- The end: the state line says `Ended`, the message line `The recording ended.`. Alert rows above the steps say `The application was stopped with force.` when the stop used force, the error of the result, and `The changes after the last save are lost.` when changes were not saved.
+  The side panel `Result` has the last lines of `cli-output.log` when the application ended before it was ready, and `Open scenario` when a save passed.
 - No recording (404): `No recording.` and a link to the Scenarios page.
 - Leaving the page does not stop the recording. A second browser tab shows the same state and can send commands too.
 
@@ -891,7 +937,8 @@ What you must know:
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
 
-Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`). Not tested: Windows, a browser other than Chromium, a screen reader.
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The WP-13 pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`).
+Not tested: the WP-16 layout of this page in a browser (the widths 1100 px and 760 px, the focus ring, the contrast, the live region with a screen reader); Windows, a browser other than Chromium, a screen reader.
 The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 (macOS) it passed alone and in `mvn -B verify` and `mvn -B verify -Plocale-tr`. The `type` input of the demo needs a screen that is not locked.
 
 #### Live state of a run
@@ -920,30 +967,37 @@ A run folder that does not exist gives 404. The protection rules apply before th
 
 #### Live page of a run
 
-The run page decides from `running` of the loaded run (WP-11, R-55, R-56). While the run is in progress, it shows the live page and opens one `EventSource` (section "Live state of a run").
-Without `running`, it shows the result and opens no stream.
+The run page decides from `running` of the loaded run (WP-11, R-55, R-56). While the run is in progress, it shows the live workbench (WP-16, R-68). Without `running`, it shows the run workbench of the result.
 
-- Each scenario is one row, in the order of the suite. A `done` row is a link to its page, with its status and `<n> steps`; a failed row adds `<id> failed`.
-  A `running` row shows `step <n> of <total>: <name>`. The application start and the reset show the name that the server sends (`application start`, `reset`), with no count; a scenario with 0 steps shows the name only. A `waiting` row shows `<n> steps`. Both are no links.
-  `again in a new JVM` shows for a scenario of attempt 2. A name that is empty shows the key.
-- The line below the title: `Starting…`, `Running · scenario <n> of <total> · <time>`, `Stopping… The application closes after the step in work.` or `Finishing…`.
-  The words are a polite live region (`role="status"`). The time is outside of it: the browser counts it each second from `startedAt` and never shows less than `0:00`, and a screen reader does not announce it.
-- `Stop run` is in the top bar. A click shows `Stop this run?` with `Stop` and `Continue` in its place. The focus goes to `Stop`; after `Continue` it goes back to `Stop run`; after `Stop` it goes to the line.
-  After `Stop`, after `end`, and also when the state has `stopRequested`, the button does not show. A refused or failed stop (for example 409) shows the text of the server below the button.
-- After `end`, the page closes the stream and loads the run until the run is not in progress, then shows the result. The next load starts 1 s after the last one ended. After 10 loads it shows `The run did not end yet. Reload this page to look again.` and loads no more.
-- After each `error` of the stream, the page loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result page.
-  A run in progress keeps the stream and the state. Only the newest load counts. When the load gets no answer, the page keeps the last state and shows the sign `No connection to the server.`; the sign goes at the next `state` event or at the next load that works. Any other failure of that load shows its error page.
-- When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and says `The live state is not available. Reload this page to look again.`. It does not open the stream again. The signs are alerts (`role="alert"`). While a sign shows, the time stops and the sign says that the rows and the time are old.
-- The page of a `done` scenario opens while the run is in progress (the server allows it). The way back opens the live page with a new stream.
-- Tested (Vitest, `RunLive.test.tsx`, `Run.test.tsx`, a test `EventSource`): the rows, the line and the clock, the live region, the stop question and its focus, a refused stop, `end`, the limit after `end`,
-  the three results of an `error` load, no connection, a closed stream, the token in the address, the stream closes when the page ends.
-  Tested (macOS, Chromium via Playwright, 1280 px and 480 px, the demo application, 8 copies of `wait.json`): a run from the Overview with the live rows, the stop question, `Stopping…`, the page `Stopped`, a normal end,
-  a `done` row and the way back, and the token state after a restart of `ui` during a live page.
-  Second check (2026-12-01): a step name and a scenario name of 120 characters (with spaces, and one unbroken token) at 1280, 700 and 480 px: the name column keeps its place and the text wraps. A kill of `ui` during a run showed the sign `No connection to the server.` with the clock stopped.
-  The server was killed during a run: the child `run` and the demo application went on (as in "Run from the UI"). Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the animation of reduced motion (the page has none).
+- One stream for each session (WP-16, R-69). The frame of the session pages opens one `EventSource` (section "Live state of a run") when the session data names a run of this session (`run.activeRun`), or when the address is a run that is in progress.
+  The top bar, the workplace and the live workbench read this one stream; no page opens a second run stream. The stream stays open on each page of the session, and closes at `end` and when the user leaves the session.
+  A run that starts from a terminal shows when the session data loads again (a change of the section of the top bar). Until then it streams only on its own run address: after the user leaves that address, the top bar shows `Run` again, and a click gives the 409 `a run is in progress` in place. The 409 also loads the session data again, so the top bar then shows the run (final review M-2; tested with Vitest).
+- Run control (WP-16, R-69, spec 8.3), the last element of the top bar in a session. Ready: the button `Run`; it has the primary style on the workplace only. A click posts to `/api/v1/sessions/<id>/runs`, opens the workbench of the new run and loads the session data again.
+  A second click while the request is open sends nothing. A refused start (409) shows the text of the server without its prefix (`a run is in progress`) below the button (`role="alert"`) and does not change the address.
+  While a run of this session is in progress: the pulse mark, the link `Running… <done>/<total>` (finished scenarios of all scenarios; `Running…` before the first state) to the run, and `Stop run`. Below 1100 px the word `Running…` is hidden; the link keeps it as its name.
+  A run of another session, or a recording: `Run` is not available, and beside it the link `A run of <name> is in progress.` or `A recording is in progress.` goes to that run or recording. On the record page of the recording the link does not show. At the end of a recording the page loads the session again, also when the load of the record state fails, so `Run` is available without a reload (tested with Vitest). Without an agent jar, and for a damaged session, `Run` is not available and its tooltip says `The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.` or `The session files are not valid.`.
+  When the stream drops, the control keeps `Running…`: it does not give an enabled `Run`. While the state is old, a warn mark replaces the pulse mark, and the sign of panel 3 (see below) is the tooltip and the description of the link. When the run stays in progress after `end` and the page gives up (10 loads), the link has the warn mark too, with the text `The run did not end yet. Reload this page to look again.` as its tooltip and description, on each view of the session (final review M-3; tested with Vitest).
+- `Stop run` opens `Stop this run?` with `Stop` and `Continue` below the control (`aria-expanded`). The focus goes to `Stop`; after `Continue` or Escape it goes back to `Stop run`; after `Stop` it goes to the link `Running…`. A click outside closes the question.
+  After `Stop`, after `end`, and also when the state has `stopRequested`, `Stop run` does not show. A refused or failed stop (for example 409) shows the text of the server below the control. `Stop run` is only in the top bar.
+- Panel 1: each scenario is one row, in the order of the suite, and each row is a link that selects the scenario. A row shows `Running · <done>/<steps>` (only `Running` without a known count), `Waiting`, `<id> failed` for a failed scenario, or its status.
+  `second try in a new JVM` shows for a scenario of attempt 2 (in the row and above the steps). A name that is empty shows the key. The running scenario is selected until the user selects another one.
+- Panel 2, a finished scenario (`done`): the steps of `GET .../runs/<run>/scenarios/<key>` (the server gives them for a finished scenario of a run in progress), with the note, the warnings and the error, as in the run workbench; each step is a link to its detail in panel 3.
+  A scenario in work or waiting: the steps of the scenario file (`GET .../scenarios/<key>`). The done steps show the id and no mark, the step in work has `Running`, the steps after it `Waiting`, and the first failed step `Failed`. These rows are not links. More done steps than the file has gives no error.
+- Panel 3 without a selected step: the line `Starting…`, `Running · scenario <n> of <total>`, `Stopping… The application closes after the step in work.` or `Finishing…`, and the facts of the selected scenario: `State`, `Done steps` (`<n> of <total>`) and, for the scenario in work, `Current step` (`step <n> of <total>: <name>`; the application start and the reset show the name that the server sends, with no count; a scenario with 0 steps, or with more done steps than steps, shows the name only).
+  The line and the facts are a polite live region (`role="status"`). `Time since the start` is outside of it: the browser counts it each second from `startedAt` and never shows less than `0:00`, and a screen reader does not announce it.
+- After `end`, the frame closes the stream and loads the session and the run until the session names no run in progress, then the workbench shows the result. When the address selects no step, the view goes to the first failed step (else the first scenario) with replace; a selected step stays.
+  The next load starts 1 s after the last one ended. After 10 loads panel 3 shows `The run did not end yet. Reload this page to look again.` and the frame loads no more.
+- After each `error` of the stream, the frame loads the run one time. Status 401 (the server started again, new token) gives the token state and closes the stream. A run that is not in progress gives the result.
+  A run in progress keeps the stream and the state. Only the newest load counts. When the load gets no answer, the page keeps the last state and panel 3 shows the sign `No connection to the server.`; the sign goes at the next `state` event or at the next load that works.
+  Any other failure of that load (for example 500) keeps the page and the state, and panel 3 shows `The live state is not available. Reload this page to look again.` (the stream is in the frame of each session page, so the failure does not replace the page).
+- When the browser ends the connection for good (status 401 or 503 on the stream), the page keeps the last state and panel 3 says `The live state is not available. Reload this page to look again.`. The frame does not open the stream again. The signs are alerts (`role="alert"`). While a sign shows, the time stops and the sign says that the rows and the time are old.
+- Tested (Vitest, `liveRun.test.tsx`, `RunControl.test.tsx`, `RunLivePanels.test.tsx`, a test `EventSource`): one stream for two readers and in strict mode, the stream stays on another page of the session and closes when the user leaves the session, `end` and the limit after `end`, the results of an `error` load (also a 500 on the workplace and on the run page), no connection, a closed stream, the sign at the link `Running…`, the token in the address;
+  `Run`, a refused start, the primary style, `Running… 1/3`, the stop question, its focus and Escape, a refused stop, the reasons of a disabled `Run`; the rows, the line and the clock, the live region, the steps of a waiting, a running and a finished scenario, more done steps than the file has, the view at the end.
+  Earlier (WP-11, the live page before WP-16): tested in Chromium on macOS with the demo application (2026-12-01). The live workbench and the run control of WP-16 are not tested in a browser: the layout, the width rules (1100 px, 760 px, 480 px), the second line of the top bar below 760 px when the run control does not fit, the position of the question below the control, a screen reader. Not tested: Windows, Linux, a browser other than Chromium.
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
+The pages New session, the scenario editor, Names, Settings and the record page are separate script files below `/assets/`; the browser loads each one at the first visit of its page. Tested in Chromium on macOS (2026-12-06): Names, Settings and the editor loaded through `ui` with status 200, no console error.
 A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
 
 The JDK server has a pool of 4 threads and sets no time limit for a request. A slow request, or a refused request whose body is not sent,
@@ -957,32 +1011,101 @@ The check covered all routes below, the states (no scenario, damaged `session.js
 (Tab, arrow keys, Home and End in the tabs), reduced motion and the width of 200 % zoom.
 Not tested: Windows, Linux, a browser other than Chromium, a screen reader, the browser start of `java.awt.Desktop`, a remote desktop, a build without the web UI.
 
+Frame of each page (WP-16, R-69): one top bar of 44 px, then `main`. The top bar has, from left to right: the wordmark `s.smoker` (a link to Home);
+in a session the navigation `Workplace`, `Scenarios`, `Runs`, `Names` and `Settings`; the session menu; the theme switch; in a session the run control (see "Live page of a run").
+When the parts do not fit in one line, the run control goes to a second line at the right (no horizontal scroll; not tested in a browser).
+`Workplace` opens `/sessions/<id>` (see "Session workplace" below). The present link has `aria-current="page"`: `Scenarios` on each page below `scenarios` and on the record page, `Runs` on each page below `runs`.
+Below 760 px the navigation is the button `Menu` with the same links. The session menu is a button with the session name: it loads the session list when it opens and has a link to each session and `All sessions` (Home).
+The arrow keys, Home and End move in the menu; Escape closes it and gives the focus back to the button. A click outside closes it: a click on the page gives the focus back to the button, and a click on another control keeps the focus on that control. A link `Skip to the content` (visible only with the focus) goes to `main`.
+The breadcrumb and the five session tabs (`Overview`, `Scenarios`, `Names`, `Runs`, `Settings`) are gone. Each page shows its panels in `main` (WP-16, R-67, R-72): Home, New session, Settings, Names and the error pages are rebuilt, and no page has the old line of actions below the top bar.
+Load rule (R-72): a page loads its data again when the session or the run changes, when the user comes from another section of the top bar, and after a save, an approve or an undo (the same address).
+A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.
+Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Seen in Chromium on macOS (2026-12-06): the layout at 1280 px and 480 px. Not tested in a browser: the scroll of `main` at each width, the skip link, a width between 480 px and 1280 px except 1024 px.
+
+Run workbench (WP-16, R-68): a finished run shows three panels side by side. Each panel has a head of 36 px and a body that scrolls alone.
+- Panel 1 (300 px), head `Run · <time>` and the scenario count: the verdict, the scenarios, and the fold `Run details` (run folder, Java, operating system, locale, time zone, look and feel, label, application starts, command errors).
+  The verdict is the first match of `No result`, `Stopped`, `<n> failed` (fail colour), `<n> no golden` (warn colour) and `Passed`. Its second line has the other counts (`<n> failed` for a stopped run, `<n> no golden`, `<n> passed`, `<n> not run`) and the duration, joined with ` · `.
+  The order of the scenarios is failed, no golden, passed, not run; inside a group the order of the run. A row has the status mark, the name and a value: `s003 · 1 difference`, `s001 · 2 log hits`, `1 log hit`, `no golden`, `Not run` or `<n> steps`. A failed scenario without a failed step shows the first line of its error.
+  A scenario that did not run because the run was stopped (`notRun`) shows `Not run` with the ring mark. It is not a failure: not in the count `failed`, not a target of `Next failure`.
+- Panel 2 (420 px), head `<scenario> · <n> steps`: the note, the warnings and the error of the scenario as alert rows; the steps of the run result (mark, id, the step name, else its action in mono, else the id only; the duration of a passed step, else the counts or the status); a group as a label row; below the steps the scenario approve.
+- Panel 3, head `<step> · <n> differences`, `<step> · <n> log hits` or `<step> · <status>`, and `Screenshot` (opens the tab) when the step has a screenshot. The tabs of the step, then `History` with one cell for each kept run (a link to the step in that run, or to the run when the step was not in it), then `Approve this step`.
+  The history comes from the request of the scenario step after the detail; a failure of that request shows nothing.
+- A click on a scenario selects its first failed step, else the scenario (panel 3 then shows its status, note and error). A click on a step selects it.
+- `Next failure` in the head of panel 2 and the key `J` go to the next failed step of the run, over scenarios in the order of panel 1. `K` goes to the previous one. There is no wrap: after the last failure the button is not available.
+  From a step that did not fail, `J` and `K` go to the next or previous failure after or before it. The keys do nothing with Ctrl, Alt, Shift or Meta, in a field, a select or a menu.
+- Below 1100 px panel 1 (the verdict, the scenarios and `Run details`) is a second row over both columns; this is also true for a run in progress. Seen in Chromium on macOS at 1024 px (2026-12-06, light and dark, a stopped run of a copy of the IT session `session-live`): the verdict, the scenarios and the open `Run details` are reachable, no horizontal scroll.
+  Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`. The link moves the focus to the head label of panel 2 and adds no history entry (tested with Vitest; seen in Chromium at 480 px).
+- The heads of panels 1 and 2 are labels, not headings: the `h1` of panel 3 is the first heading of the page. Each panel is a region with the name of its head (audit 2026-12-06, tested with Vitest).
+  A panel head grows with large text: its items and its label wrap. Seen in Chromium at 1280 px with a root font size of 200 %: no head covers the next panel; at 100 % each head stays 36 px.
+- Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the scroll of each panel, the width rule at 760 px, the keys `J` and `K`, Windows.
+  A run in progress shows the live workbench (see "Live page of a run").
+
+Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three panels side by side; it replaces the Overview. The data: the session, the run list (`GET .../runs`) and the newest run of the list (`GET .../runs/<run>`).
+- Panel `Needs action` (360 px), with the count of its rows in the head. Its head is a label, not a heading, so the `h1` of `Last run` is the first heading. First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; the reason of the disabled `Run` (the text of its tooltip) for a session without an agent jar, and for damaged files only when the panel `Last run` has no row for the state (the server gives the reason `invalid` also for a missing folder and a new empty session).
+  Then one row for each failed scenario of the newest run (status mark, name, `s003 · 1 difference` or alike; the row goes to the first failed step of the run, else to the scenario), else for each scenario with an open approve (`Approve <n> steps`; the row goes to the scenario in the run). A failed scenario has one row, also when it needs an approve; a scenario that did not run has no row, and a stopped run gives no failure row (its verdict is `Stopped`).
+  Then `<n> scenarios have no golden` (only when no `Approve` row shows; the row goes to the Scenarios page) and `<n> new names` (the row goes to Names). While a run of the session is in progress, one row `A run is in progress.` stands in place of the scenario rows.
+  With no row: `Nothing to do.`, or `No run yet. Start a run.` when the session has no run (not when the run list was not readable, and not for a session without a scenario).
+- Panel `Last run · <time>` (the `h1` of the page): the verdict and its second line as in the run workbench, then one row for each scenario (status mark, name, the value of the run workbench); a row goes to the scenario in the run.
+  While a run of the session is in progress, the panel shows the live scenario rows of the one stream of the session frame (see "Live page of a run"); before the first state, the scenarios that the run data gives, without a verdict. A missing folder, damaged session files and a session without a scenario show their texts of the Overview as one row at the top of this panel (`Open settings`, or the link `Open the Scenarios page`).
+- Panel `Runs` (320 px): the 10 newest runs (status mark, the time in mono, `failed/total`; `Running`, `Stopped` or `No result` in place of the count), the link `All runs`, and the fold `Run from a terminal` with the run command and `Copy command`.
+  A run list that is not readable shows the error of the server in this panel for a valid session; for a missing or damaged session the server refuses the list, and the panel shows the fold only. A failed load of the newest run keeps the page.
+- Below 1100 px the panel `Runs` is a second row over both columns. Below 760 px the window scrolls, and the order is `Last run`, `Needs action`, `Runs`.
+- Tested with Vitest (`needsAction.test.ts`, `Workplace.test.tsx`). Not tested in a browser: the scroll of each panel, the width rule at 760 px, Windows, a screen reader.
+
+Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<id>/scenarios` show three panels side by side. Each panel has a body that scrolls alone.
+- Panel 1 (300 px), head `Scenarios`, the count and `Record a scenario` (the name form of "Record from the UI" opens in the head). First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; after the undo of a new scenario, `The change was taken back.`
+  Then one row for each scenario: the mark of the last status (its name is the status word; `No run` without a run), the name, `<n> steps` and ` · no golden` when the scenario has no golden. Without a scenario: `No scenario yet`, the folder of the scenarios with `Copy path` and the `record` hint; damaged session files show the error with `Open settings`.
+- Panel 2 (420 px), head: the scenario name (the `h1` of the page), the step count, `Edit` and `Record more steps` (the question opens in the head). The first row is the undo line when the scenario has one (see "Undo"); after a save of the editor, `Saved. Run the session and approve the changed steps.`
+  Then the steps: id, the step name, else its action in mono; a group as a label row; the quiet mark `no golden` for a step without a golden (not for the step directly before a `WAIT_FOR`).
+- Panel 3, no step selected: head `Settings and file`, the file with `Copy path`, the description, the three time limits and each ignore list that is not empty.
+  A step selected: head `<step> · <name>`, the name and the action, `Changes of <step>` (the golden changes against the step before, as `Before` and `After`), and `History`: one row for each kept run (mark, time, status word), a link to the step in that run, or to the run when the step was not in it.
+- `/sessions/<id>/scenarios` goes on with replace to the first scenario. Without a scenario panels 2 and 3 are one panel with `Record a scenario, or put a scenario file into the folder.`
+- The list loads one time; a click on another scenario loads only that scenario, a click on a step only that step. The list loads again from another section of the top bar, after an undo, a save or a recording (same address), and when the address goes back from a scenario to `/sessions/<id>/scenarios`.
+- During a run or a recording, `Record a scenario`, `Record more steps` and `Undo` are not available. The reason that a recording cannot start shows one time, in the head of panel 1; the undo line shows its own reason. A refusal text of the server shows without its prefix `record:`.
+- The head of panel 1 is a label, not a heading (the `h1` of panel 2 is the first heading); without a scenario it is the `h1`.
+- Below 1100 px panel 1 is a second row over both columns (it has `Record a scenario`). Below 760 px the window scrolls, the order is panel 3, 2, 1, and panel 3 has the link `Back to the steps`.
+  When no step is selected (view mode, and edit mode without the add form), the order is panel 2, 3, 1 and panel 3 has no link back (audit 2026-12-06; tested with Vitest, seen in Chromium at 480 px in edit mode).
+- `/sessions/<id>/scenarios/<key>/edit` is edit mode: panel 1 stays, panels 2 and 3 are the editor (see "Scenario editor"). A move out of edit mode loads the list of panel 1 again.
+- Tested with Vitest (`ScenarioWorkbench.test.tsx`, `ScenarioPanels.test.tsx`, `ScenarioStepDetail.test.tsx`), also a key with a blank and `ü`. Seen in Chromium on macOS (2026-12-05, Vite dev server against `ui` of an earlier build, a copy of the IT session `session-edit`, light theme): panel 1, 2 and 3 at 1280 px, a step at 1280 px and 900 px, the order 3, 2, 1 and no horizontal scroll at 480 px.
+  Not tested in a browser: the empty state, the open forms in the panel heads, the undo line, the dark theme, a scenario of 200 steps, a screen reader.
+
+Differences between the WP-16 pages and the design text (the design section "Changes during the build" gives the reasons):
+- Scenario workbench between 760 px and 1099 px: panel 1 stays a row over both columns. It is not a select, because it holds `Record a scenario` and the recording line.
+- Workplace between 760 px and 1099 px: the panel `Runs` stays a row over both columns. It is not hidden, because it holds the run command.
+- Run workbench between 760 px and 1099 px: panel 1 stays a row over both columns. It is not a select, because it holds the verdict and `Run details` (final review I-2).
+- The page `Names` stays a list of rows, not a table.
+- A stopped run gives no failure row in `Needs action`. The verdict of a run is the first match of `No result`, `Stopped`, `<n> failed`, `<n> no golden`, `Passed`.
+- Each screen has one primary button. A button that writes a file has the second text `You can take it back.` as its accessible description.
+- The pages remove the server prefix `scenario:` from a refusal text, as they remove `approve:` and `record:`.
+
 Pages (all data comes from the files of the session folder; the page shows new data after a reload or a click on a link):
 
 | Route | Shows |
 |---|---|
-| `/` | one card for each session: name, status of the last run, one fact; `+ New session`. A card shows `No scenario yet` for a new session, and the error of any other damage in the warn tint. A card of a damaged `session.json` keeps the name (when the text parses) and the last run. A card of a missing folder shows the id |
-| `/sessions/new` | the form to create a session and the form to add a present folder |
-| `/sessions/<id>` | Overview: last run, scenarios, names, the button `Run` and the command to copy (`or in a terminal:`). `Run` posts to `/api/v1/sessions/<id>/runs` and opens the page of the new run; a second click while the request is open sends nothing, and a refused start (409) shows the text of the server below the button. While a run is in progress the button does not show: the page says `A run is in progress.` (or `A run of <name> is in progress.`) with the link `Open run`. Without an agent jar it says `The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.`. A damaged session has no button. A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert with the error. When the scenario list then gives no file, Scenarios and Names show `Not known: the session files are damaged.` |
-| `/sessions/<id>/scenarios` | the scenarios with the last status and the number of steps. When a damaged suite gives no scenario, the page shows an alert with the error |
-| `/sessions/<id>/scenarios/<key>` | the steps in groups, with the ignore rules, time limits and file path in a fold |
-| `/sessions/<id>/scenarios/<key>/edit` | the page `Edit` (WP-12, R-60): the description, the time limits, the ignore rules, the step list with `Up`, `Down`, `Remove`, `Restore`, the form of a step with the component list, and a save that sends a dry run first. See the section "Scenario editor" |
-| `/sessions/<id>/scenarios/<key>/<step>` | the golden changes of the step, and its history in the kept runs |
-| `/sessions/<id>/names` | the components without a name with their proposals, and `Download names.patch` |
-| `/sessions/<id>/runs` | the runs. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR). Home and the Overview show the same words; these pages do not open a stream |
-| `/sessions/<id>/runs/<run>` | the failed scenarios of the run, and a fold with the passed ones and the details of the run (the first detail is the run folder name, which is the run id) |
-| `/sessions/<id>/runs/<run>` while the run is in progress | the live page (see "Live page of a run" above). A run in progress that the `Runs` page lists opens this page |
-| `/sessions/<id>/runs/<run>` of a run without a result | `No result`, and below it the `cliOutput` (the end of `cli-output.log`) in a box (`max-height` 480 px, `overflow: auto`, focus with the Tab key, label `End of the log of the run`; the scroll itself is not tested in a browser). A stopped run shows the title `Stopped`, and its rows show `run stopped by the user` and `not run: the run was stopped` |
-| `/sessions/<id>/runs/<run>/<key>` | the steps of one scenario in that run, and `Approve <n> steps` (see "Approve in the UI") |
-| `/sessions/<id>/runs/<run>/<key>/<step>` | the differences, the log hits, the screenshot, and the thread dump or the error; `Approve this step` and the tab `New golden` (see "Approve in the UI") |
-| `/sessions/<id>/settings` | the name, `keepRuns` and the basic suite fields; `Remove from the list` (the files stay) |
+| `/` | one panel `Sessions` with one row for each session: the status mark, the name, the path of the folder (mono), the status word, the count of scenarios, and the first failed scenario with the time or the time; the button `New session` (primary) in the head. A new session shows `No scenario yet`. The error of a damaged session shows in an alert row (a mark and a seam, no tinted box) below its row. A missing folder shows the name, `Folder not found: <path>` and `Remove from the list` in an alert row, and no link. The old cards are gone. Tested with Vitest; not tested in a browser |
+| `/sessions/new` | one panel `New session` of 640 px at the left (from 1100 px; below it, the full width): the tabs `Create` and `Add a present folder` and their forms. Fields, texts and requests did not change. Not tested in a browser |
+| `/sessions/<id>` | the session workplace (see "Session workplace" above): `Needs action`, `Last run` and `Runs`. The button `Run` is the run control of the top bar (see "Live page of a run"). A new session without a scenario shows a hint with a link to the Scenarios page, not an alert; another damage of the session files shows an alert row with the error |
+| `/sessions/<id>/scenarios` | the scenario workbench (see "Scenario workbench" above). The address goes on with replace to the first scenario. Without a scenario: `No scenario yet` in panel 1; a damaged suite that gives no scenario shows the error |
+| `/sessions/<id>/scenarios/<key>` | the workbench with this scenario: its steps in panel 2, the file, the description, the time limits and the ignore rules in panel 3 |
+| `/sessions/<id>/scenarios/<key>/edit` | the scenario workbench in edit mode (WP-12, R-60; WP-16, R-70): in panel 2 the step list with `Move up`, `Move down`, `Delete`, `Restore` and `Add step`, `Cancel` and `Save`; in panel 3 the form of the selected step with the component list, and the tab `Scenario settings` (description, time limits, ignore rules). A save sends a dry run first. See the section "Scenario editor" |
+| `/sessions/<id>/scenarios/<key>/<step>` | the workbench with this step in panel 3: its action, its golden changes and its history in the kept runs |
+| `/sessions/<id>/names` | one panel `Names`: the three facts as fact rows, `Write baseline` alone at the right with its question and its undo line, then one row for each component with its proposal (a row opens its fields; a password field shows no text), and `Download names.patch`. Tested with Vitest; not tested in a browser |
+| `/sessions/<id>/runs` | one panel `Runs` with a table over the full width: `Time` (a link to the run that covers the row), `Label`, `Status` (mark and word), `Failed` (`failed/total`) and `First failed scenario`. Runs of the same minute show seconds. A run in progress shows `Running`, a stopped run shows `Stopped` (the files keep ERROR), a run without a result `No result`; these three have no count and no first failed scenario. Home and the workplace show the same words. No run: `No run yet`, `Start this command in a terminal on the PC of the application.` and the command (tested with Vitest). Below 760 px only the box of the table scrolls sideways, not the page; a box that scrolls is the region `Runs table` and a Tab stop (audit 2026-12-06; seen in Chromium at 320 px: the page 320 px wide, the table box 425 px, a click on a row cell hits the link of the row). These pages open no stream of their own; while a run of the session is in progress, the one stream of the session frame stays open on them |
+| `/sessions/<id>/runs/<run>` | the run workbench (see "Run workbench" above). The address goes on with replace to the first failed step, else to the first scenario |
+| `/sessions/<id>/runs/<run>` while the run is in progress | the live workbench on each address of the run, also of a scenario or a step (see "Live page of a run" above). A run in progress that the `Runs` page lists opens this page |
+| `/sessions/<id>/runs/<run>` of a run without a result | panel 1 with `No result`; panels 2 and 3 are one panel with `The run has no result. If it has a log, the end of it shows below.` and the `cliOutput` (the end of `cli-output.log`; focus with the Tab key, label `End of the log of the run`). A run with a result and no scenario shows `No scenario ran` |
+| `/sessions/<id>/runs/<run>/<key>` | the workbench with this scenario: its steps in panel 2, its status, note and error in panel 3. A key that is not in the run shows `no scenario <key>` in panel 3 |
+| `/sessions/<id>/runs/<run>/<key>/<step>` | the workbench with this step in panel 3: the tabs (the differences, the log hits, the screenshot, and the thread dump or the error; the tab `New golden`), the history strip and `Approve this step` (see "Approve in the UI") |
+| `/sessions/<id>/settings` | the panel `Settings` with the form (name, `keepRuns`, the basic suite fields), the panel `Suite` with the folder and the suite fields that the form does not edit (read-only, as fact rows), and the panel `Remove` with `Remove from the list` (the files stay). From 1100 px the form and `Remove` are a column of 640 px and `Suite` is beside them. Tested with Vitest; not tested in a browser |
+
+An error page (a failed load, a missing page, a request without the token) is one panel with an alert row and the link `Back to sessions` to Home. Not tested in a browser.
 
 Data of a run in progress (WP-11, R-55; tested with unit tests; the live page showed it in Chromium, see "Live page of a run"). A run folder whose `run.lock` is held
 has `running: true` in the run list and in the run summary, also after `job-result.json` is written. Without `job-result.json` its status is `NO_RESULT`. The API also gives the scenario and the step of a scenario that is done
 in a run in progress, from `job-progress.json` or from the final `run-result.json` of the scenario folder. A scenario that is not done gives 404
 (`the scenario is still in work`). A run without a result that is not in progress has `cliOutput`: the last 40 lines (8 KB at most) of `cli-output.log`. The child writes this file in the native charset of its platform. The server decodes it with the system property `native.encoding` when the JVM has it and knows the charset, else with the default charset of the JVM (unit tests with a given charset; the property on a JDK 21 on Windows is not tested).
 
-The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01): a click opened the run page, and during the run the Overview and the Runs page showed `Running`. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
+The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01, the `Run` button of the Overview before WP-16): a click opened the run page, and during the run the Overview and the Runs page showed `Running` (the Overview is now the workplace). The run control in the top bar (WP-16) is tested with Vitest only. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
 
 ### Suite file
 

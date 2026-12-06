@@ -353,7 +353,14 @@ export function StepForm({
             </Field>
             {present !== undefined ? (
               <p className="stepform__present">
-                <span>Present value</span> <code>{present}</code> <span className="mono">{regexFor(present)}</span>
+                <span>Present value</span> <code>{present}</code>
+                {/* the regex shows only when it is not the same text as the value (WP-16 browser pass D-8) */}
+                {regexFor(present) !== present ? (
+                  <>
+                    {' '}
+                    <span>Regex</span> <span className="mono">{regexFor(present)}</span>
+                  </>
+                ) : null}
                 <button type="button" className="btn btn--plain" onClick={() => setField('matches', regexFor(present))}>
                   Use this regex
                 </button>
@@ -408,7 +415,10 @@ export function StepForm({
       ))}
       {more.length > 0 ? (
         <details className="plain-fold" open={foldOpen} onToggle={(e) => setFoldUser(e.currentTarget.open)}>
-          <summary>More</summary>
+          <summary>
+            <Icon name="right" className="chev" />
+            More
+          </summary>
           <div className="stepform__more">
             {more.map((field) => (
               <div key={field} className="stepform__field">
@@ -422,13 +432,14 @@ export function StepForm({
         <ul className="alert alert--fail stepform__leftover" role="alert" data-form-problem tabIndex={-1}>
           {leftover.map((p, i) => (
             <li key={i}>
-              <span className="mono">{p.field}</span> <span>{p.message}</span>
+              <Icon name="alert" /> <span className="mono">{p.field}</span> <span>{p.message}</span>
             </li>
           ))}
         </ul>
       ) : null}
       <div className="stepform__buttons">
-        <button type="submit" className="btn btn--primary">
+        {/* `Save` of the editor is the one primary button of the screen (spec section 5.5). */}
+        <button type="submit" className="btn">
           Apply
         </button>
         <button type="button" className="btn btn--plain" onClick={onCancel}>

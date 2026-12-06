@@ -78,9 +78,22 @@ final class UiApi {
     /** The longest wait for the answer to a command (spec section 8.4). Tests set a shorter time. */
     volatile long commandTimeoutMs = 2000;
     private final SessionUndo undo;
+    /** The user settings of the home folder (WP-16), or null in a test: the theme is then {@code system} and a write fails. */
+    private final UiSettings settings;
+
+    /** A server without settings: for the tests. */
+    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo) {
+        this(list, cliJar, agentJar, runs, undo, null);
+    }
+
+    /** The theme for the page: {@code system}, {@code dark} or {@code light}. */
+    String theme() {
+        return settings == null ? "system" : settings.theme();
+    }
 
     /** The recordings are those of {@code runs} ({@link UiRuns#recordCheck}); without them, a server that starts no recording. */
-    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo) {
+    UiApi(SessionList list, Path cliJar, Path agentJar, UiRuns runs, SessionUndo undo, UiSettings settings) {
+        this.settings = settings;
         this.list = list;
         this.cliJar = cliJar;
         this.agentJar = agentJar;
@@ -172,6 +185,7 @@ final class UiApi {
         String route = routeOf(r);
         if (route == null) return error(404, "ui: no such path", "");
         boolean get = "GET".equals(method);
+        if (route.equals("settings")) return settings(method, body);
         if (route.equals("sessions")) {
             if (get) return listSessions();
             if ("POST".equals(method)) {
@@ -277,9 +291,34 @@ final class UiApi {
         return new Response(200, "image/png", Files.readAllBytes(png), null);
     }
 
+    /** {@code GET} and {@code PUT /api/v1/settings}: {@code {"theme":"system|dark|light"}} (WP-16, R-67). */
+    private Response settings(String method, byte[] body) throws IOException {
+        if ("GET".equals(method)) return settingsJson();
+        if (!"PUT".equals(method)) return notAllowed(method);
+        JsonObject o = object(body);
+        JsonElement t = o.get("theme");
+        String theme = t != null && t.isJsonPrimitive() && t.getAsJsonPrimitive().isString() ? t.getAsString() : null;
+        if (!"system".equals(theme) && !"dark".equals(theme) && !"light".equals(theme)) {
+            JsonObject e = new JsonObject();
+            e.addProperty("error", "settings: the theme must be system, dark or light");
+            e.addProperty("field", "theme");
+            return json(400, e);
+        }
+        if (settings == null) throw new IOException("this server has no settings");
+        settings.setTheme(theme);
+        return settingsJson();
+    }
+
+    private Response settingsJson() {
+        JsonObject o = new JsonObject();
+        o.addProperty("theme", theme());
+        return json(200, o);
+    }
+
     /** The name of the route that the parts after {@code /api/v1} match, or null. */
     private static String routeOf(List<String> r) {
         int n = r.size();
+        if (n == 1 && "settings".equals(r.get(0))) return "settings";
         if (n == 0 || !"sessions".equals(r.get(0))) return null;
         if (n == 1) return "sessions";
         if (n == 2) return "session";

@@ -40,6 +40,8 @@ final class SuiteRunner {
 
     private static final String STOPPED = "not run: the CLI was stopped";
     private static final String STOP_REASON = "the run was stopped";
+    /** The error of a scenario that did not run because the run was stopped (the UI shows it as not run). */
+    static final String NOT_RUN = "not run: " + STOP_REASON;
     private static final String BY_USER = "run stopped by the user"; // also the text of the agent
     private static final String BY_FORCE = BY_USER + "; the application did not end and was stopped with force";
     private static final long POLL_MS = 500;
@@ -284,7 +286,7 @@ final class SuiteRunner {
 
     private void giveUpStopped() {
         runStopped = true;
-        stoppedNames.addAll(plan.giveUp("not run: " + STOP_REASON, "failed in a shared JVM; not run again: " + STOP_REASON));
+        stoppedNames.addAll(plan.giveUp(NOT_RUN, "failed in a shared JVM; not run again: " + STOP_REASON));
         writeProgress();
     }
 

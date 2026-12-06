@@ -45,7 +45,7 @@ test('aGroupShowsAsAHeader', () => {
   render(<Harness steps={[recStep('s001'), recStep('s002', { group: 'Order' }), recStep('s003')]} />)
   const group = screen.getByRole('group', { name: 'Order' })
   expect(within(group).getAllByRole('option').map((o) => o.id.endsWith('s002') || o.id.endsWith('s003'))).toEqual([true, true])
-  expect(within(group).getByText('Order')).toHaveClass('group')
+  expect(within(group).getByText('Order')).toHaveClass('grp')
   // the step before the first group is in no named group
   expect(screen.getAllByRole('option')).toHaveLength(3)
 })
@@ -75,4 +75,13 @@ test('arrowKeysMoveTheSelection', async () => {
   await user.keyboard('{Home}')
   await user.click(screen.getAllByRole('option')[2])
   expect(onSelect).toHaveBeenLastCalledWith('s003')
+})
+
+// WP-16 finish review item 5: the action of an unnamed step is data, so it is in mono; a name stays in the text font
+test('anUnnamedStepShowsItsActionInMono', () => {
+  render(<Harness steps={[recStep('s001'), recStep('s002', { name: 'greet' })]} />)
+  const [unnamed, named] = screen.getAllByRole('option')
+  expect(within(unnamed).getByText('CLICK #s001')).toHaveClass('mono')
+  expect(within(named).getByText('greet')).not.toHaveClass('mono')
+  expect(within(named).getByText('CLICK #s002')).toHaveClass('mono')
 })

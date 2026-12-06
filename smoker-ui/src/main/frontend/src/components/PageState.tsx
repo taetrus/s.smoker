@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
+import { AlertMark } from './StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
-import { Icon } from './Icon.tsx'
+import { withoutPrefix } from '../lib/text.ts'
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message !== '') return error.message
+  if (error instanceof Error && error.message !== '') return withoutPrefix(error.message)
   return 'Something went wrong.'
 }
 
@@ -22,9 +23,9 @@ function Loading() {
 /** The problem and the action. A plain link, so it works also when the router itself failed. */
 function Failure({ error }: { error: unknown }) {
   return (
-    <div className="alert" role="alert">
-      <Icon name="alert" />
-      <span>{messageOf(error)}</span>
+    <div className="arow arow--fail" role="alert">
+      <AlertMark kind="fail" />
+      <span className="arow__text">{messageOf(error)}</span>
       <a className="btn btn--plain" href={paths.home}>
         Back to sessions
       </a>

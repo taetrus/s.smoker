@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { UndoInfo } from '../types.ts'
+import { withoutPrefix } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { Ask } from './Ask.tsx'
 
 /**
  * The last change of the UI, as one line, and `Undo`. `Undo` asks in place. When the change cannot be taken back,
- * the line shows the reason and no button. `onUndo` sends the request; the page loads its data again after it.
+ * the line shows the reason and no button. `onUndo` sends the request; the page loads its data again after it. A refusal
+ * shows without its server prefix (`undo: `, spec section 13).
  */
 export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promise<unknown> }) {
   const [asking, setAsking] = useState(false)
@@ -19,7 +21,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
       await onUndo()
       setAsking(false)
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The undo did not go through.')
+      setError(failure instanceof Error ? withoutPrefix(failure.message) : 'The undo did not go through.')
     } finally {
       setBusy(false)
     }
@@ -35,7 +37,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
           </button>
         ) : null}
       </p>
-      {!undo.can && undo.reason ? <p className="hint undo__reason">{undo.reason}</p> : null}
+      {!undo.can && undo.reason ? <p className="hint undo__reason">{withoutPrefix(undo.reason)}</p> : null}
       {undo.can && asking ? (
         <Ask
           question={`Take back "${undo.text}"?`}

@@ -1,10 +1,11 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
-import { stubEventSource } from './test-utils.tsx'
+import userEvent from '@testing-library/user-event'
+import { detail, json as answer, mockApi, RUN_ID, runDetail, runScenarioRow, stubEventSource } from './test-utils.tsx'
 
 const fetchMock = vi.fn()
 let slow: Promise<Response>
@@ -37,9 +38,12 @@ beforeEach(() => {
     if (url === '/api/v1/sessions/s/runs') return Promise.resolve(json([]))
     if (url === '/api/v1/sessions/s/runs/slow') return slow
     if (url === '/api/v1/sessions/s/runs/1')
-      return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'FAIL', total: 1, failed: 1 }, commandErrors: [], scenarios: [] }))
+      return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'PASS', total: 1, failed: 0 }, commandErrors: [], scenarios: [runScenarioRow('k')] }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
       return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
+    if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
+      return Promise.resolve(json({ id: 's002', name: 'second', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
+    if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([]))
     if (url.startsWith('/api/v1/sessions/s/scenarios/'))
       return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }))
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
@@ -62,19 +66,31 @@ test('the home page shows its title', async () => {
   expect(await screen.findByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
 })
 
-test('the five tab pages show the session tabs, a detail page does not', async () => {
-  open(paths.runs('s'))
+test('the five session pages and a detail page show the navigation of the top bar', async () => {
+  const router = open(paths.runs('s'))
   expect(await screen.findByRole('heading', { name: 'Runs' })).toBeInTheDocument()
-  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
-  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
-  expect(screen.getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(nav).toHaveTextContent('WorkplaceScenariosRunsNamesSettings')
+  expect(within(nav).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  await act(async () => {
+    await router.navigate(paths.runStep('s', '1', 'k', 's001'))
+  })
+  expect(await screen.findByRole('heading', { level: 1, name: 's001 · Passed' })).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Session' })).getByRole('link', { name: 'Runs' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull()
 })
 
-test('a detail page has the breadcrumb and no session tabs', async () => {
-  open(paths.runStep('s', '1', 'k', 's001'))
-  expect(await screen.findByRole('heading', { name: /first/ })).toBeInTheDocument()
-  expect(screen.queryByRole('navigation', { name: 'p2.product' })).toBeNull()
-  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument()
+test('a move from one step of a run to another loads the session and the run one time', async () => {
+  const router = open(paths.runStep('s', '1', 'k', 's001'))
+  expect(await screen.findByRole('heading', { level: 1, name: 's001 · Passed' })).toBeInTheDocument()
+  await act(async () => {
+    await router.navigate(paths.runStep('s', '1', 'k', 's002'))
+  })
+  expect(await screen.findByRole('heading', { level: 1, name: 's002 · Passed' })).toBeInTheDocument()
+  const calls = fetchMock.mock.calls.map((c) => c[0])
+  expect(calls.filter((u: string) => u === '/api/v1/sessions/s')).toHaveLength(1)
+  expect(calls.filter((u: string) => u === '/api/v1/sessions/s/runs/1')).toHaveLength(1)
+  expect(calls).toContain('/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
 })
 
 test.each(['a b#c%', '(application start)'])('the key %s reaches the page and the API once encoded', async (key) => {
@@ -87,7 +103,7 @@ test.each(['a b#c%', '(application start)'])('the key %s reaches the page and th
 
 test('a failing loader shows the message and a link home', async () => {
   open(paths.runs('gone'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('session: no session with the id gone')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^no session with the id gone/)
   expect(screen.getByRole('link', { name: 'Back to sessions' })).toBeInTheDocument()
 })
 
@@ -97,24 +113,24 @@ test('an unknown address shows a failure page with a link home', async () => {
   expect(screen.getByRole('link', { name: 'Back to sessions' })).toHaveAttribute('href', '/')
 })
 
-test('a failing loader of a tab page keeps the session tabs and shows the error below them', async () => {
+test('a failing loader of a session page keeps the top bar and shows the error below it', async () => {
   open(paths.names('s'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('lint: file not readable')
-  const tabs = screen.getByRole('navigation', { name: 'p2.product' })
-  expect(tabs).toHaveTextContent('OverviewScenariosNamesRunsSettings')
-  expect(tabs.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^file not readable/)
+  const nav = screen.getByRole('navigation', { name: 'Session' })
+  expect(nav).toHaveTextContent('WorkplaceScenariosRunsNamesSettings')
+  expect(nav.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('a slow navigation keeps the page, marks it busy and shows a quiet sign', async () => {
   const router = open(paths.session('s'))
-  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Needs action' })).toBeInTheDocument()
   act(() => {
     void router.navigate(paths.run('s', 'slow'))
   })
   expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
   expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Overview' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('region', { name: 'Needs action' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Needs action' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
   await act(async () => {
     finishSlow()
   })
@@ -125,13 +141,15 @@ test('a slow navigation keeps the page, marks it busy and shows a quiet sign', a
 test('theEditRouteWinsOverTheStepRoute', async () => {
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    // The editor is a part of the scenario workbench: panel 1 loads the list.
+    if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([{ key: 'k', name: 'K', steps: 0, golden: true }]))
     if (url === '/api/v1/sessions/s/scenarios/k/edit')
       return Promise.resolve(json({ version: 'v', scenario: { name: 'K', steps: [] }, golden: [], canSave: true }))
     return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
   })
   const router = createMemoryRouter(routes, { initialEntries: ['/sessions/s/scenarios/k/edit'] })
   render(<RouterProvider router={router} />)
-  expect(await screen.findByRole('heading', { level: 1, name: 'Edit K' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'K · edit' })).toBeInTheDocument()
 })
 
 test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
@@ -139,13 +157,14 @@ test('theEditRouteOfAKeyWithABlankAndANonAsciiCharacter', async () => {
   expect(paths.scenarioEdit('s', key)).toBe('/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/v1/sessions/s') return Promise.resolve(json(session))
+    if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([{ key, name: 'Orders', steps: 0, golden: true }]))
     if (url === '/api/v1/sessions/s/scenarios/orders%20create%20%C3%BC.json/edit')
       return Promise.resolve(json({ version: 'v', scenario: { name: 'Orders', steps: [] }, golden: [], canSave: true }))
     return Promise.resolve(json({ error: `no answer for ${url}` }, 500))
   })
   const router = createMemoryRouter(routes, { initialEntries: [paths.scenarioEdit('s', key)] })
   render(<RouterProvider router={router} />)
-  expect(await screen.findByRole('heading', { level: 1, name: 'Edit Orders' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Orders · edit' })).toBeInTheDocument()
 })
 
 test('theRecordRouteOpensTheRecordPage', async () => {
@@ -157,6 +176,58 @@ test('theRecordRouteOpensTheRecordPage', async () => {
   const router = createMemoryRouter(routes, { initialEntries: [paths.record('s')] })
   render(<RouterProvider router={router} />)
   expect(await screen.findByRole('heading', { level: 1, name: 'Recording' })).toBeInTheDocument()
-  expect(streams).toHaveLength(1)
+  // the stream opens in an effect after the first render: wait for it, no timing assumption (a flake under the load of a full build)
+  await waitFor(() => expect(streams).toHaveLength(1))
   expect(streams[0].url).toContain('/api/v1/sessions/s/record/events')
+})
+
+const count = (mock: ReturnType<typeof mockApi>, url: string) => mock.mock.calls.filter((c) => c[0] === url).length
+
+test('opening the workplace from another section loads the session again', async () => {
+  let answers = 0
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => {
+      answers += 1
+      return answer(detail(answers === 1 ? {} : { withoutGolden: 7 }))
+    },
+    '/api/v1/sessions/s/runs': () => answer([]),
+    '/api/v1/sessions/s/names': () => answer({ counts: { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }, baseline: { present: false, results: 0, inBaseline: 0, newCount: 0, notFound: 0 }, entries: [] }),
+  })
+  const router = open(paths.names('s'))
+  await screen.findByRole('heading', { name: 'Names' })
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(1)
+  await act(async () => {
+    await router.navigate(paths.session('s'))
+  })
+  expect(await screen.findByText('7 scenarios have no golden')).toBeInTheDocument()
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
+})
+
+test('a tab change makes no request', async () => {
+  const fetchMock = mockApi({
+    '/api/v1/sessions/s': () => answer(detail()),
+    [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => answer(runDetail({}, [runScenarioRow('k')])),
+    [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/k/steps/s001`]: () =>
+      answer({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [], approve: { state: 'none' } }),
+  })
+  open(paths.runStep('s', RUN_ID, 'k', 's001'))
+  await screen.findByRole('tab', { name: /Differences/ })
+  const calls = fetchMock.mock.calls.length
+  await userEvent.click(screen.getByRole('tab', { name: 'Screenshot' }))
+  await userEvent.click(screen.getByRole('tab', { name: /Log hits/ }))
+  expect(screen.getByRole('tab', { name: /Log hits/ })).toHaveAttribute('aria-selected', 'true')
+  expect(fetchMock.mock.calls.length).toBe(calls)
+})
+
+test('a revalidation keeps what the user typed in the settings', async () => {
+  const fetchMock = mockApi({ '/api/v1/sessions/s': () => answer(detail()), '/api/v1/sessions': () => answer([]) })
+  const router = open(paths.settings('s'))
+  const app = await screen.findByLabelText('Application command')
+  await userEvent.type(app, ' -Dx=1')
+  await act(async () => {
+    await router.revalidate()
+  })
+  expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
+  expect(screen.getByLabelText('Application command')).toHaveValue('java -jar p2.jar -Dx=1')
+  expect(within(screen.getByRole('main')).getByRole('button', { name: 'Save' })).toBeEnabled()
 })

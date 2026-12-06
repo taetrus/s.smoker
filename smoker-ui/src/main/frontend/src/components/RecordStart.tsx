@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiFailure, startRecord } from '../api.ts'
 import { paths } from '../lib/paths.ts'
+import { withoutPrefix } from '../lib/text.ts'
 import type { RecordPart } from '../types.ts'
 import { Ask } from './Ask.tsx'
 import { Field } from './Field.tsx'
@@ -61,7 +62,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
   if (!asking) {
     return (
       <div className="recordstart">
-        <button type="button" className="btn" onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn--small" onClick={() => setAsking(true)}>
           Record a scenario
         </button>
       </div>
@@ -73,14 +74,14 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
   }
   return (
     <form className="ask recordstart__form" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && !working && setAsking(false)}>
-      <Field id="record-name" label="Name" hint={NAME_RULE} error={onName ? failure.message : undefined}>
+      <Field id="record-name" label="Name" hint={NAME_RULE} error={onName ? withoutPrefix(failure.message) : undefined}>
         {(props) => (
           <input {...props} ref={input} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
       {failure && !onName ? (
         <p className="field__error" role="alert">
-          {failure.message}
+          {withoutPrefix(failure.message)}
         </p>
       ) : null}
       <div className="ask__buttons">
@@ -103,7 +104,7 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
   if (!asking) {
     return (
       <div className="recordstart">
-        <button type="button" className="btn" onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn--small" onClick={() => setAsking(true)}>
           Record more steps
         </button>
       </div>
@@ -116,7 +117,7 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
       confirm="Start recording"
       cancel="Cancel"
       busy={working}
-      error={failure?.message}
+      error={failure ? withoutPrefix(failure.message) : undefined}
       onConfirm={() => void start()}
       onCancel={() => setAsking(false)}
     />

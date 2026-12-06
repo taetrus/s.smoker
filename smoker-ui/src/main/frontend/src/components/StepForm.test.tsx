@@ -195,10 +195,15 @@ test('waitForShowsThePresentValueAndProposesARegex', async () => {
   const { onDone } = show(stepOf({ type: 'WAIT_FOR', locator: { name: 'demo.total' }, attribute: 'text', matches: '' }), comps([label]))
   expect(screen.getByText('Present value')).toBeInTheDocument()
   expect(screen.getByText('total (10)', { selector: 'code' })).toBeInTheDocument()
+  // the regex differs from the value: it shows with its label
+  expect(screen.getByText('Regex')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Use this regex' }))
   expect(screen.getByLabelText('Matches')).toHaveValue('total \\(10\\)')
   await userEvent.selectOptions(screen.getByLabelText('Attribute'), 'enabled')
   expect(screen.getByText('true', { selector: 'code' })).toBeInTheDocument()
+  // the regex is the same text as the value: the value shows one time (WP-16 browser pass D-8)
+  expect(screen.queryByText('Regex')).toBeNull()
+  expect(screen.getAllByText('true')).toHaveLength(1)
   await apply()
   expect(applied(onDone).action).toMatchObject({ attribute: 'enabled', matches: 'total \\(10\\)' })
 })
@@ -254,6 +259,8 @@ test('aProblemInTheFoldOpensTheFold', () => {
 test('aProblemOfAFieldThatIsNotShownListsAtTheEnd', () => {
   show(stepOf({ type: 'WAIT', value: '5' }), comps([]), [{ step: 's001', field: 'steps', message: 'the id "s001" is used twice' }])
   expect(screen.getByRole('alert')).toHaveTextContent('the id "s001" is used twice')
+  // a failure mark with a shape, not colour only: the alert icon in each line
+  expect(screen.getByRole('alert').querySelector('li svg')).not.toBeNull()
 })
 
 test('anActionFieldThatTheFormDoesNotShowStaysInTheStep', async () => {

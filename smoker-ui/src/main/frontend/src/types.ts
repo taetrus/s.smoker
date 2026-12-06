@@ -157,7 +157,22 @@ export type RunDetail = {
     dir?: string
     steps: number
     firstFailedStep?: { id: string; name?: string; differences: number; logHits: number }
+    stepList: RunStepEntry[]
+    approve: ApproveState
+    notRun?: boolean // the run was stopped before this scenario ran
   }[]
+}
+
+export type RunStepEntry = {
+  id: string
+  name?: string
+  group?: string
+  action?: string // absent when the present scenario file has no step with this id
+  status: Status
+  durationMs: number
+  differences: number
+  logHits: number
+  // The server also gives `needsApprove` (README); no view reads it.
 }
 
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
@@ -175,17 +190,9 @@ export type RunScenario = {
   error?: string
   warnings: string[]
   hasDetails: boolean
+  notRun?: boolean
   approve: ApproveState
-  steps: {
-    id: string
-    name?: string
-    group?: string
-    status: Status
-    durationMs: number
-    differences: number
-    logHits: number
-    needsApprove: boolean
-  }[]
+  steps: RunStepEntry[]
 }
 
 export type RunStep = {
@@ -274,3 +281,7 @@ export type Components = {
   components: ComponentEntry[]
   unnamed: number
 }
+
+/** The theme of the user, kept on the server in `<home>/settings.json` (WP-16, R-67). */
+export type Theme = 'system' | 'dark' | 'light'
+export type Settings = { theme: Theme }

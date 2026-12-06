@@ -147,7 +147,7 @@ export function ComponentPicker({
               <span className="mono picker__name">{entry.name}</span>
               <span className="picker__meta">{entry.type}</span>
               {entry.text !== undefined && entry.text !== '' ? <span className="mono picker__meta">{JSON.stringify(entry.text)}</span> : null}
-              {entry.notUnique ? <span className="mark mark--quiet">not unique: the replay takes the first one</span> : null}
+              {entry.notUnique ? <span className="tag">not unique: the replay takes the first one</span> : null}
             </li>
           ))}
         </ul>

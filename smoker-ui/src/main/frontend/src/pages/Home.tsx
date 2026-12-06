@@ -1,13 +1,15 @@
 import { Link, useLoaderData, useRevalidator } from 'react-router'
 import { Icon } from '../components/Icon.tsx'
-import { Page } from '../components/Page.tsx'
 import { PageState } from '../components/PageState.tsx'
+import { Panel } from '../components/Panel.tsx'
 import { RemoveFromList } from '../components/RemoveFromList.tsx'
-import { Status, runStatus } from '../components/Status.tsx'
-import { TopBar } from '../components/TopBar.tsx'
+import { Row, RowList } from '../components/RowList.tsx'
+import { isFailing, runStatus } from '../components/Status.tsx'
+import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
+import { useTitle } from '../lib/useTitle.ts'
 import type { SessionSummary } from '../types.ts'
 
 const failing = ['FAIL', 'HANG', 'ERROR']
@@ -38,46 +40,62 @@ function fact(s: SessionSummary): string | null {
   return s.scenarioCount > 0 ? plural(s.scenarioCount, 'scenario') : null
 }
 
-/** The one line below the fact: the error, the first failed scenario with the time, the time, or a hint. */
-function Why({ s }: { s: SessionSummary }) {
-  if (s.state === 'invalid' && !s.noScenario && s.error) return <p className="why tint-warn">{s.error}</p>
+/** The facts at the right of a row: the status word, the count, then the first failed scenario with the time, the time, or a hint. */
+function Facts({ s }: { s: SessionSummary }) {
   const run = s.lastRun
-  if (run) {
-    const time = formatTime(run.startedAt, Date.now())
-    return <p className="why">{run.failed > 0 && run.firstFailed && !run.stopped ? `${run.firstFailed} · ${time}` : time}</p>
-  }
-  return <p className="why">{s.noScenario ? 'No scenario yet' : 'Run it from the command line'}</p>
-}
-
-function Card({ s }: { s: SessionSummary }) {
-  const status = s.lastRun ? runStatus(s.lastRun) : 'NO_RUN'
   const f = fact(s)
+  const status = run ? runStatus(run) : 'NO_RUN'
+  const later = run
+    ? (() => {
+        const time = formatTime(run.startedAt, Date.now())
+        return run.failed > 0 && run.firstFailed && !run.stopped ? `${run.firstFailed} · ${time}` : time
+      })()
+    : s.noScenario
+      ? 'No scenario yet'
+      : 'Run it from the command line'
   return (
-    <li>
-      <Link className={failing.includes(status) ? 'card card--fail' : 'card'} to={paths.session(s.id)}>
-        <h2>{s.name}</h2>
-        <div className="line">
-          <Status value={status} />
-          {f ? <span>{f}</span> : null}
-        </div>
-        <Why s={s} />
-      </Link>
-    </li>
+    <>
+      <span>{statusWords[status]}</span> {f ? <span>{f}</span> : null} <span>{later}</span>
+    </>
   )
 }
 
-function MissingCard({ s }: { s: SessionSummary }) {
+/** The error of a damaged session, as an alert row below its row. A session with no scenario yet is not damaged. */
+const hasAlert = (s: SessionSummary) => s.state === 'invalid' && !s.noScenario && !!s.error
+
+function SessionRow({ s }: { s: SessionSummary }) {
+  const status = s.lastRun ? runStatus(s.lastRun) : 'NO_RUN'
+  return (
+    <>
+      <Row
+        to={paths.session(s.id)}
+        mark={status}
+        name={<span role="heading" aria-level={2} className="sess__name">{s.name}</span>}
+        sub={<span className="mono">{s.path}</span>}
+        value={<Facts s={s} />}
+        failing={isFailing(status)}
+        className="sess"
+      />
+      {hasAlert(s) ? (
+        <li className="arow arow--warn">
+          <AlertMark kind="warn" />
+          <span className="arow__text">{s.error}</span>
+        </li>
+      ) : null}
+    </>
+  )
+}
+
+function MissingRow({ s }: { s: SessionSummary }) {
   const revalidator = useRevalidator()
   return (
-    <li>
-      <div className="card card--missing">
-        <h2>{s.name}</h2>
-        <p className="why tint-warn">
-          <Icon name="alert" />
-          <span>
-            Folder not found: <span className="mono">{s.path}</span>
-          </span>
-        </p>
+    <li className="miss">
+      <h2 className="sess__name">{s.name}</h2>
+      <div className="arow arow--warn">
+        <AlertMark kind="warn" />
+        <span className="arow__text">
+          Folder not found: <span className="mono">{s.path}</span>
+        </span>
         <RemoveFromList id={s.id} name={s.name} onRemoved={() => void revalidator.revalidate()} />
       </div>
     </li>
@@ -86,6 +104,7 @@ function MissingCard({ s }: { s: SessionSummary }) {
 
 export function HomePage() {
   const sessions = sortSessions(useLoaderData() as SessionSummary[])
+  useTitle('Sessions')
   const newSession = (
     <Link className="btn btn--primary" to={paths.newSession}>
       <Icon name="plus" />
@@ -93,19 +112,20 @@ export function HomePage() {
     </Link>
   )
   return (
-    <>
-      <TopBar crumbs={[]}>{sessions.length > 0 ? newSession : null}</TopBar>
-      <Page title="Sessions">
+    <div className="solo">
+      <Panel level={1} label="Sessions" count={sessions.length > 0 ? sessions.length : undefined} actions={sessions.length > 0 ? newSession : undefined}>
         {sessions.length === 0 ? (
-          <PageState.Empty title="No session yet" action={newSession}>
-            A session holds the scenarios, the names and the runs of one application.
-          </PageState.Empty>
+          <div className="pad">
+            <PageState.Empty title="No session yet" action={newSession}>
+              A session holds the scenarios, the names and the runs of one application.
+            </PageState.Empty>
+          </div>
         ) : (
-          <ul className="cards">
-            {sessions.map((s) => (s.state === 'missing' ? <MissingCard key={s.id} s={s} /> : <Card key={s.id} s={s} />))}
-          </ul>
+          <RowList label="Sessions">
+            {sessions.map((s) => (s.state === 'missing' ? <MissingRow key={s.id} s={s} /> : <SessionRow key={s.id} s={s} />))}
+          </RowList>
         )}
-      </Page>
-    </>
+      </Panel>
+    </div>
   )
 }

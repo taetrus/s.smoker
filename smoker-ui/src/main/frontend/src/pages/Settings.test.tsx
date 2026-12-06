@@ -60,7 +60,8 @@ test('aServerErrorShowsBesideTheFormAndKeepsTheInput', async () => {
   await user.type(work, 'rel')
   await user.click(screen.getByRole('button', { name: 'Save' }))
   const alert = await screen.findByRole('alert')
-  expect(alert).toHaveTextContent("session: 'workDir' must be an absolute path")
+  // the text shows without the server prefix `session:` (spec section 13, final review M-6)
+  expect(alert.textContent).toBe("'workDir' must be an absolute path")
   expect(alert).toHaveFocus()
   expect(work).toHaveValue('rel')
 })
@@ -72,6 +73,9 @@ test('otherSuiteFieldsAreReadOnlyWithTheHint', async () => {
   expect(screen.getByText(/Edit suite\.json to change/)).toBeInTheDocument()
   expect(screen.getByText('quietMs')).toBeInTheDocument()
   expect(screen.getByText('scenarios')).toBeInTheDocument()
+  // a key of the suite is data: as written (camel case kept), in mono, not a label in capitals; `Folder` is a fixed label
+  expect(screen.getByText('quietMs', { selector: 'dt' })).toHaveClass('kv__key', 'mono')
+  expect(screen.getByText('Folder', { selector: 'dt' })).not.toHaveClass('kv__key')
   expect(screen.queryByLabelText('quietMs')).toBeNull()
 })
 

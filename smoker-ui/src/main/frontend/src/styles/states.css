@@ -1,0 +1,50 @@
+/* States and small parts that each view uses (WP-16): the pending line, empty, alert, loading, a text to copy, hints, long texts,
+   the approve, baseline and undo lines, the start of a recording. Lines of 1 px and 2 px are strokes, not space. */
+
+/* a slow navigation: the page stays, dimmed, with a thin line at the top */
+.pending { position: fixed; inset: 0 0 auto 0; height: 2px; background: var(--accent); z-index: 1; }
+
+.empty { max-width: 52ch; }
+.empty__title { font-weight: 600; }
+.empty__text { color: var(--ink-2); margin: var(--sp-2) 0 var(--sp-4); }
+/* an alert is a row with a mark and a seam, not a box with a tint (spec section 5.5) */
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-4); border-block: 1px solid var(--seam); color: var(--ink); }
+.alert > svg { color: var(--warn); }
+.alert--fail svg { color: var(--fail); }
+.alert--fail li { display: flex; align-items: center; gap: var(--sp-2); }
+.alert .longtext { flex: 1 1 24ch; }
+.loading { display: grid; gap: var(--sp-4); margin-top: var(--sp-5); }
+.sk { height: 12px; border-radius: var(--radius); background: var(--sel); }
+.sk--w46 { width: 46%; } .sk--w64 { width: 64%; } .sk--w72 { width: 72%; }
+
+/* a text to copy */
+.copytext { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.copytext__text { flex: 1 1 24ch; min-width: 0; padding: var(--sp-2) var(--sp-3); background: var(--sel); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.copytext__text .arg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.copytext__result { min-width: 12ch; color: var(--ink-2); }
+
+.hint { color: var(--ink-2); margin-top: var(--sp-4); max-width: 60ch; }
+.longtext { margin: 0; font: inherit; font-family: var(--font-mono); font-size: var(--fs-mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; min-width: 0; }
+.scroll { max-height: 480px; overflow: auto; padding: var(--sp-3); background: var(--sel); border: 1px solid var(--border); border-radius: var(--radius); }
+.mark { display: inline-block; padding: 0 var(--sp-2); border-radius: var(--radius); background: var(--sel); color: var(--ink); font-size: var(--fs-2); font-weight: 500; }
+.tag { font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.tag--warn { color: var(--warn); }
+
+/* Approve (WP-12), baseline and undo: the button that writes stands alone with the text of what it writes. */
+.approve { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-4); }
+.approve__note { margin-top: 0; }
+.approved { display: flex; align-items: center; gap: var(--sp-2); color: var(--ink); }
+.approved svg { color: var(--pass); }
+.writes { margin: 0; color: var(--ink-2); font-size: var(--fs-2); max-width: 60ch; }
+.baseline { display: grid; justify-items: start; gap: var(--sp-3); margin-top: var(--sp-4); }
+.undo { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
+.undo__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); color: var(--ink-2); }
+.undo__reason { margin-top: 0; }
+.baseline .undo { margin-top: 0; }
+
+/* the start of a recording and the line of a recording in progress */
+.recordstart { display: grid; justify-items: start; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.recordstart__reason { margin-top: 0; }
+.recordstart__form { margin-bottom: var(--sp-4); }
+.recording-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); font-weight: 500; }
+.recording-line > .m { margin-inline: 2px; }

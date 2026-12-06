@@ -104,6 +104,12 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-64 | M | The record page shall show the recorder live and have each function of the toolbar: Record and Pause, Pick, `Wait for…`, Rename, Delete, Group, Up, Down, the preview of the golden changes, the status line. The application shows no window of the tool. | A command gives the state of its effect in the stream: two recorded steps with their goldens, a new name, a `WAIT_FOR` step; the preview names the changed component. |
 | R-65 | M | `Save` shall put the scenario, its golden file and its lint file into the session. The undo of WP-12 takes the save back. | After a save the three files exist, and the first run of the scenario gives PASS. The undo puts back the bytes of the scenario file before the save. |
 | R-66 | M | A recording shall go on when the browser closes or when `ui` ends. A new `ui` shows it again and controls it. | After a restart of `ui`, `GET .../record` gives `inProgress` true and the steps, and a command passes. |
+| R-67 | M | The web UI shall use one design system with a dark and a light theme, and a switch with System, Dark and Light. System is the default. | Each page uses the tokens of `DESIGN.md`. The switch changes the theme at once. The choice is a user setting in the home folder of `ui`: a reload and a restart of `ui` on another port keep it. System follows the setting of the PC. Text has a contrast of 4.5:1 or more in both themes. |
+| R-68 | M | A run shall open on its first failed step. The scenarios, the steps of the selected scenario and the detail of the selected step show together at 1280 px. | From the workplace of a session whose last run failed, one click shows the difference of the failed step. One key goes to the next failed step. |
+| R-69 | M | The session page shall be a workplace: the result of the last run, the things that need an action, the last runs. `Run` is in the top bar of each session page. | `Run` in the top bar starts a run, the page shows it live, and at its end the first failed step shows. |
+| R-70 | M | The list of scenarios, the steps of a scenario, the detail of a step, the editor and the start of a recording shall be in one view. | The owner edits a step and saves without leaving the scenario view. |
+| R-71 | S | The record page shall have one state line, the step list as the main element, one side panel and one message line. | The record page shows one state line and one message line during a recording. |
+| R-72 | S | A page shall use the full width at 1280 px and have one line of state. A hint shows only where the user cannot go on without it. | No page has a column of fixed width with an empty half at 1280 px. |
 
 ## 4. Development plan
 
@@ -151,6 +157,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-11 | Web UI, part 2: start a run, live status | R-54 to R-57 | not estimated | `Run` and `Stop run` in the UI. Live state from the result files with server-sent events. A token for each API request. A small change to the agent: it reads the stop file. Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. |
 | WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
 | WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
+| WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
 | WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
 | WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
 
@@ -369,6 +376,40 @@ WP-13 is code complete when items 1 to 16 are done. It is complete when item 17 
 
 State (2026-12-05): items 1 to 17 are done. WP-13 is complete. It is merged to `master` (PR #46, commit 52b7aa5). The three jobs of the Windows workflow pass on the head of the pull request (run 47165855167, commit 919af1f). The check on `p2.product` passed (`docs/wp-13-windows-report.md`).
 
+**WP-16 Web UI: redesign of look, layout and flows (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. Mockup: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-mockup.html`.
+Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
+
+1. DONE: The run data: `stepList`, `approve`, `notRun`, `action`, one read for each file (R-68).
+2. DONE: User settings: `settings.json`, the two requests, the theme in the page (R-67).
+3. DONE: Tokens, fonts, theme switch (R-67).
+4. DONE: Primitives: panel, rows, status mark, history strip, title hook (R-67, R-72).
+5. DONE: Frame: top bar, navigation, session menu, load rules (R-69, R-72).
+6. DONE: Run workbench: a finished run (R-68).
+7. DONE: Live run: one stream in the frame, the run control, the live workbench (R-68, R-69).
+8. DONE: Session workplace and the run list (R-69).
+9. DONE: Scenario workbench: view mode (R-70).
+10. DONE: Scenario workbench: edit mode (R-70).
+11. DONE: Record page (R-71).
+12. DONE: Home, New session, Settings, Names, error pages (R-67, R-72).
+13. DONE: CSS clean-up and the measured contrast (R-67).
+14. DONE: Documents and the check procedure.
+15. DONE: Verification, browser pass, finish review, `DESIGN.md`, final review. OPEN: Windows CI, the owner check on `p2.product`.
+
+State on 2026-12-06: tasks 1 to 15 are done. `mvn -B verify` and `-Plocale-tr` pass on macOS (head 2a41c38). WP-16 is code complete, not complete: the Windows workflow and the check of the owner (`docs/wp-16-windows-check.md`) are open.
+
+Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
+The owner checks on Windows in Chrome on `p2.product` (`docs/wp-16-windows-check.md`, report `docs/wp-16-windows-report.md`):
+from the workplace of a session whose last run failed, one click shows the difference of the failed step;
+`Run` in the top bar starts a run, the workbench shows it live, and at its end the first failed step shows;
+the owner approves a step in the run workbench and takes it back there, and edits a step and saves without leaving the scenario workbench;
+the owner records a scenario and saves it, and the record page shows one state line and one message line;
+the theme switch changes the theme at once, a reload and a restart of `ui` on another port keep it, and System follows the Windows setting;
+the owner says that the look is not generic.
+
+State (2026-12-05): the direction is chosen (Developer Console). The owner approved the design and the mockup. The plan is written. No task is done; no product code is changed.
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
@@ -443,3 +484,7 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     The order against the field phase (decision 8) is open: the owner decides if WP-10 starts before Milestone 1.
     WP-10 does not change the agent. WP-11 changes it in one point: the agent reads the stop file. The agent gets no socket, so decision 3 of `docs/architecture.md` stays true for WP-10 to WP-12.
     WP-13 does not give the agent a socket either: in a session recording the agent reads commands from a file and appends events to a file, in the record folder (key `controlDir`). Decision 3 has this text since WP-13.
+11. DECIDED 2026-12-05: the web UI gets a new look, layout and flows in WP-16, before WP-14. WP-14 and WP-15 keep their numbers.
+    Direction: Developer Console (panels that stay, divided by seams; colour for state only), with a dark and a light theme and a theme switch (System, Dark, Light).
+    The owner chose the direction on the Impeccable decision page after five hands. Functions and the API contract of WP-10 to WP-13 stay.
+    Effects: the WP-10 design, section 8 ("Look: Quiet") and rule 8, is replaced by `DESIGN.md` after the build. The build gets two font packages from npm (Onest, Azeret Mono, OFL-1.1) through the Nexus proxy (not tested).

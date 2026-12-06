@@ -760,4 +760,153 @@ public class SessionDataRunsTest {
         assertFalse(o.steps.get(0).needsApprove);
         assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).newState);
     }
+
+    // ---- the step list, the approve state, notRun and one read for each file (WP-16, R-68) ----
+
+    private static final String ONE_STEP_SCENARIO = "{\"schemaVersion\":2,\"name\":\"A\",\"steps\":["
+            + "{\"id\":\"s001\",\"name\":\"y\",\"action\":{\"type\":\"CLICK\",\"locator\":{\"name\":\"a.b\"}}}]}";
+
+    private Path runWithSteps(String id, String key) throws Exception {
+        JobResult.Scenario js = scenario(key, key, RunResult.Status.FAIL);
+        js.steps.add(jobStep("s001", RunResult.Status.PASS));
+        js.steps.add(jobStep("s002", RunResult.Status.FAIL));
+        Path run = job(id, null, 1, js);
+        RunResult.StepResult failed = step("s002", RunResult.Status.FAIL);
+        failed.differences = Collections.singletonList("CHANGED [#a]/#b text");
+        runResult(run, key, RunResult.Status.FAIL, step("s001", RunResult.Status.PASS), failed);
+        return run;
+    }
+
+    @Test
+    public void runGivesTheStepListOfEachScenario() throws Exception {
+        runWithSteps("r1", "x");
+        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
+        assertEquals(2, o.steps);
+        assertEquals(2, o.stepList.size());
+        assertEquals("s002", o.stepList.get(1).id);
+        assertEquals(RunResult.Status.FAIL, o.stepList.get(1).status);
+        assertEquals(1, o.stepList.get(1).differences);
+    }
+
+    @Test
+    public void theStepListHasTheActionOfThePresentScenarioFile() throws Exception {
+        suiteWithScenario(ONE_STEP_SCENARIO);
+        runWithSteps("r1", "a");
+        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
+        String fromStep = SessionData.runStep(session, "r1", "a", "s001", "/p", running(false)).action;
+        assertEquals("CLICK #a.b", fromStep);
+        assertEquals(fromStep, o.stepList.get(0).action);
+        assertNull(o.stepList.get(1).action);
+        assertEquals(fromStep, SessionData.runScenario(session, "r1", "a", running(false)).steps.get(0).action);
+    }
+
+    @Test
+    public void runGivesTheApproveStateOfEachScenario() throws Exception {
+        suiteWithScenario(ONE_STEP_SCENARIO);
+        runWithSteps("r1", "a");
+        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
+        assertEquals(SessionApprove.state(session, "r1", "a", running(false)).state, o.approve.state);
+    }
+
+    @Test
+    public void aScenarioThatDidNotRunHasNotRun() throws Exception {
+        JobResult.Scenario js = scenario("x", null, RunResult.Status.ERROR);
+        js.error = SuiteRunner.NOT_RUN;
+        job("r1", null, 1, js);
+        assertEquals(Boolean.TRUE, SessionData.run(session, "r1", running(false)).scenarios.get(0).notRun);
+        assertEquals(Boolean.TRUE, SessionData.runScenario(session, "r1", "x", running(false)).notRun);
+        js.error = "boom";
+        job("r1", null, 1, js);
+        assertNull(SessionData.run(session, "r1", running(false)).scenarios.get(0).notRun);
+        assertNull(SessionData.runScenario(session, "r1", "x", running(false)).notRun);
+    }
+
+    /** Three scenarios with files and run results in three runs: the approve rules read the newer runs too. */
+    private void threeScenariosInThreeRuns() throws Exception {
+        Path sc = folder.resolve("scenarios");
+        Files.createDirectories(sc);
+        text(folder.resolve("suite.json"), "{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
+        for (String key : new String[] {"a", "b", "c"}) text(sc.resolve(key + ".json"), ONE_STEP_SCENARIO);
+        for (String id : new String[] {"r1", "r2", "r3"}) {
+            Path run = job(id, null, 1, scenario("a", "a", RunResult.Status.PASS), scenario("b", "b", RunResult.Status.PASS),
+                    scenario("c", "c", RunResult.Status.PASS));
+            for (String key : new String[] {"a", "b", "c"}) runResult(run, key, RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
+        }
+    }
+
+    /** The count is made at the readers, so a call that bypasses {@code Reads} shows too. */
+    private static java.util.Map<Path, Integer> countReads() {
+        final java.util.Map<Path, Integer> counts = new java.util.HashMap<Path, Integer>();
+        SessionData.readHook = new java.util.function.Consumer<Path>() {
+            @Override
+            public void accept(Path p) {
+                Path k = p.toAbsolutePath().normalize();
+                Integer n = counts.get(k);
+                counts.put(k, n == null ? 1 : n + 1);
+            }
+        };
+        return counts;
+    }
+
+    private static void assertEachFileOneTime(java.util.Map<Path, Integer> counts) {
+        boolean runResultSeen = false;
+        for (java.util.Map.Entry<Path, Integer> e : counts.entrySet()) {
+            assertEquals(e.getKey().toString(), Integer.valueOf(1), e.getValue());
+            if (e.getKey().getFileName().toString().equals("run-result.json")) runResultSeen = true;
+        }
+        assertTrue("no run-result.json was read", runResultSeen);
+    }
+
+    @Test
+    public void aRunRequestReadsEachFileOneTime() throws Exception {
+        threeScenariosInThreeRuns();
+        java.util.Map<Path, Integer> counts = countReads();
+        try {
+            SessionData.Reads reads = new SessionData.Reads();
+            SessionData.RunDetail d = SessionData.run(SessionFile.read(folder), "r1", running(false), reads);
+            assertEquals(3, d.scenarios.size());
+            assertEquals(1, reads.mostReadsOfOneFile());
+            assertEachFileOneTime(counts);
+            assertTrue("files read: " + counts.size(), counts.size() >= 1 + 3 + 3);
+        } finally {
+            SessionData.readHook = null;
+        }
+    }
+
+    @Test
+    public void aRunRequestForTheNewestRunReadsEachFileOneTimeAlsoForTheApproveRules() throws Exception {
+        threeScenariosInThreeRuns();
+        java.util.Map<Path, Integer> counts = countReads();
+        try {
+            SessionData.Reads reads = new SessionData.Reads();
+            SessionData.RunDetail d = SessionData.run(SessionFile.read(folder), "r3", running(false), reads);
+            assertFalse(d.scenarios.get(0).approve.reason, "refused".equals(d.scenarios.get(0).approve.state));
+            assertEquals(1, reads.mostReadsOfOneFile());
+            assertEachFileOneTime(counts);
+            for (String key : new String[] {"a", "b", "c"}) {
+                assertEquals(Integer.valueOf(1), counts.get(folder.resolve("scenarios").resolve(key + ".json").toAbsolutePath().normalize()));
+            }
+        } finally {
+            SessionData.readHook = null;
+        }
+    }
+
+    @Test
+    public void aStepRequestReadsEachFileOneTime() throws Exception {
+        threeScenariosInThreeRuns();
+        java.util.Map<Path, Integer> counts = countReads();
+        try {
+            SessionData.Reads reads = new SessionData.Reads();
+            assertEquals("CLICK #a.b", SessionData.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p", running(false), reads).action);
+            assertEquals(1, reads.mostReadsOfOneFile());
+            assertEachFileOneTime(counts);
+            reads = new SessionData.Reads();
+            counts.clear();
+            SessionData.runScenario(SessionFile.read(folder), "r1", "a", running(false), reads);
+            assertEquals(1, reads.mostReadsOfOneFile());
+            assertEachFileOneTime(counts);
+        } finally {
+            SessionData.readHook = null;
+        }
+    }
 }

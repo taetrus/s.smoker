@@ -6,6 +6,11 @@ const argument = /(?:"[^"]*"|\S)+/g
 
 type Result = 'copied' | 'manual' | null
 
+/** A break chance after each `/` and `\\` of a path, so a long path wraps at a folder and not inside a name (WP-16 browser pass D-10). */
+function withPathBreaks(text: string): ReactNode[] {
+  return text.split(/(?<=[/\\])/).flatMap((piece, i) => (i === 0 ? [piece] : [<wbr key={i} />, piece]))
+}
+
 /** One span for each argument, so a line breaks between arguments and not inside `--agent`. The text stays exact. */
 function parts(text: string) {
   const nodes: ReactNode[] = []
@@ -14,7 +19,7 @@ function parts(text: string) {
     if (match.index > end) nodes.push(text.slice(end, match.index))
     nodes.push(
       <span className="arg" key={match.index}>
-        {match[0]}
+        {withPathBreaks(match[0])}
       </span>,
     )
     end = match.index + match[0].length

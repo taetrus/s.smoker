@@ -65,3 +65,16 @@ test('a quoted argument with spaces stays one unit', () => {
   const args = Array.from(document.querySelectorAll('.arg')).map((a) => a.textContent)
   expect(args).toEqual(['run', '--agent', '"C:\\Program Files\\a.jar"', 'x'])
 })
+
+// WP-16 browser pass D-10: a long path wraps at a folder, not inside a name; the text stays exact
+test('a path has a break chance after each separator', () => {
+  const path = '/private/tmp/wp16-pass/session/scenarios/greet-bad.json'
+  render(<CopyText text={path} label="Copy path" />)
+  const code = document.querySelector('code') as HTMLElement
+  expect(code.textContent).toBe(path)
+  expect(code.querySelectorAll('wbr')).toHaveLength(6)
+  render(<CopyText text={'C:\\work\\p2'} label="Copy path" />)
+  const second = document.querySelectorAll('code')[1] as HTMLElement
+  expect(second.textContent).toBe('C:\\work\\p2')
+  expect(second.querySelectorAll('wbr')).toHaveLength(2)
+})

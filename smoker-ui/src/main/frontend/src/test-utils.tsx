@@ -79,7 +79,7 @@ export function runDetail(extra: Partial<RunDetail> = {}, scenarios: RunDetail['
 }
 
 export const runScenarioRow = (key: string, extra: Partial<RunDetail['scenarios'][number]> = {}): RunDetail['scenarios'][number] => ({
-  key, name: key, status: 'PASS', warnings: [], steps: 3, ...extra,
+  key, name: key, status: 'PASS', warnings: [], steps: 3, stepList: [], approve: { state: 'none' }, ...extra,
 })
 
 /** A test `EventSource`. It records its address; a test sends `state`, `end` and `error` through it. */
@@ -148,3 +148,33 @@ export const recordState = (extra: Partial<RecordState> = {}): RecordState => ({
   id: '20261203-081500', key: 'orders-create', name: 'orders create', newScenario: false, inProgress: true, phase: 'ready', responds: true,
   stopRequested: false, startedAt: longAgo, recording: false, picking: 'off', unsaved: false, steps: [], ...extra,
 })
+
+/** The session data while a run of the session is in progress: `run.activeRun` names the run. */
+export const runningSession = (extra: Partial<SessionDetail> = {}): SessionDetail =>
+  detail({ run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2.product', runId: RUN_ID } }, ...extra })
+
+/**
+ * The API of session `s` with the run `RUN_ID`. The test can change `state.run`: while it is in progress the session names it
+ * as the active run. A scenario file answers with three steps `s001` to `s003`; `extra` answers first (method in front for a change).
+ */
+export function liveApi(first: RunDetail = runningDetail(), extra: Record<string, () => Response | Promise<Response>> = {}) {
+  const state = { run: first }
+  const run = `/api/v1/sessions/s/runs/${RUN_ID}`
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const key = init?.method && init.method !== 'GET' ? `${init.method} ${url}` : url
+    if (extra[key]) return Promise.resolve(extra[key]())
+    if (key === '/api/v1/sessions/s') return Promise.resolve(json(state.run.summary.running ? runningSession() : detail()))
+    if (key === run) return Promise.resolve(json(state.run))
+    const file = /^\/api\/v1\/sessions\/s\/scenarios\/([^/]+)$/.exec(key)
+    if (file) {
+      const name = decodeURIComponent(file[1])
+      return Promise.resolve(json({
+        key: name, name, file: `${name}.json`, startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] },
+        steps: ['s001', 's002', 's003'].map((id) => ({ id, name: `name ${id}`, action: `CLICK #${id}`, golden: true, beforeWait: false })),
+      }))
+    }
+    return Promise.resolve(json({ error: `no answer for ${key}` }, 500))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return { state, fetchMock }
+}

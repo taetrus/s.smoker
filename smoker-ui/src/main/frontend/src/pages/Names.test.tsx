@@ -187,6 +187,8 @@ test('theQuestionUsesTheSingularForOne', async () => {
 
 test('withoutABaselineFileTheQuestionHasTheNumberOfResults', async () => {
   names([row({})], { baseline: { present: false, results: 14, inBaseline: 0, newCount: 0, notFound: 0 } })
+  // the second text of the button that writes (spec section 5.5)
+  expect(await screen.findByRole('button', { name: 'Write baseline' })).toHaveAccessibleDescription('Writes the baseline file. You can take it back.')
   await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
   expect(screen.getByText('Write the baseline? It gets 14 results.')).toBeInTheDocument()
 })
@@ -195,6 +197,7 @@ test('withoutLintDataTheButtonIsNotAvailableAndThePageSaysWhy', async () => {
   names([], { counts: zero, canWrite: false })
   expect(await screen.findByText('No lint data yet. Record a scenario or run the session.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Write baseline' })).toBeDisabled()
+  expect(screen.queryByText('Writes the baseline file. You can take it back.')).not.toBeInTheDocument()
 })
 
 function writable(post: () => Response) {

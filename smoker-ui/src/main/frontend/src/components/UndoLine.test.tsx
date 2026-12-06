@@ -32,7 +32,8 @@ test('cancelClosesTheQuestionAndAnErrorStaysInIt', async () => {
   render(<UndoLine undo={info()} onUndo={onUndo} />)
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
   await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('undo: orders.json changed after this change')
+  // the text shows without the server prefix `undo:` (spec section 13, final review M-6)
+  expect((await screen.findByRole('alert')).textContent).toBe('orders.json changed after this change')
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
@@ -40,6 +41,6 @@ test('cancelClosesTheQuestionAndAnErrorStaysInIt', async () => {
 
 test('aChangeThatCannotBeTakenBackShowsTheReason', () => {
   render(<UndoLine undo={info({ can: false, reason: 'undo: orders.json changed after this change' })} onUndo={vi.fn()} />)
-  expect(screen.getByText('undo: orders.json changed after this change')).toBeInTheDocument()
+  expect(screen.getByText('orders.json changed after this change')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
 })

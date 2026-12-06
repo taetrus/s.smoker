@@ -1,0 +1,353 @@
+/* The views of WP-16. Run workbench (spec section 9): panel 1 scenarios 300 px, panel 2 steps 420 px, panel 3 detail.
+   At 760 px and more each panel scrolls alone and the window does not. */
+.wb { display: grid; grid-template-columns: 300px 420px minmax(0, 1fr); height: 100%; min-height: 0; }
+.wb--merged { grid-template-columns: 300px minmax(0, 1fr); }
+.wb .pad { padding: 0 var(--sp-4); }
+
+/* label rows in capitals: a group of steps, the history caption */
+.grp { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.grp { padding: var(--sp-3) var(--sp-4) var(--sp-1); }
+
+/* verdict: the count in the state colour, the other counts below */
+.verdict { display: grid; gap: 2px; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.verdict b { font-size: var(--fs-verdict); font-weight: 600; line-height: 1.2; }
+.verdict .verdict--fail { color: var(--fail); }
+.verdict .verdict--warn { color: var(--warn); }
+.verdict span { font-size: var(--fs-2); color: var(--ink-2); }
+
+/* steps: rows of 32 px, the id and the action in mono. The id column holds `startup` (7 characters of mono) */
+.p2 .r, .p2 .r__main { min-height: 32px; }
+.p2 .r__id { width: 7ch; }
+.p2 .r__name .mono { font-size: var(--fs-mono); }
+.p2 .hint { margin: var(--sp-3) 0; }
+
+/* alert rows above the steps: a mark and a seam, no tinted box */
+.arow { display: flex; align-items: flex-start; gap: 10px; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); color: var(--ink); }
+/* the mark of the row is a shape of the status set (AlertMark); it sits on the first text line */
+.arow > .m { margin-top: 4px; }
+.arow > .m[data-mark="ring"] { margin: 6px 2px 0; }
+.arow > pre { flex: 1; max-height: 10em; overflow: auto; }
+
+/* a scenario row of panel 1 with an error: the first line of the error under the name, not beside it */
+.p1 .r__name small { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.p1 .r__main { padding-block: var(--sp-1); }
+
+.ph .btn kbd { margin-left: var(--sp-1); padding: 0 var(--sp-1); border: 1px solid var(--seam); border-radius: 3px; font: 500 var(--fs-label) var(--font-mono); color: var(--ink-2); }
+.ph .btn[disabled] kbd { opacity: .7; }
+.backsteps { display: none; font-size: var(--fs-2); }
+
+/* the fold Run details: a drawn chevron, no native triangle */
+.fold { border-top: 1px solid var(--seam); }
+.fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; padding: 0 var(--sp-4); color: var(--ink-2); font-weight: 500; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { color: var(--ink); }
+.fold > summary:focus-visible { outline-offset: -2px; }
+.fold > summary svg { transition: transform var(--ease); }
+.fold[open] > summary svg { transform: rotate(90deg); }
+.fold .kv { padding: var(--sp-2) var(--sp-4); grid-template-columns: 120px minmax(0, 1fr); }
+
+/* panel 3: tabs, bodies, the history strip, the approve alone at the bottom */
+.p3 [role="tabpanel"] { padding: var(--sp-4) var(--sp-5); }
+.p3 [role="tabpanel"] > .kvs { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-5)) var(--sp-4); }
+.p3 [role="tabpanel"] > .hint { margin-top: 0; }
+.p3 > .pb > .kvs .longtext { max-height: 20em; overflow: auto; }
+.hist { padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--seam); }
+/* the title of a section of a detail: 1 rem, sentence case (spec section 5.2) */
+.title { margin: 0; font-size: var(--fs-title); font-weight: 600; line-height: 1.3; color: var(--ink); }
+.statusfact { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.approve.write { display: grid; justify-items: start; gap: var(--sp-2); margin-top: 0; }
+.p23 .hint { margin: var(--sp-4) 0; }
+.cli { margin: 0 var(--sp-4) var(--sp-4); max-height: none; padding: var(--sp-3); border: 1px solid var(--seam); background: var(--raised); }
+
+/* one difference: the expected line `-` is neutral, the line of the run `+` has the fail colour; the sign is text */
+.diffs { display: grid; }
+.diff { min-width: 0; padding: var(--sp-3) 0; border-bottom: 1px solid var(--seam); }
+.diff:first-child { padding-top: 0; }
+.diff__path { overflow-wrap: anywhere; font-size: var(--fs-mono); }
+.diff dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); align-items: baseline; }
+.diff dd { display: flex; gap: var(--sp-2); min-width: 0; }
+.diff .sign { flex: none; font-size: var(--fs-mono); color: var(--ink-2); }
+.val { min-width: 0; font-size: var(--fs-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.dd--actual .sign, .val--actual { color: var(--fail); }
+
+/* log hits: one line each, the full text on demand */
+.hits > li { border-bottom: 1px solid var(--seam); }
+.hit > summary { display: grid; grid-template-columns: 16px auto auto minmax(0, 1fr); align-items: baseline; gap: var(--sp-3); min-height: 32px; padding: var(--sp-2) 0; cursor: pointer; list-style: none; }
+.hit > summary::-webkit-details-marker { display: none; }
+.hit > summary:hover { background: var(--sel); }
+.hit > summary:focus-visible { outline-offset: -2px; }
+.hit > summary svg { align-self: center; color: var(--ink-2); transition: transform var(--ease); }
+.hit[open] > summary svg { transform: rotate(90deg); }
+.hit__source, .hit__line { font-size: var(--fs-mono); }
+.hit__time { font-size: var(--fs-2); }
+.hit__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit > pre { padding: var(--sp-2) 0 var(--sp-4) calc(16px + var(--sp-3)); }
+
+.shot { display: inline-block; max-width: 100%; border: 1px solid var(--seam); }
+.shot img { display: block; max-width: 100%; height: auto; }
+
+@media (max-width: 1099px) {
+  /* Panel 1 stays (the verdict, the scenarios, `Run details`): a second row over both columns, as in the scenario workbench
+     and the workplace (final review I-2). Panel 3 without panel 2 (a failed load of the run) takes the first row alone. */
+  .wb { grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .wb:not(.wb--merged) > .p1 { grid-column: 1 / -1; grid-row: 2; border-right: 0; border-top: 1px solid var(--seam); }
+  .wb > .p1 + .p3 { grid-column: 1 / -1; }
+  .wb--merged { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: none; }
+}
+@media (max-width: 759px) {
+  .wb, .wb--merged { display: flex; flex-direction: column; height: auto; }
+  .wb > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+  .wb:not(.wb--merged) > .p1 { border-top: 0; }
+  .wb > .p3 { order: 1; }
+  .wb > .p2 { order: 2; }
+  .wb > .p1 { order: 3; }
+  .wb .pb { overflow: visible; }
+  .backsteps { display: inline; }
+  .hit > summary { grid-template-columns: 16px minmax(0, 1fr) auto; }
+  .hit__line { grid-column: 2 / 4; }
+  .diff dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .diff dd { margin-bottom: var(--sp-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary svg, .hit > summary svg { transition: none; }
+}
+
+/* the live workbench of a run in progress (spec section 9.3) */
+.r--done .r__id { color: var(--ink); }
+/* a done step has no mark: an empty cell of the width of a mark (12 px), so the ids line up with the current step */
+.r--done .r__main::before { content: ""; flex: none; width: 12px; }
+.livefacts__line { margin: 0; padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--seam); font-weight: 600; }
+
+/* The session workplace (spec section 8): Needs action 360 px, Last run, Runs 320 px. Below 1100 px the run list is a second
+   row over both columns; below 760 px the panels stack: the last run first. */
+.work { display: grid; grid-template-columns: 360px minmax(0, 1fr) 320px; height: 100%; min-height: 0; }
+.pempty { padding: var(--sp-3) var(--sp-4); color: var(--ink-2); }
+.arow__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.arow .hint { margin: 0; max-width: none; color: var(--ink); }
+.todo .recording-line { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.runs .r__name .mono, .last .r__name .mono { font-size: var(--fs-mono); }
+.fold__body { padding: 0 var(--sp-4) var(--sp-4); }
+.fold__body .copytext { align-items: flex-start; }
+/* a path in a fact row: the box over the full width of the value, the button below it (WP-16 browser pass D-10) */
+.kv .copytext__text { flex-basis: 100%; }
+
+/* All runs (spec section 12): one panel over the full width with a table. The link of the time covers its row. */
+.full { display: grid; height: 100%; min-height: 0; }
+.full .pad { padding: var(--sp-4); }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { position: sticky; top: 0; z-index: 1; height: 32px; padding: 0 var(--sp-4); background: var(--bg); border-bottom: 1px solid var(--seam);
+          text-align: left; font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.tbl td { height: 32px; padding: 0 var(--sp-4); border-bottom: 1px solid var(--seam); overflow-wrap: anywhere; }
+.tbl tbody tr { position: relative; transition: background-color var(--ease); }
+.tbl tbody tr:hover { background: var(--sel); }
+.tbl__link { white-space: nowrap; }
+.tbl__link::after { content: ""; position: absolute; inset: 0; }
+.tbl__link:focus-visible { outline: none; }
+.tbl tbody tr:has(.tbl__link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tbl td.mono { font-size: var(--fs-mono); }
+.tr--fail td:nth-child(4) { color: var(--fail); }
+
+@media (max-width: 1099px) {
+  /* The run list and the fold `Run from a terminal` stay: a third row over both columns. */
+  .work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .work > .runs { grid-column: 1 / -1; border-top: 1px solid var(--seam); }
+  .work > .last { border-right: 0; }
+}
+@media (max-width: 759px) {
+  .work, .full { display: flex; flex-direction: column; height: auto; }
+  .work > .panel, .full > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+  .work > .last { order: 1; }
+  .work > .todo { order: 2; }
+  .work > .runs { order: 3; }
+  .work .pb, .full .pb { overflow: visible; }
+  /* only the table box scrolls sideways, not the page (audit 2026-12-06); the row link still covers its row */
+  .tblscroll { overflow-x: auto; }
+  .tblscroll:focus-visible { outline-offset: -2px; }
+  .tbl th, .tbl td { padding: 0 var(--sp-2); }
+  .tbl th { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tbl tbody tr { transition: none; }
+}
+
+/* The scenario workbench (spec section 10): panel 1 scenarios 300 px, panel 2 steps 420 px, panel 3 detail (the columns of
+   `.wb`). The forms of `Record a scenario` and `Record more steps` open in the head of their panel, on a line of their own. */
+.swb .ph .recordstart { margin: 0; }
+.swb .ph > .recordstart__reason, .swb .ph > .recordstart__form, .swb .ph > .ask { flex-basis: 100%; max-width: none; margin: 0 0 var(--sp-3); }
+.swb .ph > .recordstart__reason { margin-bottom: var(--sp-2); font-size: var(--fs-2); }
+.swb > .p23 { grid-column: 2 / -1; }
+.swb .recording-line, .swb .undo { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.swb .undo .ask { margin-bottom: var(--sp-1); }
+.arow > .arow__ok { color: var(--pass); }
+.swb .p1 .empty { padding: var(--sp-4) 0; }
+.swb .empty code { overflow-wrap: anywhere; }
+.plainlist { margin: 0; padding: 0; list-style: none; }
+.sect { margin: 0; padding: var(--sp-4) var(--sp-5) var(--sp-2); }
+.sbody { padding: 0 var(--sp-5) var(--sp-3); }
+.sbody .hint, .hint.sbody { margin: 0; }
+.p3 .rl .r__main { padding: 0 var(--sp-5); }
+.p3 .rl .r__name { font-family: var(--font-mono); font-size: var(--fs-mono); }
+
+@media (max-width: 1099px) {
+  /* Panel 1 stays (it has `Record a scenario` and the line of a recording): a second row over both columns. */
+  .swb { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .wb.swb > .p1 { display: grid; grid-column: 1 / -1; grid-row: 2; border-right: 0; border-top: 1px solid var(--seam); }
+  .swb > .p23 { grid-column: 1 / -1; }
+}
+@media (max-width: 759px) {
+  .wb.swb > .p1 { display: block; border-top: 0; }
+  /* no step is selected: the steps come first, then panel 3 without its link back (audit 2026-12-06) */
+  .wb.swb > .p3--idle { order: 2; }
+  .p3--idle .backsteps { display: none; }
+}
+
+/* Edit mode of the scenario workbench (spec section 10.2): panel 2 the editable list, panel 3 the form of the selected row
+   and the tab `Scenario settings`. The selected row has the buttons that move and delete it. */
+.ed button.r__main { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ed .r__name small { font-size: var(--fs-mono); }
+.ed .r--removed .r__name { color: var(--ink-2); text-decoration: line-through; }
+.ed .r__actions { gap: var(--sp-1); }
+.btn--icon { justify-content: center; width: 24px; padding: 0; }
+.ed__ask { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.ed__ask .ask { max-width: none; }
+.ed__problem { padding: 0 var(--sp-4) var(--sp-2) calc(var(--sp-4) + 50px); }
+.ed__problem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ed__add { padding: var(--sp-3) var(--sp-4); }
+.ed .arow__text p { margin: 0 0 var(--sp-2); }
+.p3.ed .stepform { max-width: 560px; margin: 0; padding: 0; border: 0; background: none; }
+.edset { display: grid; gap: var(--sp-4); max-width: 560px; }
+
+@media (max-width: 759px) {
+  .ed__problem { padding-left: var(--sp-4); }
+}
+
+/* The record page (spec section 11): the state line of 36 px, then the panel `Steps` (flexible, the message line as its last
+   row) beside the side panel of 420 px. Each panel body scrolls alone; below 760 px the panels stack and the window scrolls. */
+.rec { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.stateline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; min-height: 36px; padding: 3px var(--sp-4);
+             border-bottom: 1px solid var(--seam); }
+.stateline > .m[data-mark="dot"], .stateline > .m[data-mark="ring"] { margin-inline: 2px; }
+.stateline__phase { flex: none; font-weight: 600; }
+.stateline__title { display: flex; min-width: 0; font: inherit; }
+.stateline__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-mono); }
+.stateline .spacer { flex: 1; }
+.stateline__end { margin-left: var(--sp-4); }
+.rec__state { padding: var(--sp-4); }
+.rec__state .loading { margin-top: 0; }
+.rec__state .arow { margin: 0 calc(-1 * var(--sp-4)) var(--sp-4); }
+.rec__ask { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.rec__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-height: 0; }
+.rec__body > .panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+.rec .ph { flex-wrap: wrap; min-height: 36px; padding-block: 6px; }
+.rec__gap { flex: none; width: var(--sp-2); }
+.rec__tools { display: flex; flex: none; align-items: center; gap: var(--sp-2); }
+
+.reclist:focus { outline: none; }
+.reclist:focus-visible .r--sel, .reclist:focus-visible:not(:has(.r--sel)) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.reclist .r, .reclist .r__main { min-height: 32px; }
+.reclist__step { cursor: pointer; transition: background-color var(--ease); }
+.reclist .r__name small { font-size: var(--fs-mono); }
+.recsteps .pempty { margin: 0; }
+
+.recfield { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
+.recfield label { font-weight: 500; }
+.recfield input { flex: 1 1 24ch; min-width: 0; min-height: 30px; padding: 0 var(--sp-2); font: inherit; color: var(--ink); background: var(--bg);
+                  border: 1px solid var(--border); border-radius: var(--radius); }
+.recfield input:hover { border-color: var(--ink); }
+.recfield .field__hint { flex-basis: 100%; }
+
+/* the message line: one row of 32 px or more, also when it is empty */
+.msg { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: var(--sp-1) var(--sp-4); border-top: 1px solid var(--seam);
+       color: var(--ink-2); font-size: var(--fs-2); overflow-wrap: anywhere; }
+.msg svg.i { width: 14px; height: 14px; }
+.msg--saved svg.i { color: var(--pass); }
+.msg--error { color: var(--ink); }
+.msg--error svg.i { color: var(--fail); }
+
+.recside__text { margin: 0; padding: var(--sp-3) var(--sp-4); overflow-wrap: anywhere; }
+.recside pre.recside__text { font-size: var(--fs-mono); }
+.recside .hint.recside__text { max-width: none; }
+.recside__plain { font-family: var(--font); font-size: var(--fs-body); color: var(--ink-2); }
+.recside .loading.recside__text { margin-top: 0; }
+.recside .recwait { max-width: none; margin: 0; padding: var(--sp-4); border: 0; border-radius: 0; background: none; }
+
+@media (max-width: 1099px) {
+  .rec__body { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (max-width: 759px) {
+  .rec { height: auto; }
+  .rec__body { display: flex; flex-direction: column; }
+  .rec__body > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+  .rec .pb { overflow: visible; }
+  .stateline { padding-block: 6px; }
+  .stateline .spacer { display: none; }
+  .stateline__end { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reclist__step { transition: none; }
+}
+
+/* Home, New session, Settings, Names and the error pages (WP-16, spec section 12): panels one under the other, not over the full height */
+.solo > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
+.solo .ph { flex-wrap: wrap; padding-block: 3px; }
+/* New session and Settings: the form in a panel of 640 px at the left, the facts of the session in a panel beside it */
+@media (min-width: 1100px) {
+  .solo--form { display: grid; grid-template-columns: 640px minmax(0, 1fr); align-items: start; }
+  .solo--form > .panel { grid-column: 1; border-right: 1px solid var(--seam); }
+  .solo--form > .solo__side { grid-column: 2; grid-row: 1 / span 2; border-right: 0; }
+}
+.solo .pb { overflow: visible; }
+.solo .pad { padding: var(--sp-4); }
+.solo .pad .hint, .solo .pad.hint { margin: 0; }
+.solo .pad > .empty { max-width: 52ch; }
+.solo .tabs { padding: 0 var(--sp-5); }
+.solo .remove { display: grid; gap: var(--sp-3); }
+.solo .remove .confirm { max-width: 560px; }
+.solo .kv dd .mono { overflow-wrap: anywhere; }
+/* a session row: the name and the path, the status, the count and the time at the right */
+.sess .r__name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); white-space: normal; overflow: visible; }
+.sess__name { margin: 0; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.sess .r__name small { margin-left: 0; overflow-wrap: anywhere; }
+.sess .r__value { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--sp-3); white-space: normal; text-align: right; }
+.miss { border-bottom: 1px solid var(--seam); }
+.miss > .sess__name { padding: var(--sp-2) var(--sp-4) 0; }
+.miss > .arow { border-bottom: 0; align-items: center; flex-wrap: wrap; }
+.rl > li.arow { padding-block: var(--sp-2); }
+.write .baseline { justify-items: end; margin-left: auto; margin-top: 0; }
+.write .baseline .undo__line { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .sess .r__main { flex-wrap: wrap; padding-block: var(--sp-2); }
+  .sess .r__value { flex-basis: 100%; justify-content: flex-start; text-align: left; }
+  .write .baseline { margin-left: 0; justify-items: start; }
+}
+
+/* Names (WP-16): rows of 40 px between seams, no box */
+.nrows { border-top: 1px solid var(--seam); }
+.nrows > li { border-bottom: 1px solid var(--seam); }
+.nrow > summary { display: grid; grid-template-columns: minmax(8ch, 1fr) minmax(0, 2fr) minmax(0, 2fr) 5ch 16px; align-items: center; gap: var(--sp-3);
+                  min-height: 40px; padding: var(--sp-2) var(--sp-4); cursor: pointer; list-style: none; transition: background-color var(--ease); }
+.nrow > summary::-webkit-details-marker { display: none; }
+.nrow > summary:hover { background: var(--sel); }
+.nrow > summary:focus-visible { outline-offset: -2px; }
+.nrow > summary svg { color: var(--ink-2); transition: transform var(--ease); }
+.nrow[open] > summary svg { transform: rotate(90deg); }
+.nrow__window { color: var(--ink-2); overflow-wrap: anywhere; }
+.nrow__component, .nrow__proposal { overflow-wrap: anywhere; min-width: 0; }
+.nrow__fields { padding: var(--sp-1) var(--sp-4) var(--sp-4); }
+.names-download { padding: var(--sp-4); }
+
+@media (max-width: 640px) {
+  .nrow > summary { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .nrow__window { grid-column: 1 / 3; grid-row: 2; }
+  .nrow__component { grid-column: 1; grid-row: 1; font-weight: 500; }
+  .nrow__proposal { grid-column: 1 / 3; grid-row: 3; }
+  .nrow__mark { grid-column: 2; grid-row: 1; }
+  .nrow__mark:empty { display: none; }
+  .nrow > summary svg { grid-column: 3; grid-row: 1; }
+  .nrow__fields .readonly > div, .nrow__fields > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nrow > summary, .nrow > summary svg { transition: none; }
+}
+.ed__writes { padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); max-width: none; }
+.stateline .writes { min-width: 0; }

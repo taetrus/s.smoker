@@ -1,0 +1,31 @@
+/* Buttons, segmented groups and tabs. This file is the only home of .btn, .seg and .tabs. */
+.btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius);
+       background: var(--raised); color: var(--ink); font: inherit; font-size: var(--fs-2); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--ease), border-color var(--ease); }
+.btn:hover { background: var(--sel); }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn--primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.btn--plain[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); }
+.btn--danger { background: var(--fail); border-color: var(--fail); color: var(--bg); }
+.btn--danger:hover { background: color-mix(in srgb, var(--fail) 86%, var(--ink)); }
+.btn--small { min-height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-mono); }
+.btn[disabled] { background: var(--raised); color: var(--ink-2); border-color: var(--seam); cursor: default; }
+
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.seg > * { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 var(--sp-3); border: 0; border-left: 1px solid var(--seam); background: transparent;
+           color: var(--ink-2); font: inherit; font-size: var(--fs-2); font-weight: 500; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
+.seg > :first-child { border-left: 0; }
+.seg > *:hover { background: var(--sel); color: var(--ink); }
+.seg > [aria-current], .seg > [aria-checked=true] { background: var(--sel); color: var(--ink); }
+.seg > *:focus-visible { outline-offset: -2px; }
+.seg--icons > * { width: 30px; padding: 0; }
+
+.tabs { display: flex; gap: var(--sp-5); padding: 0 var(--sp-5); border-bottom: 1px solid var(--seam); overflow-x: auto; }
+.tabs > * { position: relative; padding: var(--sp-2) 0; background: none; border: 0; font: inherit; font-weight: 500; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.tabs > *:hover { color: var(--ink); }
+.tabs > [aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.tabs > [aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
+.tabs > *:focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .seg > * { transition: none; }
+}
