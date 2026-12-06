@@ -5,7 +5,7 @@ import { doneOf, GAVE_UP_TEXT, staleText, useLiveRun, type LiveRun } from '../li
 import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { withoutPrefix } from '../lib/text.ts'
-import { useBuildChoice } from '../lib/buildChoice.ts'
+import { useBuildToSend } from '../lib/buildChoice.ts'
 import type { Builds, SessionDetail } from '../types.ts'
 import { BuildSelect, noBuild } from './BuildSelect.tsx'
 import { Icon } from './Icon.tsx'
@@ -46,7 +46,7 @@ function reasonLink(id: string, run: SessionDetail['run']): ReactNode {
 
 /** `Run`, or the disabled `Run` and its reason. A second click while the request is open does nothing. */
 function StartControl({ id, run, builds }: { id: string; run: SessionDetail['run']; builds: Builds }) {
-  const [build] = useBuildChoice(id)
+  const build = useBuildToSend(id, builds)
   const navigate = useNavigate()
   const { revalidate } = useRevalidator()
   const { pathname } = useLocation()

@@ -325,6 +325,23 @@ it.each([
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual(expected)
 })
 
+it.each([
+  ['a failed read of the builds', () => json({ error: 'boom' }, 500)],
+  ['a token that left the suite', () => json({ token: false, list: [] })],
+])('after %s the old choice is not sent (WP-14 final review M-1)', async (_n, later) => {
+  const user = userEvent.setup()
+  let builds: () => Response = () => json({ token: true, default: { name: 'cur', path: 'p', exists: true }, list })
+  const fetchMock = mockApi({ ...withBuilds({}), [BUILDS]: () => builds() })
+  const router = open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4711')
+  builds = later
+  await act(() => router.revalidate())
+  await waitFor(() => expect(within(bar()).queryByLabelText('Build')).toBeNull())
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+})
+
 it('the reason machine shows its text', async () => {
   mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'machine' } })) })
   open('/sessions/s')

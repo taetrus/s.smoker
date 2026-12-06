@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { ApiFailure, startRecord } from '../api.ts'
 import { paths } from '../lib/paths.ts'
 import { withoutPrefix } from '../lib/text.ts'
-import { useBuildChoice } from '../lib/buildChoice.ts'
+import { useBuildToSend } from '../lib/buildChoice.ts'
 import { useSession } from '../pages/SessionLayout.tsx'
 import type { Builds, RecordPart } from '../types.ts'
 import { Ask } from './Ask.tsx'
@@ -22,10 +22,10 @@ const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
 }
 
 /** Starts the recording and goes to the record page. A second request while one is open does nothing. */
-function useStart(id: string, body: () => { scenario: string } | { newScenario: string }) {
+function useStart(id: string, builds: Builds, body: () => { scenario: string } | { newScenario: string }) {
   const navigate = useNavigate()
   const busy = useRef(false)
-  const [build] = useBuildChoice(id)
+  const build = useBuildToSend(id, builds)
   const [working, setWorking] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | Error | null>(null)
   async function start() {
@@ -58,7 +58,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
   const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
-  const { start, working, failure } = useStart(id, () => ({ newScenario: name.trim() }))
+  const { start, working, failure } = useStart(id, builds, () => ({ newScenario: name.trim() }))
   const input = useRef<HTMLInputElement>(null)
   const onName = failure instanceof ApiFailure && failure.field === 'newScenario'
   // After a failed request the buttons were disabled and the focus is lost: it goes back to the field.
@@ -108,7 +108,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
 export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKey: string; record: RecordPart }) {
   const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
-  const { start, working, failure } = useStart(id, () => ({ scenario: scenarioKey }))
+  const { start, working, failure } = useStart(id, builds, () => ({ scenario: scenarioKey }))
   if (!record.canRecord) return <Reason record={record} />
   if (!asking) {
     return (
