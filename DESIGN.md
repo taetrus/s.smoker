@@ -196,7 +196,7 @@ Measured contrast (Chromium, WP-16 Task 13): the lowest text is 5.12:1 (dark) an
 
 The frame is a top bar of 44 px and a main area that fills the window. At 760 px and wider each panel body scrolls alone and the window does not scroll. Below 760 px the panels stack and the window scrolls. The page has no horizontal scroll from 480 px.
 
-- **Run and scenario workbench:** three panels, 300 px (scenarios), 420 px (steps), flexible (detail). From 760 px to 1099 px the scenario panel is a second row over both columns, in the run workbench and in the scenario workbench. Below 760 px the order is detail, steps, scenarios.
+- **Run and scenario workbench:** three panels, 300 px (scenarios), 420 px (steps), flexible (detail). From 760 px to 1099 px the scenario panel is the first row over both columns, at most 40 % high (N-6), in the run workbench and in the scenario workbench. Below 760 px the order is detail, steps, scenarios.
 - **Session workplace:** 360 px (needs action), flexible (last run), 320 px (runs). Below 1100 px the run list is a second row; below 760 px the last run comes first.
 - **Record page:** a state line of 36 px (the visible title `Recording` in the title size and the scenario name in mono, a seam, then the phase), then the step panel (flexible) beside a side panel of 420 px (320 px below 1100 px).
 - **Home, Settings, New session, Names:** panels one under the other; from 1100 px a form panel of 640 px with the facts beside it.

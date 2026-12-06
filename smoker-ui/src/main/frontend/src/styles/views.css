@@ -87,17 +87,17 @@
 .shot img { display: block; max-width: 100%; height: auto; }
 
 @media (max-width: 1099px) {
-  /* Panel 1 stays (the verdict, the scenarios, `Run details`): a second row over both columns, as in the scenario workbench
-     and the workplace (final review I-2). Panel 3 without panel 2 (a failed load of the run) takes the first row alone. */
-  .wb { grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-  .wb:not(.wb--merged) > .p1 { grid-column: 1 / -1; grid-row: 2; border-right: 0; border-top: 1px solid var(--seam); }
+  /* Panel 1 stays (the verdict, the scenarios, `Run details`; final review I-2): the first row over both columns (as high as its rows, at most 40 %), so the
+     list that the user selects from comes first, as at 1100 px (N-6). Steps and detail are the second row. Panel 3 without
+     panel 2 (a failed load of the run) takes the second row alone. */
+  .wb { grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: fit-content(40%) minmax(0, 1fr); }
+  .wb:not(.wb--merged) > .p1 { grid-column: 1 / -1; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--seam); }
   .wb > .p1 + .p3 { grid-column: 1 / -1; }
   .wb--merged { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: none; }
 }
 @media (max-width: 759px) {
   .wb, .wb--merged { display: flex; flex-direction: column; height: auto; }
   .wb > .panel { display: block; border-right: 0; border-bottom: 1px solid var(--seam); }
-  .wb:not(.wb--merged) > .p1 { border-top: 0; }
   .wb > .p3 { order: 1; }
   .wb > .p2 { order: 2; }
   .wb > .p1 { order: 3; }
@@ -189,13 +189,14 @@
 .p3 .rl .r__name { font-family: var(--font-mono); font-size: var(--fs-mono); }
 
 @media (max-width: 1099px) {
-  /* Panel 1 stays (it has `Record a scenario` and the line of a recording): a second row over both columns. */
-  .swb { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-  .wb.swb > .p1 { display: grid; grid-column: 1 / -1; grid-row: 2; border-right: 0; border-top: 1px solid var(--seam); }
+  /* Panel 1 stays (it has `Record a scenario` and the line of a recording): the first row over both columns,
+     as high as its rows and at most 40 % (N-6). */
+  .swb { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: fit-content(40%) minmax(0, 1fr); }
+  .wb.swb > .p1 { display: grid; grid-column: 1 / -1; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--seam); }
   .swb > .p23 { grid-column: 1 / -1; }
 }
 @media (max-width: 759px) {
-  .wb.swb > .p1 { display: block; border-top: 0; }
+  .wb.swb > .p1 { display: block; }
   /* no step is selected: the steps come first, then panel 3 without its link back (audit 2026-12-06) */
   .wb.swb > .p3--idle { order: 2; }
   .p3--idle .backsteps { display: none; }
