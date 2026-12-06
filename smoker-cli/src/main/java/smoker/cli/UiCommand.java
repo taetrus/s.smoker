@@ -87,8 +87,7 @@ final class UiCommand {
             bad = "agent";
             if (o.containsKey("agent")) agent = Paths.get(o.get("agent")).toAbsolutePath().normalize();
             bad = "home";
-            home = o.containsKey("home") ? Paths.get(o.get("home")) : Paths.get(System.getProperty("user.home"), ".smoker");
-            home = home.toAbsolutePath().normalize();
+            home = MachineLock.home(o.get("home"));
             bad = "session";
             if (o.containsKey("session")) folder = Paths.get(o.get("session"));
         } catch (InvalidPathException e) {
