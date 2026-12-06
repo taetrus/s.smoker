@@ -258,3 +258,52 @@ it('anInvalidSessionHasADisabledRunWithItsReason', async () => {
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'The session files are not valid.')
 })
+
+const BUILDS = '/api/v1/sessions/s/builds'
+const withBuilds = (builds: object) => ({
+  [SESSION]: () => json(detail()),
+  [BUILDS]: () => json(builds),
+  'POST /api/v1/sessions/s/runs': () => json({ id: RUN_ID }, 201),
+  [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'stop here' }, 500),
+})
+const list = [
+  { name: '4711', modifiedAt: 1000 },
+  { name: '4712', modifiedAt: 2000 },
+]
+
+it('Run sends the chosen build', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
+  open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4712')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({ build: '4712' })
+})
+
+it('Run with the default sends no build', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
+  open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+})
+
+it('no build disables Run with the reason', async () => {
+  mockApi(withBuilds({ token: true, list: [] }))
+  open('/sessions/s')
+  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(within(bar()).getByText('No build: set a build folder in Settings.')).toBeInTheDocument()
+})
+
+it('a 400 with the field build shows its text beside Run', async () => {
+  const user = userEvent.setup()
+  mockApi({
+    ...withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }),
+    'POST /api/v1/sessions/s/runs': () => json({ error: 'run: the build 9 is not in the list', field: 'build' }, 400),
+  })
+  open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  expect((await within(await screen.findByRole('banner')).findByRole('alert')).textContent).toBe('the build 9 is not in the list')
+})

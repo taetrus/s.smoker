@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router'
+import type { Builds } from './types.ts'
 import {
   getNames,
   getRun,
@@ -8,6 +9,7 @@ import {
   getScenario,
   getScenarioStep,
   getScenarios,
+  getBuilds,
   getSession,
   getSessions,
 } from './api.ts'
@@ -31,6 +33,12 @@ import { reloadFor } from './lib/reload.ts'
 
 // Router decodes the params, so a loader gets the exact key and api.ts encodes it once.
 type Args = { params: Record<string, string | undefined> }
+/** The session and its builds. A failed read of the builds gives a list without a token: the pages show no select. */
+const NO_BUILDS: Builds = { token: false, list: [] }
+const loadSession = async (id: string) => {
+  const builds = await getBuilds(id).catch(() => NO_BUILDS)
+  return { ...(await getSession(id)), builds: Array.isArray(builds.list) ? builds : NO_BUILDS }
+}
 const p = (args: Args, name: string) => args.params[name] as string
 
 const loading = (
@@ -68,7 +76,7 @@ export const routes: RouteObject[] = [
         path: 'sessions/:id',
         id: SESSION_ROUTE,
         element: <SessionRoute />,
-        loader: (a: Args) => getSession(p(a, 'id')),
+        loader: (a: Args) => loadSession(p(a, 'id')),
         shouldRevalidate: reloadFor(['id']),
         errorElement: <RouteError />,
         children: [

@@ -539,6 +539,11 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
+- Build select (R-75): when `session.json` has a build folder or a default build, the top bar shows the select `Build` before `Run`.
+  The two record forms (`Record a scenario`, `Record more steps`) show the same select. The default build is the first option, `<name> (default)`, or `<name> (default, not found)`.
+  Without a default, the newest build of the list is selected. The choice is kept in the page for each session. A reload forgets it, and the default applies again.
+  `Run` sends the name of the build only when you chose one. When the session has no default and no build exists, `Run` is disabled with `No build: set a build folder in Settings.`
+  Checked by Vitest only; not seen in a browser.
 - The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.

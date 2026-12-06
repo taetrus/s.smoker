@@ -3,10 +3,14 @@ import { useNavigate } from 'react-router'
 import { ApiFailure, startRecord } from '../api.ts'
 import { paths } from '../lib/paths.ts'
 import { withoutPrefix } from '../lib/text.ts'
-import type { RecordPart } from '../types.ts'
+import { useBuildChoice } from '../lib/buildChoice.ts'
+import { useSession } from '../pages/SessionLayout.tsx'
+import type { Builds, RecordPart } from '../types.ts'
 import { Ask } from './Ask.tsx'
+import { BuildSelect } from './BuildSelect.tsx'
 import { Field } from './Field.tsx'
 
+const NO_BUILDS: Builds = { token: false, list: [] }
 const NAME_RULE = '1 to 64 letters, digits, - and _'
 
 const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
@@ -20,6 +24,7 @@ const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
 function useStart(id: string, body: () => { scenario: string } | { newScenario: string }) {
   const navigate = useNavigate()
   const busy = useRef(false)
+  const [build] = useBuildChoice(id)
   const [working, setWorking] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | Error | null>(null)
   async function start() {
@@ -28,7 +33,7 @@ function useStart(id: string, body: () => { scenario: string } | { newScenario: 
     setWorking(true)
     setFailure(null)
     try {
-      await startRecord(id, body())
+      await startRecord(id, build === undefined ? body() : { ...body(), build })
       await navigate(paths.record(id))
     } catch (error) {
       setFailure(error instanceof Error ? error : new Error('The recording did not start.'))
@@ -49,6 +54,7 @@ function Reason({ record }: { record: RecordPart }) {
 
 /** `Record a scenario`: a button, then in place a field `Name`. The server checks the name; its error shows at the field. */
 export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
+  const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const { start, working, failure } = useStart(id, () => ({ newScenario: name.trim() }))
@@ -79,6 +85,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
           <input {...props} ref={input} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
+      <BuildSelect id={id} builds={builds} />
       {failure && !onName ? (
         <p className="field__error" role="alert">
           {withoutPrefix(failure.message)}
@@ -98,6 +105,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
 
 /** `Record more steps`: a button, then in place the question with what the user must do first. */
 export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKey: string; record: RecordPart }) {
+  const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
   const { start, working, failure } = useStart(id, () => ({ scenario: scenarioKey }))
   if (!record.canRecord) return <Reason record={record} />
@@ -120,6 +128,8 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
       error={failure ? withoutPrefix(failure.message) : undefined}
       onConfirm={() => void start()}
       onCancel={() => setAsking(false)}
-    />
+    >
+      <BuildSelect id={id} builds={builds} />
+    </Ask>
   )
 }

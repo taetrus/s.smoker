@@ -26,6 +26,8 @@ export type SessionSummary = {
   lastRun?: RunSummary
 }
 
+export type Builds = { token: boolean; default?: { name: string; path: string; exists: boolean }; list: { name: string; modifiedAt: number }[] }
+
 export type SessionDetail = {
   summary: SessionSummary
   session?: { name: string; suite: string; keepRuns: number; lintBaseline: string } // absent when not readable
@@ -42,6 +44,8 @@ export type SessionDetail = {
     activeRecord?: ActiveRecord
   }
   record: RecordPart
+  /** Added by the route loader (a failed read gives no token): the builds of the session. */
+  builds?: Builds
 }
 
 /** The server omits `key` while the recording of another process has no `record.json` yet. */
