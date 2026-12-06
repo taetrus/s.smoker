@@ -2,7 +2,7 @@
 
 Date: 2026-12-06. Commit: `64b9340` (`master`, after PR #49). Procedure: `docs/wp-16-windows-check.md`.
 
-Y-1 to Y-15 passed. No defect of the tool stops a task. The check found two defects of the record page (N-1, N-2) and one usability point of the editor (N-4). The owner has an open design question about the order of the panels (N-6).
+Y-1 to Y-15 passed. No defect of the tool stops a task. The check found two defects of the record page (N-1, N-2) and one usability point of the editor (N-4). The owner had a design question about the order of the panels (N-6). N-1, N-2, N-4 and N-6 are fixed, and the follow-up check of the same day passed (section "Follow-up check").
 The owner did the steps on the pages and in the application with real clicks and real keys, on the Windows PC.
 Claude Code did steps 1 to 4, the restart of `ui` (step 12), the end of `ui` and the clean-up through Rex. It read the files, the hashes and the processes through Rex after each step.
 The owner opened the record page early (Part 2 of the session): the audit fixes 9285b7d and 171be0f had no code review, and 171be0f loads the record page as a separate file.
@@ -40,14 +40,31 @@ The owner opened the record page early (Part 2 of the session): the audit fixes 
 
 ## Findings
 
-- N-1 (step 10, record page, P2): the record page does not show that it is the record page. Its heading `Recording <name>` is for screen readers only, and the top bar marks `Scenarios`. The owner asks for a visible title. Open.
-- N-2 (step 10.5, record page, P2): `Save` showed no `Saved.`, but the server wrote the three files. The owner clicked `Save` two times, so the undo store has two copies. Open.
+- N-1 (step 10, record page, P2): the record page does not show that it is the record page. Its heading `Recording <name>` is for screen readers only, and the top bar marks `Scenarios`. The owner asks for a visible title. Fixed in PR #52; the follow-up check passed.
+- N-2 (step 10.5, record page, P2): `Save` showed no `Saved.`, but the server wrote the three files. The owner clicked `Save` two times, so the undo store has two copies. Fixed in PR #52; the follow-up check passed.
 - N-3 (step 10.3): a click into the text area and a click on the chat area gave no step. This is the behaviour of the recorder: a click into a text field moves the focus only (the text gives `SET_TEXT`), and a click on a component that does nothing gives no step. Not a defect.
-- N-4 (step 9.3, editor, P3): the step name of a recorded step reads like its action (`SET_TEXT #@InputPanel.textArea = "wp16"`), so the owner changed the name in place of the value. Open.
+- N-4 (step 9.3, editor, P3): the step name of a recorded step reads like its action (`SET_TEXT #@InputPanel.textArea = "wp16"`), so the owner changed the name in place of the value. Fixed in PR #52; the follow-up check passed.
 - N-5 (step 7.4): `Next failure` stops at the last failed step and does not go back to the first one (`K` goes back). As designed; the procedure now says so.
-- N-6 (step 15, design question): the owner asks whether the `Scenarios` panel of the scenario page and the `Runs` panel of the workplace should be at the top left, where navigation starts. The owner is not sure. Decided on 2026-12-06: between 760 px and 1099 px the `Scenarios` panel is now the first row of the scenario workbench and of the run workbench (from 1100 px it was already the left column). The `Runs` panel of the workplace stays: the workplace starts at `Needs action` (top left), and the top bar has the tab `Runs`. Not checked on Windows.
+- N-6 (step 15, design question): the owner asks whether the `Scenarios` panel of the scenario page and the `Runs` panel of the workplace should be at the top left, where navigation starts. The owner is not sure. Decided on 2026-12-06: between 760 px and 1099 px the `Scenarios` panel is now the first row of the scenario workbench and of the run workbench (from 1100 px it was already the left column). The `Runs` panel of the workplace stays: the workplace starts at `Needs action` (top left), and the top bar has the tab `Runs`. Checked on Windows in the follow-up check (pass).
 - N-7 (step 5): all three scenarios gave FAIL from the application, not from the tool: the chat text had `Connected! Loaded 408 tool-capable models.` (the model list loaded after the recording), and the model field of `Settings` had `minimax/minimax-m3.1-flash:free` where the golden has `""`. The check used these failures; it did not change a golden file.
 - Procedure: step 1 now uses `master`; step 9 says that `Move up`, `Move down` and `Delete` show when a step is selected and that `Save` ends the edit mode; step 10 names the state line; step 5 says that real failures can replace the change of a golden.
+
+## Follow-up check (2026-12-06)
+
+Commit 207e71e (`master`, with PR #52 for N-1, N-2 and N-4 and PR #53 for N-6). The procedure is the section "Follow-up check" of `docs/wp-16-windows-check.md`.
+Claude Code did the build, the backup of the session, the start and the end of `ui`, and the clean-up through Rex. The owner did steps 1 to 5 with real clicks and real keys in Chrome on the PC. The environment is the same as above (one monitor).
+
+- Build: `mvn -B -q package -DskipTests` failed one time in the Vitest test `RunWorkbench.test.tsx > two hundred steps render and the selected one is in view` (the heading did not show within the default 1 s of `findByRole`). The test file alone passed 3 of 3 times, and the second build passed. The test now waits up to 10 s (PR #54). The product code did not change.
+
+| Check | Expected | Actual | Result |
+|---|---|---|---|
+| N-1 | The state line starts with the visible title `Recording` and the name `wp16-follow` | As expected (owner) | Pass |
+| N-2 | After one `Save`: `Saved` beside `Save` and `Saved.` in the message line; after 10 s `Not saved` does not come back | As expected (owner). The server wrote `wp16-follow.json` (2 steps: `CLICK` on `@InputPanel.clearButton`, `SET_TEXT` `hello` on `@InputPanel.textArea`), the golden file and the lint file. `record-result.json`: `"exit": 0`, `"stopRequested": true`, `"forced": false` | Pass |
+| N-4 | The step form shows `Action` and `Value` first, then `Step name` with its hint and `Group` | As expected (owner) | Pass |
+| N-6 | At about 1000 px the `Scenarios` panel is the first row of the scenario workbench and of the run workbench | As expected (owner); the owner accepts the order | Pass |
+| End | No Java process after the end of `ui` | No `java.exe` | Pass |
+
+Clean-up: the session folder came back from the copy of the check (only `walk`, no `record` folder), and the undo folder of the session is deleted. The check did not make a run folder.
 
 ## Not tested
 
