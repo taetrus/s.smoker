@@ -360,5 +360,6 @@
 .waitline { font-weight: 400; }
 .p1 .waitline, .rec > .waitline { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); }
 .runmeta { margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--seam); font-size: var(--fs-2); color: var(--ink-2); overflow-wrap: anywhere; }
-.runs .r__name small { display: block; margin-left: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.runs .r__name small { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.tbl .statusfact { white-space: nowrap; }
 .tbl__sub { display: block; font-size: var(--fs-2); color: var(--ink-2); overflow-wrap: anywhere; }

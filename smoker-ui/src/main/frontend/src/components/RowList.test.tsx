@@ -55,3 +55,8 @@ test('a failing row has its class and actions stay outside the link', () => {
   expect(li).toHaveClass('r--fail')
   expect(screen.getByRole('link')).not.toContainElement(screen.getByRole('button', { name: 'Approve' }))
 })
+
+test('theSecondTextKeepsItsFullTextAsTitle', () => {
+  show(<RowList label="x"><Row to="/a" name="run" sub="pipeline 4714, d4e5f6a · second" /></RowList>)
+  expect(screen.getByText('pipeline 4714, d4e5f6a · second')).toHaveAttribute('title', 'pipeline 4714, d4e5f6a · second')
+})
