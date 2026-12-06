@@ -1503,7 +1503,7 @@ public class SelfTestIT {
      * WP-14 (R-73 to R-77): a job waits for the machine, shows its wait line, runs after a recording ends, and the builds.
      * Session {@code demo} ({@code session-shared}) has {@code {build}} in {@code app}, {@code workDir} and the log of the agent,
      * a default build and a build list. Session {@code other} ({@code session-other}) has a short suite without the token.
-     * The wait scenario of the demo takes about 15 s, so a run of {@code demo} lasts long enough for the steps 5 and 6.
+     * The wait scenario of the demo takes about 25 s, so a run of {@code demo} lasts long enough for the steps 5 and 6.
      */
     @Test
     public void aJobWaitsForTheMachineAndUsesItsBuild() throws Exception {
@@ -1517,9 +1517,9 @@ public class SelfTestIT {
         Path shared = Files.createDirectories(work.resolve("session-shared"));
         Path sharedScenarios = Files.createDirectories(shared.resolve("scenarios"));
         Files.copy(demoDir.resolve("suite/short.json"), sharedScenarios.resolve("short.json"));
-        String waitJson = read(demoDir.resolve("scenarios/wait.json")).replace("10000", "30000");
+        String waitJson = read(demoDir.resolve("scenarios/wait.json")).replace("10000", "60000");
         Files.write(sharedScenarios.resolve("wait.json"), waitJson.getBytes(StandardCharsets.UTF_8));
-        String sharedApp = quote(java) + " " + localeArgs() + " -Ddemo.queryDelayMs=15000 -Ddemo.log=" + quote("{build}/demo.log")
+        String sharedApp = quote(java) + " " + localeArgs() + " -Ddemo.queryDelayMs=25000 -Ddemo.log=" + quote("{build}/demo.log")
                 + " -jar " + quote("{build}/smoker-demo.jar");
         Map<String, Object> sharedSuite = suiteBase(shared, sharedApp, "screenshots", "off");
         sharedSuite.put("workDir", "{build}");
@@ -1623,10 +1623,11 @@ public class SelfTestIT {
             Path folder4 = sharedRuns.resolve(id4);
             assertEquals(Arrays.asList(id4), new ArrayList<String>(newNames(folderNames(sharedRuns), beforeRun4)));
 
-            // The child process of run 4 takes the machine lock a short time after the 201; step 5 needs the lock held.
-            long lockEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-            while (lockIsFree(home.resolve("machine.lock")) && System.nanoTime() < lockEnd) Thread.sleep(50);
-            assertFalse("run 4 holds the machine lock", lockIsFree(home.resolve("machine.lock")));
+            // The child process of run 4 takes the machine lock a short time after the 201. job-progress.json comes after the
+            // lock, and the test needs no probe that takes the machine lock itself.
+            long progressEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Files.exists(folder4.resolve("job-progress.json")) && System.nanoTime() < progressEnd) Thread.sleep(50);
+            assertTrue("run 4 holds the machine: job-progress.json", Files.exists(folder4.resolve("job-progress.json")));
 
             // 5. While run 4 is in progress, a command with --wait 1 gives exit code 3 after 1 s or more.
             long t5 = System.nanoTime();
@@ -1642,10 +1643,10 @@ public class SelfTestIT {
             // 6. Two jobs, one for each session, start while run 4 is in progress. Both run after it, one after the other.
             Set<String> beforeSharedJob = folderNames(sharedRuns);
             Process job6a = startCli(work.resolve("cli-job6a.log"), "run", "--agent", agentJar.toString(),
-                    "--session", shared.toString(), "--home", home.toString(), "--wait", "60", "--origin", "job a");
+                    "--session", shared.toString(), "--home", home.toString(), "--wait", "120", "--origin", "job a");
             jobs.add(job6a);
             Process job6b = startCli(work.resolve("cli-job6b.log"), "run", "--agent", agentJar.toString(),
-                    "--session", other.toString(), "--home", home.toString(), "--wait", "60", "--origin", "job b");
+                    "--session", other.toString(), "--home", home.toString(), "--wait", "120", "--origin", "job b");
             jobs.add(job6b);
             awaitWaiting(port[0], token[0], "demo", 2, 30);
             assertFalse("run 4 is still in progress when both jobs wait", Files.exists(folder4.resolve("job-result.json")));
@@ -1675,7 +1676,7 @@ public class SelfTestIT {
                     endA <= startB || endB <= startA);
             assertEquals("the wait folder is empty", new java.util.TreeSet<String>(), fileNames(home.resolve("wait")));
         } finally {
-            cleanUpShared(port[0], token[0], record, Arrays.asList(sharedRuns, otherRuns), jobs, ui);
+            cleanUpShared(port[0], token[0], record, Arrays.asList(sharedRuns, otherRuns), jobs, ui, home);
         }
     }
 
@@ -1705,14 +1706,14 @@ public class SelfTestIT {
      * stop until each job process of the test ended (60 s at most), ends the processes that live, and ends ui.
      * It kills no process that the test did not start.
      */
-    private static void cleanUpShared(int port, String token, Path record, List<Path> runFolders, List<Process> jobs, Process ui)
+    private static void cleanUpShared(int port, String token, Path record, List<Path> runFolders, List<Process> jobs, Process ui, Path home)
             throws Exception {
         try {
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (System.nanoTime() < end) {
                 boolean alive = false;
                 for (Process p : jobs) alive |= p.isAlive();
-                if (Files.isDirectory(record) && !lockIsFree(record.resolve("record.lock"))) {
+                if (Files.isDirectory(record) && Files.exists(record.resolve("record.json")) && !Files.exists(record.resolve("record-result.json"))) {
                     Files.write(record.resolve("stop-request"), new byte[0]);
                     alive = true;
                 }
@@ -1722,29 +1723,39 @@ public class SelfTestIT {
                     for (String id : folderNames(runs)) {
                         Path folder = runs.resolve(id);
                         if (Files.exists(folder.resolve("job-result.json"))) continue;
-                        if (Files.exists(folder.resolve("run.lock")) && lockIsFree(folder.resolve("run.lock"))) continue;
-                        alive = true;
                         if (port != 0) {
                             http(port, "POST", "/api/v1/sessions/" + sessionId + "/runs/" + id + "/stop", "{}",
                                     "X-Smoker-Token: " + token, "Content-Type: application/json", "Origin: http://127.0.0.1:" + port);
                         }
+                        if (Files.exists(folder.resolve("job-progress.json"))) alive = true;
                     }
                 }
                 if (!alive) break;
                 Thread.sleep(500);
             }
-        } catch (Throwable ignored) {
-            // the first failure of the test counts
+        } catch (Throwable t) {
+            System.err.println("clean-up of the shared-machine test: " + t);
         } finally {
             try {
                 for (Process p : jobs) {
                     if (p.isAlive()) {
+                        System.err.println("clean-up of the shared-machine test: a job process lives and is ended with force");
                         p.destroyForcibly();
                         p.waitFor(30, TimeUnit.SECONDS);
                     }
                 }
             } finally {
                 endUi(ui);
+                // All children of the test ended (or must have): the machine lock must be free for the next test.
+                try {
+                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+                    while (!lockIsFree(home.resolve("machine.lock")) && System.nanoTime() < end) Thread.sleep(200);
+                    if (!lockIsFree(home.resolve("machine.lock"))) {
+                        System.err.println("clean-up of the shared-machine test: machine.lock is still held (a child of the test lives)");
+                    }
+                } catch (Throwable t) {
+                    System.err.println("clean-up of the shared-machine test: " + t);
+                }
             }
         }
     }
