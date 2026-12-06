@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import org.junit.Assume;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -213,5 +214,20 @@ public class SessionBuildTest {
         assertNull(SessionBuild.named(s, tmp.getRoot().toString()));
         assertNull(SessionBuild.named(s, "nope"));
         assertNull(SessionBuild.named(s, ""));
+    }
+
+    @Test
+    public void aWindowsJunctionIsNotListedAndNotNamed() throws Exception {
+        Assume.assumeTrue(System.getProperty("os.name", "").startsWith("Windows"));
+        Path dir = folder("builds");
+        Files.createDirectories(dir.resolve("ok"));
+        Path target = folder("elsewhere");
+        Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", dir.resolve("junc").toString(), target.toString())
+                .redirectErrorStream(true).start();
+        p.getInputStream().close();
+        assertEquals(0, p.waitFor());
+        SessionFile s = sessionWithDir(dir, null);
+        assertEquals(java.util.Arrays.asList("ok"), names(SessionBuild.list(s)));
+        assertNull(SessionBuild.named(s, "junc"));
     }
 }

@@ -44,7 +44,7 @@ final class SessionBuild {
                 if (fn == null) continue;
                 String name = fn.toString();
                 if (!NAME.matcher(name).matches() || name.equals(".") || name.equals("..")) continue;
-                if (!Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) continue;
+                if (!SessionRuns.isPlainDirectory(p)) continue;
                 try {
                     r.add(new Entry(name, Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toMillis()));
                 } catch (IOException | RuntimeException e) {
