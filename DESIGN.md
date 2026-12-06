@@ -198,7 +198,7 @@ The frame is a top bar of 44 px and a main area that fills the window. At 760 px
 
 - **Run and scenario workbench:** three panels, 300 px (scenarios), 420 px (steps), flexible (detail). From 760 px to 1099 px the scenario panel is a second row over both columns, in the run workbench and in the scenario workbench. Below 760 px the order is detail, steps, scenarios.
 - **Session workplace:** 360 px (needs action), flexible (last run), 320 px (runs). Below 1100 px the run list is a second row; below 760 px the last run comes first.
-- **Record page:** a state line of 36 px, then the step panel (flexible) beside a side panel of 420 px (320 px below 1100 px).
+- **Record page:** a state line of 36 px (the visible title `Recording` in the title size and the scenario name in mono, a seam, then the phase), then the step panel (flexible) beside a side panel of 420 px (320 px below 1100 px).
 - **Home, Settings, New session, Names:** panels one under the other; from 1100 px a form panel of 640 px with the facts beside it.
 - **Heights:** top bar 44 px, panel head 36 px, row 32 px (34 px in a scenario list), button and field 30 px, small button 24 px, Names row 40 px.
 - **Space:** the steps 4, 8, 12, 16 and 20 px. Panel content has 16 px side padding; a detail tab body and fact rows have 20 px. Known single uses off the scale: the 10 px gap of a row and of an alert row, the 9 px block padding of a fact row, the 6 px, 3 px and 2 px block padding of the state line and of the panel heads (2 px keeps a head with a 30 px button and its seam at 36 px), the 6 px top margin of a ring mark in an alert row, the 3 px underline offset of a link, and the 3 px radius of a `kbd` hint. They align text with the marks; use them for nothing else.

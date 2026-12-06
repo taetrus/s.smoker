@@ -10,9 +10,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -20,7 +22,7 @@ import java.util.Set;
  * events from a queue and appends them, one JSON object on each line. No other thread touches the file, so the EDT does
  * no file access for the control channel.
  * <p>When more than one event of a topic that replaces ({@code steps}, {@code mode}, {@code hover}, {@code phase})
- * waits in the queue, only the last one of that topic is written. A {@code hover} equal to the last written
+ * waits in the queue, only the last one of that topic is written, at the place of the first one. A {@code hover} equal to the last written
  * {@code hover} is not written (Review Focus 4).
  */
 final class ControlEvents implements Closeable {
@@ -106,17 +108,25 @@ final class ControlEvents implements Closeable {
         }
     }
 
-    /** The events in their order, without each event of a topic that replaces when a later one of the topic follows. */
+    /**
+     * The events in their order. Of a topic that replaces, only the last event is kept, at the place of the first one of
+     * the topic: so an event never comes after an {@code answer} that followed an earlier event of its topic (the page
+     * reads the effect of a command before its answer).
+     */
     static List<JsonObject> latestOfEachTopic(List<JsonObject> events) {
-        Set<String> seen = new HashSet<String>();
-        LinkedList<JsonObject> out = new LinkedList<JsonObject>();
-        for (int i = events.size() - 1; i >= 0; i--) {
-            JsonObject e = events.get(i);
+        Map<String, JsonObject> last = new HashMap<String, JsonObject>();
+        for (JsonObject e : events) {
             String t = topicOf(e);
-            if (REPLACING.contains(t) && !seen.add(t)) continue;
-            out.addFirst(e);
+            if (REPLACING.contains(t)) last.put(t, e);
         }
-        return new ArrayList<JsonObject>(out);
+        Set<String> placed = new HashSet<String>();
+        List<JsonObject> out = new ArrayList<JsonObject>();
+        for (JsonObject e : events) {
+            String t = topicOf(e);
+            if (!REPLACING.contains(t)) out.add(e);
+            else if (placed.add(t)) out.add(last.get(t));
+        }
+        return out;
     }
 
     private static String topicOf(JsonObject e) {

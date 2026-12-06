@@ -57,7 +57,7 @@ test('theFieldsChangeWithTheActionType', async () => {
 
 test('aNewStepHasAClickAndTheNameAndGroup', async () => {
   const { onDone } = show(null)
-  await userEvent.type(screen.getByLabelText('Name'), 'fresh')
+  await userEvent.type(screen.getByLabelText('Step name'), 'fresh')
   await userEvent.type(screen.getByLabelText('Group'), 'Form')
   await userEvent.type(screen.getByLabelText('Component'), 'demo.go')
   await apply()
@@ -283,9 +283,21 @@ test('closeCallsOnCancel', async () => {
   expect(onDone).not.toHaveBeenCalled()
 })
 
-test('aFormThatOpensTakesTheFocusOnTheNameField', () => {
+test('aFormThatOpensTakesTheFocusOnTheActionType', () => {
   show(stepOf({ type: 'WAIT', value: '5' }))
-  expect(screen.getByLabelText('Name')).toHaveFocus()
+  expect(screen.getByLabelText('Action')).toHaveFocus()
+})
+
+// WP-16 Windows check N-4: the name of a recorded step is the text of its action, so the user changed the name, not the value
+test('theActionFieldsComeBeforeTheStepNameWithItsHint', () => {
+  show(stepOf({ type: 'SET_TEXT', locator: { name: 'demo.name' }, value: 'wp16' }, { name: 'SET_TEXT #demo.name = "wp16"' }))
+  const value = screen.getByLabelText('Value')
+  const name = screen.getByLabelText('Step name')
+  expect(name).toHaveValue('SET_TEXT #demo.name = "wp16"')
+  expect(screen.getByLabelText('Action').compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(value.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(name).toHaveAccessibleDescription('Shown in reports. It does not change the action.')
+  expect(screen.queryByLabelText('Name')).toBeNull()
 })
 
 test('aModifierCheckBoxKeepsTheOtherBitsOfTheMask', async () => {

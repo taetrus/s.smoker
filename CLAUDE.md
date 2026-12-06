@@ -142,7 +142,7 @@ after every change to `smoker-agent` or `smoker-core`.
 ## State on 2026-12-06 (WP-16)
 
 - WP-16 (web UI redesign; R-67 to R-72) is complete. Tasks 1 to 15 of the plan are done. Merged to `master` in PR #49 (commit 64b9340, 2026-12-06).
-  The check of the owner on `p2.product` passed on 2026-12-06 (commit 64b9340, `docs/wp-16-windows-report.md`): Y-1 to Y-15 pass, on one monitor, Chrome 158, scale 100 %. Open findings: N-1 (the record page has no visible title), N-2 (`Save` of a recording shows no `Saved.`), N-4 (the step name reads like the action, so the owner edited the name in place of the value), N-6 (design question of the owner: `Scenarios` and `Runs` panels at the top left).
+  The check of the owner on `p2.product` passed on 2026-12-06 (commit 64b9340, `docs/wp-16-windows-report.md`): Y-1 to Y-15 pass, on one monitor, Chrome 158, scale 100 %. Findings N-1 (the record page has no visible title), N-2 (`Save` of a recording shows no `Saved.`) and N-4 (the step name reads like the action, so the owner edited the name in place of the value) are fixed on branch `fix-event-order-and-record-page` (Vitest; not seen in a browser, not checked on Windows). Open: N-6 (design question of the owner: `Scenarios` and `Runs` panels at the top left).
   Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`, with the list "Changes during the build" (section 23). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md`.
 - Built: the run data with `stepList`, `approve`, `notRun` and `action` (one read for each file); `UiSettings` and `GET` and `PUT /api/v1/settings` (the theme in `<home>/settings.json`, `data-theme` on `<html>`); tokens, two fonts and the theme switch;
   the frame (`Shell`, top bar, session menu, run control, one run stream for each session); the session workplace; the run workbench (finished and live); the scenario workbench (view and edit mode); the record page; Home, New session, Settings, Names and the error pages; the CSS clean-up (`components.css` deleted).
@@ -161,7 +161,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - Windows CI: run 47603885125 (head 419e4bc, before the audit fixes) and run 47612517117 (head fac26ff, the head of PR #49): `default`, `locale-tr` and `locale-tr-jre8` pass.
 - Measured contrast (Task 13, Chromium headless, live `ui` with the demo session, 1280 px and 480 px, both themes): the lowest text value is 5.12 to 1 (dark) and 5.24 to 1 (light); the lowest non-text value is 3.24 to 1 (dark) and 3.05 to 1 (light). Hover and pressed states are not measured.
 - Not tested: two monitors with the application always on top, fonts on Windows at 125 % scale, a screen reader, touch, Linux, a browser other than Chromium, the layouts between 760 px and 1099 px in a browser (the run workbench was seen at 1024 px with a stopped run; the scenario workbench partly).
-- Open: the findings N-1, N-2, N-4 and N-6 of the check (`docs/wp-16-windows-report.md`).
+- Open: the finding N-6 of the check (`docs/wp-16-windows-report.md`). N-1, N-2 and N-4 are fixed on branch `fix-event-order-and-record-page`.
 
 ## State on 2026-12-03 (WP-13)
 
@@ -194,7 +194,7 @@ after every change to `smoker-agent` or `smoker-core`.
   Open P3: `Save` has the primary style also with nothing to save. The name error shows the server prefix `record:`. `Record more steps` is below the meta line, not beside `Edit` (spec 10.1). An empty status line leaves a gap of about 40 px, and at 480 px the icon of the warn alert stands alone on its line. The `Rename` field is about 220 px wide and cuts a long name.
   Not done: a screen reader, a touch test, keyboard use beyond the unit tests and the checks above, a second browser tab, a 409 refusal line, the restart of `ui` in a browser, the ended state with `forced`, `error` or log lines.
 - Known limits a user can meet (accepted in the reviews, not corrected):
-  - An answer of the recorder can come before the `steps` or `mode` event of its effect; the page reads the effect from the stream. A write error of the agent drops one event, and the command then gives 504.
+  - An answer of the recorder can come before the `steps` or `mode` event of an effect that the recorder sends from a later EDT task; the page reads the effect from the stream. Since 2026-12-06 the writer keeps a merged `steps` or `mode` event at the place of the first waiting one, so an effect sent before the answer is never written after it (Windows CI run 87, `RecorderControlTest.commandsActInTheOrderOfTheFile`). A write error of the agent drops one event, and the command then gives 504.
   - `stopTimeoutMs` 0 stops with force at the next poll. A missing `--agent` or `--scenario` gives a text without the prefix `record: `.
     A Ctrl+C on `record --session` can write `exit` -1 after a real end. An error that is not an I/O error leaves no `error` in `record-result.json`. Ctrl+C on the command is not tested.
   - The save: a later save after a failed lint copies the lint file of an earlier save of the draft. A new name can clash at the save with a file that came into the scenario folder after the start (on a file system that ignores the case it overwrites that file; the undo store has its bytes).

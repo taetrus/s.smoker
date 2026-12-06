@@ -221,7 +221,11 @@ export function RecordPage() {
             : 'ready'
 
   const sign = closed || offline ? <StreamSign offline={offline} /> : null
-  const heading = <h1 className="vh">Recording</h1>
+  const heading = (
+    <h1 className="stateline__title">
+      <span className="stateline__label">Recording</span>
+    </h1>
+  )
 
   if (view === 'missing' || view === 'loading' || state === null) {
     return (
@@ -255,6 +259,8 @@ export function RecordPage() {
   const step = index >= 0 ? steps[index] : null
   const waitOn = picking === 'waitFor' || picking === 'waitForForm'
   const live = view === 'ready' || view === 'starting'
+  // changes that are not in the session: a save of this page counts until a change after it (`useRecording`, N-2)
+  const unsaved = state.unsaved && saved === null
 
   async function endWith(request: () => Promise<void>) {
     giveFocusBack(() => endButton.current, true)
@@ -265,18 +271,14 @@ export function RecordPage() {
     setAsking(false)
   }
 
-  // the state line: the phase, the scenario name (the way up to the scenario after the first save), saved or not, Save, End
+  // the state line: the title of the page (`Recording` and the scenario name, the way up to the scenario after the first save),
+  // the phase, saved or not, Save, End (WP-16 Windows check N-1: the title is visible)
   const phase = view === 'ready' ? { text: state.recording ? 'Recording' : 'Paused', mark: (state.recording ? 'RUNNING' : 'WAITING') as StatusValue } : PHASES[view]
   const linked = !state.newScenario || state.savedAt !== undefined
   const stateLine = (
     <div className="stateline" data-testid="stateline">
-      <StatusMark value={phase.mark} />
-      <span className="stateline__phase" aria-live="polite">
-        {phase.text}
-      </span>
-      {/* the heading names the scenario: `Recording <name>`; the visible part is the name */}
       <h1 className="stateline__title">
-        <span className="vh">Recording</span>{' '}
+        <span className="stateline__label">Recording</span>{' '}
         {linked ? (
           <Link className="link mono stateline__name" to={paths.scenario(id, state.key)}>
             {state.name}
@@ -285,16 +287,22 @@ export function RecordPage() {
           <span className="mono stateline__name">{state.name}</span>
         )}
       </h1>
+      <span className="stateline__state">
+        <StatusMark value={phase.mark} />
+        <span className="stateline__phase" aria-live="polite">
+          {phase.text}
+        </span>
+      </span>
       {view === 'ready' ? (
-        state.unsaved && saved === null ? (
+        unsaved ? (
           <span className="tag tag--warn">Not saved</span>
-        ) : saved === null && (state.savedAt !== undefined || !state.newScenario) ? (
-          // after a save in this page the message line says `Saved. <n> steps, <m> goldens.`: no second `Saved`
+        ) : saved !== null || state.savedAt !== undefined || !state.newScenario ? (
+          // beside Save, so a save shows where the user clicked; the message line has the counts (N-2)
           <span className="tag">Saved</span>
         ) : null
       ) : null}
       <span className="spacer" />
-      {view === 'ready' && state.unsaved ? (
+      {view === 'ready' && unsaved ? (
         <span className="writes" id="record-writes">
           Writes the scenario file and the golden file. You can take it back.
         </span>
@@ -304,8 +312,8 @@ export function RecordPage() {
         <button
           type="button"
           ref={saveButton}
-          className={state.unsaved && !asking && !editing && picking !== 'waitForForm' ? 'btn btn--primary' : 'btn'}
-          aria-describedby={state.unsaved ? 'record-writes' : undefined}
+          className={unsaved && !asking && !editing && picking !== 'waitForForm' ? 'btn btn--primary' : 'btn'}
+          aria-describedby={unsaved ? 'record-writes' : undefined}
           disabled={saving}
           onClick={() => {
             giveFocusBack(() => saveButton.current)
@@ -334,7 +342,7 @@ export function RecordPage() {
   const endQuestion =
     !live || !asking ? null : (
       <div className="rec__ask">
-        {state.unsaved ? (
+        {unsaved ? (
           <AskUnsaved busy={saving} onSaveAndEnd={() => void endWith(saveAndEnd)} onEnd={() => void endWith(stop)} onCancel={cancelEnd} />
         ) : (
           <Ask
@@ -429,7 +437,7 @@ export function RecordPage() {
             {result.error}
           </AlertRow>
         ) : null}
-        {state.unsaved ? <AlertRow kind="warn">The changes after the last save are lost.</AlertRow> : null}
+        {unsaved ? <AlertRow kind="warn">The changes after the last save are lost.</AlertRow> : null}
       </>
     ) : (
       <>

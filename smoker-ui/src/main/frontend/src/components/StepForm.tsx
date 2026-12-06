@@ -86,8 +86,10 @@ function Help({ entry, type }: { entry: ComponentEntry; type: string }) {
 }
 
 /**
- * The form of one step: name, group, action type, and the fields of that type (the table of the design, section 7.6).
- * A field that the form does not show stays in the step, also after a change of the type.
+ * The form of one step: action type and the fields of that type (the table of the design, section 7.6), then name and group.
+ * The action comes first and the name is `Step name` with a hint: the name of a recorded step is the text of its action, so it
+ * looked like the action (WP-16 Windows check N-4). A field that the form does not show stays in the step, also after a change
+ * of the type.
  */
 export function StepForm({
   step,
@@ -129,9 +131,9 @@ export function StepForm({
   const leftover = problems.filter((p) => !shownFields.has(p.field))
   const foldOpen = foldUser || problems.some((p) => more.includes(p.field as FieldName))
 
-  // A form that opens takes the focus (the button that opened it is gone): the name field, or the first problem.
+  // A form that opens takes the focus (the button that opened it is gone): the action type, or the first problem.
   useEffect(() => {
-    if (problems.length === 0) form.current?.querySelector<HTMLElement>('input')?.focus()
+    if (problems.length === 0) form.current?.querySelector<HTMLElement>('select, input')?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -389,14 +391,6 @@ export function StepForm({
   const types = ACTION_TYPES.includes(type) || type === '' ? ACTION_TYPES : [type, ...ACTION_TYPES]
   return (
     <form ref={form} className="stepform" onSubmit={submit} aria-label={step?.id ? `Edit ${step.id}` : step ? 'Edit step' : 'New step'}>
-      <div className="stepform__pair">
-        <Field id={fid('name')} label="Name" error={errorOf('name')}>
-          {(p) => <input {...p} type="text" value={name} onChange={(e) => setName(e.target.value)} />}
-        </Field>
-        <Field id={fid('group')} label="Group" error={errorOf('group')}>
-          {(p) => <input {...p} type="text" value={group} onChange={(e) => setGroup(e.target.value)} />}
-        </Field>
-      </div>
       <Field id={fid('type')} label="Action" error={errorOf('type')}>
         {(p) => (
           <select {...p} value={type} onChange={(e) => changeType(e.target.value)}>
@@ -428,6 +422,14 @@ export function StepForm({
           </div>
         </details>
       ) : null}
+      <div className="stepform__pair stepform__names">
+        <Field id={fid('name')} label="Step name" error={errorOf('name')} hint="Shown in reports. It does not change the action.">
+          {(p) => <input {...p} type="text" value={name} onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        <Field id={fid('group')} label="Group" error={errorOf('group')}>
+          {(p) => <input {...p} type="text" value={group} onChange={(e) => setGroup(e.target.value)} />}
+        </Field>
+      </div>
       {leftover.length > 0 ? (
         <ul className="alert alert--fail stepform__leftover" role="alert" data-form-problem tabIndex={-1}>
           {leftover.map((p, i) => (

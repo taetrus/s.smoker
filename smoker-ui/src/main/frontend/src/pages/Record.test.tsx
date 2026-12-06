@@ -941,10 +941,86 @@ test('a text that the page shows already does not show a second time', async () 
   es.state(recordState({ picking: 'waitFor', status: { n: 3, text: 'Wait for: click a named component (ESC cancels)' } }))
   expect(await screen.findByText('Click a named component of the application. ESC in the application cancels.')).toBeInTheDocument()
   expect(messageLine()).toBeEmptyDOMElement()
-  // after a save the message line has the counts, and the state line has no second `Saved`
+  // after a save the message line has the counts, and the state line beside Save says `Saved` (WP-16 Windows check N-2)
   es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   es.state(recordState({ unsaved: false, savedAt: 5, steps: [recStep('s001')] }))
   await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
-  expect(within(stateLine()).queryByText('Saved')).toBeNull()
+  expect(within(stateLine()).getByText('Saved')).toHaveClass('tag')
+})
+
+// ---- WP-16 Windows check N-2: `Save` wrote the files, but the page showed no `Saved.` ----
+
+// The server order of a first save: the merged steps event of the agent comes before the answer, but the state says `unsaved`
+// until the server wrote `saved.json`; the answer can come before or after the clean state.
+test('N-2: the save answer then a steps event with unsaved false shows Saved. and Saved beside the button', async () => {
+  const user = userEvent.setup()
+  const answer = deferred()
+  page({ [SAVE]: () => answer.promise })
+  const es = await stream()
+  const two = [recStep('s001'), recStep('s002', { type: 'SET_TEXT', action: 'SET_TEXT #f = "wp16"', name: 'SET_TEXT #f = "wp16"' })]
+  es.state(recordState({ newScenario: true, recording: true, unsaved: true, steps: two }))
+  await user.click(await screen.findByRole('button', { name: 'Save' }))
+  // the steps event of the save is written, `saved.json` not yet: the server still says unsaved
+  es.state(recordState({ newScenario: true, recording: true, unsaved: true, steps: two, status: { n: 7, text: 'saved C:\\s\\record\\draft\\wp16-check.json (2 steps, 2 snapshots)' } }))
+  await act(async () => answer.resolve(json({ saved: true, key: 'wp16-check', steps: 2, snapshots: 2, lint: 0, message: 'saved' })))
+  es.state(recordState({ newScenario: true, recording: true, unsaved: false, savedAt: 5, steps: two }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 2 steps, 2 goldens\.$/))
+  // the state line beside Save says it too, so the confirmation is where the user clicked
+  expect(within(stateLine()).getByText('Saved')).toBeInTheDocument()
+  expect(within(stateLine()).queryByText('Not saved')).toBeNull()
+})
+
+test('N-2: the clean state before the answer shows Saved. too', async () => {
+  const user = userEvent.setup()
+  const answer = deferred()
+  page({ [SAVE]: () => answer.promise })
+  const es = await stream()
+  es.state(recordState({ newScenario: true, unsaved: true, steps: [recStep('s001')] }))
+  await user.click(await screen.findByRole('button', { name: 'Save' }))
+  es.state(recordState({ newScenario: true, unsaved: false, savedAt: 5, steps: [recStep('s001')] }))
+  await act(async () => answer.resolve(json({ saved: true, key: 'wp16-check', steps: 1, snapshots: 1, lint: 0, message: 'saved' })))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
+  expect(within(stateLine()).getByText('Saved')).toBeInTheDocument()
+  expect(within(stateLine()).queryByText('Not saved')).toBeNull()
+})
+
+// A state with `unsaved` and the same steps after the save is no change of the recording: the server could not read
+// `saved.json` for one moment (Windows), so it compared the save id with nothing. Only a change of the steps clears `Saved.`
+test('N-2: a state with unsaved and the same steps after the save keeps Saved.', async () => {
+  const user = userEvent.setup()
+  page({ [SAVE]: () => json({ saved: true, key: 'wp16-check', steps: 1, snapshots: 1, lint: 0, message: 'saved' }) })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await user.click(await screen.findByRole('button', { name: 'Save' }))
+  es.state(recordState({ unsaved: false, savedAt: 5, steps: [recStep('s001')] }))
+  await waitFor(() => expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/))
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await act(async () => {})
+  expect(messageLine()).toHaveTextContent(/^Saved\. 1 step, 1 golden\.$/)
+  expect(within(stateLine()).queryByText('Not saved')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Save' })).not.toHaveClass('btn--primary')
+  // a real change after the save: a new step
+  es.state(recordState({ unsaved: true, steps: [recStep('s001'), recStep('s002')] }))
+  await waitFor(() => expect(within(stateLine()).getByText('Not saved')).toBeInTheDocument())
+  expect(messageLine()).toBeEmptyDOMElement()
+})
+
+// WP-16 Windows check N-1: the title of the record page is visible, in the one state line
+test('N-1: the state line shows the visible title Recording and the name in mono, then the phase', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ recording: false, unsaved: true, steps: [recStep('s001')] }))
+  const h1 = await screen.findByRole('heading', { level: 1, name: 'Recording orders create' })
+  expect(screen.getAllByTestId('stateline')).toHaveLength(1)
+  expect(stateLine()).toContainElement(h1)
+  const label = within(h1).getByText('Recording')
+  expect(label).toHaveClass('stateline__label')
+  expect(label).not.toHaveClass('vh')
+  expect(within(h1).getByText('orders create')).toHaveClass('mono')
+  // the phase stays the status, after the title and outside the heading
+  const phase = within(stateLine()).getByText('Paused', { selector: '.stateline__phase' })
+  expect(h1).not.toContainElement(phase)
+  expect(h1.compareDocumentPosition(phase) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(document.title).toBe('Recording - s.smoker')
 })
