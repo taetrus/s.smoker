@@ -49,6 +49,8 @@ export function RunStepDetail() {
 
   const done = step.approve.state === 'done'
   const [undo, setUndo] = useState<UndoInfo | null>(null)
+  // Stable values only: a new load of the same step (the 4 s refresh of a busy machine, WP-14) gives a new object, and
+  // a dependency on it closed an open `Take back` question (final review I-3). An approve or its undo changes `done`.
   useEffect(() => {
     setUndo(null)
     if (!done) return
@@ -60,7 +62,7 @@ export function RunStepDetail() {
     return () => {
       live = false
     }
-  }, [id, key, done, step])
+  }, [id, key, done, step.id])
 
   const historyLink = (other: string) =>
     // A step that was not in that run has no page in it: the link goes to the run.

@@ -376,6 +376,24 @@ test('after an approve the undo line shows below the control', async () => {
   expect(fetchMock.mock.calls.some((c) => c[0] === '/api/v1/sessions/s/scenarios/orders-create/undo' && c[1]?.method === 'POST')).toBe(true)
 })
 
+test('a new load of the same step keeps the undo question open and does not read the scenario again', async () => {
+  // I-3 of the WP-14 final review: while the machine is busy the session layout loads all data again each 4 s.
+  const undo = { what: 'approve' as const, text: 'approve of orders-create s004', at: longAgo, can: true }
+  const { router, fetchMock } = step({ approve: { state: 'done' }, differences: [changed] }, '', {
+    [scenarioUrl]: () => json(scenario(undo)),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  const confirm = screen.getByRole('button', { name: 'Take back' })
+  const stepReads = () => fetchMock.mock.calls.filter((c) => c[0] === stepUrl).length
+  const before = stepReads()
+  await router.revalidate()
+  await waitFor(() => expect(stepReads()).toBeGreaterThan(before))
+  await waitFor(() => expect(router.state.revalidation).toBe('idle'))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByRole('button', { name: 'Take back' })).toBe(confirm)
+  expect(fetchMock.mock.calls.filter((c) => c[0] === scenarioUrl).length).toBe(1)
+})
+
 test('an undo of another kind or a failed scenario request shows no undo line', async () => {
   const { fetchMock } = step({ approve: { state: 'done' }, differences: [changed] }, '', {
     [scenarioUrl]: () => json(scenario({ what: 'edit', text: 'edit of orders-create', at: longAgo, can: true })),
