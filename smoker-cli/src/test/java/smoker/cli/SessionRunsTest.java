@@ -453,4 +453,19 @@ public class SessionRunsTest {
         assertTrue(Files.isSymbolicLink(target.resolve("dirlink")) || !Files.exists(target.resolve("dirlink")));
         assertTrue(Files.isSymbolicLink(target.resolve("filelink")) || !Files.exists(target.resolve("filelink")));
     }
+
+    /** WP-14 final review I-5: a junction inside the run folder is not followed and not copied (Windows only). */
+    @Test
+    public void copyRunSkipsAJunction() throws Exception {
+        Path run = tmp.newFolder("run-junction").toPath();
+        Path outside = tmp.newFolder("junction-outside").toPath();
+        Files.write(outside.resolve("secret.txt"), new byte[] {1});
+        Files.write(run.resolve("job-result.json"), new byte[] {2});
+        junction(run.resolve("j"), outside);
+        Path target = tmp.getRoot().toPath().resolve("junction-target");
+        SessionRuns.copyRun(run, target);
+        assertTrue(Files.exists(target.resolve("job-result.json")));
+        assertFalse(Files.exists(target.resolve("j"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Files.exists(outside.resolve("secret.txt")));
+    }
 }

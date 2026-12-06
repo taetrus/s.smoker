@@ -26,12 +26,13 @@ Status of this procedure: not done. Nobody ran it on Windows. The commands are n
 
 ## Windows and variables
 
-You use two PowerShell windows (Windows PowerShell 5.1). A variable of one window does not exist in another window.
+You use three PowerShell windows (Windows PowerShell 5.1). A variable of one window does not exist in another window.
 
 | Window | Use | Steps |
 |---|---|---|
 | A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 4, 15 |
 | B | the job, and commands while `ui` runs | 5 to 15 |
+| C | commands while the job of window B waits | 8.3 |
 
 Put the browser (Chrome) on the second monitor. The application runs full screen and always on top on the first monitor.
 
@@ -108,11 +109,11 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
    $Repo = 'D:\dev\s.smoker'
    $Session = "$Repo\local\p2-product"
    $HomeUi = "$Repo\local\home"
-   $Job = 'java -jar C:\tools\smoker-cli.jar run --session'
    ```
 7. A busy machine (Z-3).
    1. In the browser, click `Scenarios`, then `Record a scenario`. Type `wp14-check` and click `Start recording`.
       Expected: the record page. Wait until the bar with `Record` shows. The application is open.
+      Do not end the recording before step 9. `End recording` asks a question before it ends the recording.
    2. In window B, start a job without `--wait`:
       ```powershell
       java -jar C:\tools\smoker-cli.jar run --session $Session --agent C:\tools\smoker-agent.jar --home $HomeUi
@@ -130,13 +131,18 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
    2. In the browser, look at the record page and at the workplace of the session.
       Expected within 5 s: the line `1 run waits for this machine: p2.product, check job 1, current (since <time>).` Write how long the line takes to show.
       Open the workplace in a second tab if the page does not change. Write whether you had to load the page again.
-   3. Open a second window C in PowerShell and look at the wait files:
+   3. Open a third PowerShell window (window C). Set the variable and look at the wait files:
       ```powershell
+      $Repo = 'D:\dev\s.smoker'
+      $HomeUi = "$Repo\local\home"
       Get-ChildItem "$HomeUi\wait"
       ```
+      Use the same value of `$Repo` as in step 1.
       Expected: one `wait-<8 characters>.json` and one `.lock` in that folder. Write the names.
 9. The job runs (Z-5, Z-6).
    1. In the application, click once in a window of the application. In the browser, click `Save`, then `End recording`.
+      The page asks `End the recording and stop the application?`. Click `End recording` in the question.
+      If the page shows `End without save`, the save did not go through. Click `Cancel`, click `Save` again, and write this in the report.
       Expected: the application closes. In window B, the job prints `run: the machine is free after <n> s` and runs. The application of `current` starts.
    2. Wait until the job ends. Write the exit code (`$LASTEXITCODE`).
    3. In window B:
@@ -172,22 +178,29 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        ```
     2. In the browser, open the live run. Click `Stop run`, then confirm.
        Expected: the application stops. The job ends with the exit code `1`. Write the exit code and the text in the job output.
-14. A junction (Z-11).
-    1. Make a run folder that has a junction to a folder with a file. Do this with the newest run folder:
+14. A junction (Z-11). `--copy-to` copies only the folder of the new run. So you make the folder of the new run before the job, with a junction in it.
+    A job with `--run-id` uses a run folder again when the folder has no `job-result.json`.
+    1. In window B, make the run folder and the junction:
        ```powershell
-       $Run = (Get-ChildItem $Session\runs | Sort-Object Name | Select-Object -Last 1).FullName
+       $Id = Get-Date -Format 'yyyyMMdd-HHmmss'
+       $Run = "$Session\runs\$Id"
+       New-Item -ItemType Directory -Force $Run | Out-Null
        New-Item -ItemType Directory -Force C:\smoke\wp14\junction-target | Out-Null
        Set-Content C:\smoke\wp14\junction-target\target.txt 'target'
        cmd /c mklink /J "$Run\jlink" C:\smoke\wp14\junction-target
        ```
-    2. Run the job with a copy:
+       Expected: `Junction created for ...`.
+    2. Run the job in that folder, with a copy:
        ```powershell
-       java -jar C:\tools\smoker-cli.jar run --session $Session --agent C:\tools\smoker-agent.jar --home $HomeUi --copy-to C:\smoke\wp14\copy2
-       Get-ChildItem -Recurse C:\smoke\wp14\copy2 | Where-Object { $_.Name -in 'jlink','target.txt' }
+       java -jar C:\tools\smoker-cli.jar run --session $Session --agent C:\tools\smoker-agent.jar --home $HomeUi --run-id $Id --copy-to C:\smoke\wp14\copy2
+       $LASTEXITCODE
+       Get-ChildItem -Force C:\smoke\wp14\copy2
+       Get-ChildItem -Recurse -Force C:\smoke\wp14\copy2 | Where-Object { $_.Name -in 'jlink','target.txt' }
+       Get-ChildItem C:\smoke\wp14\junction-target
        ```
-       Expected: the copy has no `jlink` and no `target.txt`. Write what the copy has.
-       The new run can delete the old run folder with the junction (`keepRuns`). If the copy has no `jlink` for that reason, set `keepRuns` to 20 in `Settings` and do this step again. Write what you did.
-    3. Remove the junction without a delete of its target: `cmd /c rmdir "$Run\jlink"` (when the folder still exists).
+       Expected: the copy has `job-result.json`. The last but one command shows nothing: the copy has no `jlink` and no `target.txt`.
+       The last command shows `target.txt`: the job did not change the target. Write what the copy has.
+    3. Remove the junction. This command does not remove the target: `cmd /c rmdir "$Run\jlink"`.
 15. Clean up and check (Z-12).
     1. In window A, press Ctrl+C.
     2. In window B, check that no application JVM and no `run --session` process stays, and that the lock is free:
