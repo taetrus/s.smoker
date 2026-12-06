@@ -216,12 +216,12 @@ final class UiApi {
             return notAllowed(method);
         }
         if (route.equals("runs") && "POST".equals(method)) {
-            object(body);
+            String build = buildName(object(body));
             SessionList.Entry e = entry(r.get(1));
             // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
             // It waits for the start of a recording too: both check "one application at a time" (WP-13).
             synchronized (changes) {
-                return json(201, idOf(runs.start(e)));
+                return json(201, idOf(runs.start(e, build)));
             }
         }
         if (route.equals("runStop") && "POST".equals(method)) {
@@ -262,6 +262,7 @@ final class UiApi {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
+        if (route.equals("builds")) return json(200, SessionBuild.list(s));
         if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
         if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
         if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
@@ -330,6 +331,8 @@ final class UiApi {
             if (n == 5 && r.get(4).equals("edit")) return "scenarioEdit";
             if (n == 5 && r.get(4).equals("components")) return "components";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
+        } else if (sub.equals("builds")) {
+            if (n == 3) return "builds";
         } else if (sub.equals("names")) {
             if (n == 3) return "names";
             if (n == 4 && r.get(3).equals("patch")) return "patch";
@@ -419,11 +422,12 @@ final class UiApi {
         if ((scenario == null) == (newName == null)) {
             throw new IllegalArgumentException("record: give scenario or newScenario as a text");
         }
+        String build = buildName(o);
         SessionList.Entry e = entry(r.get(1));
         // A start waits for a write request and for the start of a run: both check under this lock (spec section 8.6).
         synchronized (changes) {
             JsonObject out = new JsonObject();
-            out.addProperty("key", record.start(e, scenario, newName));
+            out.addProperty("key", record.start(e, scenario, newName, build));
             return json(201, out);
         }
     }
@@ -444,6 +448,16 @@ final class UiApi {
     }
 
     /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */
+    /** The field {@code build} of a start request: a text, or null for the default. @throws UiRecord.Invalid for another type */
+    private static String buildName(JsonObject o) throws UiRecord.Invalid {
+        JsonElement v = o.get("build");
+        if (v == null || v.isJsonNull()) return null;
+        if (!v.isJsonPrimitive() || !v.getAsJsonPrimitive().isString()) {
+            throw new UiRecord.Invalid("ui: build must be a text", "build");
+        }
+        return v.getAsString();
+    }
+
     private static String text(JsonObject o, String name) {
         JsonElement v = o.get(name);
         if (v == null || v.isJsonNull()) return null;

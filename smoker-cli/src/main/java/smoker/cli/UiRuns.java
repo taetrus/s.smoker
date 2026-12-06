@@ -108,10 +108,18 @@ final class UiRuns implements SessionRuns.Running {
     /** The recordings of the server: no run starts while one is in progress (WP-13, spec section 8.6). */
     private volatile UiRecord record;
 
-    UiRuns(SessionList list, Path agentJar, Starter starter) {
+    private final Path home;
+
+    UiRuns(SessionList list, Path agentJar, Starter starter, Path home) {
         this.list = list;
         this.agentJar = agentJar;
         this.starter = starter;
+        this.home = home.toAbsolutePath().normalize();
+    }
+
+    /** The home folder of {@code ui}: the children take the machine lock there (WP-14). */
+    Path home() {
+        return home;
     }
 
     /** Sets the recordings that this class asks before a start and for a write of a session (WP-13). */
@@ -142,6 +150,17 @@ final class UiRuns implements SessionRuns.Running {
      * @throws StartFailed when the child does not start; the run folder is removed again
      */
     synchronized String start(SessionList.Entry e) throws IOException {
+        return start(e, null);
+    }
+
+    /**
+     * As {@link #start(SessionList.Entry)} with a build name of the list of {@code GET .../builds}.
+     *
+     * @param buildName null or "" is the default build
+     * @throws UiRecord.Invalid (400, field build) for a name that is not in the list, a missing choice or a suite without the token
+     */
+    synchronized String start(SessionList.Entry e, String buildName) throws IOException {
+        Path build = buildOf("run", e, buildName);
         SessionData.SessionSummary summary = SessionData.summary(e, this);
         RunPart part = runPart(summary);
         if (!part.canRun) throw new Refused(refusalText(part, summary));
@@ -177,6 +196,14 @@ final class UiRuns implements SessionRuns.Running {
         command.add(agentJar.toString());
         command.add("--run-id");
         command.add(id);
+        command.add("--home");
+        command.add(home.toString());
+        command.add("--origin");
+        command.add("ui");
+        if (build != null) {
+            command.add("--build");
+            command.add(build.toString());
+        }
         Process p;
         try {
             p = starter.start(command, output);
@@ -200,6 +227,20 @@ final class UiRuns implements SessionRuns.Running {
         waiter.setDaemon(true);
         waiter.start();
         return id;
+    }
+
+    /**
+     * The folder of a listed build name, or null. The 400 cases come before the busy tests that give 409. A session
+     * that cannot be read gives null: the later test of the session refuses it.
+     */
+    static Path buildOf(String prefix, SessionList.Entry e, String buildName) throws UiRecord.Invalid {
+        SessionFile s;
+        try {
+            s = SessionFile.read(Paths.get(e.path).toAbsolutePath().normalize());
+        } catch (IOException | RuntimeException ex) {
+            return null;
+        }
+        return SessionBuild.forRequest(prefix, s, buildName);
     }
 
     /**

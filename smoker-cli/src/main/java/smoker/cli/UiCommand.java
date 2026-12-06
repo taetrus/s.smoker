@@ -120,7 +120,7 @@ final class UiCommand {
                 return refuse("ui: cannot write " + home.resolve("sessions.json") + ": " + e);
             }
         }
-        UiRuns runs = new UiRuns(list, agent, UiRuns.PROCESS);
+        UiRuns runs = new UiRuns(list, agent, UiRuns.PROCESS, home);
         runs.recordCheck(new UiRecord(list, agent, UiRuns.PROCESS, runs));
         String token = UiGuard.newToken();
         UiServer server = new UiServer(new UiApi(list, cliJar, agent, runs, undo, new UiSettings(home)), port, token);

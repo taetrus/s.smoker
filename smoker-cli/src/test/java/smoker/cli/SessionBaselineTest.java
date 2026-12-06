@@ -46,7 +46,7 @@ public class SessionBaselineTest {
                 + folder.toString().replace("\\", "\\\\") + "\",\"scenarios\":[\"scenarios\"]}").getBytes("UTF-8"));
         session = SessionFile.read(folder);
         undo = new SessionUndo(root.resolve("home"));
-        runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE);
+        runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE, root.resolve("home"));
     }
 
     private static LintEntry lint(String field, String proposed) {

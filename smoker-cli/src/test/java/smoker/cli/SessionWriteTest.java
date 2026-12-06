@@ -22,7 +22,7 @@ public class SessionWriteTest {
         Path folder = root.resolve("s1");
         Files.createDirectories(folder.resolve("scenarios"));
         SessionFile.write(folder, "S1", null, 20, null);
-        UiRuns runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE);
+        UiRuns runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE, root.resolve("home"));
         SessionFile s = SessionFile.read(folder);
         SessionWrite.noRun(s, runs, "approve");
         Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
@@ -44,7 +44,7 @@ public class SessionWriteTest {
         Path folder = root.resolve("s1");
         Files.createDirectories(folder.resolve("scenarios"));
         SessionFile.write(folder, "S1", null, 20, null);
-        UiRuns runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE);
+        UiRuns runs = new UiRuns(new SessionList(root.resolve("home")), null, UiRunsTest.REFUSE, root.resolve("home"));
         SessionFile s = SessionFile.read(folder);
         SessionWrite.noRecording(s, runs, "approve");
         Path record = Files.createDirectories(folder.resolve(RecordSession.FOLDER));

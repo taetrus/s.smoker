@@ -377,7 +377,7 @@ Exit codes of `run --session`:
 
 Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
 The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
-The UI does not show a job that waits yet. Until a later change, a `Run` of the UI takes the lock in the default home folder, not in the home folder of `ui` (from the code, not tested).
+The UI does not show a job that waits yet. The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 
@@ -630,12 +630,14 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/v1/sessions/{id}/runs` with the body `{}` | 201 `{"id": "<run id>"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `POST /api/v1/sessions/{id}/runs` with the body `{}` or `{"build": "<name>"}` | 201 `{"id": "<run id>"}`; 400 `{"error": "...", "field": "build"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `GET /api/v1/sessions/{id}/builds` | 200 `{"token": true, "default": {"name", "path", "exists"}, "list": [{"name", "modifiedAt"}]}`; 404 for an unknown session; `POST` gives 405 |
 | `POST /api/v1/sessions/{id}/runs/{runId}/stop` with the body `{}` | 202 `{}`; 409 `run: the run is not in progress`; 404 when `{runId}` is not a run folder of the session |
 
 - The two paths need the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`.
 - A start makes `runs/<id>/` (`SessionRuns.newRunId`) and starts one child process with a command list, not through a shell:
-  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id>`.
+  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id> --home <home of ui> --origin ui [--build <path>]`.
+  `--build` is present only for a build name of the list (see below). For the default build the child reads `session.json` itself.
   The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
@@ -659,6 +661,11 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
   The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Tested on Windows with `p2.product` (scripted clicks, headless Chrome): `docs/wp-11-windows-report.md`. Not tested: Ctrl+C on `ui` during a run in a terminal on macOS and Linux.
 
+- Build (WP-14, R-75, R-76). The body field `build` is the name of one subfolder of `build.dir`. Absent, `null` and `""` mean the default build. A value that is not a text gives 400 with `field` `build`.
+  `GET .../builds` lists the plain subfolders of `build.dir` (the name matches `[A-Za-z0-9._-]{1,100}`, not `.` or `..`; no link is followed), the newest first, at most 50. The server reads the folder at each request.
+  A name that is not in the list gives 400 `run: the build <name> is not in the list`. A suite with `{build}`, no `build.default` and no build in the request gives 400 `run: choose a build`. A build in the request and a suite without `{build}` gives 400 `run: the suite file has no {build}`.
+  These 400 cases come before the 409 cases. The server never takes a path from the request. Tested in `SessionBuildTest`, `UiRunsTest` and `UiApiTest`.
+
 #### Record from the UI
 
 The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
@@ -666,13 +673,14 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
 
 | Method and path | Answer |
 |---|---|
-| `POST /record` with the body `{"scenario": "<key>"}` or `{"newScenario": "<name>"}` | 201 `{"key": "<key>"}`; 400 `{"error": "...", "field": "newScenario"}`; 400 for a wrong body; 404 `record: no scenario <key>`; 409 `{"error": "..."}`; 500 `{"error": "record: ..."}` when the child does not start |
+| `POST /record` with the body `{"scenario": "<key>"}` or `{"newScenario": "<name>"}`, and optional `"build": "<name>"` | 201 `{"key": "<key>"}`; 400 `{"error": "...", "field": "newScenario"}` (or `"build"`); 400 for a wrong body; 404 `record: no scenario <key>`; 409 `{"error": "..."}`; 500 `{"error": "record: ..."}` when the child does not start |
 | `GET /record` | 200 the state of the recording; 404 when the session has no `record/record.json` and no child of this server |
 | `GET /record/events` | `text/event-stream` with the events `state` and `end`; 404 as `GET /record`; 503 when 16 streams are open |
 | `POST /record/stop` with the body `{}` | 202 `{}`; 409 `record: no recording is in progress` |
 | `POST /record/commands` with the body `{"cmd": "<name>", ...}` | 200 `{"ok": true, "data": ...}`; 400 `{"error": "record: ..."}`; 409 `{"error": "...", "field": "..."}` or `record: no recording is in progress`; 504 `{"error": "record: the application did not answer"}` |
 | `POST /record/save` with the body `{}` | 200 `{"saved": true, "key": "<key>", "steps": 3, "snapshots": 2, "lint": 4, "message": "<text>"}`; 409 `{"error": "..."}`; 500 `{"error": "record: the draft is damaged"}`; 504 `{"error": "record: the application did not answer"}` |
 
+- The record child gets `--home <home of ui>` and, for a listed build name, `--build <path>` (no `--origin`). The body field `build` and its 400 cases are as for a run (texts with the prefix `record: `).
 - Command. The body has `cmd` and the fields of the command. The server checks the types only. The recorder checks the meaning.
   The server makes a new `id` (32 hex characters), appends the line to `record/commands.jsonl`, and waits at most 2 s for the `answer` of this `id`.
   This request does not hold the lock for changes. Type rules (a wrong type gives 400):

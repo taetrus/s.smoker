@@ -105,4 +105,113 @@ public class SessionBuildTest {
         Path missing = tmp.getRoot().toPath().resolve("missing").toAbsolutePath().normalize();
         refused("record", suite(true), session(missing), null, "record: the build is not a folder: " + missing);
     }
+
+    private SessionFile sessionWithDir(Path dir, Path def) throws Exception {
+        Path sd = tmp.getRoot().toPath().resolve("sessb");
+        Files.createDirectories(sd);
+        StringBuilder b = new StringBuilder("{\"schemaVersion\": 1, \"name\": \"p\", \"build\": {");
+        boolean first = true;
+        if (dir != null) {
+            b.append("\"dir\": \"").append(dir.toString().replace("\\", "\\\\")).append("\"");
+            first = false;
+        }
+        if (def != null) b.append(first ? "" : ", ").append("\"default\": \"").append(def.toString().replace("\\", "\\\\")).append("\"");
+        b.append("}}");
+        if (dir == null && def == null) b.setLength(0);
+        if (b.length() == 0) b.append("{\"schemaVersion\": 1, \"name\": \"p\"}");
+        Files.write(sd.resolve("session.json"), b.toString().getBytes(StandardCharsets.UTF_8));
+        return SessionFile.read(sd);
+    }
+
+    private static java.util.List<String> names(com.google.gson.JsonObject o) {
+        java.util.List<String> r = new java.util.ArrayList<String>();
+        for (com.google.gson.JsonElement e : o.getAsJsonArray("list")) r.add(e.getAsJsonObject().get("name").getAsString());
+        return r;
+    }
+
+    @Test
+    public void listGivesTheDefaultAndTheSubfoldersNewestFirst() throws Exception {
+        Path dir = folder("builds");
+        Path a = Files.createDirectories(dir.resolve("4710"));
+        Path b = Files.createDirectories(dir.resolve("4711"));
+        Path c = Files.createDirectories(dir.resolve("4712"));
+        Files.setLastModifiedTime(a, java.nio.file.attribute.FileTime.fromMillis(1000000L));
+        Files.setLastModifiedTime(b, java.nio.file.attribute.FileTime.fromMillis(3000000L));
+        Files.setLastModifiedTime(c, java.nio.file.attribute.FileTime.fromMillis(2000000L));
+        Path def = folder("current");
+        com.google.gson.JsonObject o = SessionBuild.list(sessionWithDir(dir, def));
+        assertEquals(java.util.Arrays.asList("4711", "4712", "4710"), names(o));
+        assertEquals(3000000L, o.getAsJsonArray("list").get(0).getAsJsonObject().get("modifiedAt").getAsLong());
+        com.google.gson.JsonObject d = o.getAsJsonObject("default");
+        assertEquals("current", d.get("name").getAsString());
+        assertEquals(def.toString(), d.get("path").getAsString());
+        assertEquals(true, d.get("exists").getAsBoolean());
+    }
+
+    @Test
+    public void listHasAtMost50() throws Exception {
+        Path dir = folder("builds");
+        for (int i = 0; i < 60; i++) Files.createDirectories(dir.resolve("b" + i));
+        assertEquals(50, names(SessionBuild.list(sessionWithDir(dir, null))).size());
+    }
+
+    @Test
+    public void aNameThatBreaksTheRuleAFileAndALinkAreNotListed() throws Exception {
+        Path dir = folder("builds");
+        Files.createDirectories(dir.resolve("4711 rc1"));
+        Files.createDirectories(dir.resolve("ok"));
+        Files.write(dir.resolve("afile"), new byte[0]);
+        Path target = folder("elsewhere");
+        try {
+            Files.createSymbolicLink(dir.resolve("alink"), target);
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            // no link on this system: the other cases still hold
+        }
+        assertEquals(java.util.Arrays.asList("ok"), names(SessionBuild.list(sessionWithDir(dir, null))));
+    }
+
+    @Test
+    public void noDirOrADirThatCannotBeReadGivesAnEmptyList() throws Exception {
+        assertEquals(0, SessionBuild.list(sessionWithDir(null, folder("d"))).getAsJsonArray("list").size());
+        Path missing = tmp.getRoot().toPath().resolve("nothere");
+        assertEquals(0, SessionBuild.list(sessionWithDir(missing, null)).getAsJsonArray("list").size());
+        assertEquals(false, SessionBuild.list(sessionWithDir(null, null)).has("default"));
+    }
+
+    @Test
+    public void aDefaultThatDoesNotExistHasExistsFalse() throws Exception {
+        Path missing = tmp.getRoot().toPath().resolve("gone").toAbsolutePath().normalize();
+        com.google.gson.JsonObject d = SessionBuild.list(sessionWithDir(null, missing)).getAsJsonObject("default");
+        assertEquals(false, d.get("exists").getAsBoolean());
+    }
+
+    @Test
+    public void noTokenGivesTokenFalse() throws Exception {
+        scenarioFile();
+        Path sd = tmp.getRoot().toPath().resolve("sess2");
+        Files.createDirectories(sd);
+        Files.write(sd.resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"p\"}".getBytes(StandardCharsets.UTF_8));
+        Files.write(sd.resolve("suite.json"), ("{\"app\": \"x\", \"scenarios\": [\"" + tmp.getRoot().toPath().resolve("a.json").toString().replace("\\", "\\\\") + "\"]}").getBytes(StandardCharsets.UTF_8));
+        SessionFile s = SessionFile.read(sd);
+        assertEquals(false, SessionBuild.hasToken(s));
+        assertEquals(false, SessionBuild.list(s).get("token").getAsBoolean());
+        Files.write(sd.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+        assertEquals(false, SessionBuild.hasToken(s));
+        Files.write(sd.resolve("suite.json"), ("{\"app\": \"{build}/x\", \"scenarios\": [\"" + tmp.getRoot().toPath().resolve("a.json").toString().replace("\\", "\\\\") + "\"]}").getBytes(StandardCharsets.UTF_8));
+        assertEquals(true, SessionBuild.hasToken(s));
+    }
+
+    @Test
+    public void namedGivesOnlyAListedName() throws Exception {
+        Path dir = folder("builds");
+        Files.createDirectories(dir.resolve("4711"));
+        SessionFile s = sessionWithDir(dir, null);
+        assertEquals(dir.resolve("4711"), SessionBuild.named(s, "4711"));
+        assertNull(SessionBuild.named(s, ".."));
+        assertNull(SessionBuild.named(s, "."));
+        assertNull(SessionBuild.named(s, "a/b"));
+        assertNull(SessionBuild.named(s, tmp.getRoot().toString()));
+        assertNull(SessionBuild.named(s, "nope"));
+        assertNull(SessionBuild.named(s, ""));
+    }
 }

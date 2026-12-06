@@ -147,6 +147,15 @@ final class UiRecord {
      * @throws UiRuns.StartFailed (500) when the folder cannot be made or the child does not start
      */
     synchronized String start(SessionList.Entry e, String scenarioKey, String newName) throws IOException {
+        return start(e, scenarioKey, newName, null);
+    }
+
+    /**
+     * As {@link #start(SessionList.Entry, String, String)} with a build name of the list of {@code GET .../builds}
+     * (null or "" is the default). @throws Invalid (400, field build) as for a run
+     */
+    synchronized String start(SessionList.Entry e, String scenarioKey, String newName, String buildName) throws IOException {
+        Path build = UiRuns.buildOf("record", e, buildName);
         SessionData.SessionSummary summary = SessionData.summary(e, runs);
         SessionData.RecordPart part = recordPart(summary);
         if ("invalid".equals(part.reason)) throw new UiRuns.Refused(UiRuns.invalidText(summary));
@@ -198,6 +207,12 @@ final class UiRecord {
         command.add("--scenario");
         command.add(key);
         if (isNew) command.add("--new");
+        command.add("--home");
+        command.add(runs.home().toString());
+        if (build != null) {
+            command.add("--build");
+            command.add(build.toString());
+        }
         Process p;
         try {
             p = starter.start(command, record.resolve(RecordSession.CLI_OUTPUT));

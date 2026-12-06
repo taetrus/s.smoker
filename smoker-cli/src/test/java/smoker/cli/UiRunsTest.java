@@ -147,7 +147,7 @@ public class UiRunsTest {
         list = new SessionList(root.resolve("home"));
         list.add(folder, "S1");
         starter = new FakeStarter();
-        runs = new UiRuns(list, agent, starter);
+        runs = new UiRuns(list, agent, starter, root.resolve("home"));
     }
 
     @After
@@ -199,12 +199,103 @@ public class UiRunsTest {
         String id = runs.start(entry("s1"));
         assertEquals(1, starter.count());
         assertEquals(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"), "smoker.cli.Main", "run",
-                "--session", folder.toString(), "--agent", agent.toString(), "--run-id", id), starter.commands.get(0));
+                "--session", folder.toString(), "--agent", agent.toString(), "--run-id", id,
+                "--home", root.resolve("home").toString(), "--origin", "ui"), starter.commands.get(0));
         assertTrue(SessionRuns.isRunId(id));
         Path runFolder = folder.resolve("runs").resolve(id);
         assertTrue(Files.isDirectory(runFolder));
         assertTrue("the folder exists before the start", starter.folderExisted.get(0));
         assertEquals(runFolder.resolve(SessionRuns.CLI_OUTPUT), starter.outputs.get(0));
+    }
+
+    /** Makes the suite of the session use {build} and gives session.json a build section; returns the build folder. */
+    private Path withBuilds(String defaultName, boolean token) throws Exception {
+        Path dir = Files.createDirectories(root.resolve("builds"));
+        Files.createDirectories(dir.resolve("4711"));
+        Files.createDirectories(dir.resolve("4712"));
+        String def = defaultName == null ? "" : ", \"default\": \"" + Files.createDirectories(dir.resolve(defaultName)).toString().replace("\\", "\\\\") + "\"";
+        Files.write(folder.resolve("session.json"), ("{\"schemaVersion\": 1, \"name\": \"S1\", \"build\": {\"dir\": \""
+                + dir.toString().replace("\\", "\\\\") + "\"" + def + "}}").getBytes(StandardCharsets.UTF_8));
+        String suite = "{\"app\":\"" + (token ? "{build}/app" : "app") + "\",\"workDir\":\"" + folder.toString().replace("\\", "\\\\")
+                + "\",\"scenarios\":[\"scenarios\"]}";
+        Files.write(folder.resolve("suite.json"), suite.getBytes(StandardCharsets.UTF_8));
+        return dir;
+    }
+
+    private void invalid(String text, String build) throws Exception {
+        try {
+            runs.start(entry("s1"), build);
+            fail("Invalid expected: " + text);
+        } catch (UiRecord.Invalid e) {
+            assertEquals(text, e.getMessage());
+            assertEquals("build", e.field);
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void theChildGetsTheHomeAsOneArgument() throws Exception {
+        Path home = root.resolve("h ö me");
+        runs = new UiRuns(list, agent, starter, home);
+        runs.start(entry("s1"));
+        List<String> c = starter.commands.get(0);
+        assertEquals(home.toString(), c.get(c.indexOf("--home") + 1));
+        assertEquals("ui", c.get(c.indexOf("--origin") + 1));
+        assertEquals(c.size() - 1, c.indexOf("ui"));
+    }
+
+    @Test
+    public void aListedBuildGivesBuildWithItsPath() throws Exception {
+        Path dir = withBuilds(null, true);
+        runs.start(entry("s1"), "4712");
+        List<String> c = starter.commands.get(0);
+        assertEquals("--build", c.get(c.size() - 2));
+        assertEquals(dir.resolve("4712").toString(), c.get(c.size() - 1));
+        assertEquals("ui", c.get(c.size() - 3));
+    }
+
+    @Test
+    public void aBuildThatIsNotInTheListGives400WithTheFieldBuild() throws Exception {
+        withBuilds(null, true);
+        invalid("run: the build .. is not in the list", "..");
+        invalid("run: the build C:\\x is not in the list", "C:\\x");
+        invalid("run: the build nope is not in the list", "nope");
+    }
+
+    @Test
+    public void tokenWithoutDefaultAndWithoutBuildGivesChooseABuild() throws Exception {
+        withBuilds(null, true);
+        invalid("run: choose a build", null);
+        invalid("run: choose a build", "");
+    }
+
+    @Test
+    public void aBuildForASuiteWithoutTheTokenGives400() throws Exception {
+        withBuilds(null, false);
+        invalid("run: the suite file has no {build}", "4711");
+    }
+
+    @Test
+    public void theDefaultGivesNoBuildArgument() throws Exception {
+        withBuilds("current", true);
+        runs.start(entry("s1"), null);
+        new UiRuns(list, agent, starter, root.resolve("home")).start(entry("s1"), "");
+        assertEquals(2, starter.count());
+        assertFalse(starter.commands.get(0).contains("--build"));
+        assertFalse(starter.commands.get(1).contains("--build"));
+    }
+
+    @Test
+    public void the400ComesBeforeTheBusy409() throws Exception {
+        withBuilds(null, true);
+        runs.start(entry("s1"), "4711");
+        try {
+            runs.start(entry("s1"), "nope");
+            fail("Invalid expected");
+        } catch (UiRecord.Invalid e) {
+            assertEquals("build", e.field);
+        }
+        assertEquals(1, starter.count());
     }
 
     @Test
@@ -288,7 +379,7 @@ public class UiRunsTest {
 
     @Test
     public void withoutAnAgentJarTheStartIsRefused() throws Exception {
-        final UiRuns none = new UiRuns(list, null, starter);
+        final UiRuns none = new UiRuns(list, null, starter, root.resolve("home"));
         refused("run: the server knows no agent jar; start ui with --agent", new Callable0() {
             public void call() throws Exception {
                 none.start(entry("s1"));
@@ -392,7 +483,7 @@ public class UiRunsTest {
                 }
                 return starter.start(command, output);
             }
-        });
+        }, root.resolve("home"));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<String> f = pool.submit(new java.util.concurrent.Callable<String>() {
@@ -506,7 +597,7 @@ public class UiRunsTest {
         Path real = folder.toRealPath();
         SessionList other = new SessionList(root.resolve("home2"));
         other.add(real, "R");
-        UiRuns realRuns = new UiRuns(other, agent, starter);
+        UiRuns realRuns = new UiRuns(other, agent, starter, root.resolve("home"));
         String id = realRuns.start(other.find("r"));
         Path runFolder = real.resolve("runs").resolve(id);
         Files.delete(runFolder);
@@ -529,7 +620,7 @@ public class UiRunsTest {
         }
         SessionList other = new SessionList(root.resolve("home2"));
         other.add(link, "L");
-        UiRuns viaLink = new UiRuns(other, agent, starter);
+        UiRuns viaLink = new UiRuns(other, agent, starter, root.resolve("home"));
         String id = viaLink.start(other.find("l"));
         assertTrue(viaLink.is(folder.resolve("runs").resolve(id)));
         assertTrue(viaLink.is(link.resolve("runs").resolve(id)));
