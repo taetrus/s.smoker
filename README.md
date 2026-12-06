@@ -325,7 +325,8 @@ It writes nothing while a run of the session is in progress. While a recording o
 1. It reads `session.json`.
 2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
    The lock is the exclusive lock on `<home>/machine.lock`. The home folder is `--home`, else `<user home>/.smoker`, the default of `ui --home`.
-   The command makes the home folder when it does not exist. When it cannot, the exit code is 2 (`run: cannot make the home folder <path>: <error>`).
+   The command makes the home folder when it does not exist. When it cannot make the folder or take the lock for another reason than a busy machine, the exit code is 2 (`run: cannot take the machine lock in <path>: <reason>`, without the name of the Java exception).
+   A `--home` or `--copy-to` text that is not a path (on Windows for example `C:\out dir"`) gives exit code 2 (`run: --home is not a path: <text>`, `run: --copy-to is not a path: <text>`), not a stack trace.
    The lock keeps one application at a time on the machine. The tool holds it to the end of the process, and the operating system frees it at the end of the process, also after a kill.
    The command tries the lock for 2000 ms. When another process still holds it, the command prints `run: the machine is busy` and the exit code is 3.
    It makes no run folder and starts no application and no `before` command. A folder `runs/<id>` that exists before the call (`--run-id`) stays as it is.
@@ -491,11 +492,13 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
 | another recording holds the lock after 2 s | `record: a recording of this session is in progress` | 2 |
 | the machine lock is held (another job or recording) | `record: the machine is busy` | 3 |
-| the home folder cannot be made | `record: cannot make the home folder <path>: <error>` | 2 |
+| `--home` is not a path | `record: --home is not a path: <text>` | 2 |
+| the home folder cannot be made, or another error of the machine lock | `record: cannot take the machine lock in <path>: <reason>` | 2 |
 | a `before` command failed | `suite: before[<n>]: ...`; `record-result.json` has `error` | 2 |
 | the application ended, with any exit code, or after a stop | — | 0 |
 
-The errors of the first nine rows make no file, except `record/` and `record.lock` for the lock row.
+The errors of the first nine rows make no file, except `record/` and `record.lock` for the row of the record lock.
+The three rows of the machine lock make no file in the session folder. They can make the home folder and `<home>/machine.lock`.
 
 The files of `record/`. Each file has one writer.
 
@@ -539,10 +542,10 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
-- Build select (R-75): when `session.json` has a build folder or a default build, the top bar shows the select `Build` before `Run`.
+- Build select (R-75): when the suite file has the token `{build}` and `session.json` has a build folder or a default build, the top bar shows the select `Build` before `Run`.
   The two record forms (`Record a scenario`, `Record more steps`) show the same select. The default build is the first option, `<name> (default)`, or `<name> (default, not found)`.
   Without a default, the newest build of the list is selected. The choice is kept in the page for each session. A reload forgets it, and the default applies again.
-  `Run` sends the name of the build only when you chose one. When the session has no default and no build exists, `Run` is disabled with `No build: set a build folder in Settings.`
+  `Run` sends the name of the build only when you chose one, the suite has the token and the name is in the list of builds. After a failed read of the list, or when the token left the suite, `Run` sends no name. When the session has no default and no build exists, `Run` is disabled with `No build: set a build folder in Settings.`
   Checked by Vitest only; not seen in a browser.
 - The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
@@ -598,7 +601,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
-A client that has the token can change a session: the name, `keepRuns`, the `app` command, and the build fields `buildDefault` and `buildDir` (WP-14: the texts of `build.default` and `build.dir` in `session.json`; an empty text removes the field, no field left removes `build`, a line break gives 400). A `workDir` that starts with `{build}` is accepted; another `workDir` must be an absolute path. It can also start the session, so a changed `app` command runs.
+A client that has the token can change a session: the name, `keepRuns`, the `app` command, and the build fields `buildDefault` and `buildDir` (WP-14: the texts of `build.default` and `build.dir` in `session.json`; an empty text removes the field, no field left removes `build`, a line break gives 400; a text of blanks or a text that is not a path on this platform gives 400 with `field` `buildDefault` or `buildDir`, for example `session: 'build.default' is not a path: <text>`; the server parses the changed `session.json` with the rules of the reader before it writes, so it writes no file that a run cannot read). A `workDir` that starts with `{build}` is accepted; another `workDir` must be an absolute path. It can also start the session, so a changed `app` command runs.
 For this, the token is as strong as a login of the PC user. The server does not ask who sends the request; it asks only for the token.
 Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
 On a PC that other people use, stop `ui` when you do not use it.
@@ -1291,12 +1294,12 @@ Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`)
   Both checks come with the other option checks, before the machine lock: a busy machine and a wrong `--copy-to` give exit code 2.
 - After the tool wrote the reports and deleted the old run folders, it copies each file and folder of `runs/<id>/` to `<folder>`, except `run.lock` and `stop-request`.
   It holds the machine lock during the copy. The copy runs when the run folder has an entry other than `run.lock`, also when the run has no result.
-  It copies no symbolic link (skipped). It is meant to skip a Windows junction too (not tested).
-- A copy error prints `run: copy: <message>`. The exit code is then 2, also when the run gave 0 or 1.
+  It copies no symbolic link (skipped). It is meant to skip a Windows junction too: the unit test `SessionRunsTest.copyRunSkipsAJunction` checks it on Windows only. It did not run yet (it runs in the Windows CI).
+- A copy error prints `run: copy: <reason>` (the file and the reason, without the name of the Java exception). The exit code is then 2, also when the run gave 0 or 1.
 - Exit code 3 (the machine was busy) makes no run folder and no copy.
 
 Tested (macOS, unit tests in `MainTest` and `SessionRunsTest`): the checks, the copy after a run with exit code 0 and 1, the skip of the two control files, symbolic links, a copy error (read-only target), a busy machine.
-Not tested: Windows (the skip of a junction), a copy during a stopped run, the copy of a very large run folder.
+Not tested: Windows (the junction test did not run yet), a copy during a stopped run, the copy of a very large run folder.
 
 A command is an object:
 

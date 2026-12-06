@@ -163,7 +163,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
 | WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
 | WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
-| WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent. Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
+| WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent for WP-14 (the fix wave of the final review corrected a defect of WP-13 in `Recorder`). Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
 | WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
@@ -430,14 +430,14 @@ Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`. Plan
 9. DONE: pages: the build select in the run control and in the record forms (R-75).
 10. DONE: pages: origin and build of a run, the wait line, the reason `machine`, the build fields in Settings (R-74, R-76).
 11. DONE: `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild`, and the documents (README "Shared machine", architecture section 3c, this plan, `CLAUDE.md`, `PRODUCT.md`) and `docs/wp-14-windows-check.md`.
-12. OPEN: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes), the push and the Windows CI, the final review and its fix wave.
+12. PARTLY DONE: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes; done 2026-12-06, no P0, no P1), the push (PR #56), the final review and its fix wave (done 2026-12-06). OPEN: a green Windows CI (run 47687607486 on head 182e87c was red; the fix wave corrects its causes, see `CLAUDE.md`).
 13. OPEN: the check of the owner on `p2.product` (`docs/wp-14-windows-check.md`, report `docs/wp-14-windows-report.md`).
 
 Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the jobs `default` and `locale-tr-jre8` of the Windows workflow pass; the integration test of item 11 passes in each of them;
 an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
 WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
 
-State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Not merged, not pushed. `mvn -B verify` and `-Plocale-tr` on macOS (head 96056e3) pass; items 12 and 13 are open.
+State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done except a green Windows CI. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) pass; item 13 is open.
 
 **WP-08 Extensions (10 pd)**
 
