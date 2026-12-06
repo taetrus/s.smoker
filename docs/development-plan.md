@@ -430,14 +430,14 @@ Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`. Plan
 9. DONE: pages: the build select in the run control and in the record forms (R-75).
 10. DONE: pages: origin and build of a run, the wait line, the reason `machine`, the build fields in Settings (R-74, R-76).
 11. DONE: `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild`, and the documents (README "Shared machine", architecture section 3c, this plan, `CLAUDE.md`, `PRODUCT.md`) and `docs/wp-14-windows-check.md`.
-12. PARTLY DONE: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes; done 2026-12-06, no P0, no P1), the push (PR #56), the final review and its fix wave (done 2026-12-06). OPEN: a green Windows CI (run 47687607486 on head 182e87c was red; the fix wave corrects its causes, see `CLAUDE.md`).
+12. DONE 2026-12-06: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes; no P0, no P1), the push (PR #56), the final review and its fix wave, and a green Windows CI (run 47693440742, head 22f5f69; run 47687607486 on head 182e87c was red, the fix wave corrected its causes).
 13. OPEN: the check of the owner on `p2.product` (`docs/wp-14-windows-check.md`, report `docs/wp-14-windows-report.md`).
 
 Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the jobs `default` and `locale-tr-jre8` of the Windows workflow pass; the integration test of item 11 passes in each of them;
 an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
 WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
 
-State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done except a green Windows CI. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) pass; item 13 is open.
+State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass; item 13 is open.
 
 **WP-08 Extensions (10 pd)**
 

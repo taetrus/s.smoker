@@ -180,9 +180,9 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        Expected: the application stops. The job ends with the exit code `1`. Write the exit code and the text in the job output.
 14. A junction (Z-11). `--copy-to` copies only the folder of the new run. So you make the folder of the new run before the job, with a junction in it.
     A job with `--run-id` uses a run folder again when the folder has no `job-result.json`.
-    1. In window B, make the run folder and the junction:
+    1. In window B, make the run folder and the junction. The run id is in UTC, as the tool makes it:
        ```powershell
-       $Id = Get-Date -Format 'yyyyMMdd-HHmmss'
+       $Id = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
        $Run = "$Session\runs\$Id"
        New-Item -ItemType Directory -Force $Run | Out-Null
        New-Item -ItemType Directory -Force C:\smoke\wp14\junction-target | Out-Null
