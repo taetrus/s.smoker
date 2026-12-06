@@ -154,7 +154,7 @@ function LiveSteps({ s, stepId }: { s: LiveScenario | undefined; stepId: string 
       ? `${nameOf(s.name, s.key)} · ${plural(s.steps, 'step')}`
       : 'Steps'
   return (
-    <Panel id={STEPS_ID} label={label} className="p2">
+    <Panel id={STEPS_ID} level="label" label={label} className="p2">
       {s?.attempt === 2 ? (
         <div className="arows">
           <div className="arow">
@@ -255,7 +255,7 @@ export function RunLivePanels() {
   const startedAt = live?.startedAt ?? run?.summary.startedAt
   return (
     <div className="wb">
-      <Panel label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
+      <Panel level="label" label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
         {live ? <LiveScenarioRows live={live} selectedKey={selectedKey} to={(k) => paths.runScenario(summary.id, runId, k)} /> : null}
       </Panel>
       <LiveSteps s={selected} stepId={stepId} />

@@ -36,7 +36,7 @@ function scenarios(list: ScenarioSummary[], session = detail(), extra: Record<st
   return { router, fetchMock }
 }
 
-const panel1 = () => screen.getByRole('heading', { name: 'Scenarios' }).closest('section') as HTMLElement
+const panel1 = () => screen.getByRole('region', { name: 'Scenarios' })
 const rowsOf = () => within(screen.getByRole('navigation', { name: 'Scenarios' })).getAllByRole('link')
 const listCalls = (fetchMock: ReturnType<typeof api>) => fetchMock.mock.calls.filter((c) => c[0] === '/api/v1/sessions/s/scenarios').length
 
@@ -60,7 +60,10 @@ test('eachRowHasTheNameTheLastStatusAndTheNumberOfSteps', async () => {
   expect(within(rows[2]).getByRole('img', { name: 'No run' })).toBeInTheDocument()
   expect(rows[2]).toHaveTextContent('3 steps · no golden')
   expect(rows[0]).not.toHaveTextContent('no golden')
-  expect(within(panel1()).getByRole('heading', { level: 2, name: 'Scenarios' }).parentElement).toHaveTextContent('3')
+  expect(panel1().querySelector('.ph')).toHaveTextContent('3')
+  // The head of panel 1 is a label: the h1 of panel 2 is the first heading (audit 2026-12-06).
+  expect(within(panel1()).queryByRole('heading')).toBeNull()
+  expect(screen.getAllByRole('heading')[0].tagName).toBe('H1')
 })
 
 // Scenarios.test.tsx: aKeyWithSpecialCharactersIsEncodedInTheLink

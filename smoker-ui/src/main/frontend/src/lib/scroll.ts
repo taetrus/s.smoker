@@ -1,5 +1,5 @@
 /** The width below which the panels stack and the window scrolls (`views.css`, `frame.css`). */
-const STACKED = '(max-width: 759px)'
+export const STACKED = '(max-width: 759px)'
 
 /**
  * Scrolls a selected row into the view of its panel. Below 760 px the panels stack and the window scrolls: there a scroll to

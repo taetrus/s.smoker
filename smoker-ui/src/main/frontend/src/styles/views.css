@@ -101,7 +101,6 @@
   .wb > .p3 { order: 1; }
   .wb > .p2 { order: 2; }
   .wb > .p1 { order: 3; }
-  .wb .ph { flex-wrap: wrap; min-height: 36px; padding: var(--sp-1) var(--sp-4); }
   .wb .pb { overflow: visible; }
   .backsteps { display: inline; }
   .hit > summary { grid-template-columns: 16px minmax(0, 1fr) auto; }
@@ -160,8 +159,10 @@
   .work > .last { order: 1; }
   .work > .todo { order: 2; }
   .work > .runs { order: 3; }
-  .work .ph, .full .ph { flex-wrap: wrap; min-height: 36px; padding: var(--sp-1) var(--sp-4); }
   .work .pb, .full .pb { overflow: visible; }
+  /* only the table box scrolls sideways, not the page (audit 2026-12-06); the row link still covers its row */
+  .tblscroll { overflow-x: auto; }
+  .tblscroll:focus-visible { outline-offset: -2px; }
   .tbl th, .tbl td { padding: 0 var(--sp-2); }
   .tbl th { white-space: normal; }
 }
@@ -171,9 +172,6 @@
 
 /* The scenario workbench (spec section 10): panel 1 scenarios 300 px, panel 2 steps 420 px, panel 3 detail (the columns of
    `.wb`). The forms of `Record a scenario` and `Record more steps` open in the head of their panel, on a line of their own. */
-.swb > .panel { grid-template-rows: auto minmax(0, 1fr); }
-.swb .ph { flex-wrap: wrap; min-height: 36px; }
-.swb .p2 .ph h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .swb .ph .recordstart { margin: 0; }
 .swb .ph > .recordstart__reason, .swb .ph > .recordstart__form, .swb .ph > .ask { flex-basis: 100%; max-width: none; margin: 0 0 var(--sp-3); }
 .swb .ph > .recordstart__reason { margin-bottom: var(--sp-2); font-size: var(--fs-2); }
@@ -198,6 +196,9 @@
 }
 @media (max-width: 759px) {
   .wb.swb > .p1 { display: block; border-top: 0; }
+  /* no step is selected: the steps come first, then panel 3 without its link back (audit 2026-12-06) */
+  .wb.swb > .p3--idle { order: 2; }
+  .p3--idle .backsteps { display: none; }
 }
 
 /* Edit mode of the scenario workbench (spec section 10.2): panel 2 the editable list, panel 3 the form of the selected row

@@ -64,8 +64,10 @@ it('opens a failed run on its first failed step', async () => {
   expect(await screen.findByRole('heading', { level: 1, name: 's003 · 1 difference' })).toBeInTheDocument()
   expect(router.state.location.pathname).toBe(`${base}/greet/s003`)
   expect(router.state.historyAction).toBe('REPLACE')
-  expect(screen.getByRole('heading', { level: 2, name: /^Run · / })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 2, name: 'greet · 5 steps' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: /^Run · / })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'greet · 5 steps' })).toBeInTheDocument()
+  // The heads of panels 1 and 2 are labels: the h1 of panel 3 is the first heading (audit 2026-12-06).
+  expect(screen.getAllByRole('heading')[0].tagName).toBe('H1')
   expect(within(scenarios()).getByRole('link', { name: /greet/ })).toHaveAttribute('aria-current', 'true')
   expect(within(steps()).getByRole('link', { name: /s003/ })).toHaveAttribute('aria-current', 'true')
   const verdict = screen.getByText('2 failed')
@@ -126,7 +128,7 @@ it('Next failure and the key J go to the next failed step over scenarios; K goes
   await waitFor(() => expect(router.state.location.pathname).toBe(`${base}/greet/s003`))
   await userEvent.keyboard('j')
   await waitFor(() => expect(router.state.location.pathname).toBe(`${base}/log/s002`))
-  expect(await screen.findByRole('heading', { level: 2, name: 'log · 3 steps' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'log · 3 steps' })).toBeInTheDocument()
 })
 
 it('the key J does nothing in a field and with Ctrl', async () => {
@@ -153,7 +155,7 @@ it('Next failure is disabled after the last failure', async () => {
 it('a step without an action shows its id only', async () => {
   const changed = runScenarioRow('greet', { status: 'FAIL', stepList: [step('s001', { name: undefined, action: undefined }), step('s002', { name: undefined }), step('s003')] })
   workbench(runDetail({}, [changed]), `${base}/greet`)
-  await screen.findByRole('heading', { level: 2, name: /^greet/ })
+  await screen.findByRole('region', { name: /^greet · / })
   const rows = within(steps()).getAllByRole('link')
   expect(rows[0].querySelector('.r__id')).toHaveTextContent('s001')
   expect(rows[0].querySelector('.r__name')).toHaveTextContent(/^$/)
@@ -301,7 +303,7 @@ it('a 409 needs no approve shows no approved text and loads the run again', asyn
 it('steps are in groups with a label row and keep the sequence', async () => {
   const grouped = runScenarioRow('orders', { status: 'FAIL', stepList: [step('s001'), step('s002', { group: 'Form' }), step('s003', { group: 'Form' }), step('s004'), step('s005', { group: 'Table' }), step('s006', { group: 'Form' })] })
   workbench(runDetail({}, [grouped]), `${base}/orders`)
-  await screen.findByRole('heading', { level: 2, name: /^orders/ })
+  await screen.findByRole('region', { name: /^orders · \d+ step/ })
   const items = [...steps().querySelectorAll('li')].map((li) => (li.classList.contains('grp') ? `[${li.textContent}]` : li.querySelector('.r__id')?.textContent))
   expect(items).toEqual(['s001', '[Form]', 's002', 's003', 's004', '[Table]', 's005', '[Form]', 's006'])
 })
@@ -309,7 +311,7 @@ it('steps are in groups with a label row and keep the sequence', async () => {
 it('only a step that did not pass has the fail tint and its counts; a passed step has its duration', async () => {
   const s = runScenarioRow('orders', { status: 'FAIL', stepList: [step('s001'), step('s002', { status: 'FAIL', differences: 1, logHits: 2 }), step('s003', { status: 'ERROR' })] })
   workbench(runDetail({}, [s]), `${base}/orders`)
-  await screen.findByRole('heading', { level: 2, name: /^orders/ })
+  await screen.findByRole('region', { name: /^orders · \d+ step/ })
   const rows = within(steps()).getAllByRole('link')
   expect(rows.map((r) => r.closest('li')?.classList.contains('r--fail'))).toEqual([false, true, true])
   expect(rows.map((r) => r.querySelector('.r__value')?.textContent)).toEqual(['0.7 s', '1 difference, 2 log hits', 'Error'])
@@ -318,7 +320,7 @@ it('only a step that did not pass has the fail tint and its counts; a passed ste
 it('the note, the warnings and the error of the scenario are alert rows above the steps', async () => {
   const s = runScenarioRow('orders', { status: 'FAIL', note: 'failed in a shared JVM and in a new JVM', warnings: ['locale changed by Equinox'], error: 'java.lang.Boom\n\tat A.b', stepList: [step('s001')] })
   workbench(runDetail({}, [s]), `${base}/orders`)
-  await screen.findByRole('heading', { level: 2, name: /^orders/ })
+  await screen.findByRole('region', { name: /^orders · \d+ step/ })
   const panel2 = steps().closest('section') as HTMLElement
   const note = within(panel2).getByText('failed in a shared JVM and in a new JVM')
   expect(within(panel2).getByText('locale changed by Equinox')).toBeInTheDocument()
@@ -334,7 +336,7 @@ it('a scenario without step details shows the hint', async () => {
 
 it('a scenario without a name shows its key', async () => {
   workbench(runDetail({}, [runScenarioRow('orders-create', { name: undefined, stepList: [step('s001')] })]), `${base}/orders-create`)
-  expect(await screen.findByRole('heading', { level: 2, name: 'orders-create · 3 steps' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'orders-create · 3 steps' })).toBeInTheDocument()
   expect(document.body).not.toHaveTextContent('undefined')
 })
 
@@ -400,7 +402,9 @@ it('panel 3 has a link back to the steps that moves the focus and adds no histor
   await userEvent.click(back)
   expect(window.location.hash).toBe('')
   expect(router.state.location).toBe(before)
-  expect(screen.getByRole('heading', { level: 2, name: 'greet · 5 steps' })).toHaveFocus()
+  const label = steps().closest('section')?.getAttribute('aria-labelledby') ?? ''
+  expect(document.getElementById(label)).toHaveTextContent('greet · 5 steps')
+  expect(document.getElementById(label)).toHaveFocus()
 })
 
 it('the title of the browser tab names the run', async () => {

@@ -150,7 +150,8 @@ export function ScenarioFacts() {
       })),
   ]
   return (
-    <Panel label="Settings and file" className="p3" actions={<BackToScenarioSteps />}>
+    // No step is selected: below 760 px this panel comes after the steps (`p3--idle`, audit 2026-12-06).
+    <Panel label="Settings and file" className="p3 p3--idle" actions={<BackToScenarioSteps />}>
       <FactRows rows={rows} />
     </Panel>
   )

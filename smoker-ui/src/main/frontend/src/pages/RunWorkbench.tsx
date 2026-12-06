@@ -107,7 +107,7 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
   const { summary } = useSession()
   const v = verdict(run)
   return (
-    <Panel label={`Run · ${formatTime(run.summary.startedAt, Date.now())}`} count={run.scenarios.length > 0 ? run.scenarios.length : undefined} className="p1">
+    <Panel level="label" label={`Run · ${formatTime(run.summary.startedAt, Date.now())}`} count={run.scenarios.length > 0 ? run.scenarios.length : undefined} className="p1">
       <p className="verdict">
         <b className={`verdict--${v.tone}`}>{v.text}</b>
         {v.second ? <span>{v.second}</span> : null}
@@ -208,6 +208,7 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
   return (
     <Panel
       id={STEPS_ID}
+      level="label"
       label={entry ? `${nameOf(entry.name, entry.key)} · ${plural(entry.steps, 'step')}` : (at?.key ?? '')}
       className="p2"
       actions={
@@ -318,7 +319,7 @@ export function RunWorkbench() {
   if (!run) {
     return (
       <div className="wb">
-        <Panel label={`Run · ${runId}`} className="p1">
+        <Panel level="label" label={`Run · ${runId}`} className="p1">
           <PageState.Failure error={'error' in data ? data.error : undefined} />
         </Panel>
         <Outlet />

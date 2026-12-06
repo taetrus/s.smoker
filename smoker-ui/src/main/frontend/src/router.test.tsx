@@ -123,14 +123,14 @@ test('a failing loader of a session page keeps the top bar and shows the error b
 
 test('a slow navigation keeps the page, marks it busy and shows a quiet sign', async () => {
   const router = open(paths.session('s'))
-  expect(await screen.findByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Needs action' })).toBeInTheDocument()
   act(() => {
     void router.navigate(paths.run('s', 'slow'))
   })
   expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull()
   expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Needs action' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Needs action' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByRole('region', { name: 'Needs action' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Needs action' }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
   await act(async () => {
     finishSlow()
   })

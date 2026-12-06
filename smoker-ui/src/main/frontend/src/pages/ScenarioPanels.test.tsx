@@ -41,7 +41,7 @@ function scenario(extra: Partial<ScenarioDetail> = {}, key = 'orders-create', se
 }
 
 const panel2 = () => screen.getByRole('heading', { level: 1 }).closest('section') as HTMLElement
-const panel1 = () => screen.getByRole('heading', { level: 2, name: 'Scenarios' }).closest('section') as HTMLElement
+const panel1 = () => screen.getByRole('region', { name: 'Scenarios' })
 const steps = () => screen.getByRole('navigation', { name: 'Steps' })
 const groups = () => Array.from(steps().querySelectorAll('li.grp')).map((g) => g.textContent)
 
@@ -95,6 +95,8 @@ test('theFactsHaveTheTimesWithUnitsAndTheFile', async () => {
   expect(within(p3).getByText('Step time limit').nextSibling).toHaveTextContent('5 s')
   expect(within(p3).getByText('C:\\work\\p2\\scenarios\\orders-create.json')).toBeInTheDocument()
   expect(within(p3).getByRole('button', { name: /Copy path/ })).toBeInTheDocument()
+  // no step is selected: below 760 px the facts come after the steps (audit 2026-12-06)
+  expect(p3).toHaveClass('p3--idle')
   expect(screen.queryByText('Settings and file', { selector: 'summary' })).toBeNull()
   await waitFor(() => expect(document.title).toBe('Orders create - s.smoker'))
 })

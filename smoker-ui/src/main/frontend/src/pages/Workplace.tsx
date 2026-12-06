@@ -169,7 +169,7 @@ export function WorkplacePage() {
 
   return (
     <div className="work">
-      <Panel label="Needs action" count={items.length > 0 ? items.length : undefined} className="todo">
+      <Panel level="label" label="Needs action" count={items.length > 0 ? items.length : undefined} className="todo">
         <RecordingLine active={record.activeRecord} />
         {reason !== undefined ? (
           <div className="arow arow--warn">

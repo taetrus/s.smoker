@@ -16,6 +16,12 @@ test('levelOneGivesAnH1', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Run' })).toBeInTheDocument()
 })
 
+test('levelLabelGivesANamedRegionWithoutAHeading', () => {
+  render(<Panel label="Steps" level="label">x</Panel>)
+  expect(screen.getByRole('region', { name: 'Steps' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading')).toBeNull()
+})
+
 test('aFootIsTheLastRowAfterTheBodyAndTheHeadingCanTakeTheFocus', () => {
   const heading = { current: null as HTMLHeadingElement | null }
   render(<Panel label="Steps" headingRef={heading} foot={<p data-testid="foot">message</p>}><p>body</p></Panel>)

@@ -537,7 +537,8 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
           </button>
         </div>
       </Panel>
-      <Panel label={head} className="p3 ed" actions={<BackToScenarioSteps />}>
+      {/* Without a step and without the add form, panel 3 comes after the steps below 760 px (`p3--idle`, audit 2026-12-06). */}
+      <Panel label={head} className={form?.kind === 'add' || selectedRow ? 'p3 ed' : 'p3 p3--idle ed'} actions={<BackToScenarioSteps />}>
         <Tabs items={TABS} active={tab} onChange={setTab} label="Step and scenario settings" />
         <TabPanel id={tab}>
           {tab === 'step' ? (

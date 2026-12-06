@@ -77,7 +77,7 @@ const putBodies = (fetchMock: ReturnType<typeof mockApi>) =>
   fetchMock.mock.calls.filter((c) => c[1]?.method === 'PUT').map((c) => JSON.parse(String(c[1]?.body)) as { dryRun: boolean; scenario: { steps: StepTree[] } })
 
 const ready = () => screen.findByRole('heading', { level: 1, name: /· edit$/ })
-const panel1 = () => screen.getByRole('heading', { level: 2, name: 'Scenarios' }).closest('section') as HTMLElement
+const panel1 = () => screen.getByRole('region', { name: 'Scenarios' })
 const panel2 = () => screen.getByRole('heading', { level: 1 }).closest('section') as HTMLElement
 const panel3 = () => document.querySelector('section.p3') as HTMLElement
 const steps = () => within(panel2()).getByRole('navigation', { name: 'Steps' })
@@ -109,6 +109,20 @@ test('saveIsNotAvailableWithoutAChange', async () => {
   expect(within(panel2()).getByText('not saved')).toBeInTheDocument()
   // the second text of the button that writes (spec section 5.5)
   expect(button('Save')).toHaveAccessibleDescription('Save writes the scenario file. You can take it back.')
+})
+
+// Audit 2026-12-06: below 760 px the empty detail came before the steps. Without a step and without the add form, panel 3 is
+// `p3--idle` (it comes after the steps there); a selected step or the add form makes it the first panel again.
+test('panel3IsIdleUntilAStepIsSelectedOrTheAddFormOpens', async () => {
+  editor(editData([step('s001'), step('s002')]))
+  await ready()
+  expect(panel3()).toHaveClass('p3--idle')
+  expect(within(panel3()).getByText('Select a step, or add a step.')).toBeInTheDocument()
+  await userEvent.click(button('Add step'))
+  expect(panel3()).not.toHaveClass('p3--idle')
+  await pick('s001')
+  expect(panel3()).not.toHaveClass('p3--idle')
+  expect(within(panel3()).getByLabelText('Name')).toBeInTheDocument()
 })
 
 // ScenarioEdit.test.tsx: aRemovedRowStaysWithRestore (`Remove` is now `Delete` of the selected row)

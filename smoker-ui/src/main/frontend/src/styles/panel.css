@@ -1,8 +1,10 @@
-/* Panels, rows, status marks, the history strip and fact rows (WP-16). Each panel body scrolls alone. */
-.panel { display: grid; grid-template-rows: 36px minmax(0, 1fr); min-width: 0; min-height: 0; border-right: 1px solid var(--seam); }
+/* Panels, rows, status marks, the history strip and fact rows (WP-16). Each panel body scrolls alone.
+   The head is 36 px and grows with large text or a long label: its items and its label wrap (audit 2026-12-06).
+   The padding of 2 px keeps a head with a button of 30 px and its seam at 36 px. */
+.panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; border-right: 1px solid var(--seam); }
 .panel:last-child { border-right: 0; }
-.ph { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 36px; padding: 0 var(--sp-4); border-bottom: 1px solid var(--seam); background: var(--raised); }
-.ph .cap { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.ph { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; min-height: 36px; padding: 2px var(--sp-4); border-bottom: 1px solid var(--seam); background: var(--raised); }
+.ph .cap { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
 .ph .count { font-size: var(--fs-2); color: var(--ink-2); }
 .ph .spacer { flex: 1; }
 .pb { min-height: 0; overflow: auto; }

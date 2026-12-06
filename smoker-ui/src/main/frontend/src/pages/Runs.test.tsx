@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { detail, json, longAgo, mockApi, open } from '../test-utils.tsx'
 import type { RunSummary } from '../types.ts'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const run = (extra: Partial<RunSummary>): RunSummary => ({
   id: 'r1', startedAt: longAgo, finishedAt: longAgo + 1000, status: 'PASS', total: 12, failed: 0, ...extra,
@@ -96,4 +99,37 @@ test('aFailedRowHasTheFailClassAndTheMarkShape', async () => {
   const row = bodyRows()[0]
   expect(row.className).toMatch(/tr--fail/)
   expect(row.querySelector('[data-mark="cross"]')).not.toBeNull()
+})
+
+/** A narrow window (or not) and a table box of 300 px with a table of `tableWidth` px. */
+function layout(narrow: boolean, tableWidth: number) {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: narrow }) as MediaQueryList))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(tableWidth)
+}
+
+// Audit 2026-12-06: at 320 px the table made the whole page scroll. Only its box scrolls; a box that scrolls is a Tab stop with a name.
+test('aNarrowTableThatScrollsIsANamedRegionAndATabStop', async () => {
+  layout(true, 425)
+  runs([run({})])
+  const box = await screen.findByRole('region', { name: 'Runs table' })
+  expect(box).toHaveClass('tblscroll')
+  expect(box).toHaveAttribute('tabindex', '0')
+  expect(box).toContainElement(screen.getByRole('table'))
+})
+
+test('aTableThatDoesNotScrollIsNoTabStop', async () => {
+  layout(true, 300)
+  runs([run({})])
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(screen.queryByRole('region', { name: 'Runs table' })).toBeNull()
+  expect(screen.getByRole('table').parentElement).not.toHaveAttribute('tabindex')
+})
+
+test('aWideWindowScrollsThePanelBodyAndTheTableBoxIsNoTabStop', async () => {
+  layout(false, 425)
+  runs([run({})])
+  await screen.findByRole('heading', { name: 'Runs' })
+  expect(screen.queryByRole('region', { name: 'Runs table' })).toBeNull()
 })

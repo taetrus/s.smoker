@@ -67,7 +67,7 @@ const damaged = (list: ScenarioSummary[], summary: ReturnType<typeof useSession>
 
 /**
  * The scenario workbench (spec section 10): panel 1 the scenarios of the session, panels 2 and 3 from the child routes.
- * Without a scenario panel 1 is the only heading of level 1.
+ * Without a scenario panel 1 is the only heading of level 1; else its head is a label, so the h1 of panel 2 is the first heading.
  */
 export function ScenarioWorkbench() {
   const list = useScenarios()
@@ -78,7 +78,7 @@ export function ScenarioWorkbench() {
     <div className="wb swb">
       <Panel
         label="Scenarios"
-        level={list.length === 0 ? 1 : 2}
+        level={list.length === 0 ? 1 : 'label'}
         count={list.length}
         className="p1"
         actions={<RecordNew id={summary.id} record={record} />}
