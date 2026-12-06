@@ -55,7 +55,7 @@ final class RecordSession {
     /** The name rule of a new scenario (spec section 9.2). */
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
-    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home");
+    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home", "build");
     /** The agent keys that only a replay uses: a recording does not get them. */
     private static final Set<String> REPLAY_KEYS = new HashSet<String>(Arrays.asList("out", "aliveFile", "exitWhenDone",
             "stopOnFail", "failLevel", "failRegex", "allowRegex", "logPattern", "screenshots", "label", "resetScenario"));
@@ -129,9 +129,12 @@ final class RecordSession {
         // Step 1: the session file and the suite, as run --session reads them.
         SessionFile session;
         SuiteFile suite;
+        Path build;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
             suite = SuiteFile.read(session.suite, isNew);
+            build = SessionBuild.resolve("record", suite, session, o.get("build"));
+            suite.applyBuild(build);
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }
@@ -184,7 +187,7 @@ final class RecordSession {
                 return error("record: cannot make " + folder + ": " + e);
             }
             Path agent = Paths.get(o.get("agent")).toAbsolutePath();
-            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock).run();
+            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock, build).run();
         } finally {
             machine.close();
         }
@@ -204,6 +207,7 @@ final class RecordSession {
         private final Path scenario;
         private final boolean isNew;
         private final Closeable lock;
+        private final Path build;
         private final Path stopFile;
         private final long stopTimeoutMs;
         /** Guards {@code ended}, {@code app} and the start of a process. */
@@ -214,7 +218,8 @@ final class RecordSession {
         private volatile boolean stopSeen;
         private volatile boolean forced;
 
-        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock) {
+        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock, Path build) {
+            this.build = build;
             this.suite = suite;
             this.folder = folder;
             this.agent = agent;
@@ -306,6 +311,7 @@ final class RecordSession {
             r.addProperty("key", key);
             r.addProperty("newScenario", isNew);
             r.addProperty("startedAt", now);
+            if (build != null) r.addProperty("build", build.toString());
             Json.writeAtomic(folder.resolve(RECORD), r);
             Path draft = draft();
             Files.createDirectories(draft.getParent());

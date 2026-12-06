@@ -120,7 +120,7 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out o
 java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
 
 # 7. record a scenario of a session with no toolbar: the web UI controls the recorder (see "Record folder")
-java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new]
+java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new] [--build <folder>]
 
 # 8. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
@@ -320,10 +320,10 @@ The web UI writes files of a session only when the user asks for it (WP-12): a s
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>]` works in six steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>]` works in six steps:
 
 1. It reads `session.json`.
-2. It takes the machine lock (WP-14, R-73), after it checked the options and the suite file, and before it makes the run id.
+2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
    The lock is the exclusive lock on `<home>/machine.lock`. The home folder is `--home`, else `<user home>/.smoker`, the default of `ui --home`.
    The command makes the home folder when it does not exist. When it cannot, the exit code is 2 (`run: cannot make the home folder <path>: <error>`).
    The lock keeps one application at a time on the machine. The tool holds it to the end of the process, and the operating system frees it at the end of the process, also after a kill.
@@ -391,7 +391,7 @@ gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-progress.json` holds the verdicts so far.
 The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
 It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
-The tool deletes the file after it wrote `job-result.json`. It also deletes an old file of a hard-ended run with the same id, before the first command. A file that cannot be written gives a `suite:` warning and does not change the run.
+The tool deletes the file after it wrote `job-result.json`. It also replaces an old file of a hard-ended run with the same id, before the first command, by a first file (WP-14, R-76): it has the fields `origin` and `build` (when the run has them) and no scenario. The server reads the origin and the build of a run from that file (reading such a file in `SessionLive`: from the code, not tested). A file that cannot be written gives a `suite:` warning and does not change the run.
 
 #### Stop of a session run
 
@@ -448,7 +448,7 @@ Not tested: a junction (the tests exist and run on Windows only), a delete on Wi
 
 #### Record folder
 
-`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>]` records one scenario of a session (WP-13, R-63).
+`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>] [--build <folder>]` records one scenario of a session (WP-13, R-63).
 The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
 `<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
 The command works in these steps:
@@ -503,7 +503,7 @@ The files of `record/`. Each file has one writer.
 |---|---|---|
 | `record.lock` | CLI | The CLI holds a lock on it while the recording is in progress (as `run.lock`). The file stays. |
 | `.gitignore` | CLI | One line, `*`. Git then ignores the folder. The `.gitignore` of the session does not change. |
-| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`. Written atomically, one time. |
+| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`, and `"build": "<absolute path>"` when the suite has the token `{build}` (WP-14). Written atomically, one time. |
 | `agent.cfg` | CLI | The agent configuration file. |
 | `draft/<key>.json`, `draft/<key>.golden.json`, `draft/<key>.lint.json` | CLI (copy at the start), then the agent | The scenario files of the recorder. |
 | `commands.jsonl` | server | One command on each line. |
@@ -1149,7 +1149,7 @@ The `Run` button and the statuses `Running` and `Stopped` are tested with unit t
 
 ### Suite file
 
-`run --suite <file>` runs many scenarios in one application start. It also runs commands around them: a simulator
+`run --suite <file> [--build <folder>]` runs many scenarios in one application start. It also runs commands around them: a simulator
 before the scenarios, a reset between them, a clean-up after them. The demo has an example:
 `smoker-demo/suite/suite.json`.
 
@@ -1178,6 +1178,35 @@ before the scenarios, a reset between them, a clean-up after them. The demo has 
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot | none |
 | `after` | commands that run at the end of the suite, always | none |
 | `scenarios` | scenario files and folders in run sequence; a folder gives its `*.json` files in name sequence, without golden files | required |
+
+#### Build folder (WP-14, R-75)
+
+`session.json` can have the field `build`, an object with `default` (the build folder of a run that names no build) and `dir` (a folder; each plain subfolder is one build). Each key is optional, but `build` needs one of them. An unknown key is an error. A relative path is relative to the session folder. The reader does not test that the folders exist.
+
+The suite file can have the token `{build}` in `app`, in `workDir`, in the `command` of each `before`, `reset` and `after` entry, and in each `agentConfig.log` value.
+The tool replaces each `{build}` with the absolute, normalized path of the build folder, as plain text. It adds no quote: for a path with a space, write the quotes in the suite file (`"\"{build}\\p2.exe\" -vmargs {agent}"`).
+The token in `scenarios` or in `resetScenario` is an error of the suite file (`suite: {build} is not permitted in '<field>'`).
+A command that starts nothing reads the suite file without a build (`lint --session`, `approve`): for them the token stays as text.
+
+`run --suite`, `run --session` and `record --session` take `--build <folder>` (absolute, or relative to the current directory). The tool chooses the folder like this:
+
+| the suite has `{build}` | `--build` | `build.default` | result |
+|---|---|---|---|
+| yes | given | any | the folder of `--build` |
+| yes | not given | set | the folder of `build.default` |
+| yes | not given | not set, or `run --suite` | exit code 2: `run: the suite has {build}: give --build, or set build.default in session.json` |
+| no | given | any | exit code 2: `run: --build needs the token {build} in the suite file` |
+| no | not given | any | as before; the run records no build |
+
+The build must be a folder when the tool checks it, else exit code 2 (`run: the build is not a folder: <path>`). An empty `--build` or a text that is not a path gives the same text. The check comes before the machine lock. `run --session --wait` checks it again when it has the lock.
+`record` uses the prefix `record: ` in these texts. `run --scenarios` (one application, no suite file) takes no `--build`.
+
+#### Origin (WP-14, R-76)
+
+`run --session ... --origin <text>` names the starter of the run, for example `pipeline 4711, a1b2c3d`. The text has 1 to 200 characters and no control character, else exit code 2 (`run: --origin must have 1 to 200 characters and no control character`). `--origin` needs `--session`. The tool gives the text no meaning.
+`job-result.json` and `job-progress.json` have the field `origin` (absent without `--origin`) and the field `build` (the absolute path; absent when the suite has no token). `run --suite --build` writes `build` too. `record.json` has `build`. The wait file of `--wait` shows both (not tested).
+`report.html`, `junit.xml` and the matrix report do not change.
+Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`): the default build, the option, the errors above, a build folder removed during the wait, and the fields in the files. Not tested: Windows, a build path with a space or a `$`.
 
 A command is an object:
 
@@ -1682,6 +1711,7 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar
   The `key` of a scenario is its file name without the extension (in suite mode: the name in the suite).
   The optional field `dir` of a scenario names its result folder in `<out>`, for example `orders` or `orders.shared`
   (suite mode, second attempt). It is absent when the folder does not exist, for example for `(application start)`.
+  The optional fields `origin` and `build` (WP-14, see "Origin") name the starter and the build folder of the job; they are absent when the job has none.
   The matrix report reads this file.
 
 `report --merge` joins the `job-result.json` files of several jobs into one page:

@@ -65,6 +65,8 @@ final class SuiteRunner {
     /** Null without {@link #sessionRun}. */
     private Path stopFile;
     private Path progressFile;
+    private String origin;
+    private String build;
     /** The runner saw the stop file (WP-11). */
     private boolean stopSeen;
     /** The stop request changed the run: a scenario ended early or did not run. */
@@ -123,6 +125,12 @@ final class SuiteRunner {
     void sessionRun(Path stopFile, Path progressFile) {
         this.stopFile = stopFile.toAbsolutePath();
         this.progressFile = progressFile;
+    }
+
+    /** Before {@link #run}: the origin and the build folder (or null) that the progress file and the result show (WP-14, R-76). */
+    void describe(String origin, String build) {
+        this.origin = origin;
+        this.build = build;
     }
 
     int cleanupCount() {
@@ -200,6 +208,7 @@ final class SuiteRunner {
             try {
                 Files.createDirectories(out);
                 deleteProgress(); // of a run with the same id that ended hard
+                if (progressFile != null) writeProgress(); // the first one: origin and build, no scenario
                 for (String n : names) {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
@@ -337,6 +346,8 @@ final class SuiteRunner {
     private JobResult jobResult(List<String> keys, List<String> dirs, List<RunResult> verdicts) {
         JobResult j = JobResult.of(label, keys, dirs, verdicts);
         if (runStopped) j.stopped = Boolean.TRUE;
+        j.origin = origin;
+        j.build = build;
         for (JobResult.Scenario s : j.scenarios) if (stoppedNames.contains(s.key)) s.stopped = Boolean.TRUE;
         return j;
     }

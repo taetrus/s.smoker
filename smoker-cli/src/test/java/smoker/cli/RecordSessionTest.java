@@ -541,4 +541,51 @@ public class RecordSessionTest {
         });
         return h;
     }
+
+    // ---- WP-14: --build (R-75) -----------------------------------------------------------------
+
+    private void buildSession(String defaultBuild) throws Exception {
+        String sess = "{\"schemaVersion\": 1, \"name\": \"demo\"" + (defaultBuild == null ? "" : ", \"build\": {\"default\": " + q(defaultBuild) + "}") + "}";
+        session(FakeCommand.line("touch", "wd-marker.txt") + " {agent}", "\"workDir\": \"{build}\",", "[\"scenarios\"]");
+        write(session().resolve("session.json"), sess);
+    }
+
+    @Test
+    public void recordJsonHasTheBuild() throws Exception {
+        Path build = Files.createDirectories(root().resolve("build-a"));
+        buildSession(null);
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "build", build.toString(), "home", root().resolve("home").toString())));
+        JsonObject r = Json.readTree(record().resolve(RecordSession.RECORD)).getAsJsonObject();
+        assertEquals(build.toAbsolutePath().normalize().toString(), r.get("build").getAsString());
+    }
+
+    @Test
+    public void theRecordingStartsTheApplicationOfTheBuild() throws Exception {
+        Path build = Files.createDirectories(root().resolve("build-b"));
+        buildSession(build.toString());
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "home", root().resolve("home").toString())));
+        assertTrue(err(), Files.exists(build.resolve("wd-marker.txt")));
+    }
+
+    @Test
+    public void recordWithoutABuildForATokenGives2() throws Exception {
+        buildSession(null);
+        assertTwoAndNoFile(options("scenario", "greet", "home", root().resolve("home").toString()),
+                "record: the suite has {build}: give --build, or set build.default in session.json");
+        assertTrue(err(), err().startsWith("record: "));
+    }
+
+    @Test
+    public void aRecordBuildThatIsEmptyGives2() throws Exception {
+        buildSession(null);
+        assertTwoAndNoFile(options("scenario", "greet", "build", "", "home", root().resolve("home").toString()),
+                "record: the build is not a folder: ");
+    }
+
+    @Test
+    public void aRecordJsonWithoutABuildHasNoField() throws Exception {
+        defaultSession();
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "home", root().resolve("home").toString())));
+        assertFalse(Json.readTree(record().resolve(RecordSession.RECORD)).getAsJsonObject().has("build"));
+    }
 }

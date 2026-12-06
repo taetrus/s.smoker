@@ -24,7 +24,12 @@ final class SessionBuild {
             return null;
         }
         if (option != null) {
-            build = Paths.get(option);
+            try {
+                if (option.isEmpty()) throw new java.nio.file.InvalidPathException(option, "empty");
+                build = Paths.get(option);
+            } catch (java.nio.file.InvalidPathException e) {
+                throw new IllegalArgumentException(prefix + ": the build is not a folder: " + option);
+            }
         } else if (session != null && session.buildDefault != null) {
             build = session.buildDefault;
         } else {

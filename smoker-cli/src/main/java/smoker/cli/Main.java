@@ -39,11 +39,11 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --app "java -jar app.jar" --scenarios scenarios/ --out out/ [--log app.log] [--screenshots off] [--strict] [--label l]
  *     [--failRegex r] [--allowRegex r] [--logPattern p] [--failLevel L] [--logCharset c]
  *     [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s]   (suite and run folder come from session.json)
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l] [--build dir]
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s] [--build dir] [--origin text]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir]   (no toolbar; the files go to session/record/)
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -86,7 +86,7 @@ public final class Main {
         return ms;
     }
 
-    private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label");
+    private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label", "build", "origin");
 
     /**
      * The checks of the options of {@code run --suite}, in this sequence: the keys, the label, the agent (a missing one ends the
@@ -106,6 +106,15 @@ public final class Main {
             return "run: --timeout must be a whole number of seconds";
         }
         return null;
+    }
+
+    /** The error text of a wrong {@code --origin}, or null: 1 to 200 characters and no control character (WP-14, R-76). */
+    static String checkOrigin(String text) {
+        boolean ok = text != null && !text.isEmpty() && text.length() <= 200;
+        for (int i = 0; ok && i < text.length(); i++) {
+            if (Character.isISOControl(text.charAt(i))) ok = false;
+        }
+        return ok ? null : "run: --origin must have 1 to 200 characters and no control character";
     }
 
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
@@ -130,12 +139,21 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Path build;
+        try {
+            build = SessionBuild.resolve("run", suite, null, o.get("build"));
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            return 2;
+        }
+        suite.applyBuild(build);
         SuiteRunner runner = new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label"));
+        runner.describe(o.get("origin"), build == null ? null : build.toString());
         if (session) runner.sessionRun(out.resolve(SessionRuns.STOP), out.resolve(SessionRuns.PROGRESS));
         return runner.run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin");
 
     /** The exit code of a run that did not start because the machine lock was held (WP-14, R-74). */
     static final int EXIT_BUSY = 3;
@@ -175,6 +193,10 @@ public final class Main {
                 return 2;
             }
         }
+        if (o.containsKey("origin") && checkOrigin(o.get("origin")) != null) {
+            System.err.println(checkOrigin(o.get("origin")));
+            return 2;
+        }
         SessionFile session;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
@@ -194,8 +216,11 @@ public final class Main {
             return 2;
         }
         // The suite is read here too, so that no folder is made for a wrong suite or a reserved scenario name.
+        Path build;
         try {
             SuiteFile suite = SuiteFile.read(session.suite);
+            build = SessionBuild.resolve("run", suite, session, o.get("build"));
+            if (build != null) suiteOptions.put("build", build.toString()); // runSuite checks the folder again after the lock
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
             for (Path p : named) {
@@ -212,6 +237,8 @@ public final class Main {
         Path home = MachineLock.home(o.get("home"));
         MachineLock.Waiter info = new MachineLock.Waiter();
         info.session = session.folder.toAbsolutePath().normalize().toString();
+        info.origin = o.get("origin");
+        info.build = build == null ? null : build.toString();
         info.since = System.currentTimeMillis();
         Closeable machine;
         try {
@@ -318,7 +345,7 @@ public final class Main {
             System.err.println("run: --run-id needs --session");
             return 2;
         }
-        for (String k : new String[] {"wait", "home"}) {
+        for (String k : new String[] {"wait", "home", "origin"}) {
             if (o.containsKey(k)) {
                 System.err.println("run: --" + k + " needs --session");
                 return 2;
@@ -773,16 +800,16 @@ public final class Main {
                 + "  run     --agent smoker-agent.jar --app \"<cmd>\" --scenarios <dir|file> --out <dir> [--log <file>] [--screenshots off] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>] [--stopOnFail true|false]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
+                + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>] [--build <folder>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
                 + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          [--home <folder>] [--wait <s>]\n"
+                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>]\n"
                 + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result;\n"
                 + "          the machine lock is <home>/machine.lock, exit code 3 = the machine is busy)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>]\n"
+                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>]\n"
                 + "          (no toolbar: the web UI controls the recorder through <session>/record/; the file stop-request ends it)\n"
                 + "  approve --run <out/scenario-dir> --scenario <file> [--steps s001,s002]\n"
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"

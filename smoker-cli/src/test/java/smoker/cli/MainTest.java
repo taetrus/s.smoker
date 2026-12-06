@@ -1401,4 +1401,167 @@ public class MainTest {
         assertEquals(2, Main.run(options("session", broken.toString(), "agent", "a.jar", "home", home.toString())));
         assertFalse(MachineLock.isHeld(home));
     }
+
+    // ---- WP-14: --build and --origin (R-75, R-76) ----------------------------------------------
+
+    /** A session whose suite has the token {build} in {@code workDir}; the fake application makes {@code marker.txt} in its working folder. */
+    private Path buildSession(String name, Path defaultBuild) throws Exception {
+        Path s = validSession(name, "a");
+        Files.write(s.resolve("suite.json"), ("{\"app\": " + q(FakeCommand.line("touch", "marker.txt") + " {agent}")
+                + ", \"workDir\": \"{build}\", \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        if (defaultBuild != null) {
+            Files.write(s.resolve("session.json"), ("{\"schemaVersion\": 1, \"name\": \"app\", \"build\": {\"default\": " + q(defaultBuild.toString())
+                    + "}}").getBytes(StandardCharsets.UTF_8));
+        }
+        return s;
+    }
+
+    private Path onlyRun(Path session) throws Exception {
+        try (java.util.stream.Stream<Path> l = Files.list(session.resolve("runs"))) {
+            java.util.List<Path> made = l.collect(java.util.stream.Collectors.<Path>toList());
+            assertEquals(1, made.size());
+            return made.get(0);
+        }
+    }
+
+    private smoker.core.model.JobResult jobOf(Path run) throws Exception {
+        return smoker.core.io.Json.read(run.resolve("job-result.json"), smoker.core.model.JobResult.class);
+    }
+
+    @Test
+    public void originWithAWrongTextGives2() throws Exception {
+        Path s = validSession("s-origin", "a");
+        StringBuilder long201 = new StringBuilder();
+        for (int i = 0; i < 201; i++) long201.append('x');
+        for (String v : new String[] {"", long201.toString(), "a\nb"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "origin", v, "home", homeFolder("h-origin").toString())));
+            assertTrue(v + err(), err().contains("run: --origin must have 1 to 200 characters and no control character"));
+        }
+        assertEquals(0, runFolders(s));
+        assertNull(Main.checkOrigin("pipeline 4711, a1b2c3d"));
+    }
+
+    @Test
+    public void originWithoutSessionGives2() throws Exception {
+        assertEquals(2, Main.run(options("suite", "x.json", "agent", "a.jar", "origin", "x")));
+        assertTrue(err(), err().contains("run: --origin needs --session"));
+    }
+
+    @Test
+    public void aSessionRunUsesTheDefaultBuild() throws Exception {
+        Path build = homeFolder("b-default");
+        Path s = buildSession("s-bdef", build);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "home", homeFolder("h-bdef").toString()));
+        assertTrue(err(), Files.exists(build.resolve("marker.txt")));
+        assertEquals(build.toAbsolutePath().normalize().toString(), jobOf(onlyRun(s)).build);
+    }
+
+    @Test
+    public void buildOptionWinsOverTheDefault() throws Exception {
+        Path def = homeFolder("b-def2");
+        Path opt = homeFolder("b-opt");
+        Path s = buildSession("s-bopt", def);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "build", opt.toString(), "home", homeFolder("h-bopt").toString()));
+        assertTrue(Files.exists(opt.resolve("marker.txt")));
+        assertFalse(Files.exists(def.resolve("marker.txt")));
+        assertEquals(opt.toAbsolutePath().normalize().toString(), jobOf(onlyRun(s)).build);
+    }
+
+    @Test
+    public void noBuildForATokenGives2BeforeTheLock() throws Exception {
+        Path s = buildSession("s-bnone", null);
+        Path home = homeFolder("h-bnone");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the suite has {build}: give --build, or set build.default in session.json"));
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void buildWithoutATokenGives2() throws Exception {
+        Path s = validSession("s-bnotoken", "a");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "build", homeFolder("b-x").toString(),
+                "home", homeFolder("h-bnotoken").toString())));
+        assertTrue(err(), err().contains("run: --build needs the token {build} in the suite file"));
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void aBuildThatIsEmptyOrNotAPathGives2() throws Exception {
+        Path s = buildSession("s-bempty", null);
+        for (String v : new String[] {"", "a\u0000b"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "build", v, "home", homeFolder("h-bempty").toString())));
+            assertTrue(v + err(), err().contains("run: the build is not a folder: " + v));
+            assertFalse(err(), err().contains("Exception"));
+        }
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void aBuildFolderRemovedDuringTheWaitGives2() throws Exception {
+        final Path build = homeFolder("b-gone");
+        final Path s = buildSession("s-bgone", build);
+        Path home = homeFolder("h-bgone");
+        final java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        final int[] code = {-1};
+        final Map<String, String> o = options("session", s.toString(), "agent", "a.jar", "wait", "30", "home", home.toString());
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    code[0] = Main.run(o);
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            Thread.sleep(2500);
+            Files.delete(build);
+        } finally {
+            held.close();
+        }
+        t.join(60000);
+        assertFalse(t.isAlive());
+        assertEquals(2, code[0]);
+        assertTrue(err(), err().contains("run: the build is not a folder: " + build.toAbsolutePath().normalize()));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void runSuiteWithBuild() throws Exception {
+        Path build = homeFolder("b-suite");
+        Path s = buildSession("s-bsuite", null);
+        Path out = tmp.getRoot().toPath().resolve("suite-out");
+        assertEquals(2, Main.run(options("suite", s.resolve("suite.json").toString(), "agent", "a.jar", "out", out.toString())));
+        assertTrue(err(), err().contains("run: the suite has {build}: give --build, or set build.default in session.json"));
+        Main.run(options("suite", s.resolve("suite.json").toString(), "agent", "a.jar", "out", out.toString(), "build", build.toString()));
+        assertTrue(Files.exists(build.resolve("marker.txt")));
+        assertEquals(build.toAbsolutePath().normalize().toString(), jobOf(out).build);
+    }
+
+    @Test
+    public void originIsInTheResult() throws Exception {
+        Path s = validSession("s-orig", "a");
+        Path home = homeFolder("h-orig");
+        Main.run(options("session", s.toString(), "agent", "a.jar", "origin", "pipeline 4711, a1b2c3d", "home", home.toString()));
+        Path run = onlyRun(s);
+        assertEquals("pipeline 4711, a1b2c3d", jobOf(run).origin);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString()));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            for (Path r : l.collect(java.util.stream.Collectors.<Path>toList())) {
+                if (r.equals(run)) continue;
+                String text = new String(Files.readAllBytes(r.resolve("job-result.json")), StandardCharsets.UTF_8);
+                assertFalse(text, text.contains("\"origin\""));
+                assertFalse(text, text.contains("\"build\""));
+            }
+        }
+    }
 }
