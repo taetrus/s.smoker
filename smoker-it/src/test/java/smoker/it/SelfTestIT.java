@@ -1499,6 +1499,256 @@ public class SelfTestIT {
         }
     }
 
+    /**
+     * WP-14 (R-73 to R-77): a job waits for the machine, shows its wait line, runs after a recording ends, and the builds.
+     * Session {@code demo} ({@code session-shared}) has {@code {build}} in {@code app}, {@code workDir} and the log of the agent,
+     * a default build and a build list. Session {@code other} ({@code session-other}) has a short suite without the token.
+     * The wait scenario of the demo takes about 15 s, so a run of {@code demo} lasts long enough for the steps 5 and 6.
+     */
+    @Test
+    public void aJobWaitsForTheMachineAndUsesItsBuild() throws Exception {
+        Path builds = Files.createDirectories(work.resolve("shared-builds"));
+        Path defaultBuild = Files.createDirectories(builds.resolve("default"));
+        Path listDir = Files.createDirectories(builds.resolve("list"));
+        Path secondBuild = Files.createDirectories(listDir.resolve("second"));
+        Files.copy(demoJar, defaultBuild.resolve("smoker-demo.jar"));
+        Files.copy(demoJar, secondBuild.resolve("smoker-demo.jar"));
+
+        Path shared = Files.createDirectories(work.resolve("session-shared"));
+        Path sharedScenarios = Files.createDirectories(shared.resolve("scenarios"));
+        Files.copy(demoDir.resolve("suite/short.json"), sharedScenarios.resolve("short.json"));
+        String waitJson = read(demoDir.resolve("scenarios/wait.json")).replace("10000", "30000");
+        Files.write(sharedScenarios.resolve("wait.json"), waitJson.getBytes(StandardCharsets.UTF_8));
+        String sharedApp = quote(java) + " " + localeArgs() + " -Ddemo.queryDelayMs=15000 -Ddemo.log=" + quote("{build}/demo.log")
+                + " -jar " + quote("{build}/smoker-demo.jar");
+        Map<String, Object> sharedSuite = suiteBase(shared, sharedApp, "screenshots", "off");
+        sharedSuite.put("workDir", "{build}");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> sharedAgent = (Map<String, Object>) sharedSuite.get("agentConfig");
+        sharedAgent.put("log", "{build}/demo.log");
+        sharedSuite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(shared.resolve("suite.json"), sharedSuite);
+        Map<String, Object> sharedFile = new LinkedHashMap<String, Object>();
+        sharedFile.put("schemaVersion", 1);
+        sharedFile.put("name", "demo");
+        sharedFile.put("keepRuns", 20);
+        Map<String, Object> buildField = new LinkedHashMap<String, Object>();
+        buildField.put("default", defaultBuild.toString());
+        buildField.put("dir", listDir.toString());
+        sharedFile.put("build", buildField);
+        Json.write(shared.resolve("session.json"), sharedFile);
+
+        Path other = Files.createDirectories(work.resolve("session-other"));
+        Path otherScenarios = Files.createDirectories(other.resolve("scenarios"));
+        Files.copy(demoDir.resolve("suite/short.json"), otherScenarios.resolve("short.json"));
+        Map<String, Object> otherSuite = suiteBase(other, suiteApp(other), "screenshots", "off");
+        otherSuite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(other.resolve("suite.json"), otherSuite);
+        Map<String, Object> otherFile = new LinkedHashMap<String, Object>();
+        otherFile.put("schemaVersion", 1);
+        otherFile.put("name", "other");
+        otherFile.put("keepRuns", 20);
+        Json.write(other.resolve("session.json"), otherFile);
+
+        Path sharedRuns = shared.resolve("runs");
+        Path otherRuns = other.resolve("runs");
+        Path record = shared.resolve("record");
+        Path home = Files.createDirectories(work.resolve("ui-home-shared"));
+        Path copyTo = Files.createDirectories(work.resolve("copy-to-shared"));
+        String base = "/api/v1/sessions/demo";
+        List<Process> jobs = new ArrayList<Process>();
+        int[] port = new int[1];
+        String[] token = new String[1];
+        Process ui = startUi(home, shared, port, token, "--agent", agentJar.toString());
+        try {
+            String[] added = send(port[0], token[0], "POST", "/api/v1/sessions", "{\"mode\": \"add\", \"path\": \""
+                    + other.toString().replace("\\", "\\\\") + "\"}");
+            assertEquals(added[1], "201", added[0]);
+            assertEquals(added[1], "other", tree(added[1]).get("id").getAsString());
+
+            // 1. A recording holds the machine. Two commands without --wait give exit code 3 and no run folder.
+            String[] start = send(port[0], token[0], "POST", base + "/record", "{\"newScenario\": \"rec\"}");
+            assertEquals(start[1], "201", start[0]);
+            awaitRecord(port[0], token[0], record, "the recording is ready", 180, st -> "ready".equals(st.get("phase").getAsString()));
+            Cli busyShared = cli("run", "--agent", agentJar.toString(), "--session", shared.toString(), "--home", home.toString());
+            assertEquals(busyShared.output, 3, busyShared.exit);
+            assertTrue(busyShared.output, busyShared.output.contains("run: the machine is busy"));
+            Cli busyOther = cli("run", "--agent", agentJar.toString(), "--session", other.toString(), "--home", home.toString());
+            assertEquals(busyOther.output, 3, busyOther.exit);
+            assertTrue(busyOther.output, busyOther.output.contains("run: the machine is busy"));
+            assertEquals("no run folder of demo", new java.util.TreeSet<String>(), folderNames(sharedRuns));
+            assertEquals("no run folder of other", new java.util.TreeSet<String>(), folderNames(otherRuns));
+
+            // 2. A job with --wait: both sessions show one waiting entry with its origin.
+            Process job = startCli(work.resolve("cli-shared-job.log"), "run", "--agent", agentJar.toString(),
+                    "--session", shared.toString(), "--home", home.toString(), "--wait", "60", "--origin", "pipeline 1",
+                    "--copy-to", copyTo.toString());
+            jobs.add(job);
+            for (String id : Arrays.asList("demo", "other")) {
+                JsonArray waiting = awaitWaiting(port[0], token[0], id, 1, 30);
+                assertEquals(waiting.toString(), "pipeline 1", waiting.get(0).getAsJsonObject().get("origin").getAsString());
+            }
+            assertTrue("the job waits", job.isAlive());
+
+            // 3. The end of the recording lets the job run. Its result has the origin and the default build.
+            endRecording(port[0], token[0], record, "recording");
+            assertTrue("the job ends", job.waitFor(180, TimeUnit.SECONDS));
+            assertEquals(read(work.resolve("cli-shared-job.log")), 0, job.exitValue());
+            Path jobRun = newRunFolder(sharedRuns, new HashSet<String>());
+            JsonObject jobResult = Json.readTree(jobRun.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(jobResult.toString(), "pipeline 1", jobResult.get("origin").getAsString());
+            assertEquals(jobResult.toString(), defaultBuild.toRealPath(), Paths.get(jobResult.get("build").getAsString()).toRealPath());
+            for (String f : Arrays.asList("junit.xml", "report.html", "job-result.json")) {
+                assertTrue(f + " in the copy folder", Files.isRegularFile(copyTo.resolve(f)));
+            }
+            assertFalse("no run.lock in the copy folder", Files.exists(copyTo.resolve("run.lock")));
+            assertEquals("the wait folder is empty", new java.util.TreeSet<String>(), fileNames(home.resolve("wait")));
+            assertTrue("the application of the job logged in the default build", Files.isRegularFile(defaultBuild.resolve("demo.log")));
+            assertFalse("the second build is not used yet", Files.exists(secondBuild.resolve("demo.log")));
+
+            // 4. The build list, a run with the second build, and the refused name.
+            JsonObject builds4 = tree(get(port[0], token[0], base + "/builds"));
+            assertTrue(builds4.toString(), builds4.get("token").getAsBoolean());
+            assertEquals(builds4.toString(), "default", builds4.getAsJsonObject("default").get("name").getAsString());
+            assertTrue(builds4.toString(), builds4.getAsJsonObject("default").get("exists").getAsBoolean());
+            JsonArray names = builds4.getAsJsonArray("list");
+            assertEquals(builds4.toString(), 1, names.size());
+            assertEquals(builds4.toString(), "second", names.get(0).getAsJsonObject().get("name").getAsString());
+            String[] dots = send(port[0], token[0], "POST", base + "/runs", "{\"build\": \"..\"}");
+            assertEquals(dots[1], "400", dots[0]);
+            Set<String> beforeRun4 = folderNames(sharedRuns);
+            String[] run4 = send(port[0], token[0], "POST", base + "/runs", "{\"build\": \"second\"}");
+            assertEquals(run4[1], "201", run4[0]);
+            String id4 = tree(run4[1]).get("id").getAsString();
+            Path folder4 = sharedRuns.resolve(id4);
+            assertEquals(Arrays.asList(id4), new ArrayList<String>(newNames(folderNames(sharedRuns), beforeRun4)));
+
+            // The child process of run 4 takes the machine lock a short time after the 201; step 5 needs the lock held.
+            long lockEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (lockIsFree(home.resolve("machine.lock")) && System.nanoTime() < lockEnd) Thread.sleep(50);
+            assertFalse("run 4 holds the machine lock", lockIsFree(home.resolve("machine.lock")));
+
+            // 5. While run 4 is in progress, a command with --wait 1 gives exit code 3 after 1 s or more.
+            long t5 = System.nanoTime();
+            Cli short5 = cli("run", "--agent", agentJar.toString(), "--session", other.toString(), "--home", home.toString(),
+                    "--wait", "1");
+            long took5 = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t5);
+            assertEquals(short5.output, 3, short5.exit);
+            assertTrue(short5.output, short5.output.contains("run: the machine is busy"));
+            assertTrue("the command waited 1 s: " + took5 + " ms", took5 >= 1000);
+            assertFalse("run 4 is still in progress after step 5", Files.exists(folder4.resolve("job-result.json")));
+            assertEquals("no run folder of other", new java.util.TreeSet<String>(), folderNames(otherRuns));
+
+            // 6. Two jobs, one for each session, start while run 4 is in progress. Both run after it, one after the other.
+            Set<String> beforeSharedJob = folderNames(sharedRuns);
+            Process job6a = startCli(work.resolve("cli-job6a.log"), "run", "--agent", agentJar.toString(),
+                    "--session", shared.toString(), "--home", home.toString(), "--wait", "60", "--origin", "job a");
+            jobs.add(job6a);
+            Process job6b = startCli(work.resolve("cli-job6b.log"), "run", "--agent", agentJar.toString(),
+                    "--session", other.toString(), "--home", home.toString(), "--wait", "60", "--origin", "job b");
+            jobs.add(job6b);
+            awaitWaiting(port[0], token[0], "demo", 2, 30);
+            assertFalse("run 4 is still in progress when both jobs wait", Files.exists(folder4.resolve("job-result.json")));
+            assertTrue("the jobs end", job6a.waitFor(180, TimeUnit.SECONDS));
+            assertTrue("the jobs end", job6b.waitFor(180, TimeUnit.SECONDS));
+            assertEquals(read(work.resolve("cli-job6a.log")), 0, job6a.exitValue());
+            assertEquals(read(work.resolve("cli-job6b.log")), 0, job6b.exitValue());
+            assertTrue("run 4 has a result", Files.isRegularFile(folder4.resolve("job-result.json")));
+            JsonObject result4 = Json.readTree(folder4.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(result4.toString(), "ui", result4.get("origin").getAsString());
+            assertEquals(result4.toString(), secondBuild.toRealPath(), Paths.get(result4.get("build").getAsString()).toRealPath());
+            assertTrue("the application of run 4 logged in the second build", Files.isRegularFile(secondBuild.resolve("demo.log")));
+            JsonObject summary4 = runEntry(listRuns(port[0], "X-Smoker-Token: " + token[0]), id4);
+            assertEquals(summary4.toString(), "ui", summary4.get("origin").getAsString());
+            JsonObject result6a = Json.readTree(newRunFolder(sharedRuns, beforeSharedJob).resolve("job-result.json")).getAsJsonObject();
+            JsonObject result6b = Json.readTree(newRunFolder(otherRuns, new HashSet<String>()).resolve("job-result.json")).getAsJsonObject();
+            assertEquals(result6a.toString(), "job a", result6a.get("origin").getAsString());
+            assertEquals(result6b.toString(), "job b", result6b.get("origin").getAsString());
+            long finished4 = result4.get("finishedAt").getAsLong();
+            long startA = result6a.get("startedAt").getAsLong();
+            long endA = result6a.get("finishedAt").getAsLong();
+            long startB = result6b.get("startedAt").getAsLong();
+            long endB = result6b.get("finishedAt").getAsLong();
+            assertTrue("job a starts after run 4: " + startA + " " + finished4, startA >= finished4);
+            assertTrue("job b starts after run 4: " + startB + " " + finished4, startB >= finished4);
+            assertTrue("the two runs do not overlap: a " + startA + ".." + endA + ", b " + startB + ".." + endB,
+                    endA <= startB || endB <= startA);
+            assertEquals("the wait folder is empty", new java.util.TreeSet<String>(), fileNames(home.resolve("wait")));
+        } finally {
+            cleanUpShared(port[0], token[0], record, Arrays.asList(sharedRuns, otherRuns), jobs, ui);
+        }
+    }
+
+    /** The names in {@code now} that are not in {@code before}. */
+    private static Set<String> newNames(Set<String> now, Set<String> before) {
+        Set<String> r = new java.util.TreeSet<String>(now);
+        r.removeAll(before);
+        return r;
+    }
+
+    /** Waits until {@code run.waiting} of the session has {@code count} entries. @return the entries */
+    private static JsonArray awaitWaiting(int port, String token, String sessionId, int count, long limitS) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(limitS);
+        String last = "(none)";
+        while (System.nanoTime() < end) {
+            JsonObject run = tree(get(port, token, "/api/v1/sessions/" + sessionId)).getAsJsonObject("run");
+            last = run.toString();
+            if (run.has("waiting") && run.getAsJsonArray("waiting").size() == count) return run.getAsJsonArray("waiting");
+            Thread.sleep(200);
+        }
+        fail("session " + sessionId + ": no " + count + " waiting entries in " + limitS + " s; the last run part: " + last);
+        return null;
+    }
+
+    /**
+     * The clean-up of the shared-machine test, also after a failure. It asks the recording and each run without a result to
+     * stop until each job process of the test ended (60 s at most), ends the processes that live, and ends ui.
+     * It kills no process that the test did not start.
+     */
+    private static void cleanUpShared(int port, String token, Path record, List<Path> runFolders, List<Process> jobs, Process ui)
+            throws Exception {
+        try {
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (System.nanoTime() < end) {
+                boolean alive = false;
+                for (Process p : jobs) alive |= p.isAlive();
+                if (Files.isDirectory(record) && !lockIsFree(record.resolve("record.lock"))) {
+                    Files.write(record.resolve("stop-request"), new byte[0]);
+                    alive = true;
+                }
+                for (Path runs : runFolders) {
+                    if (!Files.isDirectory(runs)) continue;
+                    String sessionId = runs.getParent().getFileName().toString().endsWith("other") ? "other" : "demo";
+                    for (String id : folderNames(runs)) {
+                        Path folder = runs.resolve(id);
+                        if (Files.exists(folder.resolve("job-result.json"))) continue;
+                        if (Files.exists(folder.resolve("run.lock")) && lockIsFree(folder.resolve("run.lock"))) continue;
+                        alive = true;
+                        if (port != 0) {
+                            http(port, "POST", "/api/v1/sessions/" + sessionId + "/runs/" + id + "/stop", "{}",
+                                    "X-Smoker-Token: " + token, "Content-Type: application/json", "Origin: http://127.0.0.1:" + port);
+                        }
+                    }
+                }
+                if (!alive) break;
+                Thread.sleep(500);
+            }
+        } catch (Throwable ignored) {
+            // the first failure of the test counts
+        } finally {
+            try {
+                for (Process p : jobs) {
+                    if (p.isAlive()) {
+                        p.destroyForcibly();
+                        p.waitFor(30, TimeUnit.SECONDS);
+                    }
+                }
+            } finally {
+                endUi(ui);
+            }
+        }
+    }
+
     /** A check of a recording state. */
     private interface StateCheck {
         boolean ok(JsonObject state);
