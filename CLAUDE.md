@@ -152,10 +152,14 @@ after every change to `smoker-agent` or `smoker-core`.
   The undo line shows its reason without the prefix `undo: ` (ed34c6b).
   Left by ruling: M-1 (the editor `canSave` and `reason` do not refresh on an outside load; the server 409 guards the write), M-7 (two fast theme choices can arrive in the other order; the next choice repairs it), M-9 (the semantics are not checked with a screen reader),
   M-13 (the test hook `SessionData.readHook` is in production code; safe with one Surefire fork), M-14 (two steps with the same id: the last one wins in `actionsOf`; needs a hand-edited file).
-- Tests (macOS, Maven on JDK 27, head 2a41c38): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 173, `smoker-agent` 518 (7 skipped), `smoker-cli` 880 (3 skipped), `smoker-ui` 715 (Vitest), IT 25. After ed34c6b only `npm run build` ran: 715 tests pass.
+- Audit (Impeccable, 2026-12-06, Chromium, live `ui` with the demo session, 1280, 480 and 320 px, 200 % text): first 17 of 20, P2 Runs table made the page scroll at 320 px, P2 panel heads overlapped at 200 % text, P3 heading order, narrow editor order, one bundle and a tick each second.
+  Fixed in 9285b7d and 171be0f: the Runs table scrolls in its own region below 760 px; heads grow and wrap; the h1 is the first heading and no level is skipped; below 760 px the editor shows the steps first; the count stays with its panel label; the elapsed time ticks in a leaf component; five pages (record, editor, Names, Settings, New session) load as route chunks (main script 139.4 to 123.0 KB gzip).
+  Second audit (after 9285b7d): 18 of 20, no P0, P1 or P2. Dark mode after the fixes and the record page chunk in a browser are not checked. Reports in `.impeccable/audit/` (not in Git).
+- Tests (macOS, Maven on JDK 27, head 171be0f): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 173, `smoker-agent` 518 (7 skipped), `smoker-cli` 880 (3 skipped), `smoker-ui` 724 (Vitest, 54 files), IT 25.
+- Windows CI run 47603885125 (head 419e4bc, before the audit fixes): `default`, `locale-tr` and `locale-tr-jre8` pass.
 - Measured contrast (Task 13, Chromium headless, live `ui` with the demo session, 1280 px and 480 px, both themes): the lowest text value is 5.12 to 1 (dark) and 5.24 to 1 (light); the lowest non-text value is 3.24 to 1 (dark) and 3.05 to 1 (light). Hover and pressed states are not measured.
 - Not tested: Windows, Chrome on Windows, fonts on Windows at 125 % scale, a screen reader, touch, Linux, a browser other than Chromium, the layouts between 760 px and 1099 px in a browser (the run workbench was seen at 1024 px with a stopped run; the scenario workbench partly).
-- Open: the check of the owner, the Windows CI, the pull request, `docs/wp-16-windows-report.md` (does not exist yet).
+- Open: the check of the owner, the Windows CI on the head of the pull request, `docs/wp-16-windows-report.md` (does not exist yet).
 
 ## State on 2026-12-03 (WP-13)
 
