@@ -145,9 +145,9 @@ public class MachineLockTest {
                 Thread.sleep(50);
                 w = MachineLock.waiting(home);
             }
-            assertEquals(1, w.size());
+            assertEquals("one waiter", 1, w.size());
             assertEquals("pipeline 1", w.get(0).origin);
-            assertEquals(30, w.get(0).limitS == 0 ? 30 : w.get(0).limitS);
+            assertEquals(30, w.get(0).limitS);
             assertEquals("/s/one", w.get(0).session);
         } finally {
             holder.close();
@@ -164,11 +164,11 @@ public class MachineLockTest {
     }
 
     @Test
-    public void theWaitFileHasTheLimitOfTheInfo() throws Exception {
+    public void theWaitFileHasTheWaitLimit() throws Exception {
         final Path home = tmp.getRoot().toPath();
         Closeable holder = MachineLock.take(home, 0, null, null);
         final MachineLock.Waiter i = info("/s/one", "x");
-        i.limitS = 30;
+        i.limitS = 99;
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -187,7 +187,8 @@ public class MachineLockTest {
                 Thread.sleep(50);
                 w = MachineLock.waiting(home);
             }
-            assertEquals(30, w.get(0).limitS);
+            assertEquals("one waiter", 1, w.size());
+            assertEquals(3, w.get(0).limitS);
         } finally {
             t.join();
             holder.close();

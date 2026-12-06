@@ -91,6 +91,7 @@ final class MachineLock {
         Path json = folder.resolve("wait-" + token + ".json");
         Closeable mark = SessionRuns.lock(folder, lockName, 0);
         try {
+            info.limitS = waitS;
             Json.writeAtomic(json, info);
             long end = start + waitS * 1000000000L;
             while (true) {
