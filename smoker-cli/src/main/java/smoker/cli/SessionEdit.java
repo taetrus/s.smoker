@@ -37,6 +37,8 @@ final class SessionEdit {
         String name;
         String app;
         String workDir;
+        String buildDefault;
+        String buildDir;
         List<String> log;
         String failLevel;
         Integer keepRuns;
@@ -130,20 +132,42 @@ final class SessionEdit {
         v.app = optString(body, "app");
         if (v.app != null && v.app.trim().isEmpty()) throw new IllegalArgumentException("session: 'app' must not be empty");
         v.workDir = optString(body, "workDir");
-        if (v.workDir != null && !isAbsolute(v.workDir)) throw new IllegalArgumentException("session: 'workDir' must be an absolute path");
+        if (v.workDir != null && !v.workDir.startsWith(SuiteFile.BUILD_TOKEN) && !isAbsolute(v.workDir)) {
+            throw new IllegalArgumentException("session: 'workDir' must be an absolute path");
+        }
+        v.buildDefault = optString(body, "buildDefault");
+        v.buildDir = optString(body, "buildDir");
+        noBreak(v.buildDefault, "buildDefault");
+        noBreak(v.buildDir, "buildDir");
         v.log = optLog(body);
         v.failLevel = optFailLevel(body);
         noBreak(v.workDir, "workDir");
         boolean suiteChanges = v.app != null || v.workDir != null || v.log != null || v.failLevel != null;
         JsonObject suite = suiteChanges ? editedSuite(s.suite, v) : null;
         JsonObject session = null;
-        if (v.name != null || v.keepRuns != null) {
+        if (v.name != null || v.keepRuns != null || v.buildDefault != null || v.buildDir != null) {
             session = sessionTree(folder.resolve(SessionFile.FILE));
             if (v.name != null) session.addProperty("name", v.name);
             if (v.keepRuns != null) session.addProperty("keepRuns", v.keepRuns);
+            if (v.buildDefault != null || v.buildDir != null) editBuild(session, v);
         }
         if (suite != null) Json.writeAtomic(s.suite, suite);
         if (session != null) Json.writeAtomic(folder.resolve(SessionFile.FILE), session);
+    }
+
+    /** Sets or removes {@code build.default} and {@code build.dir}; an empty text removes. No field left removes {@code build}. */
+    private static void editBuild(JsonObject session, Values v) {
+        JsonElement old = session.get("build");
+        JsonObject b = old != null && old.isJsonObject() ? old.getAsJsonObject() : new JsonObject();
+        if (v.buildDefault != null) setOrRemove(b, "default", v.buildDefault);
+        if (v.buildDir != null) setOrRemove(b, "dir", v.buildDir);
+        if (b.size() == 0) session.remove("build");
+        else session.add("build", b);
+    }
+
+    private static void setOrRemove(JsonObject o, String key, String value) {
+        if (value.isEmpty()) o.remove(key);
+        else o.addProperty(key, value);
     }
 
     private static JsonObject sessionTree(Path file) throws IOException {

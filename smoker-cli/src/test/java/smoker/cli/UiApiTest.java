@@ -140,6 +140,25 @@ public class UiApiTest {
     // ---- one test for each route ----
 
     @Test
+    public void theSessionDetailHasWaiting() throws Exception {
+        Path w = Files.createDirectories(home.resolve(MachineLock.WAIT));
+        text(w.resolve("wait-0000aaaa.json"), "{\"session\":\"" + esc(folder.toString())
+                + "\",\"origin\":\"pipeline 7\",\"build\":\"/b/4711\",\"since\":42,\"limitS\":600}");
+        try (java.io.Closeable c = SessionRuns.lock(w, "wait-0000aaaa.lock", 0)) {
+            JsonObject run = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("run");
+            JsonObject x = run.getAsJsonArray("waiting").get(0).getAsJsonObject();
+            assertEquals("s1", x.get("sessionId").getAsString());
+            assertEquals("S1", x.get("sessionName").getAsString());
+            assertEquals("pipeline 7", x.get("origin").getAsString());
+            assertEquals("/b/4711", x.get("build").getAsString());
+            assertEquals(42, x.get("since").getAsLong());
+            assertEquals(600, x.get("limitS").getAsLong());
+            assertTrue(run.get("canRun").getAsBoolean() || "noAgent".equals(run.get("reason").getAsString()));
+        }
+        assertFalse(tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("run").has("waiting"));
+    }
+
+    @Test
     public void listSessions() {
         UiApi.Response r = ok(get("/sessions"));
         assertEquals("application/json; charset=utf-8", r.contentType);

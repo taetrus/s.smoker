@@ -182,6 +182,7 @@ final class UiRecord {
         }
         if ("active".equals(part.reason)) throw new UiRuns.Refused("record: a recording is in progress");
         if ("activeRun".equals(part.reason)) throw new UiRuns.Refused("record: a run is in progress");
+        if ("machine".equals(part.reason)) throw new UiRuns.Refused("record: the machine is in use");
         if ("noAgent".equals(part.reason)) throw new UiRuns.Refused("record: the server knows no agent jar; start ui with --agent");
         if (isNew && RecordSession.newScenarioFolder(s) == null) {
             throw new UiRuns.Refused("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
@@ -577,7 +578,7 @@ final class UiRecord {
         }
     }
 
-    /** The {@code record} part of a session detail. The first rule that applies wins: active, activeRun, invalid, noAgent. */
+    /** The {@code record} part of a session detail. The first rule that applies wins: active, activeRun, machine, invalid, noAgent. */
     SessionData.RecordPart recordPart(SessionData.SessionSummary summary) throws IOException {
         SessionData.RecordPart r = new SessionData.RecordPart();
         Active a = active();
@@ -586,6 +587,8 @@ final class UiRecord {
             r.activeRecord = a;
         } else if (runs.active() != null) {
             r.reason = "activeRun";
+        } else if (MachineLock.isHeld(runs.home())) {
+            r.reason = "machine";
         } else if ("missing".equals(summary.state) || (summary.error != null && !Boolean.TRUE.equals(summary.noScenario))) {
             // A suite without a scenario can record its first scenario (spec section 9.2).
             r.reason = "invalid";

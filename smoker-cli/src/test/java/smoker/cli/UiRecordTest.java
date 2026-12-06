@@ -131,6 +131,21 @@ public class UiRecordTest {
     }
 
     @Test
+    public void aHeldMachineLockGivesTheReasonMachine() throws Exception {
+        try (Closeable m = MachineLock.take(root.resolve("home"), 0, null, null)) {
+            SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
+            assertFalse(p.canRecord);
+            assertEquals("machine", p.reason);
+            refused("record: the machine is in use", new Call() {
+                public void call() throws Exception {
+                    record.start(entry("s1"), "a", null, null);
+                }
+            });
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
     public void startMakesTheFolderClearsItAndStartsTheCommand() throws Exception {
         Path rec = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
         Files.write(rec.resolve(RecordSession.RECORD), "{}".getBytes(StandardCharsets.UTF_8));

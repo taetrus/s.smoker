@@ -377,7 +377,7 @@ Exit codes of `run --session`:
 
 Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
 The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
-The UI does not show a job that waits yet. The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
+The pages do not show a job that waits yet; the server data has it (see "Run from the UI"). The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 
@@ -593,7 +593,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
-A client that has the token can change a session: the name, `keepRuns` and the `app` command. It can also start the session, so a changed `app` command runs.
+A client that has the token can change a session: the name, `keepRuns`, the `app` command, and the build fields `buildDefault` and `buildDir` (WP-14: the texts of `build.default` and `build.dir` in `session.json`; an empty text removes the field, no field left removes `build`, a line break gives 400). A `workDir` that starts with `{build}` is accepted; another `workDir` must be an absolute path. It can also start the session, so a changed `app` command runs.
 For this, the token is as strong as a login of the PC user. The server does not ask who sends the request; it asks only for the token.
 Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
 On a PC that other people use, stop `ui` when you do not use it.
@@ -643,7 +643,11 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
   (a run of another process, for example a `run --session` in a terminal). The check has a gap: two `ui` servers of one home that get a start at the same moment (before the first child has the lock) can both start a run. An experiment on macOS (2026-12-01) gave two 201 answers and two applications. Use one `ui` server for one home. The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
   Order of the 409 texts: `run: a run is in progress`, `run: a recording is in progress` (WP-13, see "Record from the UI"), the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
-  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `activeRecord`, `invalid` or `noAgent`), `activeRun` (`sessionId`, `sessionName`, `runId`) and, for `activeRecord`, `activeRecord` (`sessionId`, `sessionName`, `key`).
+  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `activeRecord`, `machine`, `invalid` or `noAgent`, the first that applies), `activeRun` (`sessionId`, `sessionName`, `runId`) and, for `activeRecord`, `activeRecord` (`sessionId`, `sessionName`, `key`).
+  The reason `machine` (WP-14): the machine lock in the home folder of `ui` is held, and no run and no recording of a listed session is in progress. A start gives 409 `run: the machine is in use` (a recording: `record: the machine is in use`). It comes after `active` and `activeRecord` and before `invalid`.
+  `run.waiting` lists the jobs that wait for the machine, the oldest first, at most 20: `{"sessionId"?, "sessionName", "origin"?, "build"?, "since", "limitS"}`. It is absent when no job waits. A job of a session that is not in the list has no `sessionId`, and `sessionName` is the name of its folder. The server only reads the wait files and deletes none; a damaged file is skipped.
+  The run data (`GET .../runs` and `GET .../runs/{runId}`) have `origin` and `build` when the run has them (from `job-result.json`, or `job-progress.json` while no result exists). `GET /api/v1/sessions/{id}` has `session.buildDefault` and `session.buildDir`, the texts of `session.json`, absent when not set. `GET .../record` has `build` from `record.json`.
+  Tested (macOS, unit tests `UiRunsTest`, `UiRecordTest`, `SessionDataRunsTest`, `SessionRecordTest`, `UiApiTest`); not tested: a job that waits on another PC.
 - Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
   A read error of `sessions.json` gives status 500 and starts no run.
 - A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
@@ -738,7 +742,7 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   A change of the recorder that is not saved is lost.
 - One application at a time. The server starts no recording and no run while one of these is true: a run is in progress, the record child of this server lives, or a recording of a listed session holds its lock.
   A start of a run then gives 409 `run: a recording is in progress`. A run or a recording that starts from the command line at the same time is not prevented.
-- `GET /api/v1/sessions/{id}` has `record`: `{"canRecord": true}`, or `canRecord` false with `reason` (`active`, `activeRun`, `invalid` or `noAgent`, the first that applies),
+- `GET /api/v1/sessions/{id}` has `record`: `{"canRecord": true}`, or `canRecord` false with `reason` (`active`, `activeRun`, `machine`, `invalid` or `noAgent`, the first that applies),
   and `activeRecord` (`sessionId`, `sessionName`, `key`) for `active`. The key of a recording of another process comes from its `record.json`; it is absent while that file does not exist.
 - Writes during a recording. While a recording of the session is in progress, an approve, a save of the editor (also a dry run), a write of the baseline and an undo give 409 `<area>: a recording of this session is in progress`
   (`approve`, `scenario`, `names`, `undo`). The states of the pages say the same: the approve state is `refused` with this `reason`, the editor has `canSave` false with this `reason`,

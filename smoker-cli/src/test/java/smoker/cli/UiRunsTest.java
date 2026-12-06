@@ -365,6 +365,94 @@ public class UiRunsTest {
         runs.start(entry("s1"));
     }
 
+    private Path homeOf() {
+        return root.resolve("home");
+    }
+
+    /** A wait file of a job and its held lock. The lock stays until the closeable closes. */
+    private Closeable waitFile(String token, String json) throws Exception {
+        Path w = Files.createDirectories(homeOf().resolve(MachineLock.WAIT));
+        Files.write(w.resolve("wait-" + token + ".json"), json.getBytes(StandardCharsets.UTF_8));
+        return SessionRuns.lock(w, "wait-" + token + ".lock", 0);
+    }
+
+    private static String q(Object o) {
+        return o.toString().replace("\\", "\\\\");
+    }
+
+    private String waitJson(Path session, String origin, long since) {
+        return "{\"session\":\"" + q(session) + "\",\"origin\":\"" + origin + "\",\"since\":" + since + ",\"limitS\":600}";
+    }
+
+    private UiRuns.RunPart part() throws Exception {
+        return runs.runPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
+    }
+
+    @Test
+    public void aWaitingJobOfAListedSessionHasItsIdAndName() throws Exception {
+        try (Closeable w = waitFile("0000aaaa", waitJson(folder, "pipeline 7", 5))) {
+            List<UiRuns.Waiting> l = part().waiting;
+            assertEquals(1, l.size());
+            assertEquals("s1", l.get(0).sessionId);
+            assertEquals("S1", l.get(0).sessionName);
+            assertEquals("pipeline 7", l.get(0).origin);
+            assertEquals(5, l.get(0).since);
+            assertEquals(600, l.get(0).limitS);
+        }
+    }
+
+    @Test
+    public void aWaitingJobOfAnUnlistedFolderHasTheFolderNameAndNoId() throws Exception {
+        Path other = root.resolve("other-folder");
+        try (Closeable w = waitFile("0000aaaa", waitJson(other, "x", 1))) {
+            UiRuns.Waiting x = part().waiting.get(0);
+            assertNull(x.sessionId);
+            assertEquals("other-folder", x.sessionName);
+            assertFalse(Json.toString(part()).contains("sessionId"));
+        }
+    }
+
+    @Test
+    public void nothingWaitsGivesNoField() throws Exception {
+        assertNull(part().waiting);
+        assertFalse(Json.toString(part()).contains("waiting"));
+    }
+
+    @Test
+    public void aDamagedWaitFileIsSkipped() throws Exception {
+        Path w = Files.createDirectories(homeOf().resolve(MachineLock.WAIT));
+        Files.write(w.resolve("wait-zz.json"), "{".getBytes(StandardCharsets.UTF_8));
+        Files.createDirectories(w.resolve("wait-0000bbbb.json"));
+        Files.write(w.resolve("notes.txt"), "x".getBytes(StandardCharsets.UTF_8));
+        try (Closeable c = waitFile("0000aaaa", waitJson(folder, "ok", 1))) {
+            List<UiRuns.Waiting> l = part().waiting;
+            assertEquals(1, l.size());
+            assertEquals("ok", l.get(0).origin);
+        }
+    }
+
+    @Test
+    public void aHeldMachineLockWithoutARunGivesTheReasonMachine() throws Exception {
+        try (Closeable m = MachineLock.take(homeOf(), 0, null, null)) {
+            UiRuns.RunPart p = part();
+            assertFalse(p.canRun);
+            assertEquals("machine", p.reason);
+            assertEquals("run: the machine is in use", refusal(entry("s1")));
+        }
+        assertEquals(0, starter.count());
+        assertTrue(part().canRun);
+    }
+
+    @Test
+    public void aRunInProgressStillGivesTheReasonActive() throws Exception {
+        Path runFolder = folder.resolve("runs").resolve("20240101-000000");
+        Files.createDirectories(runFolder);
+        try (Closeable m = MachineLock.take(homeOf(), 0, null, null); Closeable lock = SessionRuns.lock(runFolder, 0)) {
+            assertEquals("active", part().reason);
+            assertEquals("run: a run is in progress", refusal(entry("s1")));
+        }
+    }
+
     @Test
     public void aMissingOrDamagedListedSessionDoesNotBreakTheCheck() throws Exception {
         list.add(root.resolve("gone"), "gone");

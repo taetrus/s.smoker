@@ -59,11 +59,24 @@ final class UiRuns implements SessionRuns.Running {
     /** The {@code run} part of a session detail. A null field is not in the JSON. */
     static final class RunPart {
         boolean canRun;
-        /** {@code noAgent}, {@code active}, {@code activeRecord} (WP-13) or {@code invalid}. */
+        /** {@code noAgent}, {@code active}, {@code activeRecord} (WP-13), {@code machine} (WP-14) or {@code invalid}. */
         String reason;
         Active activeRun;
         /** The recording in progress for the reason {@code activeRecord} (WP-13). */
         UiRecord.Active activeRecord;
+        /** The jobs that wait for the machine, the oldest first (WP-14). Null when none waits. */
+        List<Waiting> waiting;
+    }
+
+    /** A job that waits for the machine (WP-14, R-74). A null field is not in the JSON. */
+    static final class Waiting {
+        /** The id of the listed session, or null for a folder that is not listed. */
+        String sessionId;
+        String sessionName;
+        String origin;
+        String build;
+        long since;
+        long limitS;
     }
 
     /** The starter of the server: {@link ProcessBuilder}, no shell. The input of the child is closed at once. */
@@ -308,7 +321,7 @@ final class UiRuns implements SessionRuns.Running {
         return c != null && c.process.isAlive() && SessionRuns.key(SessionFile.runs(c.sessionFolder)).equals(SessionRuns.key(runsFolder));
     }
 
-    /** The {@code run} part for the detail of a session. The first rule that applies wins: active, activeRecord, invalid, noAgent. */
+    /** The {@code run} part for the detail of a session. The first rule that applies wins: active, activeRecord, machine, invalid, noAgent. */
     RunPart runPart(SessionData.SessionSummary summary) throws IOException {
         RunPart r = new RunPart();
         Active a = active();
@@ -320,6 +333,8 @@ final class UiRuns implements SessionRuns.Running {
         } else if (ar != null) {
             r.reason = "activeRecord";
             r.activeRecord = ar;
+        } else if (MachineLock.isHeld(home)) {
+            r.reason = "machine";
         } else if (!"ok".equals(summary.state) || summary.error != null) {
             r.reason = "invalid";
         } else if (agentJar == null) {
@@ -327,12 +342,57 @@ final class UiRuns implements SessionRuns.Running {
         } else {
             r.canRun = true;
         }
+        r.waiting = waiting();
         return r;
+    }
+
+    /** The jobs that wait for the machine, the oldest first, or null when none waits (WP-14, R-74). Throws no exception. */
+    List<Waiting> waiting() {
+        List<MachineLock.Waiter> found = MachineLock.waiting(home);
+        if (found.isEmpty()) return null;
+        List<SessionList.Entry> listed;
+        try {
+            listed = list.entries();
+        } catch (IOException | RuntimeException e) {
+            listed = new ArrayList<SessionList.Entry>();
+        }
+        List<Waiting> out = new ArrayList<Waiting>();
+        for (MachineLock.Waiter w : found) {
+            Waiting x = new Waiting();
+            x.origin = w.origin;
+            x.build = w.build;
+            x.since = w.since;
+            x.limitS = w.limitS;
+            Path folder = null;
+            try {
+                folder = w.session == null ? null : Paths.get(w.session).toAbsolutePath().normalize();
+            } catch (RuntimeException e) {
+                // not a path: no match
+            }
+            for (SessionList.Entry e : listed) {
+                try {
+                    if (folder != null && SessionRuns.key(Paths.get(e.path).toAbsolutePath().normalize()).equals(SessionRuns.key(folder))) {
+                        x.sessionId = e.id;
+                        x.sessionName = nameOf(e.id, folder);
+                        break;
+                    }
+                } catch (RuntimeException ex) {
+                    // a path that is not a path: no match
+                }
+            }
+            if (x.sessionName == null) {
+                Path fn = folder == null ? null : folder.getFileName();
+                x.sessionName = fn != null ? fn.toString() : String.valueOf(w.session);
+            }
+            out.add(x);
+        }
+        return out;
     }
 
     private static String refusalText(RunPart part, SessionData.SessionSummary summary) {
         if ("active".equals(part.reason)) return "run: a run is in progress";
         if ("activeRecord".equals(part.reason)) return "run: a recording is in progress";
+        if ("machine".equals(part.reason)) return "run: the machine is in use";
         if ("invalid".equals(part.reason)) return invalidText(summary);
         return "run: the server knows no agent jar; start ui with --agent";
     }

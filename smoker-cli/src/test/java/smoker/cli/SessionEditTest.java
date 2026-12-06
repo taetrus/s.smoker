@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
@@ -276,6 +277,84 @@ public class SessionEditTest {
     private static final String SUITE = "{\"app\":\"old\",\"workDir\":\"/w\",\"before\":[{\"command\":\"b\"}],"
             + "\"agentConfig\":{\"log\":[\"a.log\"],\"failLevel\":\"ERROR\",\"locale\":\"en-US\"},\"zzz\":1,\"resetScenario\":\"r.json\","
             + "\"scenarios\":[\"sc\"]}";
+
+    private JsonObject sessionTree() throws Exception {
+        return tree(root.resolve("s1").resolve("session.json"));
+    }
+
+    @Test
+    public void buildFieldsAreWritten() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"" + q(root) + "\",\"buildDir\":\"builds\"}"));
+        JsonObject b = sessionTree().getAsJsonObject("build");
+        assertEquals(root.toString(), b.get("default").getAsString());
+        assertEquals("builds", b.get("dir").getAsString());
+        assertEquals("S1", sessionTree().get("name").getAsString());
+        assertEquals("base.json", sessionTree().get("lintBaseline").getAsString());
+        assertEquals(SUITE, read(root.resolve("s1").resolve("suite.json")));
+    }
+
+    @Test
+    public void anEmptyTextRemovesAField() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"a\",\"buildDir\":\"b\"}"));
+        SessionEdit.change(e, body("{\"buildDefault\":\"\"}"));
+        JsonObject b = sessionTree().getAsJsonObject("build");
+        assertFalse(b.has("default"));
+        assertEquals("b", b.get("dir").getAsString());
+    }
+
+    @Test
+    public void bothEmptyRemoveBuild() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"a\",\"buildDir\":\"b\"}"));
+        SessionEdit.change(e, body("{\"buildDefault\":\"\",\"buildDir\":\"\"}"));
+        assertFalse(sessionTree().has("build"));
+    }
+
+    @Test
+    public void aLineBreakGives400() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        for (String key : new String[] {"buildDefault", "buildDir"}) {
+            try {
+                SessionEdit.change(e, body("{\"" + key + "\":\"a\\nb\"}"));
+                fail("expected a refusal");
+            } catch (IllegalArgumentException x) {
+                assertEquals("session: '" + key + "' must not have a line break", x.getMessage());
+            }
+        }
+        assertFalse(sessionTree().has("build"));
+    }
+
+    @Test
+    public void aWorkDirThatStartsWithTheTokenIsAccepted() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"workDir\":\"{build}\"}"));
+        assertEquals("{build}", tree(root.resolve("s1").resolve("suite.json")).get("workDir").getAsString());
+        SessionEdit.change(e, body("{\"workDir\":\"{build}\\\\bin\"}"));
+        assertEquals("{build}\\bin", tree(root.resolve("s1").resolve("suite.json")).get("workDir").getAsString());
+    }
+
+    @Test
+    public void aRelativeWorkDirIsStillRefused() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        try {
+            SessionEdit.change(e, body("{\"workDir\":\"bin/{build}\"}"));
+            fail("expected a refusal");
+        } catch (IllegalArgumentException x) {
+            assertEquals("session: 'workDir' must be an absolute path", x.getMessage());
+        }
+    }
+
+    @Test
+    public void theDetailHasTheTwoTexts() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        assertEquals(null, SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home"))).session.buildDefault);
+        SessionEdit.change(e, body("{\"buildDefault\":\"cur\",\"buildDir\":\"builds\"}"));
+        SessionData.SessionDetail d = SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home")));
+        assertEquals("cur", d.session.buildDefault);
+        assertEquals("builds", d.session.buildDir);
+    }
 
     @Test
     public void changeKeepsTheOtherSuiteFields() throws Exception {

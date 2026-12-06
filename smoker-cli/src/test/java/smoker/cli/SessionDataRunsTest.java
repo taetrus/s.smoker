@@ -122,6 +122,41 @@ public class SessionDataRunsTest {
     }
 
     @Test
+    public void originAndBuildComeFromTheResult() throws Exception {
+        JobResult j = new JobResult();
+        j.origin = "pipeline 7";
+        j.build = "/b/4711";
+        Json.write(runFolder("20261207-100000").resolve(JobResult.FILE), j);
+        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        assertEquals("pipeline 7", r.origin);
+        assertEquals("/b/4711", r.build);
+        assertEquals("pipeline 7", SessionData.run(session, "20261207-100000", SessionRuns.LOCKED).summary.origin);
+    }
+
+    @Test
+    public void originAndBuildOfARunInProgressComeFromTheProgressFile() throws Exception {
+        JobResult j = new JobResult();
+        j.origin = "pipeline 8";
+        j.build = "/b/4712";
+        Json.write(runFolder("20261207-110000").resolve(SessionRuns.PROGRESS), j);
+        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        assertEquals("NO_RESULT", r.status);
+        assertEquals("pipeline 8", r.origin);
+        assertEquals("/b/4712", r.build);
+    }
+
+    @Test
+    public void anOldRunHasNoField() throws Exception {
+        job("20261207-120000", null, 1, scenario("x", null, RunResult.Status.PASS));
+        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        assertNull(r.origin);
+        assertNull(r.build);
+        String text = Json.toString(r);
+        assertFalse(text.contains("origin"));
+        assertFalse(text.contains("build"));
+    }
+
+    @Test
     public void aStoppedRunHasStoppedInItsSummary() throws Exception {
         job("r1", null, 1, scenario("x", null, RunResult.Status.PASS));
         Path r2 = job("r2", null, 2, scenario("x", null, RunResult.Status.ERROR));

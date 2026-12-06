@@ -56,6 +56,17 @@ public class SessionRecordTest {
         file("record.json", "{\"schemaVersion\":1,\"id\":\"20261203-081500\",\"key\":\"k1\",\"newScenario\":false,\"startedAt\":" + NOW + "}");
     }
 
+    @Test
+    public void theStateHasTheBuildOfRecordJson() throws Exception {
+        file("record.json", "{\"schemaVersion\":1,\"id\":\"20261203-081500\",\"key\":\"k1\",\"newScenario\":false,\"startedAt\":"
+                + NOW + ",\"build\":\"/b/4711\"}");
+        assertEquals("/b/4711", state("k1", true).build);
+        assertEquals("/b/4711", state("k1", true).toTree().get("build").getAsString());
+        recordJson();
+        assertNull(state("k1", true).build);
+        assertFalse(state("k1", true).toTree().has("build"));
+    }
+
     private SessionRecord.State state(String childKey, boolean alive) throws Exception {
         return new SessionRecord.Tail(rec).state(childKey, alive, NOW);
     }
