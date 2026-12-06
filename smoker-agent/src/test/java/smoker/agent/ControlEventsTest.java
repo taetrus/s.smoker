@@ -58,12 +58,34 @@ public class ControlEventsTest {
         out.close();
         List<JsonObject> lines = lines();
         assertEquals(lines.toString(), 3, lines.size());
-        assertEquals("status", lines.get(0).get("t").getAsString());
-        assertEquals(1, lines.get(0).get("n").getAsInt());
+        assertEquals("steps", lines.get(0).get("t").getAsString());
+        assertEquals("c", lines.get(0).get("saveId").getAsString());
         assertEquals("status", lines.get(1).get("t").getAsString());
-        assertEquals(2, lines.get(1).get("n").getAsInt());
-        assertEquals("steps", lines.get(2).get("t").getAsString());
-        assertEquals("c", lines.get(2).get("saveId").getAsString());
+        assertEquals(1, lines.get(1).get("n").getAsInt());
+        assertEquals("status", lines.get(2).get("t").getAsString());
+        assertEquals(2, lines.get(2).get("n").getAsInt());
+    }
+
+    /**
+     * The kept event of a replacing topic takes the place of the first waiting one: an answer never comes before the
+     * steps of its effect. Before, a later steps event (a snapshot) moved it behind the answer (Windows CI run 87).
+     */
+    @Test
+    public void anAnswerNeverComesBeforeTheStepsOfItsEffect() throws Exception {
+        out.hold(true);
+        out.send(steps("b"));
+        JsonObject answer = new JsonObject();
+        answer.addProperty("t", "answer");
+        answer.addProperty("id", "x");
+        out.send(answer);
+        out.send(steps("b2"));
+        out.hold(false);
+        out.close();
+        List<JsonObject> lines = lines();
+        assertEquals(lines.toString(), 2, lines.size());
+        assertEquals("steps", lines.get(0).get("t").getAsString());
+        assertEquals("b2", lines.get(0).get("saveId").getAsString());
+        assertEquals("answer", lines.get(1).get("t").getAsString());
     }
 
     /** Review Focus 4: a long recording with Pick on writes a hover only when its text changes. */
