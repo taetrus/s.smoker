@@ -871,8 +871,9 @@ public class SelfTestIT {
         writeSession(session, 20);
         Path runs = session.resolve("runs");
 
+        Path home = Files.createDirectories(work.resolve("ui-home"));
         Set<String> none = new HashSet<String>();
-        Cli run1 = runSession(session);
+        Cli run1 = runSession(session, home);
         assertEquals(run1.output, 0, run1.exit);
         Path first = newRunFolder(runs, none);
         assertEquals(run1.output, "NO_GOLDEN", Json.readTree(first.resolve("short").resolve("run-result.json"))
@@ -881,7 +882,7 @@ public class SelfTestIT {
         assertEquals(approve.output, 0, approve.exit);
 
         Set<String> afterFirst = folderNames(runs);
-        Cli run2 = runSession(session);
+        Cli run2 = runSession(session, home);
         assertEquals(run2.output, 0, run2.exit);
         Path second = newRunFolder(runs, afterFirst);
         assertEquals(run2.output, "PASS", Json.readTree(second.resolve("short").resolve("run-result.json"))
@@ -901,7 +902,6 @@ public class SelfTestIT {
         Cli lint = cli("lint", "--session", session.toString());
         assertEquals(lint.output, 0, lint.exit);
 
-        Path home = Files.createDirectories(work.resolve("ui-home"));
         int[] port = new int[1];
         String[] token = new String[1];
         Process ui = startUi(home, session, port, token);
@@ -949,7 +949,7 @@ public class SelfTestIT {
 
         writeSession(session, 1);
         Set<String> before = folderNames(runs);
-        Cli run3 = runSession(session);
+        Cli run3 = runSession(session, home);
         assertEquals(run3.output, 0, run3.exit);
         Path third = newRunFolder(runs, before);
         assertEquals(Arrays.asList(third.getFileName().toString()), new ArrayList<String>(folderNames(runs)));
@@ -1110,7 +1110,8 @@ public class SelfTestIT {
             // Run 3: from the command line. The server shows it as running, and the stream follows it.
             Files.delete(marker);
             Set<String> known = folderNames(runs);
-            cliRun = startCli(work.resolve("cli-live.log"), "run", "--agent", agentJar.toString(), "--session", session.toString());
+            cliRun = startCli(work.resolve("cli-live.log"), "run", "--agent", agentJar.toString(), "--session", session.toString(),
+                    "--home", home.toString());
             String run3 = null;
             long end3 = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
             while (run3 == null && System.nanoTime() < end3) {
@@ -1930,8 +1931,8 @@ public class SelfTestIT {
         Json.write(session.resolve("session.json"), o);
     }
 
-    private static Cli runSession(Path session) throws Exception {
-        return cli("run", "--agent", agentJar.toString(), "--session", session.toString());
+    private static Cli runSession(Path session, Path home) throws Exception {
+        return cli("run", "--agent", agentJar.toString(), "--session", session.toString(), "--home", home.toString());
     }
 
     private static Set<String> folderNames(Path dir) throws IOException {

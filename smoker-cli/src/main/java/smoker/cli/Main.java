@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit;
  *     [--failRegex r] [--allowRegex r] [--logPattern p] [--failLevel L] [--logCharset c]
  *     [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l]   (suite and run folder come from session.json)
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new]   (no toolbar; the files go to session/record/)
@@ -135,7 +135,11 @@ public final class Main {
         return runner.run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait");
+
+    /** The exit code of a run that did not start because the machine lock was held (WP-14, R-74). */
+    static final int EXIT_BUSY = 3;
+    private static final long MAX_WAIT_S = 86400;
 
     /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
     static int runSession(Map<String, String> o) throws Exception {
@@ -151,6 +155,22 @@ public final class Main {
                 return 2;
             }
         }
+        long waitS = 0;
+        if (o.containsKey("wait")) {
+            try {
+                waitS = Long.parseLong(o.get("wait"));
+            } catch (NumberFormatException e) {
+                waitS = -1;
+            }
+            if (waitS < 0 || waitS > MAX_WAIT_S) {
+                System.err.println("run: --wait must be a whole number of seconds from 0 to 86400");
+                return 2;
+            }
+            if (o.containsKey("run-id")) {
+                System.err.println("run: --run-id cannot be used with --wait");
+                return 2;
+            }
+        }
         SessionFile session;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
@@ -161,6 +181,8 @@ public final class Main {
         Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
         suiteOptions.remove("session");
         suiteOptions.remove("run-id");
+        suiteOptions.remove("home");
+        suiteOptions.remove("wait");
         suiteOptions.put("suite", session.suite.toString());
         String error = suiteOptionError(suiteOptions);
         if (error != null) {
@@ -183,6 +205,31 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Path home = MachineLock.home(o.get("home"));
+        MachineLock.Waiter info = new MachineLock.Waiter();
+        info.session = session.folder.toAbsolutePath().normalize().toString();
+        info.since = System.currentTimeMillis();
+        Closeable machine;
+        try {
+            machine = MachineLock.take(home, waitS, info, System.err);
+        } catch (MachineLock.Busy e) {
+            System.err.println("run: the machine is busy");
+            return EXIT_BUSY;
+        } catch (java.io.InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            System.err.println("run: cannot make the home folder " + home + ": " + e);
+            return 2;
+        }
+        try {
+            return runWithTheMachine(o, session, suiteOptions);
+        } finally {
+            machine.close();
+        }
+    }
+
+    /** The run id, the run folder and the run of {@link #runSession}, with the machine lock held (WP-14). */
+    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions) throws Exception {
         Path runs = session.runs();
         String id = o.get("run-id");
         if (id == null) {
@@ -271,6 +318,12 @@ public final class Main {
         if (o.containsKey("run-id")) {
             System.err.println("run: --run-id needs --session");
             return 2;
+        }
+        for (String k : new String[] {"wait", "home"}) {
+            if (o.containsKey(k)) {
+                System.err.println("run: --" + k + " needs --session");
+                return 2;
+            }
         }
         if (o.containsKey("suite")) return runSuite(o);
         String label = o.get("label");
@@ -724,7 +777,9 @@ public final class Main {
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
                 + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result)\n"
+                + "          [--home <folder>] [--wait <s>]\n"
+                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result;\n"
+                + "          the machine lock is <home>/machine.lock, exit code 3 = the machine is busy)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"

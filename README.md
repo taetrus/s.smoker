@@ -320,10 +320,17 @@ The web UI writes files of a session only when the user asks for it (WP-12): a s
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>]` works in six steps:
 
 1. It reads `session.json`.
-2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
+2. It takes the machine lock (WP-14, R-73), after it checked the options and the suite file, and before it makes the run id.
+   The lock is the exclusive lock on `<home>/machine.lock`. The home folder is `--home`, else `<user home>/.smoker`, the default of `ui --home`.
+   The command makes the home folder when it does not exist. When it cannot, the exit code is 2 (`run: cannot make the home folder <path>: <error>`).
+   The lock keeps one application at a time on the machine. The tool holds it to the end of the process, and the operating system frees it at the end of the process, also after a kill.
+   The command tries the lock for 2000 ms. When another process still holds it, the command prints `run: the machine is busy` and the exit code is 3.
+   It makes no run folder and starts no application and no `before` command. A folder `runs/<id>` that exists before the call (`--run-id`) stays as it is.
+   The suite file is read again after the lock, so a change during a wait counts.
+3. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
    With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
    When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
    The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
@@ -331,19 +338,46 @@ It writes nothing while a run of the session is in progress. While a recording o
    A scenario of the suite (or the reset scenario) whose name is `run.lock`, `stop-request`, `job-progress.json` or `cli-output.log`, in any case,
    gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder.
    The tool checks the options and the suite file before it makes a folder, so a wrong option or suite file leaves no new folder.
-3. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
+4. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
    It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
    The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
    The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
    It first tries this while it holds the lock. If that delete fails (on Windows it can fail while the file is open; not tested), it tries again after the release.
-4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+5. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
    Two points are different: a stop request can end the run, and the tool writes a progress file (see below).
-5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+6. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
    This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
    A run in progress (a held `run.lock`) is not deleted. The tool releases the lock after this step, also when the run fails with an exception.
    A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
    The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
    They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
+   The tool releases the machine lock last.
+
+`--wait <s>` makes the command wait for the machine (WP-14, R-74). `<s>` is a whole number from 0 to 86400, else the exit code is 2
+(`run: --wait must be a whole number of seconds from 0 to 86400`). `--wait 0` is the same as no `--wait`.
+`--wait` and `--home` need `--session` (`run: --wait needs --session`). `--wait` with `--run-id` gives exit code 2 (`run: --run-id cannot be used with --wait`): the run id of a job that waited comes after the lock.
+The four steps:
+
+1. The command tries the machine lock for 2000 ms. When it gets the lock, it runs as without `--wait`.
+2. When the lock is still held and `<s>` is more than 2, the command prints `run: the machine is busy; waiting at most <s> s`. It writes its wait files in `<home>/wait/` and tries the lock two times each second.
+3. When it gets the lock, it deletes its wait files, prints `run: the machine is free after <n> s` and runs.
+4. When the limit passes, it deletes its wait files, prints `run: the machine is busy` and the exit code is 3. The limit counts from the start of the command. A limit of 2 s or less ends after the 2000 ms of step 1.
+
+The waiters have no order: the first one that tries after the release gets the lock. The limits `--timeout` and `stepTimeoutMs` do not count the wait.
+A cancel of the job ends the process, and its wait files stay until the next `run --session` that gets the lock deletes them (a pair whose lock is free).
+
+Exit codes of `run --session`:
+
+| code | meaning |
+|---|---|
+| 0 | each scenario is PASS (or the rules of `--strict`) |
+| 1 | a scenario failed, or the run was stopped |
+| 2 | a wrong argument, a wrong file, a failed command of the suite |
+| 3 | the machine was busy: no application and no command started |
+
+Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
+The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
+The UI does not show a job that waits yet, and a `Run` of the UI does not take the lock yet (later tasks of WP-14).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 

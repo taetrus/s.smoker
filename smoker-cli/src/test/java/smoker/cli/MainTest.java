@@ -1228,4 +1228,164 @@ public class MainTest {
             assertFalse(err(), err().contains("Exception"));
         }
     }
+
+    // ---- WP-14: machine lock, --home, --wait, exit code 3 (R-73, R-74) -----------------------------
+
+    private Path homeFolder(String name) throws Exception {
+        return Files.createDirectories(tmp.getRoot().toPath().resolve(name));
+    }
+
+    @Test
+    public void waitWithAWrongValueGives2() throws Exception {
+        Path s = validSession("s-wait", "a");
+        for (String v : new String[] {"-1", "86401", "1.5", "x"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "wait", v, "home", homeFolder("h-wait").toString())));
+            assertTrue(v + err(), err().contains("run: --wait must be a whole number of seconds from 0 to 86400"));
+        }
+    }
+
+    @Test
+    public void waitWithRunIdGives2() throws Exception {
+        Path s = validSession("s-wait-id", "a");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "wait", "5", "run-id", "20260101-000001",
+                "home", homeFolder("h-wait-id").toString())));
+        assertTrue(err(), err().contains("run: --run-id cannot be used with --wait"));
+    }
+
+    @Test
+    public void waitAndHomeWithoutSessionGive2() throws Exception {
+        for (String k : new String[] {"wait", "home"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("suite", "x.json", "agent", "a.jar", k, "5")));
+            assertTrue(k + err(), err().contains("run: --" + k + " needs --session"));
+        }
+    }
+
+    @Test
+    public void aHomeThatCannotBeMadeGives2() throws Exception {
+        Path s = validSession("s-home", "a");
+        Path file = tmp.newFile("not-a-folder").toPath();
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", file.resolve("h").toString())));
+        assertTrue(err(), err().contains("run: cannot make the home folder"));
+        assertFalse(Files.exists(s.resolve("runs").resolve("x")));
+    }
+
+    private static int runFolders(Path session) throws Exception {
+        try (java.util.stream.Stream<Path> l = Files.list(session.resolve("runs"))) {
+            return l.collect(java.util.stream.Collectors.<Path>toList()).size();
+        }
+    }
+
+    @Test
+    public void aBusyMachineGives3AndMakesNoRunFolder() throws Exception {
+        Path s = validSession("s-busy", "a");
+        Path home = homeFolder("h-busy");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the machine is busy"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aBusyMachineKeepsTheFolderOfRunId() throws Exception {
+        Path s = validSession("s-busy-id", "a");
+        Path home = homeFolder("h-busy-id");
+        Path folder = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(folder);
+        Files.write(folder.resolve("note.txt"), "x".getBytes(StandardCharsets.UTF_8));
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the machine is busy"));
+        assertTrue(Files.isDirectory(folder));
+        assertTrue(Files.exists(folder.resolve("note.txt")));
+        assertEquals(1, Files.list(folder).count());
+    }
+
+    /** Runs {@code Main.run} in a thread; the holder gives the machine free after 2500 ms. Returns the exit code and the release time. */
+    private long[] runWhileHeld(final Path s, final Path home, final Runnable duringTheHold) throws Exception {
+        final java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        final long[] result = {-1, 0};
+        final Map<String, String> o = options("session", s.toString(), "agent", "a.jar", "wait", "30", "home", home.toString());
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    result[0] = Main.run(o);
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            Thread.sleep(2500);
+            if (duringTheHold != null) duringTheHold.run();
+            result[1] = System.currentTimeMillis();
+        } finally {
+            held.close();
+        }
+        t.join(60000);
+        assertFalse("the run ended", t.isAlive());
+        return result;
+    }
+
+    @Test
+    public void theRunIdIsMadeAfterTheLock() throws Exception {
+        Path s = validSession("s-after-lock", "a");
+        Path home = homeFolder("h-after-lock");
+        long[] r = runWhileHeld(s, home, null);
+        assertTrue(err(), err().contains("run: the machine is busy; waiting at most 30 s"));
+        assertTrue(err(), err().contains("run: the machine is free after "));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            java.util.List<Path> made = l.collect(java.util.stream.Collectors.<Path>toList());
+            assertEquals(1, made.size());
+            String floor = SessionRuns.newRunId(homeFolder("ids").resolve("runs"), r[1]);
+            String id = made.get(0).getFileName().toString();
+            assertTrue(id + " is before " + floor, id.compareTo(floor) >= 0);
+        }
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aSuiteThatBreaksDuringTheWaitGives2AndFreesTheMachine() throws Exception {
+        final Path s = validSession("s-break", "a");
+        Path home = homeFolder("h-break");
+        long[] r = runWhileHeld(s, home, new Runnable() {
+            public void run() {
+                try {
+                    Files.write(s.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        assertEquals(2, r[0]);
+        assertTrue(err(), err().contains("suite:"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void theMachineLockIsFreeAfterARun() throws Exception {
+        Path home = homeFolder("h-free");
+        Path ok = validSession("s-free-1", "a");
+        Main.run(options("session", ok.toString(), "agent", "a.jar", "home", home.toString()));
+        assertFalse(MachineLock.isHeld(home));
+        Path hook = validSession("s-free-2", "a");
+        beforeCommand(hook, FakeCommand.line("exit", "1"));
+        assertEquals(2, Main.run(options("session", hook.toString(), "agent", "a.jar", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+        Path broken = brokenSession("s-free-3");
+        assertEquals(2, Main.run(options("session", broken.toString(), "agent", "a.jar", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+    }
 }
