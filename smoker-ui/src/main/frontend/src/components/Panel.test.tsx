@@ -31,3 +31,11 @@ test('aFootIsTheLastRowAfterTheBodyAndTheHeadingCanTakeTheFocus', () => {
   heading.current?.focus()
   expect(screen.getByRole('heading', { name: 'Steps' })).toHaveFocus()
 })
+
+test('theCountFollowsTheLabelWithNoSpaceBetweenThem', () => {
+  // No break opportunity between the last word of the label and the count: at large text the count does not wrap alone (audit 2026-12-06).
+  render(<Panel label="Run · Yesterday 23:34" level="label" count={4}>x</Panel>)
+  const count = screen.getByText('4')
+  expect(count.previousSibling).toBe(screen.getByText('Run · Yesterday 23:34'))
+  expect(count.parentElement?.textContent).toBe('Run · Yesterday 23:344')
+})

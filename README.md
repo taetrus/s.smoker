@@ -997,6 +997,7 @@ The run page decides from `running` of the loaded run (WP-11, R-55, R-56). While
 
 Static files come from the class path below `smoker/ui/static/` only. A path part that is empty, `.`, `..` or has `\`, `:` or a NUL gives `index.html`.
 A path below `/assets/` that is not a file gives 404. Another path that is not a file gives `index.html` with status 200 (client-side routes).
+The pages New session, the scenario editor, Names, Settings and the record page are separate script files below `/assets/`; the browser loads each one at the first visit of its page. Tested in Chromium on macOS (2026-12-06): Names, Settings and the editor loaded through `ui` with status 200, no console error.
 A path below `/api/` that is not in `/api/v1/` gives 404 with a JSON body.
 
 The JDK server has a pool of 4 threads and sets no time limit for a request. A slow request, or a refused request whose body is not sent,

@@ -9,7 +9,8 @@ import type { RunLive, SessionDetail } from '../types.ts'
  * The live state of the run of this session (spec section 8.4). `live` is the last `state` event (null before the first one).
  * `stale`: the state is old (no answer from the server, a failed load of the run, or the stream is closed for good before `end`);
  * `offline` is true for no answer. `staleText` gives the sign of today for each case.
- * `gaveUp`: after `end` the run stayed in progress for 10 loads. `now` is the time of the clock; it stops while the state is old.
+ * `gaveUp`: after `end` the run stayed in progress for 10 loads. `stoppedAt`: the time when the state became old (the clock
+ * stops there), else null. The context has no clock tick: only the leaf `Elapsed` renders each second.
  */
 export type LiveRun = {
   runId: string
@@ -19,7 +20,7 @@ export type LiveRun = {
   offline: boolean
   gaveUp: boolean
   stopping: boolean
-  now: number
+  stoppedAt: number | null
   sendStop: () => Promise<void>
 }
 
@@ -97,7 +98,7 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
   const [failure, setFailure] = useState<unknown>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [stopSent, setStopSent] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const [stoppedAt, setStoppedAt] = useState<number | null>(null)
   const mounted = useRef(false)
   const newestLoad = useRef(0)
   const statesSeen = useRef(0)
@@ -182,10 +183,7 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
   // The time counts from the start of the run. It stops while the state is old.
   const stale = offline || ((closed || loadFailed) && !ended)
   useEffect(() => {
-    if (stale) return
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    setStoppedAt(stale ? Date.now() : null)
   }, [stale])
 
   const sendStop = useCallback(async () => {
@@ -195,8 +193,8 @@ function RunStream({ streamKey, sessionId, runId, publish }: {
 
   const stopping = stopSent || (live?.stopRequested ?? false)
   useEffect(() => {
-    publish({ key: streamKey, run: { runId, live, ended, stale, offline, gaveUp, stopping, now, sendStop } })
-  }, [publish, streamKey, runId, live, ended, stale, offline, gaveUp, stopping, now, sendStop])
+    publish({ key: streamKey, run: { runId, live, ended, stale, offline, gaveUp, stopping, stoppedAt, sendStop } })
+  }, [publish, streamKey, runId, live, ended, stale, offline, gaveUp, stopping, stoppedAt, sendStop])
   useEffect(() => () => publish((p) => (p?.key === streamKey ? null : p)), [publish, streamKey])
 
   if (failure !== null) throw failure

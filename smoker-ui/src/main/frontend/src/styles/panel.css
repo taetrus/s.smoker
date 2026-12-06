@@ -4,8 +4,10 @@
 .panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; border-right: 1px solid var(--seam); }
 .panel:last-child { border-right: 0; }
 .ph { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; min-height: 36px; padding: 2px var(--sp-4); border-bottom: 1px solid var(--seam); background: var(--raised); }
-.ph .cap { font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
-.ph .count { font-size: var(--fs-2); color: var(--ink-2); }
+/* the label and the count flow as one line of text: the count has no break before it, so it stays with the last word */
+.ph__t { min-width: 0; }
+.ph .cap { display: inline; font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: anywhere; }
+.ph .count { margin-inline-start: var(--sp-2); font-size: var(--fs-2); color: var(--ink-2); white-space: nowrap; }
 .ph .spacer { flex: 1; }
 .pb { min-height: 0; overflow: auto; }
 

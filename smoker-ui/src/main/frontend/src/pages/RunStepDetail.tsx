@@ -80,7 +80,7 @@ export function RunStepDetail() {
       <StepBody key={`${key}/${step.id}`} step={step} />
       {history && history.length > 0 ? (
         <div className="hist">
-          <h3 className="title">History</h3>
+          <h2 className="title">History</h2>
           <HistoryStrip items={history} to={historyLink} />
         </div>
       ) : null}

@@ -248,7 +248,7 @@ Icons are one drawn set of 16 x 16 px, 1.75 px stroke, round caps and joins. An 
 - **State:** the selected tab is `--ink`, weight 600, with a 2 px `--accent` underline.
 
 ### Panels
-- **Head:** 36 px, `--raised`, a seam below; a label in capitals at the left, a count or actions at the right. With large text or a long label it grows: its items and its label wrap. A head of a panel before the `h1` of the page is a label, not a heading; the panel stays a region with its name.
+- **Head:** 36 px, `--raised`, a seam below; a label in capitals at the left, a count or actions at the right. With large text or a long label it grows: its items and its label wrap. The count follows the label with no break before it, so it stays on the line of the last word. A head of a panel before the `h1` of the page is a label, not a heading; the panel stays a region with its name.
 - **Body:** scrolls alone. A seam divides two panels.
 
 ### Row list

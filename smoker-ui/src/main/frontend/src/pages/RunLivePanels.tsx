@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Outlet, useParams } from 'react-router'
 import { BackToSteps } from '../components/BackToSteps.tsx'
+import { Elapsed } from '../components/Elapsed.tsx'
 import { getRunScenario, getScenario } from '../api.ts'
 import { FactRows } from '../components/FactRows.tsx'
 import { PageState } from '../components/PageState.tsx'
@@ -21,16 +22,6 @@ import { useSession } from './SessionLayout.tsx'
 type LiveScenario = RunLive['scenarios'][number]
 
 const SECOND_TRY = 'second try in a new JVM'
-
-const two = (n: number) => String(n).padStart(2, '0')
-
-/** `0:42`, `12:05`, `1:02:03`. Never negative. */
-function clock(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  return h > 0 ? `${h}:${two(m)}:${two(seconds % 60)}` : `${m}:${two(seconds % 60)}`
-}
 
 /** The step in work: `step 2 of 6: CLICK Save`. */
 function stepText(s: LiveScenario): string {
@@ -229,7 +220,7 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
           {rows.length > 0 ? <FactRows rows={rows} /> : null}
         </div>
         {text.clock && startedAt !== undefined && state ? (
-          <FactRows rows={[{ label: 'Time since the start', value: <span className="mono" data-testid="runclock">{clock(state.now - startedAt)}</span> }]} />
+          <FactRows rows={[{ label: 'Time since the start', value: <Elapsed since={startedAt} stoppedAt={state.stoppedAt} /> }]} />
         ) : null}
       </div>
     </Panel>

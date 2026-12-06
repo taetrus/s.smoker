@@ -24,8 +24,11 @@ export function Panel({ id: domId, label, level = 2, count, actions, className, 
   return (
     <section id={domId} className={className ? `panel ${className}` : 'panel'} aria-labelledby={id}>
       <div className="ph">
-        <Heading id={id} className="cap" ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{label}</Heading>
-        {count !== undefined && count !== null ? <span className="count">{count}</span> : null}
+        {/* The label and the count are one item with no space between them, so the count stays on the line of the last word. */}
+        <span className="ph__t">
+          <Heading id={id} className="cap" ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{label}</Heading>
+          {count !== undefined && count !== null ? <span className="count">{count}</span> : null}
+        </span>
         <span className="spacer" />
         {actions}
       </div>

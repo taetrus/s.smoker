@@ -337,7 +337,8 @@ test('shows the history strip of the step with a link for each run', async () =>
     ],
   }
   step({ differences: [changed] }, '', { [historyUrl]: () => json(history) })
-  const strip = (await screen.findByText('History')).parentElement as HTMLElement
+  // Panel 3 has the h1, so the history heading is an h2 (no skipped level, audit 2026-12-06).
+  const strip = (await screen.findByRole('heading', { level: 2, name: 'History' })).parentElement as HTMLElement
   const links = within(strip).getAllByRole('link')
   expect(links.map((l) => l.getAttribute('href'))).toEqual([
     '/sessions/s/runs/20240114-080000',
