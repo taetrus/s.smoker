@@ -186,13 +186,14 @@ it('two hundred steps render and the selected one is in view', async () => {
   Element.prototype.scrollIntoView = spy
   const many = Array.from({ length: 200 }, (_, i) => step(`s${String(i + 1).padStart(3, '0')}`, i === 149 ? { status: 'FAIL' } : {}))
   workbench(runDetail({}, [runScenarioRow('big', { status: 'FAIL', steps: 200, stepList: many })]))
-  await screen.findByRole('heading', { level: 1, name: 's150 · 1 difference' })
+  // 200 rows under the load of the full suite took more than the default 1 s on the Windows PC (2026-12-06)
+  await screen.findByRole('heading', { level: 1, name: 's150 · 1 difference' }, { timeout: 10_000 })
   expect(within(steps()).getAllByRole('link')).toHaveLength(200)
   const selected = within(steps()).getByRole('link', { name: /s150/ })
   expect(selected).toHaveAttribute('aria-current', 'true')
   // the scroll is a passive effect: under load it can come after the commit that the query saw
-  await waitFor(() => expect(spy.mock.contexts).toContain(selected.closest('li')))
-})
+  await waitFor(() => expect(spy.mock.contexts).toContain(selected.closest('li')), { timeout: 10_000 })
+}, 15_000)
 
 it('a scenario that did not run shows Not run and is not counted as failed', async () => {
   const run = runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 5001, status: 'ERROR', total: 3, failed: 2, stopped: true } }, [
