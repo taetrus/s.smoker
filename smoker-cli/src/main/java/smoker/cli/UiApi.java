@@ -447,7 +447,6 @@ final class UiApi {
         return json(409, out);
     }
 
-    /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */
     /** The field {@code build} of a start request: a text, or null for the default. @throws UiRecord.Invalid for another type */
     private static String buildName(JsonObject o) throws UiRecord.Invalid {
         JsonElement v = o.get("build");
@@ -458,6 +457,7 @@ final class UiApi {
         return v.getAsString();
     }
 
+    /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */
     private static String text(JsonObject o, String name) {
         JsonElement v = o.get(name);
         if (v == null || v.isJsonNull()) return null;
