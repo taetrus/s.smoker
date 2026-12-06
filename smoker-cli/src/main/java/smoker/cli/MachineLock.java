@@ -89,7 +89,8 @@ final class MachineLock {
         String token = String.format(Locale.ROOT, "%08x", ThreadLocalRandom.current().nextInt());
         String lockName = "wait-" + token + ".lock";
         Path json = folder.resolve("wait-" + token + ".json");
-        Closeable mark = SessionRuns.lock(folder, lockName, 0);
+        // A lock test of a sweep in another process can hold the new file for an instant: wait as for the machine lock.
+        Closeable mark = SessionRuns.lock(folder, lockName, WINDOW_MS);
         try {
             info.limitS = waitS;
             Json.writeAtomic(json, info);
@@ -110,15 +111,23 @@ final class MachineLock {
                 }
             }
         } finally {
+            // An error here must not replace the lock or Busy (on Windows a scanner can hold a new file open). The next sweep
+            // deletes a pair that stays.
+            deleteQuietly(json);
             try {
-                Files.deleteIfExists(json);
-            } finally {
-                try {
-                    mark.close();
-                } finally {
-                    Files.deleteIfExists(folder.resolve(lockName));
-                }
+                mark.close();
+            } catch (IOException | RuntimeException e) {
+                // ignore
             }
+            deleteQuietly(folder.resolve(lockName));
+        }
+    }
+
+    private static void deleteQuietly(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException | RuntimeException e) {
+            // ignore
         }
     }
 

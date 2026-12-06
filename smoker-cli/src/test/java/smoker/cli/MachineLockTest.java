@@ -163,6 +163,46 @@ public class MachineLockTest {
         assertTrue(text, text.matches("(?s).*run: the machine is free after \\d+ s.*"));
     }
 
+    /** Final review I-1: an error of the clean-up of the wait files must not lose the lock (POSIX: a folder without write right). */
+    @Test
+    public void aDeleteErrorAfterTheWaitKeepsTheLock() throws Exception {
+        org.junit.Assume.assumeTrue(java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        final Path home = tmp.getRoot().toPath();
+        final Path folder = home.resolve(MachineLock.WAIT);
+        Closeable holder = MachineLock.take(home, 0, null, null);
+        final AtomicReference<Closeable> got = new AtomicReference<Closeable>();
+        final AtomicReference<Throwable> err = new AtomicReference<Throwable>();
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    got.set(MachineLock.take(home, 30, info("/s/one", "x"), new PrintStream(new ByteArrayOutputStream())));
+                } catch (Throwable e) {
+                    err.set(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            long end = System.nanoTime() + 4000000000L;
+            while (MachineLock.waiting(home).isEmpty() && System.nanoTime() < end) Thread.sleep(50);
+            assertEquals("one waiter", 1, MachineLock.waiting(home).size());
+            Files.setPosixFilePermissions(folder, java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x"));
+            holder.close();
+            t.join(5000);
+            assertEquals(null, err.get());
+            assertTrue(MachineLock.isHeld(home));
+            got.get().close();
+            assertFalse(MachineLock.isHeld(home));
+        } finally {
+            Files.setPosixFilePermissions(folder, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+            t.join();
+        }
+        assertEquals("the pair stays until the next sweep", 2, filesIn(folder));
+        MachineLock.take(home, 0, null, null).close();
+        assertEquals(0, filesIn(folder));
+    }
+
     @Test
     public void theWaitFileHasTheWaitLimit() throws Exception {
         final Path home = tmp.getRoot().toPath();
