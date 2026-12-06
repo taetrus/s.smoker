@@ -159,7 +159,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
     2. Expected: no horizontal scroll bar. The navigation is the button `Menu`. A click opens `Workplace`, `Scenarios`, `Runs`, `Names` and `Settings`.
     3. Press Escape. Expected: the menu closes and the button has the focus. Write the result.
     4. Make the window about 1024 px wide (half of a 1920 px screen is 960 px). Open a finished run.
-    5. Expected: three regions: the steps and the detail at the top, the run panel below them. The run panel shows the verdict, the scenarios and `Run details`. Open `Run details`. Write the result.
+    5. Expected: three regions: the run panel at the top, the steps and the detail below it (N-6). The run panel shows the verdict, the scenarios and `Run details`. Open `Run details`. Write the result.
     6. Make the window wide again.
 15. Judge the look (Y-14):
     1. Look at the workplace, a run, a scenario and the record page in both themes.
@@ -180,6 +180,22 @@ Use Chrome on the second monitor. The application runs full screen and always on
     - A list "Not tested". It includes at least: Linux, a browser other than Chrome, a screen reader, a touch screen.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
 18. In `CLAUDE.md`, section "State on 2026-12-05 (WP-16)", write the result and a link to the report.
+
+## Follow-up check of N-1, N-2, N-4 and N-6
+
+Do this check at the next recording on `p2.product`. It needs a build of `master` with commit 36363f3 (N-1, N-2, N-4) and the commit of N-6 (`git log --oneline -5`). Use the windows, the variables and the start of `ui` of steps 1 to 4.
+Write the results in `docs/wp-16-windows-report.md`, in a new part "Follow-up check" with the date and the commit.
+
+1. N-1: Click `Scenarios`, then `Record a scenario`. Type `wp16-follow`. Click `Start recording`.
+   Expected: the state line below the top bar starts with the visible title `Recording` in the title size and the name `wp16-follow`, then the phase. Write what you see.
+2. N-2: Click `Record`. In the application, do one real click and type one text. Click `Save` one time only.
+   Expected: `Saved` beside `Save` in the state line, the text `Saved.` in the message line, and the file `$Session\scenarios\wp16-follow.json`. Wait 10 s. Expected: `Saved` stays, and `Not saved` does not come back. Write what you see.
+3. Click `End recording`. If a question shows, confirm it. Expected: `The recording ended.` The application closes.
+4. N-4: Click the scenario `wp16-follow`, then `Edit`. Select the `SET_TEXT` step.
+   Expected: the form shows `Action` and its fields first (with `Value`), then a seam, `Step name` with the hint `Shown in reports. It does not change the action.`, and `Group`. Click `Cancel`. Write what you see.
+5. N-6: Make the Chrome window about 1024 px wide. Open the scenario workbench, then a finished run.
+   Expected: in both, the `Scenarios` panel (in the run: the verdict, the scenarios and `Run details`) is the first row over the full width, and the steps and the detail are below it. The workplace keeps `Needs action` and `Last run` at the top and `Runs` below them. Write what you see and whether this order is right for your work.
+6. Clean up: in window A, press Ctrl+C. Delete `$Session\scenarios\wp16-follow.json`, `wp16-follow.golden.json` and `wp16-follow.lint.json`, and the run folders of this check in `$Session\runs`.
 
 ## Clean up
 
