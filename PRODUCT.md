@@ -37,7 +37,8 @@ Success:
 - The command `ui` of `smoker-cli.jar` serves the web UI as static files from the jar. One PC, one user, no login. Each API request needs the start token.
 - A session is a folder with `session.json`, a suite file, scenario files, golden files and lint files. Teams keep it in Git. `runs/` and `record/` belong to the tool.
 - The same engine runs from the command line and in CI (`run --suite`, `report --merge`). The web UI is not the only way to use the tool.
-- One application at a time: no run during a recording, no recording during a run.
+- One application at a time on the whole machine: no run during a recording, no recording during a run, and no second job. A lock file in the home folder of the tool keeps this rule for the UI and for the command line (WP-14).
+- One shared Windows machine can serve people and a pipeline job. A job that finds the machine busy waits, up to a limit, and the pages show it (WP-14).
 - A recording uses real clicks and keys in the application, while the record page in the browser shows the steps.
 - Pilot application: `p2.product` of `p.osgi.ds` (Windows, JRE 8). Demo application: `smoker-demo`.
 
@@ -47,7 +48,7 @@ Terms (one term for one thing): session, scenario, step, group, golden, snapshot
 
 Statuses of a step and a scenario: PASS, FAIL, ERROR, HANG, NO_GOLDEN; of a run in the UI also Running, Waiting, Stopped. A running run and a stopped run are not failures.
 
-Capabilities of the web UI (WP-10 to WP-13): session list; session data; scenarios; names; runs; run from the UI with a live state and a stop; approve of a step; scenario editor with a component list; baseline of names; undo of the last change; record a scenario with `Pick`, `Wait for…`, rename, group, move, delete, save.
+Capabilities of the web UI (WP-10 to WP-13, WP-14, WP-16): session list; session data; scenarios; names; runs; run from the UI with a live state and a stop; approve of a step; scenario editor with a component list; baseline of names; undo of the last change; record a scenario with `Pick`, `Wait for…`, rename, group, move, delete, save; choose a build for a run or a recording; see the origin and the build of each run and the jobs that wait for the machine (shared machine, WP-14).
 
 Constraints:
 - The server writes scenario, golden and baseline files only on a request of the user, and never during a run. It refuses each other write during a recording.
@@ -59,7 +60,7 @@ Constraints:
 - The build is air-gapped: add no dependency without a clear need.
 - `report.html` of the CLI is a different surface with its own style.
 
-Open decisions: the number of developers in the pilot team; the central page of WP-14.
+Open decisions: the number of developers in the pilot team. Closed (2026-12-06, decision 13 of the plan): WP-14 is not a central page that collects results. The team shares one Windows machine, and the results are in the session folders on its disk. Access to the UI from another PC is open and has no work package.
 
 ## Brand Commitments
 

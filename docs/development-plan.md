@@ -110,6 +110,11 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-70 | M | The list of scenarios, the steps of a scenario, the detail of a step, the editor and the start of a recording shall be in one view. | The owner edits a step and saves without leaving the scenario view. |
 | R-71 | S | The record page shall have one state line, the step list as the main element, one side panel and one message line. | The record page shows one state line and one message line during a recording. |
 | R-72 | S | A page shall use the full width at 1280 px and have one line of state. A hint shows only where the user cannot go on without it. | No page has a column of fixed width with an empty half at 1280 px. |
+| R-73 | M | At most one application of a session run or of a session recording shall operate at a time on the machine, for each starter: the UI, a command line, a pipeline job. | Two `run --session` commands that start at the same moment: one runs, the other gives exit code 3. `run --session` during a recording, of the same session and of another session, gives exit code 3 and starts no application. |
+| R-74 | M | `run --session --wait <s>` shall wait while the machine is busy and shall run when it is free. After the limit it shall end with exit code 3. The UI shall show a job that waits. | A job that starts during a recording shows in the UI within 5 s. After the end of the recording the job runs. With a limit of 1 s the job gives exit code 3. |
+| R-75 | M | A run and a recording shall be able to name the build under test: a default in `session.json`, the option `--build`, and a list in the UI. | A run from the UI with a build from the list starts the application of that build folder. A job without `--build` starts the default build. |
+| R-76 | S | Each run shall record its origin and its build. The run list and the run details shall show them. | The run of a job shows the text of `--origin`. A run from the UI shows `UI`. |
+| R-77 | M | A job shall get the result files of its run in a folder of its own, and the exit code shall tell "busy" apart from "failed". | After `run --session --copy-to <folder>`, `<folder>/junit.xml` and `<folder>/report.html` exist. Exit code 3 means that no application started. |
 
 ## 4. Development plan
 
@@ -158,7 +163,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
 | WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
 | WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
-| WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
+| WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent. Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
 | WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
@@ -410,6 +415,30 @@ the owner says that the look is not generic.
 
 State (2026-12-05): the direction is chosen (Developer Console). The owner approved the design and the mockup. The plan is written. No task is done; no product code is changed.
 
+**WP-14 Web UI, part 5: one shared machine (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`. Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
+
+1. DONE: `MachineLock`: the lock and the wait files (R-73, R-74).
+2. DONE: `run --session` takes the machine lock; `--home`, `--wait`, exit code 3 (R-73, R-74).
+3. DONE: `record --session` takes the machine lock (R-73).
+4. DONE: the `build` field of `session.json` and the token `{build}` (R-75).
+5. DONE: `--build` and `--origin`, and the result fields (R-75, R-76).
+6. DONE: `--copy-to` (R-77).
+7. DONE: server: the children get `--home`, `--origin ui` and `--build`; the build list (R-75, R-76).
+8. DONE: server: who waits, the reason `machine`, origin and build in the data, the build fields of the session (R-74, R-76).
+9. DONE: pages: the build select in the run control and in the record forms (R-75).
+10. DONE: pages: origin and build of a run, the wait line, the reason `machine`, the build fields in Settings (R-74, R-76).
+11. DONE: `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild`, and the documents (README "Shared machine", architecture section 3c, this plan, `CLAUDE.md`, `PRODUCT.md`) and `docs/wp-14-windows-check.md`.
+12. OPEN: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes), the push and the Windows CI, the final review and its fix wave.
+13. OPEN: the check of the owner on `p2.product` (`docs/wp-14-windows-check.md`, report `docs/wp-14-windows-report.md`).
+
+Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the jobs `default` and `locale-tr-jre8` of the Windows workflow pass; the integration test of item 11 passes in each of them;
+an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
+WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
+
+State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Not merged, not pushed. `mvn -B verify` and `-Plocale-tr` on macOS (head 96056e3) pass; items 12 and 13 are open.
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
@@ -493,3 +522,6 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     One run for each commit: a pull request runs the builds; a push to `hosted-check/**` runs them without a pull request; a push to `master` runs nothing.
     A change only to `**.md`, `docs/**`, `.impeccable/**` or `.claude/**` runs no build. The jobs cache the Maven repository and the npm packages.
     Before: three jobs of about 11.5 min, and the same commit ran up to three times (`hosted-check`, the pull request, `master`). The time with the caches is not measured yet.
+13. DECIDED 2026-12-06: WP-14 is not a central page that collects results. The team shares one Windows machine; the CI runner is on it; the scenarios of a product live in one session folder on its disk; at most one application operates at a time on the machine.
+    Effects: WP-14 becomes "one shared machine for people and pipelines" (R-73 to R-77). The rule "one application at a time" moves from the server to a lock file in the home folder (`machine.lock`), so it holds for the UI and for each command line. A job that finds the machine busy waits, up to a limit, or ends with exit code 3.
+    Access to the UI from another PC is open and has no work package.
