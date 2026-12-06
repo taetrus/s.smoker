@@ -1218,12 +1218,12 @@ Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`)
   Both checks come with the other option checks, before the machine lock: a busy machine and a wrong `--copy-to` give exit code 2.
 - After the tool wrote the reports and deleted the old run folders, it copies each file and folder of `runs/<id>/` to `<folder>`, except `run.lock` and `stop-request`.
   It holds the machine lock during the copy. The copy runs when the run folder has an entry other than `run.lock`, also when the run has no result.
-  It copies no symbolic link and no junction (skipped, not copied).
+  It copies no symbolic link (skipped). It is meant to skip a Windows junction too (not tested).
 - A copy error prints `run: copy: <message>`. The exit code is then 2, also when the run gave 0 or 1.
 - Exit code 3 (the machine was busy) makes no run folder and no copy.
 
 Tested (macOS, unit tests in `MainTest` and `SessionRunsTest`): the checks, the copy after a run with exit code 0 and 1, the skip of the two control files, symbolic links, a copy error (read-only target), a busy machine.
-Not tested: Windows (junctions), a copy during a stopped run, the copy of a very large run folder.
+Not tested: Windows (the skip of a junction), a copy during a stopped run, the copy of a very large run folder.
 
 A command is an object:
 

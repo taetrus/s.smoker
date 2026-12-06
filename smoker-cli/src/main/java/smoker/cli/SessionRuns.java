@@ -54,7 +54,7 @@ final class SessionRuns {
         Files.walkFileTree(runFolder, new java.nio.file.SimpleFileVisitor<Path>() {
             @Override
             public java.nio.file.FileVisitResult preVisitDirectory(Path dir, java.nio.file.attribute.BasicFileAttributes a) throws IOException {
-                if (a.isSymbolicLink() || a.isOther()) return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                if (a.isSymbolicLink() || a.isOther() || (!dir.equals(runFolder) && !isPlainDirectory(dir))) return java.nio.file.FileVisitResult.SKIP_SUBTREE;
                 Files.createDirectories(target.resolve(runFolder.relativize(dir).toString()));
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
