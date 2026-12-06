@@ -413,4 +413,19 @@ public class SessionEditTest {
         assertEquals(before, read(root.resolve("s1").resolve("session.json")));
         assertEquals(SUITE, read(root.resolve("s1").resolve("suite.json")));
     }
+
+    @Test
+    public void changeOfTheNameKeepsBuild() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        Path sf = root.resolve("s1").resolve("session.json");
+        JsonObject t = tree(sf);
+        JsonObject b = new JsonObject();
+        b.addProperty("default", "cur");
+        t.add("build", b);
+        write(sf, t.toString());
+        SessionEdit.change(e, body("{\"name\":\"Renamed\"}"));
+        JsonObject s = tree(sf);
+        assertEquals("Renamed", s.get("name").getAsString());
+        assertEquals("cur", s.getAsJsonObject("build").get("default").getAsString());
+    }
 }

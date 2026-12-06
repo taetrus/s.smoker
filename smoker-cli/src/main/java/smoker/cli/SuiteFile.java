@@ -44,8 +44,15 @@ final class SuiteFile {
         long readyTimeoutS = 60;
     }
 
+    /** The token for the build folder (WP-14, R-75). */
+    static final String BUILD_TOKEN = "{build}";
+
     String app;
     Path workDir;
+    /** True when app, workDir, a command or a log value has the token. */
+    boolean buildToken;
+    private String workDirText;
+    private Path baseFolder;
     LinkedHashMap<String, String> agentConfig = new LinkedHashMap<String, String>();
     List<String> logFiles = new ArrayList<String>();
     List<Command> before = new ArrayList<Command>();
@@ -90,10 +97,13 @@ final class SuiteFile {
         for (Map.Entry<String, JsonElement> e : root.entrySet()) {
             if (!FIELDS.contains(e.getKey())) throw new IllegalArgumentException("suite: unknown field '" + e.getKey() + "'");
         }
+        refuseToken(root);
         Path base = file.toAbsolutePath().normalize().getParent();
         SuiteFile s = new SuiteFile();
+        s.baseFolder = base;
         s.app = commandLine(string(root, "app", true), "app");
         String wd = string(root, "workDir", false);
+        s.workDirText = wd;
         s.workDir = wd == null ? Paths.get("").toAbsolutePath().normalize() : resolve(base, wd);
         if (root.has("agentConfig")) s.readAgentConfig(object(root.get("agentConfig"), "agentConfig"));
         s.before = commands(root, "before");
@@ -102,6 +112,7 @@ final class SuiteFile {
         for (Command c : s.before) {
             if (c.readyPort != null && !c.background) throw new IllegalArgumentException("suite: readyPort needs background in before");
         }
+        s.buildToken = s.hasToken();
         String rs = string(root, "resetScenario", false);
         if (rs != null) {
             s.resetScenario = resolve(base, rs);
@@ -110,6 +121,47 @@ final class SuiteFile {
         if (!root.has("scenarios")) throw new IllegalArgumentException("suite: missing field 'scenarios'");
         s.readScenarios(array(root.get("scenarios"), "scenarios"), base, noScenarioPermitted);
         return s;
+    }
+
+    /** The token is not permitted in the scenario entries or in resetScenario. */
+    private static void refuseToken(JsonObject root) {
+        JsonElement rs = root.get("resetScenario");
+        if (hasToken(rs)) throw new IllegalArgumentException("suite: " + BUILD_TOKEN + " is not permitted in 'resetScenario'");
+        JsonElement sc = root.get("scenarios");
+        if (hasToken(sc)) throw new IllegalArgumentException("suite: " + BUILD_TOKEN + " is not permitted in 'scenarios'");
+    }
+
+    private static boolean hasToken(JsonElement e) {
+        if (e == null) return false;
+        if (e.isJsonPrimitive()) return e.getAsString().contains(BUILD_TOKEN);
+        if (e.isJsonArray()) {
+            for (JsonElement x : e.getAsJsonArray()) if (hasToken(x)) return true;
+        }
+        return false;
+    }
+
+    private boolean hasToken() {
+        if (app.contains(BUILD_TOKEN) || (workDirText != null && workDirText.contains(BUILD_TOKEN))) return true;
+        for (String l : logFiles) if (l.contains(BUILD_TOKEN)) return true;
+        for (List<Command> list : Arrays.asList(before, reset, after)) {
+            for (Command c : list) if (c.command.contains(BUILD_TOKEN)) return true;
+        }
+        return false;
+    }
+
+    /** Replaces each token with the text of the build folder (plain text) and resolves the work directory again. Without the token it does nothing. */
+    void applyBuild(Path build) {
+        if (!buildToken) return;
+        String b = build.toString();
+        app = app.replace(BUILD_TOKEN, b);
+        if (workDirText != null) {
+            workDirText = workDirText.replace(BUILD_TOKEN, b);
+            workDir = resolve(baseFolder, workDirText);
+        }
+        for (int i = 0; i < logFiles.size(); i++) logFiles.set(i, logFiles.get(i).replace(BUILD_TOKEN, b));
+        for (List<Command> list : Arrays.asList(before, reset, after)) {
+            for (Command c : list) c.command = c.command.replace(BUILD_TOKEN, b);
+        }
     }
 
     private void readAgentConfig(JsonObject o) {

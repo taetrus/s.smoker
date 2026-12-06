@@ -21,7 +21,7 @@ final class SessionFile {
     static final String FILE = "session.json";
 
     private static final Set<String> FIELDS = new HashSet<String>(Arrays.asList(
-            "schemaVersion", "name", "suite", "keepRuns", "lintBaseline"));
+            "schemaVersion", "name", "suite", "keepRuns", "lintBaseline", "build"));
     private static final String DEFAULT_SUITE = "suite.json";
     private static final String DEFAULT_BASELINE = "lint-baseline.json";
     private static final int DEFAULT_KEEP_RUNS = 20;
@@ -31,13 +31,19 @@ final class SessionFile {
     final Path suite;
     final int keepRuns;
     final Path lintBaseline;
+    /** The build folder of a run without a choice, or null. */
+    final Path buildDefault;
+    /** The folder whose subfolders are the builds that the UI offers, or null. */
+    final Path buildDir;
 
-    private SessionFile(Path folder, String name, Path suite, int keepRuns, Path lintBaseline) {
+    private SessionFile(Path folder, String name, Path suite, int keepRuns, Path lintBaseline, Path buildDefault, Path buildDir) {
         this.folder = folder;
         this.name = name;
         this.suite = suite;
         this.keepRuns = keepRuns;
         this.lintBaseline = lintBaseline;
+        this.buildDefault = buildDefault;
+        this.buildDir = buildDir;
     }
 
     /** @throws IllegalArgumentException with a text that starts with {@code session: } for each wrong file */
@@ -73,8 +79,25 @@ final class SessionFile {
             }
             keep = k.getAsInt();
         }
+        Path buildDefault = null;
+        Path buildDir = null;
+        if (root.has("build")) {
+            JsonElement b = root.get("build");
+            if (!b.isJsonObject()) throw new IllegalArgumentException("session: 'build' must be an object");
+            JsonObject bo = b.getAsJsonObject();
+            for (Map.Entry<String, JsonElement> e : bo.entrySet()) {
+                if (!"default".equals(e.getKey()) && !"dir".equals(e.getKey())) {
+                    throw new IllegalArgumentException("session: unknown field 'build." + e.getKey() + "'");
+                }
+            }
+            if (bo.size() == 0) throw new IllegalArgumentException("session: 'build' needs 'default' or 'dir'");
+            String d = string(bo, "default", "build.default");
+            String dir = string(bo, "dir", "build.dir");
+            if (d != null) buildDefault = base.resolve(d).normalize();
+            if (dir != null) buildDir = base.resolve(dir).normalize();
+        }
         return new SessionFile(base, name, base.resolve(suite == null ? DEFAULT_SUITE : suite).normalize(), keep,
-                base.resolve(baseline == null ? DEFAULT_BASELINE : baseline).normalize());
+                base.resolve(baseline == null ? DEFAULT_BASELINE : baseline).normalize(), buildDefault, buildDir);
     }
 
     /** Writes session.json in the folder. A null {@code suite} or {@code lintBaseline} gives the default name. */
@@ -139,6 +162,15 @@ final class SessionFile {
 
     private static boolean isNumber(JsonElement e) {
         return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber();
+    }
+
+    /** A non-empty path text of a field of {@code build}, or null when the field is absent. */
+    private static String string(JsonObject o, String key, String name) {
+        JsonElement e = o.get(key);
+        if (e == null) return null;
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("session: '" + name + "' must be a string");
+        if (e.getAsString().trim().isEmpty()) throw new IllegalArgumentException("session: '" + name + "' must not be empty");
+        return e.getAsString();
     }
 
     private static String string(JsonObject o, String key) {

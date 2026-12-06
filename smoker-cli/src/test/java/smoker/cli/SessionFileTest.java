@@ -121,4 +121,49 @@ public class SessionFileTest {
         file("s/suite.json", "{'scenarios': 5}");
         assertTrue(SessionFile.read(folder).scenarioFiles().isEmpty());
     }
+
+    private static String q(Object o) {
+        return o.toString().replace("\\", "\\\\");
+    }
+
+    @Test
+    public void buildWithBothFields() throws Exception {
+        Path abs = tmp.getRoot().toPath().resolve("absdir").toAbsolutePath();
+        Path folder = session("{'schemaVersion': 1, 'name': 'p', 'build': {'default': 'cur/x', 'dir': '" + q(abs) + "'}}");
+        SessionFile s = SessionFile.read(folder);
+        assertEquals(folder.toAbsolutePath().normalize().resolve("cur").resolve("x"), s.buildDefault);
+        assertEquals(abs.normalize(), s.buildDir);
+    }
+
+    @Test
+    public void buildWithOneField() throws Exception {
+        SessionFile s = SessionFile.read(session("{'schemaVersion': 1, 'name': 'p', 'build': {'dir': 'b'}}"));
+        assertEquals(null, s.buildDefault);
+        assertEquals(s.folder.resolve("b"), s.buildDir);
+        s = SessionFile.read(session("{'schemaVersion': 1, 'name': 'p', 'build': {'default': 'd/../e'}}"));
+        assertEquals(s.folder.resolve("e"), s.buildDefault);
+        assertEquals(null, s.buildDir);
+    }
+
+    @Test
+    public void noBuild() throws Exception {
+        SessionFile s = SessionFile.read(session("{'schemaVersion': 1, 'name': 'p'}"));
+        assertEquals(null, s.buildDefault);
+        assertEquals(null, s.buildDir);
+    }
+
+    @Test
+    public void wrongBuildFields() throws Exception {
+        refused(session("{'schemaVersion': 1, 'name': 'p', 'build': 'x'}"), "session: 'build' must be an object");
+        refused(session("{'schemaVersion': 1, 'name': 'p', 'build': {}}"), "session: 'build' needs 'default' or 'dir'");
+        refused(session("{'schemaVersion': 1, 'name': 'p', 'build': {'x': 'a'}}"), "session: unknown field 'build.x'");
+        refused(session("{'schemaVersion': 1, 'name': 'p', 'build': {'default': 5}}"), "session: 'build.default' must be a string");
+        refused(session("{'schemaVersion': 1, 'name': 'p', 'build': {'dir': ''}}"), "session: 'build.dir' must not be empty");
+    }
+
+    @Test
+    public void aBuildFolderThatDoesNotExistIsNoError() throws Exception {
+        SessionFile s = SessionFile.read(session("{'schemaVersion': 1, 'name': 'p', 'build': {'default': 'nothing'}}"));
+        assertTrue(!Files.exists(s.buildDefault));
+    }
 }
