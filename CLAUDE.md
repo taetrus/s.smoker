@@ -469,6 +469,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - WP-09 (naming assistant) follows WP-01.
 - Development continues before Milestone 1 (decision 8, 2026-11-24). A work package without its field tasks is "code complete", not complete.
 - The JRE matrix is JRE 8 and JRE 21 (decision 9, 2026-11-24). No JRE 11 or JRE 17 jobs or runners.
+- The Windows workflow has two jobs, `default` (JDK 21, `en`) and `locale-tr-jre8` (JRE 8, `tr_TR`), and one run for each commit: the pull request, or a push to `hosted-check/**` when no pull request exists. A push to `master` and a change only to `**.md`, `docs/**`, `.impeccable/**` or `.claude/**` run no build (decision 12, 2026-12-06). A Windows CI pass means these two jobs.
 - Open: number of developers.
 
 ## Working rules
