@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -322,6 +323,43 @@ public class SessionEditTest {
             } catch (IllegalArgumentException x) {
                 assertEquals("session: '" + key + "' must not have a line break", x.getMessage());
             }
+        }
+        assertFalse(sessionTree().has("build"));
+    }
+
+    /** Final review I-2: the server never writes a session.json that {@link SessionFile#read} refuses. */
+    @Test
+    public void aBuildTextThatTheReaderRefusesIsNotWritten() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        byte[] before = Files.readAllBytes(root.resolve("s1").resolve("session.json"));
+        // A NUL character is not a path on each platform; on Windows also '"', '<', '>', '|', '?' and '*'.
+        String[][] cases = {{"buildDefault", "a\\u0000b", "session: 'build.default' is not a path: a\u0000b"},
+            {"buildDir", "a\\u0000b", "session: 'build.dir' is not a path: a\u0000b"},
+            {"buildDefault", "   ", "session: 'build.default' must not be empty"},
+            {"buildDir", " ", "session: 'build.dir' must not be empty"}};
+        for (String[] c : cases) {
+            try {
+                SessionEdit.change(e, body("{\"" + c[0] + "\":\"" + c[1] + "\"}"));
+                fail("expected a refusal: " + c[0]);
+            } catch (UiRecord.Invalid x) {
+                assertEquals(c[2], x.getMessage());
+                assertEquals(c[0], x.field);
+            }
+        }
+        assertArrayEquals(before, Files.readAllBytes(root.resolve("s1").resolve("session.json")));
+        SessionFile.read(root.resolve("s1"));
+    }
+
+    @Test
+    public void aBuildTextWithAQuoteIsRefusedOnWindows() throws Exception {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        SessionList.Entry e = newSession(SUITE);
+        try {
+            SessionEdit.change(e, body("{\"buildDefault\":\"\\\"C:\\\\b\\\"\"}"));
+            fail("expected a refusal");
+        } catch (UiRecord.Invalid x) {
+            assertEquals("session: 'build.default' is not a path: \"C:\\b\"", x.getMessage());
+            assertEquals("buildDefault", x.field);
         }
         assertFalse(sessionTree().has("build"));
     }

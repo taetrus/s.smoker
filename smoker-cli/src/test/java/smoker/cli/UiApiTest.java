@@ -239,6 +239,23 @@ public class UiApiTest {
         assertTrue(errorOf(r).startsWith("session: "));
     }
 
+    /** Final review I-2: a build text that the reader of session.json refuses gives 400 with the field, and no write. */
+    @Test
+    public void putOfABuildTextThatIsNotAPathIs400WithTheField() throws Exception {
+        byte[] before = Files.readAllBytes(folder.resolve("session.json"));
+        UiApi.Response r = put("{\"buildDefault\":\"a\\u0000b\"}");
+        assertEquals(400, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("session: 'build.default' is not a path: a\u0000b", o.get("error").getAsString());
+        assertEquals("buildDefault", o.get("field").getAsString());
+        r = put("{\"buildDir\":\"  \"}");
+        assertEquals(400, r.status);
+        assertEquals("buildDir", tree(r).getAsJsonObject().get("field").getAsString());
+        org.junit.Assert.assertArrayEquals(before, Files.readAllBytes(folder.resolve("session.json")));
+        assertEquals(200, put("{\"buildDefault\":\"cur\",\"buildDir\":\"builds\"}").status);
+        assertEquals(folder.resolve("cur"), SessionFile.read(folder).buildDefault);
+    }
+
     @Test
     public void putOfAnUnknownSessionIs404() {
         assertEquals(404, api.handle("PUT", BASE + "/sessions/nope", bytes("{}")).status);

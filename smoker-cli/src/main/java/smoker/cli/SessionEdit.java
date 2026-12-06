@@ -149,7 +149,12 @@ final class SessionEdit {
             session = sessionTree(folder.resolve(SessionFile.FILE));
             if (v.name != null) session.addProperty("name", v.name);
             if (v.keepRuns != null) session.addProperty("keepRuns", v.keepRuns);
-            if (v.buildDefault != null || v.buildDir != null) editBuild(session, v);
+            if (v.buildDefault != null || v.buildDir != null) {
+                checkBuild(folder, v.buildDefault, "build.default", "buildDefault");
+                checkBuild(folder, v.buildDir, "build.dir", "buildDir");
+                editBuild(session, v);
+            }
+            SessionFile.parse(folder, session); // the reader must accept each file that the server writes
         }
         if (suite != null) Json.writeAtomic(s.suite, suite);
         if (session != null) Json.writeAtomic(folder.resolve(SessionFile.FILE), session);
@@ -163,6 +168,17 @@ final class SessionEdit {
         if (v.buildDir != null) setOrRemove(b, "dir", v.buildDir);
         if (b.size() == 0) session.remove("build");
         else session.add("build", b);
+    }
+
+    /** A build text with the rule of {@link SessionFile#read}; an empty text removes the field and is not checked. */
+    private static void checkBuild(Path folder, String text, String name, String field) throws UiRecord.Invalid {
+        if (text == null || text.isEmpty()) return;
+        if (text.trim().isEmpty()) throw new UiRecord.Invalid("session: '" + name + "' must not be empty", field);
+        try {
+            SessionFile.path(folder, text, name);
+        } catch (IllegalArgumentException e) {
+            throw new UiRecord.Invalid(e.getMessage(), field);
+        }
     }
 
     private static void setOrRemove(JsonObject o, String key, String value) {

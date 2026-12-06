@@ -7,6 +7,7 @@ import smoker.core.io.Json;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +61,17 @@ final class SessionFile {
             throw new IllegalArgumentException("session: " + file + " is not valid JSON: " + e.getMessage(), e);
         }
         if (tree == null || !tree.isJsonObject()) throw new IllegalArgumentException("session: " + file + " must hold a JSON object");
-        JsonObject root = tree.getAsJsonObject();
+        return parse(base, tree.getAsJsonObject());
+    }
+
+    /**
+     * The rules of {@link #read} on a tree. {@link SessionEdit} calls it before a write, so the server writes no file that
+     * {@code read} refuses (WP-14 final review I-2).
+     *
+     * @param base the session folder, absolute and normalized
+     * @throws IllegalArgumentException with a text that starts with {@code session: }
+     */
+    static SessionFile parse(Path base, JsonObject root) {
         for (Map.Entry<String, JsonElement> e : root.entrySet()) {
             if (!FIELDS.contains(e.getKey())) throw new IllegalArgumentException("session: unknown field '" + e.getKey() + "'");
         }
@@ -93,11 +104,25 @@ final class SessionFile {
             if (bo.size() == 0) throw new IllegalArgumentException("session: 'build' needs 'default' or 'dir'");
             String d = string(bo, "default", "build.default");
             String dir = string(bo, "dir", "build.dir");
-            if (d != null) buildDefault = base.resolve(d).normalize();
-            if (dir != null) buildDir = base.resolve(dir).normalize();
+            if (d != null) buildDefault = path(base, d, "build.default");
+            if (dir != null) buildDir = path(base, dir, "build.dir");
         }
-        return new SessionFile(base, name, base.resolve(suite == null ? DEFAULT_SUITE : suite).normalize(), keep,
-                base.resolve(baseline == null ? DEFAULT_BASELINE : baseline).normalize(), buildDefault, buildDir);
+        return new SessionFile(base, name, path(base, suite == null ? DEFAULT_SUITE : suite, "suite"), keep,
+                path(base, baseline == null ? DEFAULT_BASELINE : baseline, "lintBaseline"), buildDefault, buildDir);
+    }
+
+    /**
+     * A path text of the file against the session folder, normalized.
+     *
+     * @throws IllegalArgumentException {@code session: '<name>' is not a path: <text>} for a text that is not a path on this
+     *         platform (on Windows for example a text with {@code "}, {@code <}, {@code >}, {@code |}, {@code ?} or {@code *})
+     */
+    static Path path(Path base, String text, String name) {
+        try {
+            return base.resolve(text).normalize();
+        } catch (InvalidPathException e) {
+            throw new IllegalArgumentException("session: '" + name + "' is not a path: " + text);
+        }
     }
 
     /** Writes session.json in the folder. A null {@code suite} or {@code lintBaseline} gives the default name. */
