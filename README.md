@@ -372,7 +372,7 @@ Exit codes of `run --session`:
 |---|---|
 | 0 | each scenario is PASS (or the rules of `--strict`) |
 | 1 | a scenario failed, or the run was stopped |
-| 2 | a wrong argument, a wrong file, a failed command of the suite |
+| 2 | a wrong argument, a wrong file, a failed command of the suite, a failed copy (`--copy-to`) |
 | 3 | the machine was busy: no application and no command started |
 
 Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
@@ -482,7 +482,7 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | case | text on stderr | exit code |
 |---|---|---|
 | `--session` with `--app` or `--log` | `record: --session cannot be used with --<option>` | 2 |
-| another option than `--session`, `--agent`, `--scenario`, `--new`, `--home` | `record: --<option> is not permitted with --session` | 2 |
+| another option than `--session`, `--agent`, `--scenario`, `--new`, `--home`, `--build` | `record: --<option> is not permitted with --session` | 2 |
 | `--scenario` holds `/` or `\`, or ends in `.json` | `record: with --session, --scenario is a scenario key, not a path` | 2 |
 | a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
 | the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
@@ -535,7 +535,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 |---|---|---|
 | `--port` | TCP port from 0 to 65535; 0 selects a free port | 8765 |
 | `--no-open` | do not open the browser | the browser opens |
-| `--home` | folder of the session list | `<user.home>/.smoker` |
+| `--home` | home folder of the tool: the session list, `settings.json`, `undo/`, and (WP-14) `machine.lock` and `wait/`; the children of `ui` get it as their `--home` | `<user.home>/.smoker` |
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
@@ -1172,6 +1172,54 @@ in a run in progress, from `job-progress.json` or from the final `run-result.jso
 
 The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01, the `Run` button of the Overview before WP-16): a click opened the run page, and during the run the Overview and the Runs page showed `Running` (the Overview is now the workplace). The run control in the top bar (WP-16) is tested with Vitest only. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
 
+### Shared machine (WP-14, R-73 to R-77)
+
+One Windows machine can serve people and a pipeline together. People record and run scenarios in the web UI. A pipeline job runs `run --session` on the same machine.
+The reference parts are in other sections: "Session folder" (options, exit codes, `--wait`), "Build folder", "Origin", "Result copy for a job", "Web UI" (the requests) and "Shared machine on the pages".
+This section gives the use and the limits.
+
+1. **Layout.** Use one folder for the tool (the two jars). Use one session folder for each product. Each session has one default build folder (`build.default`)
+   and, if people choose between builds, one folder of builds (`build.dir`: each subfolder is one build). The suite file names the build with the token `{build}`.
+   Example: `D:\smoker\` with the jars, `D:\smoker\sessions\p2\` with `session.json` and `suite.json`, `D:\apps\p2\current\` and `D:\builds\p2\4711\`. Not tested on Windows.
+2. **The runner.** The job must run in the desktop of a user who is logged on, not as a Windows service: a Swing application needs a desktop.
+   `ui` and the job must run as the same Windows user, so that both use the same home folder (`<user home>\.smoker`, or one `--home` for both). A different home folder is a different machine lock.
+   What a Swing application does in a service (Session 0) is not tested. The home folder holds `machine.lock` (the lock, no content), `wait\` (the files of the jobs that wait, written by the jobs; the server only reads them), `sessions.json`, `settings.json` and `undo\`.
+3. **The job.** Example for GitLab and PowerShell (not tested; a GitLab runner on the machine and `artifacts:reports:junit` with the copied file are not tested):
+
+   ```yaml
+   smoke:
+     tags: [smoke-pc]
+     script:
+       - java -jar D:\smoker\smoker-cli.jar run --session D:\smoker\sessions\p2 --agent D:\smoker\smoker-agent.jar --wait 900 --origin "pipeline $env:CI_PIPELINE_ID, $env:CI_COMMIT_SHORT_SHA" --copy-to smoke-result
+     artifacts:
+       when: always
+       paths: [smoke-result/]
+       reports:
+         junit: smoke-result/junit.xml
+   ```
+
+   `--wait 900` makes the job wait up to 900 s for the machine. `--origin` shows in the run list of the UI. `--copy-to` puts the result files in the folder of the job, so that the pipeline can keep them. `--copy-to` needs a folder that does not exist yet or is empty.
+   Add `--build <folder>` to test a build other than `build.default`.
+4. **The exit codes.** 0: each scenario passed. 1: a scenario failed, or a person stopped the run. 2: a wrong argument or file, a failed command of the suite, or a failed copy. 3: the machine was busy and the job did not start.
+   Exit code 3 is "busy", not "failed": no application and no `before` command started, no run folder was made, and the golden files did not change. Let the pipeline treat it as a retry, not as a failed test.
+5. **`keepRuns`.** The runs of jobs and the runs of people share one list in the session. Set `keepRuns` to the number of runs that the team needs: a run of a job can delete an older run of a person.
+6. **The limits.**
+   - One application at a time for all products on the machine, not for one session. A job for product B waits while a person records product A.
+   - The waiters have no order: the first one that tries after the release gets the machine. A `Run` in the UI can get it before a job that waits.
+   - A recording that nobody ends holds the machine, and each job waits until its limit. The UI has no cancel for a waiting job.
+   - A person can stop the run of a job in the UI, as each run. The job then ends with exit code 1.
+   - The step history of a scenario mixes the builds. The run list shows the build of each run.
+   - A job that is killed leaves its wait files until the next `run --session` that gets the machine deletes them. An application that lives after a killed command line process (WP-13, M-4) is not covered by the lock.
+   - `Run` and `Record` in the UI answer 201 before the child process holds `machine.lock`. A job on the command line can take the machine in that gap. The child of the UI then ends with exit code 3.
+     From the code: a run leaves its run folder with `cli-output.log` and no result, so it shows as `No result` with the text of the log (`run: the machine is busy`). A recording has cleared `record/` before it started the child, so the child that ends with exit code 3 leaves no recording, and the page shows `No recording.`
+     This case is accepted. It is not tested (not in the IT, not in a browser).
+   - The pages read the session again each 4 s only while `Run` is not free for the reason `active`, `activeRecord` or `machine`. A job that starts to wait while the page shows a free `Run` shows at the next load of the page. A hidden page does not read.
+   - A start of the UI is refused with 409 `run: the machine is in use` when the lock is held and no listed session explains it (a run of a session that is not in the list, or the gap above).
+   - Not tested: Windows, a build folder on a network drive, the time of last change of a folder on NTFS as the order of the build list, a real CI runner.
+
+Tested (macOS): `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild` with the demo application: a recording holds the machine, two jobs without `--wait` give exit code 3 and no run folder, a job with `--wait` and `--origin` and `--copy-to` shows as `waiting` in two sessions, runs after the recording, and copies its result; the build list; a `Run` from the UI with a second build writes its log in that build folder; a `--wait 1` job gives exit code 3 after 1 s; two waiting jobs run one after the other and their times do not overlap.
+The IT checks the first appearance of the `waiting` entry with a limit of 30 s, not 5 s.
+
 ### Suite file
 
 `run --suite <file> [--build <folder>]` runs many scenarios in one application start. It also runs commands around them: a simulator
@@ -1229,7 +1277,7 @@ The build must be a folder when the tool checks it, else exit code 2 (`run: the 
 #### Origin (WP-14, R-76)
 
 `run --session ... --origin <text>` names the starter of the run, for example `pipeline 4711, a1b2c3d`. The text has 1 to 200 characters and no control character, else exit code 2 (`run: --origin must have 1 to 200 characters and no control character`). `--origin` needs `--session`. The tool gives the text no meaning.
-`job-result.json` and `job-progress.json` have the field `origin` (absent without `--origin`) and the field `build` (the absolute path; absent when the suite has no token). `run --suite --build` writes `build` too. `record.json` has `build`. The wait file of `--wait` shows both (not tested).
+`job-result.json` and `job-progress.json` have the field `origin` (absent without `--origin`) and the field `build` (the absolute path; absent when the suite has no token). `run --suite --build` writes `build` too. `record.json` has `build`. The wait file of `--wait` has both. The IT checks the origin in the `waiting` entry of the server; the build showed in a browser on macOS.
 `report.html`, `junit.xml` and the matrix report do not change.
 Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`): the default build, the option, the errors above, a build folder removed during the wait, and the fields in the files. Not tested: Windows, a build path with a space or a `$`.
 
