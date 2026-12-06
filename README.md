@@ -330,7 +330,7 @@ It writes nothing while a run of the session is in progress. While a recording o
    The command tries the lock for 2000 ms. When another process still holds it, the command prints `run: the machine is busy` and the exit code is 3.
    It makes no run folder and starts no application and no `before` command. A folder `runs/<id>` that exists before the call (`--run-id`) stays as it is.
    The suite file is read again after the lock, so a change during a wait counts.
-3. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
+3. It makes the run id. (The check of the form of `--run-id` comes before the lock: a wrong id gives exit code 2 also when the machine is busy.) The default id is the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
    With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
    When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
    The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
@@ -377,7 +377,7 @@ Exit codes of `run --session`:
 
 Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
 The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
-The UI does not show a job that waits yet, and a `Run` of the UI does not take the lock yet (later tasks of WP-14).
+The UI does not show a job that waits yet. Until a later change, a `Run` of the UI takes the lock in the default home folder, not in the home folder of `ui` (from the code, not tested).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 

@@ -1293,6 +1293,19 @@ public class MainTest {
     }
 
     @Test
+    public void aWrongRunIdGives2AlsoWhenTheMachineIsBusy() throws Exception {
+        Path s = validSession("s-busy-badid", "a");
+        Path home = homeFolder("h-busy-badid");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "../x", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: --run-id is not a run id: ../x"));
+    }
+
+    @Test
     public void aBusyMachineKeepsTheFolderOfRunId() throws Exception {
         Path s = validSession("s-busy-id", "a");
         Path home = homeFolder("h-busy-id");

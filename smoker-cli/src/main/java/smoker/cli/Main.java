@@ -155,6 +155,10 @@ public final class Main {
                 return 2;
             }
         }
+        if (o.containsKey("run-id") && !SessionRuns.isRunId(o.get("run-id"))) {
+            System.err.println("run: --run-id is not a run id: " + o.get("run-id"));
+            return 2;
+        }
         long waitS = 0;
         if (o.containsKey("wait")) {
             try {
@@ -232,12 +236,7 @@ public final class Main {
     private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions) throws Exception {
         Path runs = session.runs();
         String id = o.get("run-id");
-        if (id == null) {
-            id = SessionRuns.newRunId(runs, System.currentTimeMillis());
-        } else if (!SessionRuns.isRunId(id)) {
-            System.err.println("run: --run-id is not a run id: " + id);
-            return 2;
-        }
+        if (id == null) id = SessionRuns.newRunId(runs, System.currentTimeMillis());
         Path folder = runs.resolve(id);
         boolean exists = Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
         if (exists && !SessionRuns.isPlainDirectory(folder)) {
