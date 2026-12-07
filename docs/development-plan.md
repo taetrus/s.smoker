@@ -453,7 +453,7 @@ Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Pl
 7. DONE: the check of `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange`, and the documents (README, this plan, `CLAUDE.md`) and `docs/f-35-windows-check.md`.
 8. OPEN: the check on `p2.product` (`docs/f-35-windows-check.md`).
 
-State on 2026-12-07: items 1 to 7 are done on the branch `f-35-field-ignore`. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). Test counts of the full build: see `CLAUDE.md`. Not tested: Windows, a browser.
+State on 2026-12-07: items 1 to 7 are done on the branch `f-35-field-ignore`. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). The final review fix wave adds `canIgnore` to the step data of a run; the page shows the button from it (design section 14). Test counts of the full build: see `CLAUDE.md`. Not tested: Windows, a browser.
 
 State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07); WP-14 is complete when PR #56 is merged.
 

@@ -59,6 +59,7 @@ Three decisions carry the design:
 | Module | Package | Key classes |
 |---|---|---|
 | smoker-core | `smoker.core.model` | `Scenario`, `Step`, `Action`, `Locator`, `Snapshot`, `NodeSnapshot`, `IgnoreRules`, `RunResult` |
+| | `smoker.core.model` | `FieldRule` — one rule of `ignore.fields` (F-35): a path regex and the attributes that the comparison skips on the matching nodes; `IgnoreRules.ignoresAttribute` applies it |
 | | `smoker.core.model` | `Golden` — the golden file: the first step in full, later steps as change lists |
 | | `smoker.core.model` | `WindowKey` — a title rule (pattern → fixed window key); `compile` checks the rules |
 | | `smoker.core.golden` | `GoldenCodec` — converts golden snapshots per step to a `Golden` and back |
@@ -229,6 +230,10 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   - `SessionBaseline` writes `LintBaseline.write` from `Lint.loadSessionStrict` (a read error writes nothing). The bytes equal the file of `lint --session --write-baseline`.
   - `SessionUndo` is the undo store: `<home>/undo/<session id>/<slot>/` with `change.json` and the bytes of each file before the change. A slot is one scenario or `baseline` and holds the last change only.
     `begin` copies the bytes before the first write, `commit` replaces the old slot, `rollback` puts back the files after a failed write. An undo refuses when a file does not have the SHA-256 after the change. `info` and `undo` get the files of the address (`scenarioFiles`, `baselineFiles`); a slot that names another file counts as empty. `forget` deletes the store of a session id (`DELETE` of a session, a new list entry). The store is not in the session folder, so Git does not see it. The CLI does not read it.
+  - `SessionIgnore` (F-35, R-79, route `POST .../runs/{runId}/scenarios/{key}/ignore`) adds one attribute of one component to `ignore.fields` of the scenario file, from a difference of a run. It writes only the scenario file, never the golden file.
+    The refusals in their sequence: a wrong `attribute` or `path` (400 with `field`); a run in progress, a recording in progress (409); no scenario file for the key (404); `SessionApprove.staleReason` with `checkFileTime` false (an unknown run id gives 404 `no run <id>`; 409: no result for the scenario in the run, a newer run of the scenario); a damaged file (409); a rule that exists (200, `added` false, no write); a `ScenarioCheck` problem (400, prefix `ignore: `).
+    `checkFileTime` false lets a second click on the same run write after the first one. The undo slot is the slot of the scenario, with the change `ignore` and the scenario file only.
+    `SessionData.runStep` gives `canIgnore` with the same rules (no run, no recording, `staleReason` without the file time); the page shows the button from it, not from the approve state.
   - Each file is written with `Json.writeAtomic` (`ScenarioFiles.writeGoldenAtomic` for the golden file). The recorder keeps its own write.
   The agent did not change in WP-12. Tests: the unit tests of each class, and `SelfTestIT#uiApprovesEditsAndWritesTheBaseline` with the demo application.
 - **Record from the UI (WP-13, R-63 to R-66).** Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`.
