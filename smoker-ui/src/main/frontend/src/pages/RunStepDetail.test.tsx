@@ -516,7 +516,9 @@ test('ignoreSendsThePathAndTheAttributeShowsTheTextAndTheUndoLine', async () => 
   expect(bodyOf(fetchMock, 'POST', ignoreUrl)).toEqual({ path: '[Settings]/#@SettingsDialog.modelField', attribute: 'text' })
   expect(ignoreButtons()).toHaveLength(0)
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('s004 · 1 difference')
-  expect(await screen.findByText(/^Last change in the UI: ignored text of #@SettingsDialog.modelField/)).toBeInTheDocument()
+  const line = await screen.findByText(/^Last change in the UI: ignored text of #@SettingsDialog.modelField/)
+  // P-2 (F-35 Windows check): the line sits in a section of panel 3 with its padding, not at the border of the panel.
+  expect(line.closest('.write')).not.toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Take back' }))
   await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === '/api/v1/sessions/s/scenarios/orders-create/undo' && c[1]?.method === 'POST')).toBe(true))

@@ -455,6 +455,26 @@ test('aFieldRuleLineWithoutASpaceShowsAProblemAtTheFieldAndSendsNothing', async 
   expect(putBodies(fetchMock)).toHaveLength(0)
 })
 
+// P-1 (F-35 Windows check): the focus showed the field, but its problem text below stayed outside the visible part of the panel.
+test('theProblemOfAFieldRuleScrollsTheWholeFieldWithItsTextIntoView', async () => {
+  const scrolled: Element[] = []
+  const scroll = vi.fn(function (this: Element) {
+    scrolled.push(this)
+  })
+  Element.prototype.scrollIntoView = scroll
+  try {
+    editor(editData([step('s001')]), () => json(saved))
+    await ready()
+    await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+    await userEvent.type(screen.getByLabelText('Ignored attributes of a component'), 'ok a$\ntext')
+    await userEvent.click(button('Save'))
+    const text = await screen.findByText('Line 2: Write the attributes, a space, then the path regex.')
+    await waitFor(() => expect(scrolled.some((e) => e.contains(text) && e.contains(screen.getByLabelText('Ignored attributes of a component')))).toBe(true))
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  }
+})
+
 test('aServerProblemOfAFieldRuleShowsAtTheField', async () => {
   editor(editData([step('s001')]), () =>
     json({ error: 'scenario: ignore.fields[0].path', fields: [{ field: 'ignore.fields[0].path', message: 'the regular expression is not valid' }] }, 400),

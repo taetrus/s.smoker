@@ -116,8 +116,9 @@ export function RunStepDetail() {
         scenarioKey={key}
         undo={done ? undoLine : undefined}
       />
-      {/* The undo line shows in one of two places: in the approve block for a step that is done, else below it (an ignore). */}
-      {!done ? undoLine : null}
+      {/* The undo line shows in one of two places: in the approve block for a step that is done, else in its own section
+          below it (an ignore), with the padding of the other sections of the panel. */}
+      {!done && undoLine ? <div className="write write--undo">{undoLine}</div> : null}
     </DetailPanel>
   )
 }

@@ -36,6 +36,8 @@ The end of step 6 (put `text` back and save) and step 7.1 (remove the line and s
 - P-2 (step page of a run): the undo line below the step (`Last change in the UI: …`) has no left padding: its text starts at the border of panel 3, not at the left edge of the other content.
 - Home showed two cards `p2.product` again: `ui` started with `D:\Dev\…`, `sessions.json` had `D:\dev\…`, and the tool compares the paths with their case (WP-14 finding 2). The second entry was removed in the clean-up.
 
+Follow-up: P-1 and P-2 are fixed on 2026-12-07 on the branch `f-35-p1-p2`: the first problem of the editor scrolls its whole field box (with the problem text) into view; the ignore undo line of the step page is in its own padded section (`write write--undo`). Vitest (`ScenarioEditPanels.test.tsx`, `RunStepDetail.test.tsx`, both failed on the old code) and a check in Chromium (Playwright, 1920 x 700 and 1920 x 1080, light theme). Not checked on Windows.
+
 ## Clean up
 
 - `ui` was ended with `Stop-Process`; no Java process stayed.
