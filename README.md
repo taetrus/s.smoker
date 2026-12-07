@@ -880,13 +880,15 @@ The step page of a run adds a field rule of the scenario with one click (F-35, R
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/ignore` with the body `{"path": "<node path>", "attribute": "<attr>"}` | 200 `{"added": true, "path": "<regex>", "attribute": "<attr>"}`; 400 with `field` `path` or `attribute`; 404; 409 |
+| `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/ignore` with the body `{"path": "<node path>", "attribute": "<attr>"}` | 200 `{"added": true, "path": "<regex>", "attribute": "<attr>"}`; 400; 404; 409 |
 
 - The path needs the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`. Each refusal text starts with `ignore: `.
-- `attribute` is one of the 11 names of the rule, or `items[...]` or `cells[...]` (the form `(items|cells)(\[\d+\])+`, mapped to `items` and `cells`). A `path` with a line break gives 400. Another `attribute` gives 400 with `field` `attribute`.
+- `attribute` is one of the 11 names of the rule, or `items[...]` or `cells[...]` (the form `(items|cells)(\[\d+\])+`, mapped to `items` and `cells`). Another `attribute` gives 400 with `field` `attribute`. A `path` that is not a text, is empty, or has a line break gives 400 with `field` `path`. A body that is not a JSON object gives 400.
 - The server writes the regex `^` + the path with each regex metacharacter escaped by a backslash + `$` (not the `\Q...\E` form). It adds the attribute to the entry of `fields` that has exactly this `path` text, else a new entry.
   A rule that is already there gives 200 with `added` false and writes nothing. A file without `ignore` gets the object.
-- 404: an unknown session, run or scenario key, a session with no file for the key, or a run with no result for the scenario. 409: a run or a recording of the session is in progress; `ignore: a newer run of this scenario exists (<run id>)`.
+- 404: an unknown session, an unknown run id (`no run <id>`), or a key that the session has no scenario file for (`ignore: no scenario <key>`).
+  409: a run or a recording of the session is in progress; `ignore: this run has no result for the scenario`; `ignore: a newer run of this scenario exists (<run id>)`.
+  The server checks these in the order: the body (400), a run in progress, a recording in progress, the key, the run and its result, a newer run (409). A rule that would make the scenario file wrong gives 400 with the problems of the check, as the editor save does.
 - Unlike `approve`, the request does not refuse a scenario that changed after the run (design, section 14). Its own write makes the file newer than the run, so a second click would get 409. A rule names only a component path, so a rule from an old difference does no harm.
   Known limit: after an ignore click, `approve` of the same run gives 409 `approve: the scenario changed after this run. Run the session again.`
 - The write follows the rules of the editor: an undo copy first, an atomic write, the order and the other fields of the file kept. The text of the change is `ignored <attribute> of <part of the path after the last />`. `Take back` of the undo line puts the old bytes back.
@@ -934,11 +936,10 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
    When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available with the default style: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
 6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
 
-- The tab `Scenario settings` of panel 3 has the description, the three time limits, the three ignore lists and the field `Ignored attributes of a component` (F-35, R-78).
+- The tab `Scenario settings` of panel 3 has the description, the three time limits, the three ignore lists and the field `Ignored attributes of a component` (F-35, R-78). A problem of a time limit opens this tab, and the field gets the focus.
   One rule on each line: the attribute names separated by commas, one or more spaces, then the path regex to the end of the line. The regex can contain spaces. Example: `text @SettingsDialog\.modelField$`.
   A line without a space gives `Line <n>: Write the attributes, a space, then the path regex.` before the save. Each line is one entry of `fields`, in the order of the lines; two lines with the same regex stay two entries.
   The save sends `fields` only when you changed it. An emptied field writes `"fields": []`. A file without `ignore` gets the object. A rule that you add on the step page of a run while the editor is open gives 409 `the file changed on the disk` at the next save.
-- The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
 - The questions of the editor show in panel 2 above the rows: the question about the goldens, and `Drop the changes of this page?` when you leave with a draft that is not saved (`Cancel`, a link of the top bar, another scenario in panel 1, or the close of the tab).
 - A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`. A scenario that is not there shows `no scenario <key>` over panels 2 and 3.
 - Only `Load again` loads the editor data of the same address again. Another load of the page (the start of a run with `Run` in the top bar, the end of a run) keeps the draft.

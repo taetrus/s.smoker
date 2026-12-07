@@ -56,7 +56,7 @@ Status of this procedure: not done. Nobody ran it on Windows. The commands and t
 4. Replace the path rule by the field rule, in the editor of the UI.
    1. Start the UI: `java -jar C:\tools\smoker-cli.jar ui --home $HomeUi --session $Session --agent C:\tools\smoker-agent.jar`. Open the address with the token in Chrome.
    2. Open the scenario `walk`, click `Edit`, open the tab `Scenario settings`.
-   3. In the list `Paths`, remove the line `@SettingsDialog\.modelField$`.
+   3. In the list `Ignored paths`, remove the line `@SettingsDialog\.modelField$`.
    4. In the field `Ignored attributes of a component`, write the line `text @SettingsDialog\.modelField$`.
    5. Write the line `text` only (no space). Expected: the problem `Line 1: Write the attributes, a space, then the path regex.` at the field (A-3). Put the correct line back.
    6. Click `Save`. Expected: `Saved.` Open `walk.json` in the text editor. Expected: `ignore.paths` has no model path, and `ignore.fields` has `{"path": "@SettingsDialog\\.modelField$", "attributes": ["text"]}`.
@@ -72,7 +72,7 @@ Status of this procedure: not done. Nobody ran it on Windows. The commands and t
    4. Click `Ignore`. Expected: the row says `Ignored. The next run does not compare it. You can take it back.`; the status of the run does not change.
    5. Run again. Expected: `walk` gives PASS (A-5). Open `walk.json`: `ignore.fields` has one entry with the path `^\[Settings\]/#@SettingsDialog\.modelField$` (the exact text can differ).
    6. Open the page of an older run of the scenario. Expected: no `Ignore this attribute` button there.
-8. Take it back. In the run workbench, open the failed step of the run of step 7.1, then the scenario page. Click `Undo`, then `Take back` in the question.
+8. Take it back. On the step page of the run of step 7.1, the undo line shows `Last change in the UI: ignored text of ...` with `Undo`. Click `Undo`, then `Take back` in the question `Take back "ignored text of ..."?`. The difference row is the same as before the click.
    Expected: `walk.json` has the bytes of step 7.1. Run again: FAIL with the `modelField` line (A-6).
 9. Optional: click `Ignore this attribute` for a count line (`.items:` or `.cells[0]:`) of another difference, when the run has one. Expected: a rule for `items` or `cells`.
 
