@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { withoutPrefix } from './text.ts'
+import { buildName, originText, withoutPrefix } from './text.ts'
 
 test.each([
   ['approve: a newer run of this scenario exists', 'a newer run of this scenario exists'],
@@ -20,4 +20,21 @@ test.each([
 
 test.each(['Scenario: x', 'no step s001 in scenario a', 'Approve: x', 'approve:x', ''])('withoutPrefix keeps another text: %s', (text) => {
   expect(withoutPrefix(text)).toBe(text)
+})
+
+test.each([
+  ['ui', 'UI'],
+  ['pipeline 1', 'pipeline 1'],
+  [undefined, ''],
+])('originText of %s is %s', (origin, text) => {
+  expect(originText(origin)).toBe(text)
+})
+
+test.each([
+  ['D:\\builds\\p2\\4712', '4712'],
+  ['/b/current', 'current'],
+  ['/b/current/', 'current'],
+  [undefined, ''],
+])('buildName of %s is %s', (path, name) => {
+  expect(buildName(path)).toBe(name)
 })

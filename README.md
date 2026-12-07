@@ -120,7 +120,7 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --suite suite.json --out o
 java -jar smoker-cli.jar run --agent smoker-agent.jar --session session/
 
 # 7. record a scenario of a session with no toolbar: the web UI controls the recorder (see "Record folder")
-java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new]
+java -jar smoker-cli.jar record --agent smoker-agent.jar --session session/ --scenario orders-create [--new] [--build <folder>]
 
 # 8. the same conditions on each PC: locale, time zone, look and feel, window size (see "Stable conditions")
 java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar" --scenarios scenarios/ --out out/ --locale en-US --timeZone UTC --windowSize 1280x800
@@ -320,10 +320,18 @@ The web UI writes files of a session only when the user asks for it (WP-12): a s
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]` works in five steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]` works in six steps:
 
 1. It reads `session.json`.
-2. It makes the run id: the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
+2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
+   The lock is the exclusive lock on `<home>/machine.lock`. The home folder is `--home`, else `<user home>/.smoker`, the default of `ui --home`.
+   The command makes the home folder when it does not exist. When it cannot make the folder or take the lock for another reason than a busy machine, the exit code is 2 (`run: cannot take the machine lock in <path>: <reason>`, without the name of the Java exception).
+   A `--home` or `--copy-to` text that is not a path (on Windows for example `C:\out dir"`) gives exit code 2 (`run: --home is not a path: <text>`, `run: --copy-to is not a path: <text>`), not a stack trace.
+   The lock keeps one application at a time on the machine. The tool holds it to the end of the process, and the operating system frees it at the end of the process, also after a kill.
+   The command tries the lock for 2000 ms. When another process still holds it, the command prints `run: the machine is busy` and the exit code is 3.
+   It makes no run folder and starts no application and no `before` command. A folder `runs/<id>` that exists before the call (`--run-id`) stays as it is.
+   The suite file is read again after the lock, so a change during a wait counts.
+3. It makes the run id. (The check of the form of `--run-id` comes before the lock: a wrong id gives exit code 2 also when the machine is busy.) The default id is the UTC time as `yyyyMMdd-HHmmss`. When `runs/<id>` exists, it adds `-2`, `-3` and so on.
    With `--run-id <id>`, it uses that id. The id must have the form of a run id, else the exit code is 2 (`run: --run-id is not a run id: <text>`).
    When `runs/<id>` has a `job-result.json`, the exit code is 2 (`run: the run <id> exists`). A folder without it is used again.
    The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
@@ -331,19 +339,46 @@ It writes nothing while a run of the session is in progress. While a recording o
    A scenario of the suite (or the reset scenario) whose name is `run.lock`, `stop-request`, `job-progress.json` or `cli-output.log`, in any case,
    gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder.
    The tool checks the options and the suite file before it makes a folder, so a wrong option or suite file leaves no new folder.
-3. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
+4. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
    It waits at most 2000 ms for the lock. When another run holds it, the exit code is 2 (`run: the run <id> is in use`).
    The file `run.lock` marks a run in progress: another process tests the lock to see this. The file stays after the run.
    The exception: when the call made the folder and the folder has no other file at the end (the run did not start), the tool deletes the lock file and the folder.
    It first tries this while it holds the lock. If that delete fails (on Windows it can fail while the file is open; not tested), it tries again after the release.
-4. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
+5. It runs `run --suite <suite> --out <session>/runs/<id>`. Output, verdicts and exit code are those of `run --suite`.
    Two points are different: a stop request can end the run, and the tool writes a progress file (see below).
-5. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
+6. It deletes the oldest run folders in `runs/` until `keepRuns` of them remain. The folder of the run that just ended stays and counts as one of them.
    This step runs only when `runs/<id>/job-result.json` exists. A suite file that the tool cannot read gives exit code 2 and deletes nothing.
    A run in progress (a held `run.lock`) is not deleted. The tool releases the lock after this step, also when the run fails with an exception.
    A run folder is a plain subfolder whose name is the UTC time `yyyyMMdd-HHmmss`, with an optional `-2`, `-3` and so on.
    The tool does not delete and does not count a folder with another name, a file or a link. The run list of the UI shows all plain subfolders.
    They count in name sequence. The tool does not follow a symbolic link, and it is meant to skip a Windows junction (not tested). A delete error prints a `run:` warning and does not change the exit code.
+   The tool releases the machine lock last.
+
+`--wait <s>` makes the command wait for the machine (WP-14, R-74). `<s>` is a whole number from 0 to 86400, else the exit code is 2
+(`run: --wait must be a whole number of seconds from 0 to 86400`). `--wait 0` is the same as no `--wait`.
+`--wait` and `--home` need `--session` (`run: --wait needs --session`). `--wait` with `--run-id` gives exit code 2 (`run: --run-id cannot be used with --wait`): the run id of a job that waited comes after the lock.
+The four steps:
+
+1. The command tries the machine lock for 2000 ms. When it gets the lock, it runs as without `--wait`.
+2. When the lock is still held and `<s>` is more than 2, the command prints `run: the machine is busy; waiting at most <s> s`. It writes its wait files in `<home>/wait/` and tries the lock two times each second.
+3. When it gets the lock, it deletes its wait files, prints `run: the machine is free after <n> s` and runs.
+4. When the limit passes, it deletes its wait files, prints `run: the machine is busy` and the exit code is 3. The limit counts from the start of the command. A limit of 2 s or less ends after the 2000 ms of step 1.
+
+The waiters have no order: the first one that tries after the release gets the lock. The limits `--timeout` and `stepTimeoutMs` do not count the wait.
+A cancel of the job ends the process, and its wait files stay until the next `run --session` that gets the lock deletes them (a pair whose lock is free).
+
+Exit codes of `run --session`:
+
+| code | meaning |
+|---|---|
+| 0 | each scenario is PASS (or the rules of `--strict`) |
+| 1 | a scenario failed, or the run was stopped |
+| 2 | a wrong argument, a wrong file, a failed command of the suite, a failed copy (`--copy-to`) |
+| 3 | the machine was busy: no application and no command started |
+
+Tested (macOS, unit tests of `MainTest`): the exit codes 2 and 3 above, no run folder after exit code 3, the run id made after the wait, a suite that breaks during the wait, and a free lock after a run.
+The runner and `ui` must operate as one user with one home folder: another `--home` is another lock (not tested).
+The pages show a job that waits (see "Shared machine on the pages"). The server starts its children with `--home` of `ui`, so a run and a recording from the UI take the machine lock in the home folder of `ui` (tested in `UiRunsTest` and `UiRecordTest` with a fake child; not tested with a real child on another PC).
 
 To approve a scenario of a session run, give `approve` the scenario folder in the run folder and the scenario file of the session:
 
@@ -357,7 +392,7 @@ gave `approved 2 step(s)` and wrote `scenarios/short.golden.json`.
 Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-progress.json` holds the verdicts so far.
 The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
 It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
-The tool deletes the file after it wrote `job-result.json`. It also deletes an old file of a hard-ended run with the same id, before the first command. A file that cannot be written gives a `suite:` warning and does not change the run.
+The tool deletes the file after it wrote `job-result.json`. It also replaces an old file of a hard-ended run with the same id, before the first command, by a first file (WP-14, R-76): it has the fields `origin` and `build` (when the run has them) and no scenario. The server reads the origin and the build of a run from that file (reading such a file in `SessionLive`: from the code, not tested). A file that cannot be written gives a `suite:` warning and does not change the run.
 
 #### Stop of a session run
 
@@ -414,7 +449,7 @@ Not tested: a junction (the tests exist and run on Windows only), a delete on Wi
 
 #### Record folder
 
-`record --session <folder> --agent <agent jar> --scenario <key> [--new]` records one scenario of a session (WP-13, R-63).
+`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>] [--build <folder>]` records one scenario of a session (WP-13, R-63).
 The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
 `<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
 The command works in these steps:
@@ -423,7 +458,9 @@ The command works in these steps:
 2. It checks the key. Without `--new`, the key must be a scenario of the suite, and the scenario file must pass the check of `record`.
    With `--new`, no scenario of the suite can have the key (case ignored). The name must have 1 to 64 characters of `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`.
    The suite must have a folder entry in `scenarios`: the new scenario goes into the first folder entry. A suite with only a folder entry and no scenario file is permitted with `--new`.
-3. It makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
+3. It takes the machine lock, as `run --session` does (the folder is `--home`, default `<user home>/.smoker`). It tries for at most 2 s and does not wait longer.
+   When another job or recording holds the machine lock, the command prints `record: the machine is busy`, ends with exit code 3, and changes no file of `record/`. The lock stays until step 9.
+   Then it makes `record/` and takes an exclusive lock on `record/record.lock`. It waits at most 2 s for the lock.
 4. When `record/` has a `record.json`, the folder holds the files of an earlier recording: the command deletes each entry except `record.lock`.
    A folder without `record.json` keeps its files, so a `stop-request` or a command that came before this step stays.
    Then it writes `.gitignore` and `record.json`. Without `--new`, it copies the scenario file and its golden file to `draft/`. It does not copy the lint file.
@@ -446,7 +483,7 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | case | text on stderr | exit code |
 |---|---|---|
 | `--session` with `--app` or `--log` | `record: --session cannot be used with --<option>` | 2 |
-| another option than `--session`, `--agent`, `--scenario`, `--new` | `record: --<option> is not permitted with --session` | 2 |
+| another option than `--session`, `--agent`, `--scenario`, `--new`, `--home`, `--build` | `record: --<option> is not permitted with --session` | 2 |
 | `--scenario` holds `/` or `\`, or ends in `.json` | `record: with --session, --scenario is a scenario key, not a path` | 2 |
 | a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
 | the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
@@ -454,10 +491,14 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | `--new`, and the name breaks the rule | `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _` | 2 |
 | `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
 | another recording holds the lock after 2 s | `record: a recording of this session is in progress` | 2 |
+| the machine lock is held (another job or recording) | `record: the machine is busy` | 3 |
+| `--home` is not a path | `record: --home is not a path: <text>` | 2 |
+| the home folder cannot be made, or another error of the machine lock | `record: cannot take the machine lock in <path>: <reason>` | 2 |
 | a `before` command failed | `suite: before[<n>]: ...`; `record-result.json` has `error` | 2 |
 | the application ended, with any exit code, or after a stop | — | 0 |
 
-The errors of the first nine rows make no file, except `record/` and `record.lock` for the lock row.
+The errors of the first nine rows make no file, except `record/` and `record.lock` for the row of the record lock.
+The three rows of the machine lock make no file in the session folder. They can make the home folder and `<home>/machine.lock`.
 
 The files of `record/`. Each file has one writer.
 
@@ -465,7 +506,7 @@ The files of `record/`. Each file has one writer.
 |---|---|---|
 | `record.lock` | CLI | The CLI holds a lock on it while the recording is in progress (as `run.lock`). The file stays. |
 | `.gitignore` | CLI | One line, `*`. Git then ignores the folder. The `.gitignore` of the session does not change. |
-| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`. Written atomically, one time. |
+| `record.json` | CLI | `{ "schemaVersion": 1, "id": "<UTC start as a run id>", "key": "<key>", "newScenario": false, "startedAt": <ms> }`, and `"build": "<absolute path>"` when the suite has the token `{build}` (WP-14). Written atomically, one time. |
 | `agent.cfg` | CLI | The agent configuration file. |
 | `draft/<key>.json`, `draft/<key>.golden.json`, `draft/<key>.lint.json` | CLI (copy at the start), then the agent | The scenario files of the recorder. |
 | `commands.jsonl` | server | One command on each line. |
@@ -497,10 +538,15 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 |---|---|---|
 | `--port` | TCP port from 0 to 65535; 0 selects a free port | 8765 |
 | `--no-open` | do not open the browser | the browser opens |
-| `--home` | folder of the session list | `<user.home>/.smoker` |
+| `--home` | home folder of the tool: the session list, `settings.json`, `undo/`, and (WP-14) `machine.lock` and `wait/`; the children of `ui` get it as their `--home` | `<user.home>/.smoker` |
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
+- Build select (R-75): when the suite file has the token `{build}` and `session.json` has a build folder or a default build, the top bar shows the select `Build` before `Run`.
+  The two record forms (`Record a scenario`, `Record more steps`) show the same select. The default build is the first option, `<name> (default)`, or `<name> (default, not found)`.
+  Without a default, the newest build of the list is selected. The choice is kept in the page for each session. A reload forgets it, and the default applies again.
+  `Run` sends the name of the build only when you chose one, the suite has the token and the name is in the list of builds. After a failed read of the list, or when the token left the suite, `Run` sends no name. When the session has no default and no build exists, `Run` is disabled with `No build: set a build folder in Settings.`
+  Checked by Vitest only; not seen in a browser.
 - The first line on stdout is `ui: http://127.0.0.1:<port>/?token=<token>`. The command prints and flushes it after the server is bound.
   The token has 32 hexadecimal characters. The server makes a new one at each start and keeps it in memory only. The browser opens this address.
   A message on stderr, for example about a damaged `sessions.json`, comes before it.
@@ -555,7 +601,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 
 The UI has no login. The server answers on the local address `127.0.0.1` only, so another PC cannot reach it.
 Each user of the same PC can reach the port, because the port is open on the PC. Each API request needs the start token (rule 6 below); without it, the answer is status 401.
-A client that has the token can change a session: the name, `keepRuns` and the `app` command. It can also start the session, so a changed `app` command runs.
+A client that has the token can change a session: the name, `keepRuns`, the `app` command, and the build fields `buildDefault` and `buildDir` (WP-14: the texts of `build.default` and `build.dir` in `session.json`; an empty text removes the field, no field left removes `build`, a line break gives 400; a text of blanks or a text that is not a path on this platform gives 400 with `field` `buildDefault` or `buildDir`, for example `session: 'build.default' is not a path: <text>`; the server parses the changed `session.json` with the rules of the reader before it writes, so it writes no file that a run cannot read). A `workDir` that starts with `{build}` is accepted; another `workDir` must be an absolute path. It can also start the session, so a changed `app` command runs.
 For this, the token is as strong as a login of the PC user. The server does not ask who sends the request; it asks only for the token.
 Another user of the PC without the token gets status 401 (from the code; no test shows this chain).
 On a PC that other people use, stop `ui` when you do not use it.
@@ -592,18 +638,24 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/v1/sessions/{id}/runs` with the body `{}` | 201 `{"id": "<run id>"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `POST /api/v1/sessions/{id}/runs` with the body `{}` or `{"build": "<name>"}` | 201 `{"id": "<run id>"}`; 400 `{"error": "...", "field": "build"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `GET /api/v1/sessions/{id}/builds` | 200 `{"token": true, "default": {"name", "path", "exists"}, "list": [{"name", "modifiedAt"}]}`; 404 for an unknown session; `POST` gives 405 |
 | `POST /api/v1/sessions/{id}/runs/{runId}/stop` with the body `{}` | 202 `{}`; 409 `run: the run is not in progress`; 404 when `{runId}` is not a run folder of the session |
 
 - The two paths need the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`.
 - A start makes `runs/<id>/` (`SessionRuns.newRunId`) and starts one child process with a command list, not through a shell:
-  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id>`.
+  `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id> --home <home of ui> --origin ui [--build <path>]`.
+  `--build` is present only for a build name of the list (see below). For the default build the child reads `session.json` itself.
   The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
   (a run of another process, for example a `run --session` in a terminal). The check has a gap: two `ui` servers of one home that get a start at the same moment (before the first child has the lock) can both start a run. An experiment on macOS (2026-12-01) gave two 201 answers and two applications. Use one `ui` server for one home. The newest run folder is the newest folder of `runs/` whose name is a run id; a folder such as `old` is not a run. A listed session that is missing or damaged does not stop the check.
   Order of the 409 texts: `run: a run is in progress`, `run: a recording is in progress` (WP-13, see "Record from the UI"), the `error` of the session summary (the session or its suite is not valid), `run: the server knows no agent jar; start ui with --agent`.
-  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `activeRecord`, `invalid` or `noAgent`), `activeRun` (`sessionId`, `sessionName`, `runId`) and, for `activeRecord`, `activeRecord` (`sessionId`, `sessionName`, `key`).
+  `GET /api/v1/sessions/{id}` has the same rule as `run`: `canRun`, and `reason` (`active`, `activeRecord`, `machine`, `invalid` or `noAgent`, the first that applies), `activeRun` (`sessionId`, `sessionName`, `runId`) and, for `activeRecord`, `activeRecord` (`sessionId`, `sessionName`, `key`).
+  The reason `machine` (WP-14): the machine lock in the home folder of `ui` is held, and no run and no recording of a listed session is in progress. A start gives 409 `run: the machine is in use` (a recording: `record: the machine is in use`). It comes after `active` and `activeRecord` and before `invalid`.
+  `run.waiting` lists the jobs that wait for the machine, the oldest first, at most 20: `{"sessionId"?, "sessionName", "origin"?, "build"?, "since", "limitS"}`. It is absent when no job waits. A job of a session that is not in the list has no `sessionId`, and `sessionName` is the name of its folder. The server only reads the wait files and deletes none; a damaged file is skipped.
+  The run data (`GET .../runs` and `GET .../runs/{runId}`) have `origin` and `build` when the run has them (from `job-result.json`, or `job-progress.json` while no result exists). `GET /api/v1/sessions/{id}` has `session.buildDefault` and `session.buildDir`, the texts of `session.json`, absent when not set. `GET .../record` has `build` from `record.json`.
+  Tested (macOS, unit tests `UiRunsTest`, `UiRecordTest`, `SessionDataRunsTest`, `SessionRecordTest`, `UiApiTest`); not tested: a job that waits on another PC.
 - Each start and each session page reads all listed sessions (the check for a run of another process). A session on a dead network drive can delay them (not tested).
   A read error of `sessions.json` gives status 500 and starts no run.
 - A stop needs only the session in the list and a run folder: it works also when `session.json` is damaged. It accepts each run folder that is in progress, not only the newest.
@@ -621,6 +673,11 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   finished step and the error `run stopped by the user`, `job-result.json` has `"stopped": true`, the `after` marker exists, and `GET .../runs` shows `stopped`. The demo application holds an exclusive file lock while its JVM lives (`-Ddemo.holdLock`): the test sees with `tryLock` that the lock is held while a scenario is in work (runs 1, 2 and 3) and free within 30 s after the end of each of the three runs, so no application JVM stays.
   The integration test also passes on GitHub-hosted Windows (2026-12-01, JDK 21 and JRE 8). Tested on Windows with `p2.product` (scripted clicks, headless Chrome): `docs/wp-11-windows-report.md`. Not tested: Ctrl+C on `ui` during a run in a terminal on macOS and Linux.
 
+- Build (WP-14, R-75, R-76). The body field `build` is the name of one subfolder of `build.dir`. Absent, `null` and `""` mean the default build. A value that is not a text gives 400 with `field` `build`.
+  `GET .../builds` lists the plain subfolders of `build.dir` (the name matches `[A-Za-z0-9._-]{1,100}`, not `.` or `..`; no link is followed), the newest first, at most 50. The server reads the folder at each request.
+  A name that is not in the list gives 400 `run: the build <name> is not in the list`. A suite with `{build}`, no `build.default` and no build in the request gives 400 `run: choose a build`. A build in the request and a suite without `{build}` gives 400 `run: the suite file has no {build}`.
+  These 400 cases come before the 409 cases. The server never takes a path from the request. Tested in `SessionBuildTest`, `UiRunsTest` and `UiApiTest`.
+
 #### Record from the UI
 
 The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
@@ -628,13 +685,14 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
 
 | Method and path | Answer |
 |---|---|
-| `POST /record` with the body `{"scenario": "<key>"}` or `{"newScenario": "<name>"}` | 201 `{"key": "<key>"}`; 400 `{"error": "...", "field": "newScenario"}`; 400 for a wrong body; 404 `record: no scenario <key>`; 409 `{"error": "..."}`; 500 `{"error": "record: ..."}` when the child does not start |
+| `POST /record` with the body `{"scenario": "<key>"}` or `{"newScenario": "<name>"}`, and optional `"build": "<name>"` | 201 `{"key": "<key>"}`; 400 `{"error": "...", "field": "newScenario"}` (or `"build"`); 400 for a wrong body; 404 `record: no scenario <key>`; 409 `{"error": "..."}`; 500 `{"error": "record: ..."}` when the child does not start |
 | `GET /record` | 200 the state of the recording; 404 when the session has no `record/record.json` and no child of this server |
 | `GET /record/events` | `text/event-stream` with the events `state` and `end`; 404 as `GET /record`; 503 when 16 streams are open |
 | `POST /record/stop` with the body `{}` | 202 `{}`; 409 `record: no recording is in progress` |
 | `POST /record/commands` with the body `{"cmd": "<name>", ...}` | 200 `{"ok": true, "data": ...}`; 400 `{"error": "record: ..."}`; 409 `{"error": "...", "field": "..."}` or `record: no recording is in progress`; 504 `{"error": "record: the application did not answer"}` |
 | `POST /record/save` with the body `{}` | 200 `{"saved": true, "key": "<key>", "steps": 3, "snapshots": 2, "lint": 4, "message": "<text>"}`; 409 `{"error": "..."}`; 500 `{"error": "record: the draft is damaged"}`; 504 `{"error": "record: the application did not answer"}` |
 
+- The record child gets `--home <home of ui>` and, for a listed build name, `--build <path>` (no `--origin`). The body field `build` and its 400 cases are as for a run (texts with the prefix `record: `).
 - Command. The body has `cmd` and the fields of the command. The server checks the types only. The recorder checks the meaning.
   The server makes a new `id` (32 hex characters), appends the line to `record/commands.jsonl`, and waits at most 2 s for the `answer` of this `id`.
   This request does not hold the lock for changes. Type rules (a wrong type gives 400):
@@ -692,7 +750,7 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   A change of the recorder that is not saved is lost.
 - One application at a time. The server starts no recording and no run while one of these is true: a run is in progress, the record child of this server lives, or a recording of a listed session holds its lock.
   A start of a run then gives 409 `run: a recording is in progress`. A run or a recording that starts from the command line at the same time is not prevented.
-- `GET /api/v1/sessions/{id}` has `record`: `{"canRecord": true}`, or `canRecord` false with `reason` (`active`, `activeRun`, `invalid` or `noAgent`, the first that applies),
+- `GET /api/v1/sessions/{id}` has `record`: `{"canRecord": true}`, or `canRecord` false with `reason` (`active`, `activeRun`, `machine`, `invalid` or `noAgent`, the first that applies),
   and `activeRecord` (`sessionId`, `sessionName`, `key`) for `active`. The key of a recording of another process comes from its `record.json`; it is absent while that file does not exist.
 - Writes during a recording. While a recording of the session is in progress, an approve, a save of the editor (also a dry run), a write of the baseline and an undo give 409 `<area>: a recording of this session is in progress`
   (`approve`, `scenario`, `names`, `undo`). The states of the pages say the same: the approve state is `refused` with this `reason`, the editor has `canSave` false with this `reason`,
@@ -1042,6 +1100,14 @@ Run workbench (WP-16, R-68): a finished run shows three panels side by side. Eac
 - Tested with Vitest (`runView.test.ts`, `RunWorkbench.test.tsx`, `RunStepDetail.test.tsx`), also a key with a blank and `ü` and a scenario of 200 steps. Not tested in a browser: the scroll of each panel, the width rule at 760 px, the keys `J` and `K`, Windows.
   A run in progress shows the live workbench (see "Live page of a run").
 
+Shared machine on the pages (WP-14, R-74, R-76):
+- The wait line `1 run waits for this machine: <session>, <origin>, <build> (since <time>).` shows in `Needs action` of the workplace, in panel 1 of a run in progress and above the steps of the record page. For two or more jobs it reads `2 runs wait for this machine: <entry>; <entry>.` without a time. A job without an origin has `command line` in the place of the origin. The session name is a link when the session is in the list of the server. The line is an info line, with no warning tint. It shows nothing when no job waits.
+- While `Run` is not free for the reason `active`, `activeRecord` or `machine`, the pages read the session detail again each 4 s (a hidden page does not). A free `Run` is not read again.
+- The reason `machine` shows `This machine is in use.` beside the disabled `Run` and in the record forms.
+- A run shows its origin (`ui` reads `UI`) and its build folder name below the time in the `Runs` panel and in the `Runs` table, and the full texts as the rows `Origin` and `Build` in `Run details`. A run of the live page shows them under the head of panel 1. A run without both shows no text.
+- `Settings` has the fields `Default build folder` and `Folder of builds` (`build.default` and `build.dir` of `session.json`). An empty field removes the text.
+- Tested: Vitest (`WaitingLine`, `Workplace`, `Runs`, `RunWorkbench`, `RunLivePanels`, `Record`, `RunControl`, `ScenarioWorkbench`, `Settings`, `router`). Seen in Chromium on macOS (1280 px light, 480 px dark and light) with a live `ui`: a recording of the session and a second `run --wait 120` gave the wait line on the workplace and the record page; the run list, the run details and Settings showed origin and build. Not tested: two or more waiting jobs in a browser, the live page with a waiting job in a browser, Windows.
+
 Session workplace (WP-16, R-69, spec section 8): `/sessions/<id>` shows three panels side by side; it replaces the Overview. The data: the session, the run list (`GET .../runs`) and the newest run of the list (`GET .../runs/<run>`).
 - Panel `Needs action` (360 px), with the count of its rows in the head. Its head is a label, not a heading, so the `h1` of `Last run` is the first heading. First, while a recording of the session is in progress, the line `A recording is in progress: <session> › <scenario>` with `Open recording`; the reason of the disabled `Run` (the text of its tooltip) for a session without an agent jar, and for damaged files only when the panel `Last run` has no row for the state (the server gives the reason `invalid` also for a missing folder and a new empty session).
   Then one row for each failed scenario of the newest run (status mark, name, `s003 · 1 difference` or alike; the row goes to the first failed step of the run, else to the scenario), else for each scenario with an open approve (`Approve <n> steps`; the row goes to the scenario in the run). A failed scenario has one row, also when it needs an approve; a scenario that did not run has no row, and a stopped run gives no failure row (its verdict is `Stopped`).
@@ -1109,9 +1175,57 @@ in a run in progress, from `job-progress.json` or from the final `run-result.jso
 
 The `Run` button and the statuses `Running` and `Stopped` are tested with unit tests (Vitest) and by hand in Chromium on macOS with the demo application (2026-12-01, the `Run` button of the Overview before WP-16): a click opened the run page, and during the run the Overview and the Runs page showed `Running` (the Overview is now the workplace). The run control in the top bar (WP-16) is tested with Vitest only. The live page showed `Running`, `Waiting` and the `Stopped` page in Chromium (2026-12-01, see "Live page of a run").
 
+### Shared machine (WP-14, R-73 to R-77)
+
+One Windows machine can serve people and a pipeline together. People record and run scenarios in the web UI. A pipeline job runs `run --session` on the same machine.
+The reference parts are in other sections: "Session folder" (options, exit codes, `--wait`), "Build folder", "Origin", "Result copy for a job", "Web UI" (the requests) and "Shared machine on the pages".
+This section gives the use and the limits.
+
+1. **Layout.** Use one folder for the tool (the two jars). Use one session folder for each product. Each session has one default build folder (`build.default`)
+   and, if people choose between builds, one folder of builds (`build.dir`: each subfolder is one build). The suite file names the build with the token `{build}`.
+   Example: `D:\smoker\` with the jars, `D:\smoker\sessions\p2\` with `session.json` and `suite.json`, `D:\apps\p2\current\` and `D:\builds\p2\4711\`. Not tested on Windows.
+2. **The runner.** The job must run in the desktop of a user who is logged on, not as a Windows service: a Swing application needs a desktop.
+   `ui` and the job must run as the same Windows user, so that both use the same home folder (`<user home>\.smoker`, or one `--home` for both). A different home folder is a different machine lock.
+   What a Swing application does in a service (Session 0) is not tested. The home folder holds `machine.lock` (the lock, no content), `wait\` (the files of the jobs that wait, written by the jobs; the server only reads them), `sessions.json`, `settings.json` and `undo\`.
+3. **The job.** Example for GitLab and PowerShell (not tested; a GitLab runner on the machine and `artifacts:reports:junit` with the copied file are not tested):
+
+   ```yaml
+   smoke:
+     tags: [smoke-pc]
+     script:
+       - java -jar D:\smoker\smoker-cli.jar run --session D:\smoker\sessions\p2 --agent D:\smoker\smoker-agent.jar --wait 900 --origin "pipeline $env:CI_PIPELINE_ID, $env:CI_COMMIT_SHORT_SHA" --copy-to smoke-result
+     artifacts:
+       when: always
+       paths: [smoke-result/]
+       reports:
+         junit: smoke-result/junit.xml
+   ```
+
+   `--wait 900` makes the job wait up to 900 s for the machine. `--origin` shows in the run list of the UI. `--copy-to` puts the result files in the folder of the job, so that the pipeline can keep them. `--copy-to` needs a folder that does not exist yet or is empty.
+   Add `--build <folder>` to test a build other than `build.default`.
+4. **The exit codes.** 0: each scenario passed. 1: a scenario failed, or a person stopped the run. 2: a wrong argument or file, a failed command of the suite, or a failed copy. 3: the machine was busy and the job did not start.
+   Exit code 3 is "busy", not "failed": no application and no `before` command started, no run folder was made, and the golden files did not change. Let the pipeline treat it as a retry, not as a failed test.
+5. **`keepRuns`.** The runs of jobs and the runs of people share one list in the session. Set `keepRuns` to the number of runs that the team needs: a run of a job can delete an older run of a person.
+6. **The limits.**
+   - One application at a time for all products on the machine, not for one session. A job for product B waits while a person records product A.
+   - The waiters have no order: the first one that tries after the release gets the machine. A `Run` in the UI can get it before a job that waits.
+   - A recording that nobody ends holds the machine, and each job waits until its limit. The UI has no cancel for a waiting job.
+   - A person can stop the run of a job in the UI, as each run. The job then ends with exit code 1.
+   - The step history of a scenario mixes the builds. The run list shows the build of each run.
+   - A job that is killed leaves its wait files until the next `run --session` that gets the machine deletes them. An application that lives after a killed command line process (WP-13, M-4) is not covered by the lock.
+   - `Run` and `Record` in the UI answer 201 before the child process holds `machine.lock`. A job on the command line can take the machine in that gap. The child of the UI then ends with exit code 3.
+     From the code: a run leaves its run folder with `cli-output.log` and no result, so it shows as `No result` with the text of the log (`run: the machine is busy`). A recording has cleared `record/` before it started the child, so the child that ends with exit code 3 leaves no recording, and the page shows `No recording.`
+     This case is accepted. It is not tested (not in the IT, not in a browser).
+   - The pages read the session again each 4 s only while `Run` is not free for the reason `active`, `activeRecord` or `machine`. A job that starts to wait while the page shows a free `Run` shows at the next load of the page. A hidden page does not read.
+   - A start of the UI is refused with 409 `run: the machine is in use` when the lock is held and no listed session explains it (a run of a session that is not in the list, or the gap above).
+   - Not tested: Windows, a build folder on a network drive, the time of last change of a folder on NTFS as the order of the build list, a real CI runner.
+
+Tested (macOS): `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild` with the demo application: a recording holds the machine, two jobs without `--wait` give exit code 3 and no run folder, a job with `--wait` and `--origin` and `--copy-to` shows as `waiting` in two sessions, runs after the recording, and copies its result; the build list; a `Run` from the UI with a second build writes its log in that build folder; a `--wait 1` job gives exit code 3 after 1 s; two waiting jobs run one after the other and their times do not overlap.
+The IT checks the first appearance of the `waiting` entry with a limit of 30 s, not 5 s.
+
 ### Suite file
 
-`run --suite <file>` runs many scenarios in one application start. It also runs commands around them: a simulator
+`run --suite <file> [--build <folder>]` runs many scenarios in one application start. It also runs commands around them: a simulator
 before the scenarios, a reset between them, a clean-up after them. The demo has an example:
 `smoker-demo/suite/suite.json`.
 
@@ -1140,6 +1254,52 @@ before the scenarios, a reset between them, a clean-up after them. The demo has 
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot | none |
 | `after` | commands that run at the end of the suite, always | none |
 | `scenarios` | scenario files and folders in run sequence; a folder gives its `*.json` files in name sequence, without golden files | required |
+
+#### Build folder (WP-14, R-75)
+
+`session.json` can have the field `build`, an object with `default` (the build folder of a run that names no build) and `dir` (a folder; each plain subfolder is one build). Each key is optional, but `build` needs one of them. An unknown key is an error. A relative path is relative to the session folder. The reader does not test that the folders exist.
+
+The suite file can have the token `{build}` in `app`, in `workDir`, in the `command` of each `before`, `reset` and `after` entry, and in each `agentConfig.log` value.
+The tool replaces each `{build}` with the absolute, normalized path of the build folder, as plain text. It adds no quote: for a path with a space, write the quotes in the suite file (`"\"{build}\\p2.exe\" -vmargs {agent}"`).
+The token in `scenarios` or in `resetScenario` is an error of the suite file (`suite: {build} is not permitted in '<field>'`).
+A command that starts nothing reads the suite file without a build (`lint --session`, `approve`): for them the token stays as text.
+
+`run --suite`, `run --session` and `record --session` take `--build <folder>` (absolute, or relative to the current directory). The tool chooses the folder like this:
+
+| the suite has `{build}` | `--build` | `build.default` | result |
+|---|---|---|---|
+| yes | given | any | the folder of `--build` |
+| yes | not given | set | the folder of `build.default` |
+| yes | not given | not set, or `run --suite` | exit code 2: `run: the suite has {build}: give --build, or set build.default in session.json` |
+| no | given | any | exit code 2: `run: --build needs the token {build} in the suite file` |
+| no | not given | any | as before; the run records no build |
+
+The build must be a folder when the tool checks it, else exit code 2 (`run: the build is not a folder: <path>`). An empty `--build` or a text that is not a path gives the same text. The check comes before the machine lock. `run --session --wait` checks it again when it has the lock.
+`record` uses the prefix `record: ` in these texts. `run --scenarios` (one application, no suite file) takes no `--build`.
+
+#### Origin (WP-14, R-76)
+
+`run --session ... --origin <text>` names the starter of the run, for example `pipeline 4711, a1b2c3d`. The text has 1 to 200 characters and no control character, else exit code 2 (`run: --origin must have 1 to 200 characters and no control character`). `--origin` needs `--session`. The tool gives the text no meaning.
+`job-result.json` and `job-progress.json` have the field `origin` (absent without `--origin`) and the field `build` (the absolute path; absent when the suite has no token). `run --suite --build` writes `build` too. `record.json` has `build`. The wait file of `--wait` has both. The IT checks the origin in the `waiting` entry of the server; the build showed in a browser on macOS.
+`report.html`, `junit.xml` and the matrix report do not change.
+Tested (macOS, unit tests in `MainTest`, `SuiteRunnerTest`, `RecordSessionTest`): the default build, the option, the errors above, a build folder removed during the wait, and the fields in the files. Not tested: Windows, a build path with a space or a `$`.
+
+#### Result copy for a job (WP-14, R-77)
+
+`run --session ... --copy-to <folder>` copies the result files of the run to `<folder>`, so that a pipeline job can keep them as artifacts.
+
+- `--copy-to` needs `--session` (`run: --copy-to needs --session`). The path is absolute, or relative to the current directory.
+- `<folder>` must not exist, or must be an empty folder, else exit code 2 (`run: --copy-to is not an empty folder: <path>`).
+  `<folder>` must not be in the session folder, else exit code 2 (`run: --copy-to must not be in the session folder`).
+  Both checks come with the other option checks, before the machine lock: a busy machine and a wrong `--copy-to` give exit code 2.
+- After the tool wrote the reports and deleted the old run folders, it copies each file and folder of `runs/<id>/` to `<folder>`, except `run.lock` and `stop-request`.
+  It holds the machine lock during the copy. The copy runs when the run folder has an entry other than `run.lock`, also when the run has no result.
+  It copies no symbolic link (skipped). It is meant to skip a Windows junction too: the unit test `SessionRunsTest.copyRunSkipsAJunction` checks it on Windows only. It did not run yet (it runs in the Windows CI).
+- A copy error prints `run: copy: <reason>` (the file and the reason, without the name of the Java exception). The exit code is then 2, also when the run gave 0 or 1.
+- Exit code 3 (the machine was busy) makes no run folder and no copy.
+
+Tested (macOS, unit tests in `MainTest` and `SessionRunsTest`): the checks, the copy after a run with exit code 0 and 1, the skip of the two control files, symbolic links, a copy error (read-only target), a busy machine.
+Not tested: Windows (the junction test did not run yet), a copy during a stopped run, the copy of a very large run folder.
 
 A command is an object:
 
@@ -1644,6 +1804,7 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar
   The `key` of a scenario is its file name without the extension (in suite mode: the name in the suite).
   The optional field `dir` of a scenario names its result folder in `<out>`, for example `orders` or `orders.shared`
   (suite mode, second attempt). It is absent when the folder does not exist, for example for `(application start)`.
+  The optional fields `origin` and `build` (WP-14, see "Origin") name the starter and the build folder of the job; they are absent when the job has none.
   The matrix report reads this file.
 
 `report --merge` joins the `job-result.json` files of several jobs into one page:

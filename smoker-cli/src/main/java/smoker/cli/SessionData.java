@@ -69,6 +69,10 @@ final class SessionData {
         Boolean stopped;
         /** True while the lock of the run is held, also after job-result.json is written (WP-11). Null in all other cases. */
         Boolean running;
+        /** The text of {@code run --origin} (WP-14). Null when the run has none. */
+        String origin;
+        /** The absolute path of the build folder (WP-14). Null when the run has none. */
+        String build;
     }
 
     static final class RunDetail {
@@ -178,6 +182,10 @@ final class SessionData {
         int keepRuns;
         /** As written in session.json (relative). */
         String lintBaseline;
+        /** {@code build.default} as written in session.json (WP-14). Null when not set. */
+        String buildDefault;
+        /** {@code build.dir} as written in session.json (WP-14). Null when not set. */
+        String buildDir;
     }
 
     static final class Basic {
@@ -210,7 +218,7 @@ final class SessionData {
     /** The {@code record} part of a session detail (WP-13, spec section 8.7). A null field is not in the JSON. */
     static final class RecordPart {
         boolean canRecord;
-        /** {@code active}, {@code activeRun}, {@code invalid} or {@code noAgent}. */
+        /** {@code active}, {@code activeRun}, {@code machine} (WP-14), {@code invalid} or {@code noAgent}. */
         String reason;
         UiRecord.Active activeRecord;
     }
@@ -673,6 +681,13 @@ final class SessionData {
         d.session.keepRuns = s.keepRuns;
         d.session.suite = rawString(folder.resolve(SessionFile.FILE), "suite", "suite.json");
         d.session.lintBaseline = rawString(folder.resolve(SessionFile.FILE), "lintBaseline", "lint-baseline.json");
+        JsonElement tree = suiteTree(folder.resolve(SessionFile.FILE));
+        if (tree != null && tree.isJsonObject() && tree.getAsJsonObject().has("build")
+                && tree.getAsJsonObject().get("build").isJsonObject()) {
+            JsonObject b = tree.getAsJsonObject().getAsJsonObject("build");
+            d.session.buildDefault = rawString(b, "default");
+            d.session.buildDir = rawString(b, "dir");
+        }
         d.suite = suiteTree(s.suite);
         if (d.suite != null && d.suite.isJsonObject()) {
             fillBasic(d.basic, d.suite.getAsJsonObject());
@@ -696,6 +711,12 @@ final class SessionData {
             if (v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString()) return v.getAsString();
         }
         return dflt;
+    }
+
+    /** A string value of an object, or null. */
+    private static String rawString(JsonObject o, String key) {
+        JsonElement v = o.get(key);
+        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
     }
 
     /** The JSON tree of a file, or null when the file is missing or is not JSON. */
@@ -1238,6 +1259,11 @@ final class SessionData {
         if (live) r.running = Boolean.TRUE;
         if (job == null) {
             r.status = NO_RESULT;
+            JobResult progress = readJobFile(folder, SessionRuns.PROGRESS);
+            if (progress != null) {
+                r.origin = progress.origin;
+                r.build = progress.build;
+            }
             r.startedAt = startedFromId(r.id);
             if (r.startedAt == 0) {
                 try {
@@ -1249,6 +1275,8 @@ final class SessionData {
             return r;
         }
         r.label = job.label;
+        r.origin = job.origin;
+        r.build = job.build;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
         if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;

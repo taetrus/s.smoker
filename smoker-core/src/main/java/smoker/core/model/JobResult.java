@@ -46,6 +46,10 @@ public class JobResult {
     public String lookAndFeel;
     /** True when a stop request ended the run before its end (WP-11). Null in all other cases. */
     public Boolean stopped;
+    /** The text of {@code run --origin} (WP-14). Null without it. */
+    public String origin;
+    /** The absolute path of the build folder (WP-14). Null when the suite has no token {build}. */
+    public String build;
     public List<Scenario> scenarios = new ArrayList<Scenario>();
 
     /**

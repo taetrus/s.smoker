@@ -3,23 +3,29 @@ import { useNavigate } from 'react-router'
 import { ApiFailure, startRecord } from '../api.ts'
 import { paths } from '../lib/paths.ts'
 import { withoutPrefix } from '../lib/text.ts'
-import type { RecordPart } from '../types.ts'
+import { useBuildToSend } from '../lib/buildChoice.ts'
+import { useSession } from '../pages/SessionLayout.tsx'
+import type { Builds, RecordPart } from '../types.ts'
 import { Ask } from './Ask.tsx'
+import { BuildSelect } from './BuildSelect.tsx'
 import { Field } from './Field.tsx'
 
+const NO_BUILDS: Builds = { token: false, list: [] }
 const NAME_RULE = '1 to 64 letters, digits, - and _'
 
 const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
   active: 'A recording is in progress.',
   activeRun: 'A run is in progress.',
+  machine: 'This machine is in use.',
   invalid: 'The session files are not valid.',
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
 }
 
 /** Starts the recording and goes to the record page. A second request while one is open does nothing. */
-function useStart(id: string, body: () => { scenario: string } | { newScenario: string }) {
+function useStart(id: string, builds: Builds, body: () => { scenario: string } | { newScenario: string }) {
   const navigate = useNavigate()
   const busy = useRef(false)
+  const build = useBuildToSend(id, builds)
   const [working, setWorking] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | Error | null>(null)
   async function start() {
@@ -28,7 +34,7 @@ function useStart(id: string, body: () => { scenario: string } | { newScenario: 
     setWorking(true)
     setFailure(null)
     try {
-      await startRecord(id, body())
+      await startRecord(id, build === undefined ? body() : { ...body(), build })
       await navigate(paths.record(id))
     } catch (error) {
       setFailure(error instanceof Error ? error : new Error('The recording did not start.'))
@@ -49,9 +55,10 @@ function Reason({ record }: { record: RecordPart }) {
 
 /** `Record a scenario`: a button, then in place a field `Name`. The server checks the name; its error shows at the field. */
 export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
+  const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
-  const { start, working, failure } = useStart(id, () => ({ newScenario: name.trim() }))
+  const { start, working, failure } = useStart(id, builds, () => ({ newScenario: name.trim() }))
   const input = useRef<HTMLInputElement>(null)
   const onName = failure instanceof ApiFailure && failure.field === 'newScenario'
   // After a failed request the buttons were disabled and the focus is lost: it goes back to the field.
@@ -79,6 +86,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
           <input {...props} ref={input} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
+      <BuildSelect id={id} builds={builds} />
       {failure && !onName ? (
         <p className="field__error" role="alert">
           {withoutPrefix(failure.message)}
@@ -98,8 +106,9 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
 
 /** `Record more steps`: a button, then in place the question with what the user must do first. */
 export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKey: string; record: RecordPart }) {
+  const builds = useSession().builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
-  const { start, working, failure } = useStart(id, () => ({ scenario: scenarioKey }))
+  const { start, working, failure } = useStart(id, builds, () => ({ scenario: scenarioKey }))
   if (!record.canRecord) return <Reason record={record} />
   if (!asking) {
     return (
@@ -120,6 +129,8 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
       error={failure ? withoutPrefix(failure.message) : undefined}
       onConfirm={() => void start()}
       onCancel={() => setAsking(false)}
-    />
+    >
+      <BuildSelect id={id} builds={builds} />
+    </Ask>
   )
 }

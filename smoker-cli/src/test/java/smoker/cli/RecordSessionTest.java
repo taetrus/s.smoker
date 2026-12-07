@@ -249,6 +249,90 @@ public class RecordSessionTest {
         assertFalse(RecordSession.inProgress(record()));
     }
 
+    // ---- the machine lock (WP-14, R-73) -------------------------------------------------------
+
+    @Test
+    public void aBusyMachineGives3AndChangesNoFileOfTheRecordFolder() throws Exception {
+        defaultSession();
+        Path home = root().resolve("home");
+        write(record().resolve(RecordSession.RECORD), "{\"old\": true}");
+        write(record().resolve("draft/x.json"), "{\"x\": 1}");
+        byte[] a = Files.readAllBytes(record().resolve(RecordSession.RECORD));
+        byte[] b = Files.readAllBytes(record().resolve("draft/x.json"));
+        Closeable machine = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        } finally {
+            machine.close();
+        }
+        assertTrue(err(), err().contains("record: the machine is busy"));
+        assertTrue(Arrays.equals(a, Files.readAllBytes(record().resolve(RecordSession.RECORD))));
+        assertTrue(Arrays.equals(b, Files.readAllBytes(record().resolve("draft/x.json"))));
+        assertFalse(Files.exists(record().resolve(RecordSession.LOCK)));
+        assertFalse(Files.exists(marker()));
+    }
+
+    /** Final review I-4 and M-2: a home text that is not a path gives 2 and a text, not a stack trace; a home that cannot be made says why. */
+    @Test
+    public void aHomeThatIsNotAPathGives2() throws Exception {
+        defaultSession();
+        assertTwoAndNoFile(options("scenario", "greet", "home", "a\u0000b"), "record: --home is not a path: a\u0000b");
+        Path file = Files.createFile(root().resolve("not-a-folder"));
+        Path home = file.resolve("h");
+        assertTwoAndNoFile(options("scenario", "greet", "home", home.toString()), "record: cannot take the machine lock in " + home + ": ");
+        assertFalse(err(), err().contains("Exception"));
+    }
+
+    @Test
+    public void theMachineLockIsHeldDuringTheRecordingAndFreeAfterIt() throws Exception {
+        session(app(60000, 0), "", "[\"scenarios\"]");
+        final Path home = root().resolve("home");
+        final int[] code = {-1};
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    code[0] = RecordSession.run(options("scenario", "greet", "home", home.toString()));
+                } catch (Exception e) {
+                    code[0] = -2;
+                }
+            }
+        });
+        threads.add(t);
+        t.start();
+        long until = System.currentTimeMillis() + 20000;
+        while (!Files.exists(marker()) && System.currentTimeMillis() < until) Thread.sleep(20);
+        assertTrue(Files.exists(marker()));
+        assertTrue(MachineLock.isHeld(home));
+        Files.write(endFile(), new byte[0]);
+        t.join(30000);
+        assertEquals(0, code[0]);
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void theMachineLockIsFreeAfterAFailedBeforeCommand() throws Exception {
+        session(app(0, 0), "\"before\": [{\"command\": " + q(FakeCommand.line("exit", "3")) + "}],", "[\"scenarios\"]");
+        Path home = root().resolve("home");
+        assertEquals(2, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aHeldRecordLockStillGivesTheTextOfToday() throws Exception {
+        defaultSession();
+        Path home = root().resolve("home");
+        Files.createDirectories(record());
+        Closeable lock = SessionRuns.lock(record(), RecordSession.LOCK, 0);
+        try {
+            assertEquals(2, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        } finally {
+            lock.close();
+        }
+        assertTrue(err(), err().contains("record: a recording of this session is in progress"));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
     @Test
     public void aFolderWithRecordJsonIsClearedExceptTheLock() throws Exception {
         defaultSession();
@@ -467,5 +551,53 @@ public class RecordSessionTest {
             }
         });
         return h;
+    }
+
+    // ---- WP-14: --build (R-75) -----------------------------------------------------------------
+
+    private void buildSession(String defaultBuild) throws Exception {
+        String sess = "{\"schemaVersion\": 1, \"name\": \"demo\"" + (defaultBuild == null ? "" : ", \"build\": {\"default\": " + q(defaultBuild) + "}") + "}";
+        session(FakeCommand.line("touch", "wd-marker.txt") + " {agent}", "\"workDir\": \"{build}\",", "[\"scenarios\"]");
+        write(session().resolve("session.json"), sess);
+    }
+
+    @Test
+    public void recordJsonHasTheBuild() throws Exception {
+        Path build = Files.createDirectories(root().resolve("build-a"));
+        buildSession(null);
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "build", build.toString(), "home", root().resolve("home").toString())));
+        JsonObject r = Json.readTree(record().resolve(RecordSession.RECORD)).getAsJsonObject();
+        assertEquals(build.toAbsolutePath().normalize().toString(), r.get("build").getAsString());
+    }
+
+    @Test
+    public void theRecordingStartsTheApplicationOfTheBuild() throws Exception {
+        Path build = Files.createDirectories(root().resolve("build-b"));
+        buildSession(build.toString());
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "home", root().resolve("home").toString())));
+        assertTrue(err(), Files.exists(build.resolve("wd-marker.txt")));
+    }
+
+    @Test
+    public void recordWithoutABuildForATokenGives2() throws Exception {
+        buildSession(null);
+        assertTwoAndNoFile(options("scenario", "greet", "home", root().resolve("home").toString()),
+                "record: the suite has {build}: give --build, or set build.default in session.json");
+        assertEquals("record: the suite has {build}: give --build, or set build.default in session.json", err().trim());
+    }
+
+    @Test
+    public void aRecordBuildThatIsEmptyGives2() throws Exception {
+        buildSession(null);
+        assertTwoAndNoFile(options("scenario", "greet", "build", "", "home", root().resolve("home").toString()),
+                "record: the build is not a folder: ");
+        assertEquals("record: the build is not a folder:", err().trim());
+    }
+
+    @Test
+    public void aRecordJsonWithoutABuildHasNoField() throws Exception {
+        defaultSession();
+        assertEquals(0, RecordSession.run(options("scenario", "greet", "home", root().resolve("home").toString())));
+        assertFalse(Json.readTree(record().resolve(RecordSession.RECORD)).getAsJsonObject().has("build"));
     }
 }

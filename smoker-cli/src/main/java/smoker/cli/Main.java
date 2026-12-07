@@ -39,11 +39,11 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --app "java -jar app.jar" --scenarios scenarios/ --out out/ [--log app.log] [--screenshots off] [--strict] [--label l]
  *     [--failRegex r] [--allowRegex r] [--logPattern p] [--failLevel L] [--logCharset c]
  *     [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l]
- * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l]   (suite and run folder come from session.json)
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --suite suite.json [--out out/] [--strict] [--timeout s] [--label l] [--build dir]
+ * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s] [--build dir] [--origin text] [--copy-to dir]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir]   (no toolbar; the files go to session/record/)
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -86,7 +86,7 @@ public final class Main {
         return ms;
     }
 
-    private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label");
+    private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label", "build", "origin");
 
     /**
      * The checks of the options of {@code run --suite}, in this sequence: the keys, the label, the agent (a missing one ends the
@@ -106,6 +106,15 @@ public final class Main {
             return "run: --timeout must be a whole number of seconds";
         }
         return null;
+    }
+
+    /** The error text of a wrong {@code --origin}, or null: 1 to 200 characters and no control character (WP-14, R-76). */
+    static String checkOrigin(String text) {
+        boolean ok = text != null && !text.isEmpty() && text.length() <= 200;
+        for (int i = 0; ok && i < text.length(); i++) {
+            if (Character.isISOControl(text.charAt(i))) ok = false;
+        }
+        return ok ? null : "run: --origin must have 1 to 200 characters and no control character";
     }
 
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
@@ -130,12 +139,25 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Path build;
+        try {
+            build = SessionBuild.resolve("run", suite, null, o.get("build"));
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            return 2;
+        }
+        suite.applyBuild(build);
         SuiteRunner runner = new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label"));
+        runner.describe(o.get("origin"), build == null ? null : build.toString());
         if (session) runner.sessionRun(out.resolve(SessionRuns.STOP), out.resolve(SessionRuns.PROGRESS));
         return runner.run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin", "copy-to");
+
+    /** The exit code of a run that did not start because the machine lock was held (WP-14, R-74). */
+    static final int EXIT_BUSY = 3;
+    private static final long MAX_WAIT_S = 86400;
 
     /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
     static int runSession(Map<String, String> o) throws Exception {
@@ -151,6 +173,30 @@ public final class Main {
                 return 2;
             }
         }
+        if (o.containsKey("run-id") && !SessionRuns.isRunId(o.get("run-id"))) {
+            System.err.println("run: --run-id is not a run id: " + o.get("run-id"));
+            return 2;
+        }
+        long waitS = 0;
+        if (o.containsKey("wait")) {
+            try {
+                waitS = Long.parseLong(o.get("wait"));
+            } catch (NumberFormatException e) {
+                waitS = -1;
+            }
+            if (waitS < 0 || waitS > MAX_WAIT_S) {
+                System.err.println("run: --wait must be a whole number of seconds from 0 to 86400");
+                return 2;
+            }
+            if (o.containsKey("run-id")) {
+                System.err.println("run: --run-id cannot be used with --wait");
+                return 2;
+            }
+        }
+        if (o.containsKey("origin") && checkOrigin(o.get("origin")) != null) {
+            System.err.println(checkOrigin(o.get("origin")));
+            return 2;
+        }
         SessionFile session;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
@@ -158,9 +204,33 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        Path home;
+        try {
+            home = MachineLock.home(o.get("home"));
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println("run: --home is not a path: " + o.get("home"));
+            return 2;
+        }
+        Path copyTo = null;
+        if (o.containsKey("copy-to")) {
+            try {
+                copyTo = Paths.get(o.get("copy-to")).toAbsolutePath().normalize();
+            } catch (java.nio.file.InvalidPathException e) {
+                System.err.println("run: --copy-to is not a path: " + o.get("copy-to"));
+                return 2;
+            }
+            String copyError = checkCopyTo(copyTo, session.folder.toAbsolutePath().normalize());
+            if (copyError != null) {
+                System.err.println(copyError);
+                return 2;
+            }
+        }
         Map<String, String> suiteOptions = new LinkedHashMap<String, String>(o);
         suiteOptions.remove("session");
         suiteOptions.remove("run-id");
+        suiteOptions.remove("home");
+        suiteOptions.remove("wait");
+        suiteOptions.remove("copy-to");
         suiteOptions.put("suite", session.suite.toString());
         String error = suiteOptionError(suiteOptions);
         if (error != null) {
@@ -168,8 +238,11 @@ public final class Main {
             return 2;
         }
         // The suite is read here too, so that no folder is made for a wrong suite or a reserved scenario name.
+        Path build;
         try {
             SuiteFile suite = SuiteFile.read(session.suite);
+            build = SessionBuild.resolve("run", suite, session, o.get("build"));
+            if (build != null) suiteOptions.put("build", build.toString()); // runSuite checks the folder again after the lock
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
             for (Path p : named) {
@@ -183,14 +256,35 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
-        Path runs = session.runs();
-        String id = o.get("run-id");
-        if (id == null) {
-            id = SessionRuns.newRunId(runs, System.currentTimeMillis());
-        } else if (!SessionRuns.isRunId(id)) {
-            System.err.println("run: --run-id is not a run id: " + id);
+        MachineLock.Waiter info = new MachineLock.Waiter();
+        info.session = session.folder.toAbsolutePath().normalize().toString();
+        info.origin = o.get("origin");
+        info.build = build == null ? null : build.toString();
+        info.since = System.currentTimeMillis();
+        Closeable machine;
+        try {
+            machine = MachineLock.take(home, waitS, info, System.err);
+        } catch (MachineLock.Busy e) {
+            System.err.println("run: the machine is busy");
+            return EXIT_BUSY;
+        } catch (java.io.InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            System.err.println("run: cannot take the machine lock in " + home + ": " + reason(e));
             return 2;
         }
+        try {
+            return runWithTheMachine(o, session, suiteOptions, copyTo);
+        } finally {
+            machine.close();
+        }
+    }
+
+    /** The run id, the run folder and the run of {@link #runSession}, with the machine lock held (WP-14). */
+    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions, Path copyTo) throws Exception {
+        Path runs = session.runs();
+        String id = o.get("run-id");
+        if (id == null) id = SessionRuns.newRunId(runs, System.currentTimeMillis());
         Path folder = runs.resolve(id);
         boolean exists = Files.exists(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS);
         if (exists && !SessionRuns.isPlainDirectory(folder)) {
@@ -230,6 +324,14 @@ public final class Main {
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
             }
+            if (copyTo != null && hasOtherEntry(folder)) {
+                try {
+                    SessionRuns.copyRun(folder, copyTo);
+                } catch (IOException e) {
+                    System.err.println("run: copy: " + reason(e));
+                    code = Math.max(code, 2);
+                }
+            }
         } finally {
             boolean done = false;
             try {
@@ -243,6 +345,57 @@ public final class Main {
             if (created && !done) removeIfOnlyLock(folder);
         }
         return code;
+    }
+
+    /** The error text of a wrong {@code --copy-to} (an absolute, normalized path), or null (WP-14, R-77). */
+    /**
+     * The text of a file error for a user: the file and the reason, without the class name (WP-14 final review M-2). Some
+     * {@link java.nio.file.FileSystemException}s have only the file as their message; they get a word for the reason.
+     */
+    static String reason(IOException e) {
+        if (e instanceof java.nio.file.FileSystemException) {
+            java.nio.file.FileSystemException f = (java.nio.file.FileSystemException) e;
+            String why = f.getReason();
+            if (why == null) {
+                if (e instanceof java.nio.file.AccessDeniedException) why = "access denied";
+                else if (e instanceof java.nio.file.NoSuchFileException) why = "not found";
+                else if (e instanceof java.nio.file.FileAlreadyExistsException) why = "already exists";
+                else if (e instanceof java.nio.file.NotDirectoryException) why = "not a folder";
+                else if (e instanceof java.nio.file.DirectoryNotEmptyException) why = "folder not empty";
+            }
+            String files = f.getFile() + (f.getOtherFile() != null ? " -> " + f.getOtherFile() : "");
+            return why == null ? files : files + ": " + why;
+        }
+        String m = e.getMessage();
+        return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+    }
+
+    static String checkCopyTo(Path target, Path sessionFolder) {
+        if (target.startsWith(sessionFolder)) return "run: --copy-to must not be in the session folder";
+        if (Files.exists(target)) {
+            boolean empty = false;
+            if (Files.isDirectory(target)) {
+                try (java.nio.file.DirectoryStream<Path> d = Files.newDirectoryStream(target)) {
+                    empty = !d.iterator().hasNext();
+                } catch (IOException e) {
+                    empty = false;
+                }
+            }
+            if (!empty) return "run: --copy-to is not an empty folder: " + target;
+        }
+        return null;
+    }
+
+    /** True when the folder has an entry other than {@code run.lock}. */
+    private static boolean hasOtherEntry(Path folder) {
+        try (java.nio.file.DirectoryStream<Path> d = Files.newDirectoryStream(folder)) {
+            for (Path p : d) {
+                if (!SessionRuns.LOCK.equals(p.getFileName().toString())) return true;
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        return false;
     }
 
     /**
@@ -271,6 +424,12 @@ public final class Main {
         if (o.containsKey("run-id")) {
             System.err.println("run: --run-id needs --session");
             return 2;
+        }
+        for (String k : new String[] {"wait", "home", "origin", "copy-to"}) {
+            if (o.containsKey(k)) {
+                System.err.println("run: --" + k + " needs --session");
+                return 2;
+            }
         }
         if (o.containsKey("suite")) return runSuite(o);
         String label = o.get("label");
@@ -721,14 +880,16 @@ public final class Main {
                 + "  run     --agent smoker-agent.jar --app \"<cmd>\" --scenarios <dir|file> --out <dir> [--log <file>] [--screenshots off] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>] [--stopOnFail true|false]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>]\n"
+                + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>] [--build <folder>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
                 + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result)\n"
+                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]\n"
+                + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result;\n"
+                + "          the machine lock is <home>/machine.lock, exit code 3 = the machine is busy)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new]\n"
+                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>]\n"
                 + "          (no toolbar: the web UI controls the recorder through <session>/record/; the file stop-request ends it)\n"
                 + "  approve --run <out/scenario-dir> --scenario <file> [--steps s001,s002]\n"
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"

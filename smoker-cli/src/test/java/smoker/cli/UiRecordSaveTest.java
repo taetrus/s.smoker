@@ -70,7 +70,7 @@ public class UiRecordSaveTest {
         list = new SessionList(root.resolve("home"));
         list.add(folder, "S1");
         starter = new UiRunsTest.FakeStarter();
-        runs = new UiRuns(list, agent, starter);
+        runs = new UiRuns(list, agent, starter, root.resolve("home"));
         record = new UiRecord(list, agent, starter, runs);
         runs.recordCheck(record);
         record.saveTimeoutMs = 5000;

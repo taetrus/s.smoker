@@ -89,7 +89,7 @@ public class UiApiTest {
         Json.write(folder.resolve("runs").resolve("r 1").resolve(JobResult.FILE), job);
         list = new SessionList(home);
         list.add(folder, "S1");
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE), new SessionUndo(home));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, home), new SessionUndo(home));
     }
 
     private static String esc(String s) {
@@ -138,6 +138,25 @@ public class UiApiTest {
     }
 
     // ---- one test for each route ----
+
+    @Test
+    public void theSessionDetailHasWaiting() throws Exception {
+        Path w = Files.createDirectories(home.resolve(MachineLock.WAIT));
+        text(w.resolve("wait-0000aaaa.json"), "{\"session\":\"" + esc(folder.toString())
+                + "\",\"origin\":\"pipeline 7\",\"build\":\"/b/4711\",\"since\":42,\"limitS\":600}");
+        try (java.io.Closeable c = SessionRuns.lock(w, "wait-0000aaaa.lock", 0)) {
+            JsonObject run = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("run");
+            JsonObject x = run.getAsJsonArray("waiting").get(0).getAsJsonObject();
+            assertEquals("s1", x.get("sessionId").getAsString());
+            assertEquals("S1", x.get("sessionName").getAsString());
+            assertEquals("pipeline 7", x.get("origin").getAsString());
+            assertEquals("/b/4711", x.get("build").getAsString());
+            assertEquals(42, x.get("since").getAsLong());
+            assertEquals(600, x.get("limitS").getAsLong());
+            assertTrue(run.get("canRun").getAsBoolean() || "noAgent".equals(run.get("reason").getAsString()));
+        }
+        assertFalse(tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("run").has("waiting"));
+    }
 
     @Test
     public void listSessions() {
@@ -218,6 +237,23 @@ public class UiApiTest {
         UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"name\":\"\"}"));
         assertEquals(400, r.status);
         assertTrue(errorOf(r).startsWith("session: "));
+    }
+
+    /** Final review I-2: a build text that the reader of session.json refuses gives 400 with the field, and no write. */
+    @Test
+    public void putOfABuildTextThatIsNotAPathIs400WithTheField() throws Exception {
+        byte[] before = Files.readAllBytes(folder.resolve("session.json"));
+        UiApi.Response r = put("{\"buildDefault\":\"a\\u0000b\"}");
+        assertEquals(400, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("session: 'build.default' is not a path: a\u0000b", o.get("error").getAsString());
+        assertEquals("buildDefault", o.get("field").getAsString());
+        r = put("{\"buildDir\":\"  \"}");
+        assertEquals(400, r.status);
+        assertEquals("buildDir", tree(r).getAsJsonObject().get("field").getAsString());
+        org.junit.Assert.assertArrayEquals(before, Files.readAllBytes(folder.resolve("session.json")));
+        assertEquals(200, put("{\"buildDefault\":\"cur\",\"buildDir\":\"builds\"}").status);
+        assertEquals(folder.resolve("cur"), SessionFile.read(folder).buildDefault);
     }
 
     @Test
@@ -751,7 +787,7 @@ public class UiApiTest {
 
     private UiRunsTest.FakeStarter withRuns(Path agent) throws Exception {
         UiRunsTest.FakeStarter starter = new UiRunsTest.FakeStarter();
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter), new SessionUndo(home));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, new UiRuns(list, agent, starter, home), new SessionUndo(home));
         return starter;
     }
 
@@ -1226,7 +1262,7 @@ public class UiApiTest {
         Path agent = root.resolve("agent.jar");
         Files.write(agent, new byte[0]);
         recStarter = new UiRunsTest.FakeStarter();
-        recRuns = new UiRuns(list, agent, recStarter);
+        recRuns = new UiRuns(list, agent, recStarter, home);
         rec = new UiRecord(list, agent, recStarter, recRuns);
         recRuns.recordCheck(rec);
         api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, recRuns, new SessionUndo(home));
@@ -1741,7 +1777,7 @@ public class UiApiTest {
     // ---- settings (WP-16, R-67) ----
 
     private void withSettings() {
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE),
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, home),
                 new SessionUndo(home), new UiSettings(home));
     }
 
@@ -1784,7 +1820,7 @@ public class UiApiTest {
     public void aWriteErrorGives500() throws Exception {
         Path notAFolder = root.resolve("file");
         Files.write(notAFolder, new byte[0]);
-        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE),
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, home),
                 new SessionUndo(home), new UiSettings(notAFolder));
         assertEquals(500, api.handle("PUT", BASE + "/settings", bytes("{\"theme\":\"dark\"}")).status);
     }
@@ -1800,5 +1836,82 @@ public class UiApiTest {
     public void settingsRefuseAnotherMethod() throws Exception {
         withSettings();
         assertEquals(405, api.handle("DELETE", BASE + "/settings", null).status);
+    }
+
+    // ---- builds (WP-14, R-75, R-76) ----
+
+    private Path buildSession(boolean token, String def) throws Exception {
+        Path dir = Files.createDirectories(root.resolve("builds"));
+        Files.createDirectories(dir.resolve("4711"));
+        Files.createDirectories(dir.resolve("4712"));
+        String d = def == null ? "" : ", \"default\": \"" + esc(Files.createDirectories(dir.resolve(def)).toString()) + "\"";
+        text(folder.resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"S1\", \"build\": {\"dir\": \"" + esc(dir.toString()) + "\"" + d + "}}");
+        text(folder.resolve("suite.json"), "{\"app\":\"" + (token ? "{build}/app" : "app") + "\",\"workDir\":\"" + esc(folder.toString())
+                + "\",\"scenarios\":[\"scenarios\"]}");
+        return dir;
+    }
+
+    @Test
+    public void getBuilds() throws Exception {
+        Path dir = buildSession(true, "current");
+        UiApi.Response r = get("/sessions/s1/builds");
+        assertEquals(200, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertTrue(o.get("token").getAsBoolean());
+        assertEquals("current", o.getAsJsonObject("default").get("name").getAsString());
+        assertEquals(dir.resolve("current").toString(), o.getAsJsonObject("default").get("path").getAsString());
+        assertTrue(o.getAsJsonObject("default").get("exists").getAsBoolean());
+        assertEquals(3, o.getAsJsonArray("list").size());
+        assertTrue(o.getAsJsonArray("list").get(0).getAsJsonObject().has("modifiedAt"));
+    }
+
+    @Test
+    public void buildsOfAMissingSessionGives404() throws Exception {
+        assertEquals(404, get("/sessions/nope/builds").status);
+    }
+
+    @Test
+    public void postToBuildsGives405() throws Exception {
+        assertEquals(405, post("/sessions/s1/builds").status);
+    }
+
+    @Test
+    public void postRunsReadsBuild() throws Exception {
+        buildSession(true, null);
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        for (String body : new String[] {"{}", "{\"build\": null}", "{\"build\": \"\"}"}) {
+            UiApi.Response r = api.handle("POST", BASE + "/sessions/s1/runs", bytes(body));
+            assertEquals(body, 400, r.status);
+            assertEquals("build", tree(r).getAsJsonObject().get("field").getAsString());
+            assertEquals("run: choose a build", tree(r).getAsJsonObject().get("error").getAsString());
+        }
+        UiApi.Response bad = api.handle("POST", BASE + "/sessions/s1/runs", bytes("{\"build\": 7}"));
+        assertEquals(400, bad.status);
+        assertEquals("build", tree(bad).getAsJsonObject().get("field").getAsString());
+        UiApi.Response unlisted = api.handle("POST", BASE + "/sessions/s1/runs", bytes("{\"build\": \"nope\"}"));
+        assertEquals(400, unlisted.status);
+        assertEquals(0, starter.count());
+        UiApi.Response ok = api.handle("POST", BASE + "/sessions/s1/runs", bytes("{\"build\": \"4712\"}"));
+        assertEquals(new String(ok.body, StandardCharsets.UTF_8), 201, ok.status);
+        List<String> c = starter.commands.get(0);
+        assertEquals("4712", Paths.get(c.get(c.size() - 1)).getFileName().toString());
+        for (UiRunsTest.FakeProcess p : starter.processes) p.end();
+    }
+
+    @Test
+    public void postRecordReadsBuild() throws Exception {
+        buildSession(true, null);
+        recordApi();
+        UiApi.Response none = post("/sessions/s1/record", "{\"scenario\":\"a\"}");
+        assertEquals(400, none.status);
+        assertEquals("build", tree(none).getAsJsonObject().get("field").getAsString());
+        UiApi.Response bad = post("/sessions/s1/record", "{\"scenario\":\"a\",\"build\":7}");
+        assertEquals(400, bad.status);
+        assertEquals("build", tree(bad).getAsJsonObject().get("field").getAsString());
+        assertEquals(0, recStarter.count());
+        UiApi.Response ok = post("/sessions/s1/record", "{\"scenario\":\"a\",\"build\":\"4711\"}");
+        assertEquals(new String(ok.body, StandardCharsets.UTF_8), 201, ok.status);
+        List<String> c = recStarter.commands.get(0);
+        assertEquals("4711", Paths.get(c.get(c.size() - 1)).getFileName().toString());
     }
 }

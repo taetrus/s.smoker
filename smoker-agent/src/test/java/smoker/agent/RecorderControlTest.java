@@ -136,21 +136,33 @@ public class RecorderControlTest {
 
     @After
     public void tearDown() throws Exception {
-        if (control != null) control.close();
-        if (recorder != null) {
-            recorder.close();
-            recorder.pause();
-        }
-        if (out != null) out.close();
-        if (previousFocusManager != null) KeyboardFocusManager.setCurrentKeyboardFocusManager(previousFocusManager);
-        if (previousOut != null) System.setOut(previousOut);
-        if (frame == null) return;
-        SwingUtilities.invokeAndWait(new Runnable() {
-            public void run() {
-                if (dialog != null) dialog.dispose();
-                frame.dispose();
+        // Each step runs also when an earlier step throws: a frame that stays open, a focus manager or a System.out
+        // that is not put back makes later test classes fail (Windows CI run 47687607486).
+        try {
+            if (control != null) control.close();
+        } finally {
+            try {
+                if (recorder != null) {
+                    recorder.close();
+                    recorder.pause();
+                }
+            } finally {
+                try {
+                    if (out != null) out.close();
+                } finally {
+                    if (previousFocusManager != null) KeyboardFocusManager.setCurrentKeyboardFocusManager(previousFocusManager);
+                    if (previousOut != null) System.setOut(previousOut);
+                    if (frame != null) {
+                        SwingUtilities.invokeAndWait(new Runnable() {
+                            public void run() {
+                                if (dialog != null) dialog.dispose();
+                                frame.dispose();
+                            }
+                        });
+                    }
+                }
             }
-        });
+        }
     }
 
     // ---- tests ---------------------------------------------------------------------------------

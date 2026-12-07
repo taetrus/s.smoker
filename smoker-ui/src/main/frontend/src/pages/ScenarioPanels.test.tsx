@@ -322,3 +322,26 @@ test('theFactsHaveTheLinkBackToTheSteps', async () => {
   expect(panel2().id).toBe('scenario-steps')
   expect(panel2()).toContainElement(steps())
 })
+
+const BUILDS_ANSWER = { token: true, default: { name: 'cur', path: 'p', exists: true }, list: [{ name: '4712', modifiedAt: 2000 }] }
+
+// R-75: the two record forms have the build select, and the start sends the choice.
+test('the form shows the build select and the start sends the chosen build', async () => {
+  const fetchMock = api(() => body('orders-create', { steps: [st('s001')] }), detail(), {
+    '/api/v1/sessions/s/builds': () => json(BUILDS_ANSWER),
+    'POST /api/v1/sessions/s/record': () => json({ key: 'orders-create' }, 201),
+  })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
+  const ask = screen.getByRole('group', { name: 'Record more steps' })
+  await userEvent.selectOptions(within(ask).getByLabelText('Build'), '4712')
+  await userEvent.click(within(ask).getByRole('button', { name: 'Start recording' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual({ scenario: 'orders-create', build: '4712' }))
+})
+
+test('the new scenario form shows the build select', async () => {
+  api(() => body('orders-create', { steps: [st('s001')] }), detail(), { '/api/v1/sessions/s/builds': () => json(BUILDS_ANSWER) })
+  open('/sessions/s/scenarios')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
+  expect(await within((await screen.findByLabelText('Name')).closest('form') as HTMLElement).findByLabelText('Build')).toBeInTheDocument()
+})

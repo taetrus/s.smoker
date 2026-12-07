@@ -419,4 +419,53 @@ public class SessionRunsTest {
         assertEquals(runs.resolve(R2), SessionRuns.newestWithResult(runs));
         assertEquals(null, SessionRuns.newestWithResult(runs.resolve("missing")));
     }
+
+    @Test
+    public void copyRunCopiesFilesAndFoldersWithoutTheTwoControlFiles() throws Exception {
+        Path run = tmp.newFolder("run-copy").toPath();
+        for (String f : new String[] {"job-result.json", "junit.xml", "report.html", "a/run-result.json", "a/screenshots/s001.png", "run.lock", "stop-request"}) {
+            Path p = run.resolve(f);
+            Files.createDirectories(p.getParent());
+            Files.write(p, f.getBytes("UTF-8"));
+        }
+        Path target = tmp.getRoot().toPath().resolve("copy-target").resolve("x");
+        SessionRuns.copyRun(run, target);
+        for (String f : new String[] {"job-result.json", "junit.xml", "report.html", "a/run-result.json", "a/screenshots/s001.png"}) {
+            assertEquals(f, new String(Files.readAllBytes(target.resolve(f)), "UTF-8"));
+        }
+        assertFalse(Files.exists(target.resolve("run.lock")));
+        assertFalse(Files.exists(target.resolve("stop-request")));
+    }
+
+    @Test
+    public void copyRunDoesNotFollowALink() throws Exception {
+        Assume.assumeTrue(Files.getFileStore(tmp.getRoot().toPath()).supportsFileAttributeView("posix"));
+        Path run = tmp.newFolder("run-link").toPath();
+        Path outside = tmp.newFolder("outside").toPath();
+        Files.write(outside.resolve("secret.txt"), new byte[] {1});
+        Files.write(run.resolve("job-result.json"), new byte[] {2});
+        Files.createSymbolicLink(run.resolve("dirlink"), outside);
+        Files.createSymbolicLink(run.resolve("filelink"), outside.resolve("secret.txt"));
+        Path target = tmp.getRoot().toPath().resolve("link-target");
+        SessionRuns.copyRun(run, target);
+        assertTrue(Files.exists(target.resolve("job-result.json")));
+        assertFalse(Files.exists(target.resolve("dirlink").resolve("secret.txt")));
+        assertTrue(Files.isSymbolicLink(target.resolve("dirlink")) || !Files.exists(target.resolve("dirlink")));
+        assertTrue(Files.isSymbolicLink(target.resolve("filelink")) || !Files.exists(target.resolve("filelink")));
+    }
+
+    /** WP-14 final review I-5: a junction inside the run folder is not followed and not copied (Windows only). */
+    @Test
+    public void copyRunSkipsAJunction() throws Exception {
+        Path run = tmp.newFolder("run-junction").toPath();
+        Path outside = tmp.newFolder("junction-outside").toPath();
+        Files.write(outside.resolve("secret.txt"), new byte[] {1});
+        Files.write(run.resolve("job-result.json"), new byte[] {2});
+        junction(run.resolve("j"), outside);
+        Path target = tmp.getRoot().toPath().resolve("junction-target");
+        SessionRuns.copyRun(run, target);
+        assertTrue(Files.exists(target.resolve("job-result.json")));
+        assertFalse(Files.exists(target.resolve("j"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Files.exists(outside.resolve("secret.txt")));
+    }
 }

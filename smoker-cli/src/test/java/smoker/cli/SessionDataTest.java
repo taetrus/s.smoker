@@ -552,7 +552,7 @@ public class SessionDataTest {
     /** The detail with a server that starts no process. */
     private SessionData.SessionDetail detail(SessionList.Entry e, java.nio.file.Path cli, java.nio.file.Path agent) throws Exception {
         SessionList sessions = new SessionList(tmp.newFolder().toPath());
-        return SessionData.detail(e, cli, agent, new UiRuns(sessions, agent, UiRunsTest.REFUSE));
+        return SessionData.detail(e, cli, agent, new UiRuns(sessions, agent, UiRunsTest.REFUSE, tmp.newFolder().toPath()));
     }
 
     @Test

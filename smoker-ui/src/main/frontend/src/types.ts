@@ -13,7 +13,12 @@ export type RunSummary = {
   firstFailed?: string // scenario key
   running?: boolean // the run is in progress: the status is not final
   stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
+  origin?: string // who started the run: `ui`, or the text of `--origin`
+  build?: string // the path of the build folder of the run
 }
+
+/** A job that waits for the machine (WP-14). `sessionId` is there when the session is in the list of the server. */
+export type Waiting = { sessionId?: string; sessionName: string; origin?: string; build?: string; since: number; limitS: number }
 
 export type SessionSummary = {
   id: string
@@ -26,9 +31,11 @@ export type SessionSummary = {
   lastRun?: RunSummary
 }
 
+export type Builds = { token: boolean; default?: { name: string; path: string; exists: boolean }; list: { name: string; modifiedAt: number }[] }
+
 export type SessionDetail = {
   summary: SessionSummary
-  session?: { name: string; suite: string; keepRuns: number; lintBaseline: string } // absent when not readable
+  session?: { name: string; suite: string; keepRuns: number; lintBaseline: string; buildDefault?: string; buildDir?: string } // absent when not readable
   suite?: unknown // the suite file as it is
   basic: { app: string; workDir: string; log: string[]; failLevel: string }
   runCommand: string
@@ -37,17 +44,20 @@ export type SessionDetail = {
   names: { unnamed: number; newCount: number }
   run: {
     canRun: boolean
-    reason?: 'noAgent' | 'active' | 'invalid' | 'activeRecord'
+    reason?: 'noAgent' | 'active' | 'invalid' | 'activeRecord' | 'machine'
+    waiting?: Waiting[]
     activeRun?: { sessionId: string; sessionName: string; runId: string }
     activeRecord?: ActiveRecord
   }
   record: RecordPart
+  /** Added by the route loader (a failed read gives no token): the builds of the session. */
+  builds?: Builds
 }
 
 /** The server omits `key` while the recording of another process has no `record.json` yet. */
 export type ActiveRecord = { sessionId: string; sessionName: string; key?: string }
 /** Whether a recording can start in this session. The server omits `reason` and `activeRecord` when they do not apply. */
-export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent'; activeRecord?: ActiveRecord }
+export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent' | 'machine'; activeRecord?: ActiveRecord }
 export type RecStep = { id: string; name: string; group?: string; type: string; action: string; golden: 'ok' | 'pending' | 'beforeWait' | 'none' }
 /** The state of a recording. The server omits null members: read an absent one as null. */
 export type RecordState = {

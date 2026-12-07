@@ -13,7 +13,7 @@ import { useTitle } from '../lib/useTitle.ts'
 import type { SessionDetail } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
 
-type Values = SessionValues & { keepRuns: string }
+type Values = SessionValues & { keepRuns: string; buildDefault: string; buildDir: string }
 
 const valuesOf = (d: SessionDetail): Values => ({
   name: d.session?.name ?? d.summary.name,
@@ -22,6 +22,8 @@ const valuesOf = (d: SessionDetail): Values => ({
   log: d.basic.log.join('\n'),
   failLevel: d.basic.failLevel,
   keepRuns: String(d.session?.keepRuns ?? 0),
+  buildDefault: d.session?.buildDefault ?? '',
+  buildDir: d.session?.buildDir ?? '',
 })
 
 const isRunCount = (text: string) => /^\d+$/.test(text.trim())
@@ -35,6 +37,9 @@ function changes(now: Values, was: Values): Record<string, unknown> {
   if (now.workDir !== was.workDir) body.workDir = now.workDir.trim()
   if (logLines(now.log).join('\n') !== logLines(was.log).join('\n')) body.log = logLines(now.log)
   if (now.failLevel !== was.failLevel) body.failLevel = now.failLevel
+  // an empty text removes the field of session.json
+  if (now.buildDefault !== was.buildDefault) body.buildDefault = now.buildDefault.trim()
+  if (now.buildDir !== was.buildDir) body.buildDir = now.buildDir.trim()
   return body
 }
 
@@ -100,6 +105,7 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
         onChange={(next) => edit({ ...values, ...next })}
         create={false}
         atEnd={
+          <>
           <Field
             id="settings-keepRuns"
             label="Keep runs"
@@ -119,6 +125,13 @@ function SettingsForm({ detail }: { detail: SessionDetail }) {
               />
             )}
           </Field>
+          <Field id="settings-buildDefault" label="Default build folder" hint="A run uses the folder at the token {build} of the suite file.">
+            {(p) => <input {...p} type="text" className="mono" value={values.buildDefault} onChange={(e) => edit({ ...values, buildDefault: e.target.value })} />}
+          </Field>
+          <Field id="settings-buildDir" label="Folder of builds" hint="Each folder in it is a build that the pages offer.">
+            {(p) => <input {...p} type="text" className="mono" value={values.buildDir} onChange={(e) => edit({ ...values, buildDir: e.target.value })} />}
+          </Field>
+          </>
         }
       />
       <FormError error={error} />

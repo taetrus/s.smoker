@@ -163,3 +163,33 @@ test('aNewEmptySessionShowsTheFormAndNoAlert', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
 })
+
+const withBuild = () => detail({ session: { ...detail().session!, buildDefault: 'D:\\builds\\current', buildDir: 'D:\\builds' } })
+
+test('the two build fields show the texts of the session', async () => {
+  settings({ '/api/v1/sessions/s': () => json(withBuild()) })
+  open('/sessions/s/settings')
+  const def = await screen.findByLabelText('Default build folder')
+  expect(def).toHaveValue('D:\\builds\\current')
+  expect(screen.getByLabelText('Folder of builds')).toHaveValue('D:\\builds')
+  expect(def).toHaveAccessibleDescription('A run uses the folder at the token {build} of the suite file.')
+})
+
+test('a save sends buildDefault and buildDir', async () => {
+  const user = userEvent.setup()
+  const fetchMock = settings({ 'PUT /api/v1/sessions/s': () => json(withBuild()) })
+  open('/sessions/s/settings')
+  await user.type(await screen.findByLabelText('Default build folder'), 'D:\\b\\x')
+  await user.type(screen.getByLabelText('Folder of builds'), 'D:\\b')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(bodyOf(fetchMock, 'PUT', '/api/v1/sessions/s')).toEqual({ buildDefault: 'D:\\b\\x', buildDir: 'D:\\b' })
+})
+
+test('an empty field sends ""', async () => {
+  const user = userEvent.setup()
+  const fetchMock = settings({ '/api/v1/sessions/s': () => json(withBuild()), 'PUT /api/v1/sessions/s': () => json(detail()) })
+  open('/sessions/s/settings')
+  await user.clear(await screen.findByLabelText('Default build folder'))
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect(bodyOf(fetchMock, 'PUT', '/api/v1/sessions/s')).toEqual({ buildDefault: '' })
+})

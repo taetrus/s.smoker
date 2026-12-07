@@ -12,7 +12,7 @@ import { isFailing } from '../components/Status.tsx'
 import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { failedScenario, firstTarget, nextFailure, orderScenarios, scenarioValue, seconds, verdict, type Entry, type Target } from '../lib/runView.ts'
-import { counts, firstLine, nameOf, plural } from '../lib/text.ts'
+import { counts, firstLine, nameOf, originText, plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RunDetail, RunStepEntry } from '../types.ts'
@@ -77,6 +77,8 @@ function Details({ run }: { run: RunDetail }) {
     ['Time zone', run.timeZone],
     ['Look and feel', run.lookAndFeel],
     ['Label', run.summary.label],
+    ['Origin', originText(run.summary.origin)],
+    ['Build', run.summary.build],
     ['Application starts', run.applicationStarts === undefined ? undefined : String(run.applicationStarts)],
   ]
   const rows: { label: string; value: ReactNode }[] = facts

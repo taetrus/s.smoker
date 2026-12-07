@@ -147,7 +147,7 @@ public class UiRunsTest {
         list = new SessionList(root.resolve("home"));
         list.add(folder, "S1");
         starter = new FakeStarter();
-        runs = new UiRuns(list, agent, starter);
+        runs = new UiRuns(list, agent, starter, root.resolve("home"));
     }
 
     @After
@@ -199,12 +199,103 @@ public class UiRunsTest {
         String id = runs.start(entry("s1"));
         assertEquals(1, starter.count());
         assertEquals(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"), "smoker.cli.Main", "run",
-                "--session", folder.toString(), "--agent", agent.toString(), "--run-id", id), starter.commands.get(0));
+                "--session", folder.toString(), "--agent", agent.toString(), "--run-id", id,
+                "--home", root.resolve("home").toString(), "--origin", "ui"), starter.commands.get(0));
         assertTrue(SessionRuns.isRunId(id));
         Path runFolder = folder.resolve("runs").resolve(id);
         assertTrue(Files.isDirectory(runFolder));
         assertTrue("the folder exists before the start", starter.folderExisted.get(0));
         assertEquals(runFolder.resolve(SessionRuns.CLI_OUTPUT), starter.outputs.get(0));
+    }
+
+    /** Makes the suite of the session use {build} and gives session.json a build section; returns the build folder. */
+    private Path withBuilds(String defaultName, boolean token) throws Exception {
+        Path dir = Files.createDirectories(root.resolve("builds"));
+        Files.createDirectories(dir.resolve("4711"));
+        Files.createDirectories(dir.resolve("4712"));
+        String def = defaultName == null ? "" : ", \"default\": \"" + Files.createDirectories(dir.resolve(defaultName)).toString().replace("\\", "\\\\") + "\"";
+        Files.write(folder.resolve("session.json"), ("{\"schemaVersion\": 1, \"name\": \"S1\", \"build\": {\"dir\": \""
+                + dir.toString().replace("\\", "\\\\") + "\"" + def + "}}").getBytes(StandardCharsets.UTF_8));
+        String suite = "{\"app\":\"" + (token ? "{build}/app" : "app") + "\",\"workDir\":\"" + folder.toString().replace("\\", "\\\\")
+                + "\",\"scenarios\":[\"scenarios\"]}";
+        Files.write(folder.resolve("suite.json"), suite.getBytes(StandardCharsets.UTF_8));
+        return dir;
+    }
+
+    private void invalid(String text, String build) throws Exception {
+        try {
+            runs.start(entry("s1"), build);
+            fail("Invalid expected: " + text);
+        } catch (UiRecord.Invalid e) {
+            assertEquals(text, e.getMessage());
+            assertEquals("build", e.field);
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void theChildGetsTheHomeAsOneArgument() throws Exception {
+        Path home = root.resolve("h ö me");
+        runs = new UiRuns(list, agent, starter, home);
+        runs.start(entry("s1"));
+        List<String> c = starter.commands.get(0);
+        assertEquals(home.toString(), c.get(c.indexOf("--home") + 1));
+        assertEquals("ui", c.get(c.indexOf("--origin") + 1));
+        assertEquals(c.size() - 1, c.indexOf("ui"));
+    }
+
+    @Test
+    public void aListedBuildGivesBuildWithItsPath() throws Exception {
+        Path dir = withBuilds(null, true);
+        runs.start(entry("s1"), "4712");
+        List<String> c = starter.commands.get(0);
+        assertEquals("--build", c.get(c.size() - 2));
+        assertEquals(dir.resolve("4712").toString(), c.get(c.size() - 1));
+        assertEquals("ui", c.get(c.size() - 3));
+    }
+
+    @Test
+    public void aBuildThatIsNotInTheListGives400WithTheFieldBuild() throws Exception {
+        withBuilds(null, true);
+        invalid("run: the build .. is not in the list", "..");
+        invalid("run: the build C:\\x is not in the list", "C:\\x");
+        invalid("run: the build nope is not in the list", "nope");
+    }
+
+    @Test
+    public void tokenWithoutDefaultAndWithoutBuildGivesChooseABuild() throws Exception {
+        withBuilds(null, true);
+        invalid("run: choose a build", null);
+        invalid("run: choose a build", "");
+    }
+
+    @Test
+    public void aBuildForASuiteWithoutTheTokenGives400() throws Exception {
+        withBuilds(null, false);
+        invalid("run: the suite file has no {build}", "4711");
+    }
+
+    @Test
+    public void theDefaultGivesNoBuildArgument() throws Exception {
+        withBuilds("current", true);
+        runs.start(entry("s1"), null);
+        new UiRuns(list, agent, starter, root.resolve("home")).start(entry("s1"), "");
+        assertEquals(2, starter.count());
+        assertFalse(starter.commands.get(0).contains("--build"));
+        assertFalse(starter.commands.get(1).contains("--build"));
+    }
+
+    @Test
+    public void the400ComesBeforeTheBusy409() throws Exception {
+        withBuilds(null, true);
+        runs.start(entry("s1"), "4711");
+        try {
+            runs.start(entry("s1"), "nope");
+            fail("Invalid expected");
+        } catch (UiRecord.Invalid e) {
+            assertEquals("build", e.field);
+        }
+        assertEquals(1, starter.count());
     }
 
     @Test
@@ -274,6 +365,94 @@ public class UiRunsTest {
         runs.start(entry("s1"));
     }
 
+    private Path homeOf() {
+        return root.resolve("home");
+    }
+
+    /** A wait file of a job and its held lock. The lock stays until the closeable closes. */
+    private Closeable waitFile(String token, String json) throws Exception {
+        Path w = Files.createDirectories(homeOf().resolve(MachineLock.WAIT));
+        Files.write(w.resolve("wait-" + token + ".json"), json.getBytes(StandardCharsets.UTF_8));
+        return SessionRuns.lock(w, "wait-" + token + ".lock", 0);
+    }
+
+    private static String q(Object o) {
+        return o.toString().replace("\\", "\\\\");
+    }
+
+    private String waitJson(Path session, String origin, long since) {
+        return "{\"session\":\"" + q(session) + "\",\"origin\":\"" + origin + "\",\"since\":" + since + ",\"limitS\":600}";
+    }
+
+    private UiRuns.RunPart part() throws Exception {
+        return runs.runPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
+    }
+
+    @Test
+    public void aWaitingJobOfAListedSessionHasItsIdAndName() throws Exception {
+        try (Closeable w = waitFile("0000aaaa", waitJson(folder, "pipeline 7", 5))) {
+            List<UiRuns.Waiting> l = part().waiting;
+            assertEquals(1, l.size());
+            assertEquals("s1", l.get(0).sessionId);
+            assertEquals("S1", l.get(0).sessionName);
+            assertEquals("pipeline 7", l.get(0).origin);
+            assertEquals(5, l.get(0).since);
+            assertEquals(600, l.get(0).limitS);
+        }
+    }
+
+    @Test
+    public void aWaitingJobOfAnUnlistedFolderHasTheFolderNameAndNoId() throws Exception {
+        Path other = root.resolve("other-folder");
+        try (Closeable w = waitFile("0000aaaa", waitJson(other, "x", 1))) {
+            UiRuns.Waiting x = part().waiting.get(0);
+            assertNull(x.sessionId);
+            assertEquals("other-folder", x.sessionName);
+            assertFalse(Json.toString(part()).contains("sessionId"));
+        }
+    }
+
+    @Test
+    public void nothingWaitsGivesNoField() throws Exception {
+        assertNull(part().waiting);
+        assertFalse(Json.toString(part()).contains("waiting"));
+    }
+
+    @Test
+    public void aDamagedWaitFileIsSkipped() throws Exception {
+        Path w = Files.createDirectories(homeOf().resolve(MachineLock.WAIT));
+        Files.write(w.resolve("wait-zz.json"), "{".getBytes(StandardCharsets.UTF_8));
+        Files.createDirectories(w.resolve("wait-0000bbbb.json"));
+        Files.write(w.resolve("notes.txt"), "x".getBytes(StandardCharsets.UTF_8));
+        try (Closeable c = waitFile("0000aaaa", waitJson(folder, "ok", 1))) {
+            List<UiRuns.Waiting> l = part().waiting;
+            assertEquals(1, l.size());
+            assertEquals("ok", l.get(0).origin);
+        }
+    }
+
+    @Test
+    public void aHeldMachineLockWithoutARunGivesTheReasonMachine() throws Exception {
+        try (Closeable m = MachineLock.take(homeOf(), 0, null, null)) {
+            UiRuns.RunPart p = part();
+            assertFalse(p.canRun);
+            assertEquals("machine", p.reason);
+            assertEquals("run: the machine is in use", refusal(entry("s1")));
+        }
+        assertEquals(0, starter.count());
+        assertTrue(part().canRun);
+    }
+
+    @Test
+    public void aRunInProgressStillGivesTheReasonActive() throws Exception {
+        Path runFolder = folder.resolve("runs").resolve("20240101-000000");
+        Files.createDirectories(runFolder);
+        try (Closeable m = MachineLock.take(homeOf(), 0, null, null); Closeable lock = SessionRuns.lock(runFolder, 0)) {
+            assertEquals("active", part().reason);
+            assertEquals("run: a run is in progress", refusal(entry("s1")));
+        }
+    }
+
     @Test
     public void aMissingOrDamagedListedSessionDoesNotBreakTheCheck() throws Exception {
         list.add(root.resolve("gone"), "gone");
@@ -288,7 +467,7 @@ public class UiRunsTest {
 
     @Test
     public void withoutAnAgentJarTheStartIsRefused() throws Exception {
-        final UiRuns none = new UiRuns(list, null, starter);
+        final UiRuns none = new UiRuns(list, null, starter, root.resolve("home"));
         refused("run: the server knows no agent jar; start ui with --agent", new Callable0() {
             public void call() throws Exception {
                 none.start(entry("s1"));
@@ -392,7 +571,7 @@ public class UiRunsTest {
                 }
                 return starter.start(command, output);
             }
-        });
+        }, root.resolve("home"));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<String> f = pool.submit(new java.util.concurrent.Callable<String>() {
@@ -506,7 +685,7 @@ public class UiRunsTest {
         Path real = folder.toRealPath();
         SessionList other = new SessionList(root.resolve("home2"));
         other.add(real, "R");
-        UiRuns realRuns = new UiRuns(other, agent, starter);
+        UiRuns realRuns = new UiRuns(other, agent, starter, root.resolve("home"));
         String id = realRuns.start(other.find("r"));
         Path runFolder = real.resolve("runs").resolve(id);
         Files.delete(runFolder);
@@ -529,7 +708,7 @@ public class UiRunsTest {
         }
         SessionList other = new SessionList(root.resolve("home2"));
         other.add(link, "L");
-        UiRuns viaLink = new UiRuns(other, agent, starter);
+        UiRuns viaLink = new UiRuns(other, agent, starter, root.resolve("home"));
         String id = viaLink.start(other.find("l"));
         assertTrue(viaLink.is(folder.resolve("runs").resolve(id)));
         assertTrue(viaLink.is(link.resolve("runs").resolve(id)));

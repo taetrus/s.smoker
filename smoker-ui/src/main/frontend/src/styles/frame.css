@@ -73,3 +73,14 @@ span.runctl__why { color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) {
   .frame[aria-busy="true"], .menu a, .runctl__live { transition: none; }
 }
+
+/* the build select (R-75): a label and a native select, beside Run and in the two record forms */
+.buildselect { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.buildselect label { font-size: var(--fs-2); color: var(--ink-2); white-space: nowrap; }
+.buildselect__select { min-width: 0; max-width: 14rem; min-height: 30px; padding: 0 var(--sp-2); font: inherit; font-size: var(--fs-2); color: var(--ink);
+                       background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); text-overflow: ellipsis; }
+.buildselect__select:hover { border-color: var(--ink); }
+.ask .buildselect { flex-wrap: wrap; }
+@media (max-width: 759px) {
+  .runctl { flex-wrap: wrap; }
+}

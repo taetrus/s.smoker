@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -1226,6 +1227,482 @@ public class MainTest {
             assertEquals(k, 2, ui("no-open", "true", "home", ok.toString(), k, "a\u0000b"));
             assertTrue(k + err(), err().contains("ui: --" + k + " is not a valid path"));
             assertFalse(err(), err().contains("Exception"));
+        }
+    }
+
+    // ---- WP-14: machine lock, --home, --wait, exit code 3 (R-73, R-74) -----------------------------
+
+    private Path homeFolder(String name) throws Exception {
+        return Files.createDirectories(tmp.getRoot().toPath().resolve(name));
+    }
+
+    @Test
+    public void waitWithAWrongValueGives2() throws Exception {
+        Path s = validSession("s-wait", "a");
+        for (String v : new String[] {"-1", "86401", "1.5", "x"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "wait", v, "home", homeFolder("h-wait").toString())));
+            assertTrue(v + err(), err().contains("run: --wait must be a whole number of seconds from 0 to 86400"));
+        }
+    }
+
+    @Test
+    public void waitWithRunIdGives2() throws Exception {
+        Path s = validSession("s-wait-id", "a");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "wait", "5", "run-id", "20260101-000001",
+                "home", homeFolder("h-wait-id").toString())));
+        assertTrue(err(), err().contains("run: --run-id cannot be used with --wait"));
+    }
+
+    @Test
+    public void waitAndHomeWithoutSessionGive2() throws Exception {
+        for (String k : new String[] {"wait", "home"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("suite", "x.json", "agent", "a.jar", k, "5")));
+            assertTrue(k + err(), err().contains("run: --" + k + " needs --session"));
+        }
+    }
+
+    @Test
+    public void aHomeThatCannotBeMadeGives2() throws Exception {
+        Path s = validSession("s-home", "a");
+        Path file = tmp.newFile("not-a-folder").toPath();
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", file.resolve("h").toString())));
+        assertTrue(err(), err().contains("run: cannot take the machine lock in " + file.resolve("h") + ": "));
+        assertFalse(err(), err().contains("Exception"));
+        assertFalse(Files.exists(s.resolve("runs").resolve("x")));
+    }
+
+    /** Final review I-4: a text of --home or --copy-to that is not a path gives 2 and a text, not a stack trace. */
+    @Test
+    public void aHomeOrCopyToThatIsNotAPathGives2() throws Exception {
+        Path s = validSession("s-badpath", "a");
+        for (String k : new String[] {"home", "copy-to"}) {
+            err.reset();
+            assertEquals(k, 2, Main.run(options("session", s.toString(), "agent", "a.jar", k, "a\u0000b")));
+            assertTrue(k + err(), err().contains("run: --" + k + " is not a path: a\u0000b"));
+            assertEquals(0, runFolders(s));
+        }
+    }
+
+    private static int runFolders(Path session) throws Exception {
+        try (java.util.stream.Stream<Path> l = Files.list(session.resolve("runs"))) {
+            return l.collect(java.util.stream.Collectors.<Path>toList()).size();
+        }
+    }
+
+    @Test
+    public void aBusyMachineGives3AndMakesNoRunFolder() throws Exception {
+        Path s = validSession("s-busy", "a");
+        Path home = homeFolder("h-busy");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the machine is busy"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aWrongRunIdGives2AlsoWhenTheMachineIsBusy() throws Exception {
+        Path s = validSession("s-busy-badid", "a");
+        Path home = homeFolder("h-busy-badid");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "../x", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: --run-id is not a run id: ../x"));
+    }
+
+    @Test
+    public void aBusyMachineKeepsTheFolderOfRunId() throws Exception {
+        Path s = validSession("s-busy-id", "a");
+        Path home = homeFolder("h-busy-id");
+        Path folder = s.resolve("runs").resolve("20260101-000001");
+        Files.createDirectories(folder);
+        Files.write(folder.resolve("note.txt"), "x".getBytes(StandardCharsets.UTF_8));
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "run-id", "20260101-000001", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the machine is busy"));
+        assertTrue(Files.isDirectory(folder));
+        assertTrue(Files.exists(folder.resolve("note.txt")));
+        assertEquals(1, Files.list(folder).count());
+    }
+
+    /** Runs {@code Main.run} in a thread; the holder gives the machine free after 2500 ms. Returns the exit code and the release time. */
+    private long[] runWhileHeld(final Path s, final Path home, final Runnable duringTheHold) throws Exception {
+        final java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        final long[] result = {-1, 0};
+        final Map<String, String> o = options("session", s.toString(), "agent", "a.jar", "wait", "30", "home", home.toString());
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    result[0] = Main.run(o);
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            Thread.sleep(2500);
+            if (duringTheHold != null) duringTheHold.run();
+            result[1] = System.currentTimeMillis();
+        } finally {
+            held.close();
+        }
+        t.join(60000);
+        assertFalse("the run ended", t.isAlive());
+        return result;
+    }
+
+    @Test
+    public void theRunIdIsMadeAfterTheLock() throws Exception {
+        Path s = validSession("s-after-lock", "a");
+        Path home = homeFolder("h-after-lock");
+        long[] r = runWhileHeld(s, home, null);
+        assertTrue(err(), err().contains("run: the machine is busy; waiting at most 30 s"));
+        assertTrue(err(), err().contains("run: the machine is free after "));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            java.util.List<Path> made = l.collect(java.util.stream.Collectors.<Path>toList());
+            assertEquals(1, made.size());
+            String floor = SessionRuns.newRunId(homeFolder("ids").resolve("runs"), r[1]);
+            String id = made.get(0).getFileName().toString();
+            assertTrue(id + " is before " + floor, id.compareTo(floor) >= 0);
+        }
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void aSuiteThatBreaksDuringTheWaitGives2AndFreesTheMachine() throws Exception {
+        final Path s = validSession("s-break", "a");
+        Path home = homeFolder("h-break");
+        long[] r = runWhileHeld(s, home, new Runnable() {
+            public void run() {
+                try {
+                    Files.write(s.resolve("suite.json"), "{".getBytes(StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        assertEquals(2, r[0]);
+        assertTrue(err(), err().contains("suite:"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void theMachineLockIsFreeAfterARun() throws Exception {
+        Path home = homeFolder("h-free");
+        Path ok = validSession("s-free-1", "a");
+        Main.run(options("session", ok.toString(), "agent", "a.jar", "home", home.toString()));
+        assertFalse(MachineLock.isHeld(home));
+        Path hook = validSession("s-free-2", "a");
+        beforeCommand(hook, FakeCommand.line("exit", "1"));
+        assertEquals(2, Main.run(options("session", hook.toString(), "agent", "a.jar", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+        Path broken = brokenSession("s-free-3");
+        assertEquals(2, Main.run(options("session", broken.toString(), "agent", "a.jar", "home", home.toString())));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    // ---- WP-14: --build and --origin (R-75, R-76) ----------------------------------------------
+
+    /** A session whose suite has the token {build} in {@code workDir}; the fake application makes {@code marker.txt} in its working folder. */
+    private Path buildSession(String name, Path defaultBuild) throws Exception {
+        Path s = validSession(name, "a");
+        Files.write(s.resolve("suite.json"), ("{\"app\": " + q(FakeCommand.line("touch", "marker.txt") + " {agent}")
+                + ", \"workDir\": \"{build}\", \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        if (defaultBuild != null) {
+            Files.write(s.resolve("session.json"), ("{\"schemaVersion\": 1, \"name\": \"app\", \"build\": {\"default\": " + q(defaultBuild.toString())
+                    + "}}").getBytes(StandardCharsets.UTF_8));
+        }
+        return s;
+    }
+
+    private Path onlyRun(Path session) throws Exception {
+        try (java.util.stream.Stream<Path> l = Files.list(session.resolve("runs"))) {
+            java.util.List<Path> made = l.collect(java.util.stream.Collectors.<Path>toList());
+            assertEquals(1, made.size());
+            return made.get(0);
+        }
+    }
+
+    private smoker.core.model.JobResult jobOf(Path run) throws Exception {
+        return smoker.core.io.Json.read(run.resolve("job-result.json"), smoker.core.model.JobResult.class);
+    }
+
+    @Test
+    public void originWithAWrongTextGives2() throws Exception {
+        Path s = validSession("s-origin", "a");
+        StringBuilder long201 = new StringBuilder();
+        for (int i = 0; i < 201; i++) long201.append('x');
+        for (String v : new String[] {"", long201.toString(), "a\nb"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "origin", v, "home", homeFolder("h-origin").toString())));
+            assertTrue(v + err(), err().contains("run: --origin must have 1 to 200 characters and no control character"));
+        }
+        assertEquals(0, runFolders(s));
+        assertNull(Main.checkOrigin("pipeline 4711, a1b2c3d"));
+    }
+
+    @Test
+    public void originWithoutSessionGives2() throws Exception {
+        assertEquals(2, Main.run(options("suite", "x.json", "agent", "a.jar", "origin", "x")));
+        assertTrue(err(), err().contains("run: --origin needs --session"));
+    }
+
+    @Test
+    public void aSessionRunUsesTheDefaultBuild() throws Exception {
+        Path build = homeFolder("b-default");
+        Path s = buildSession("s-bdef", build);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "home", homeFolder("h-bdef").toString()));
+        assertTrue(err(), Files.exists(build.resolve("marker.txt")));
+        assertEquals(build.toAbsolutePath().normalize().toString(), jobOf(onlyRun(s)).build);
+    }
+
+    @Test
+    public void buildOptionWinsOverTheDefault() throws Exception {
+        Path def = homeFolder("b-def2");
+        Path opt = homeFolder("b-opt");
+        Path s = buildSession("s-bopt", def);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "build", opt.toString(), "home", homeFolder("h-bopt").toString()));
+        assertTrue(Files.exists(opt.resolve("marker.txt")));
+        assertFalse(Files.exists(def.resolve("marker.txt")));
+        assertEquals(opt.toAbsolutePath().normalize().toString(), jobOf(onlyRun(s)).build);
+    }
+
+    @Test
+    public void noBuildForATokenGives2BeforeTheLock() throws Exception {
+        Path s = buildSession("s-bnone", null);
+        Path home = homeFolder("h-bnone");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertTrue(err(), err().contains("run: the suite has {build}: give --build, or set build.default in session.json"));
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void buildWithoutATokenGives2() throws Exception {
+        Path s = validSession("s-bnotoken", "a");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "build", homeFolder("b-x").toString(),
+                "home", homeFolder("h-bnotoken").toString())));
+        assertTrue(err(), err().contains("run: --build needs the token {build} in the suite file"));
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void aBuildThatIsEmptyOrNotAPathGives2() throws Exception {
+        Path s = buildSession("s-bempty", null);
+        for (String v : new String[] {"", "a\u0000b"}) {
+            err.reset();
+            assertEquals(v, 2, Main.run(options("session", s.toString(), "agent", "a.jar", "build", v, "home", homeFolder("h-bempty").toString())));
+            assertTrue(v + err(), err().contains("run: the build is not a folder: " + v));
+            assertFalse(err(), err().contains("Exception"));
+        }
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void aBuildFolderRemovedDuringTheWaitGives2() throws Exception {
+        final Path build = homeFolder("b-gone");
+        final Path s = buildSession("s-bgone", build);
+        Path home = homeFolder("h-bgone");
+        final java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        final int[] code = {-1};
+        final Map<String, String> o = options("session", s.toString(), "agent", "a.jar", "wait", "30", "home", home.toString());
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    code[0] = Main.run(o);
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            Thread.sleep(2500);
+            Files.delete(build);
+        } finally {
+            held.close();
+        }
+        t.join(60000);
+        assertFalse(t.isAlive());
+        assertEquals(2, code[0]);
+        assertTrue(err(), err().contains("run: the build is not a folder: " + build.toAbsolutePath().normalize()));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void runSuiteWithBuild() throws Exception {
+        Path build = homeFolder("b-suite");
+        Path s = buildSession("s-bsuite", null);
+        Path out = tmp.getRoot().toPath().resolve("suite-out");
+        assertEquals(2, Main.run(options("suite", s.resolve("suite.json").toString(), "agent", "a.jar", "out", out.toString())));
+        assertTrue(err(), err().contains("run: the suite has {build}: give --build, or set build.default in session.json"));
+        Main.run(options("suite", s.resolve("suite.json").toString(), "agent", "a.jar", "out", out.toString(), "build", build.toString()));
+        assertTrue(Files.exists(build.resolve("marker.txt")));
+        assertEquals(build.toAbsolutePath().normalize().toString(), jobOf(out).build);
+    }
+
+    @Test
+    public void originIsInTheResult() throws Exception {
+        Path s = validSession("s-orig", "a");
+        Path home = homeFolder("h-orig");
+        Main.run(options("session", s.toString(), "agent", "a.jar", "origin", "pipeline 4711, a1b2c3d", "home", home.toString()));
+        Path run = onlyRun(s);
+        assertEquals("pipeline 4711, a1b2c3d", jobOf(run).origin);
+        Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString()));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            for (Path r : l.collect(java.util.stream.Collectors.<Path>toList())) {
+                if (r.equals(run)) continue;
+                String text = new String(Files.readAllBytes(r.resolve("job-result.json")), StandardCharsets.UTF_8);
+                assertFalse(text, text.contains("\"origin\""));
+                assertFalse(text, text.contains("\"build\""));
+            }
+        }
+    }
+
+    // ---- WP-14: --copy-to (R-77) -----------------------------------------------------------------
+
+    /** A session whose one scenario ends with {@code pass:a} (exit code 0) or {@code fail:a} (exit code 1). */
+    private Path playSession(String name, String token) throws Exception {
+        Path s = validSession(name, "a");
+        Files.write(s.resolve("suite.json"), ("{\"app\": " + q(FakeCommand.line("play", token) + " {agent}")
+                + ", \"scenarios\": [\"scenarios/a.json\"]}").getBytes(StandardCharsets.UTF_8));
+        return s;
+    }
+
+    @Test
+    public void copyToThatIsAFileOrANonEmptyFolderGives2() throws Exception {
+        Path s = validSession("s-copy-bad", "a");
+        Path home = homeFolder("h-copy-bad");
+        Path file = tmp.getRoot().toPath().resolve("copy-file");
+        Files.write(file, new byte[] {1});
+        Path full = Files.createDirectories(tmp.getRoot().toPath().resolve("copy-full"));
+        Files.write(full.resolve("x"), new byte[] {1});
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            for (Path t : new Path[] {file, full}) {
+                err.reset();
+                assertEquals(t.toString(), 2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", t.toString(), "home", home.toString())));
+                assertTrue(err(), err().contains("run: --copy-to is not an empty folder: " + t.toAbsolutePath().normalize()));
+            }
+        } finally {
+            held.close();
+        }
+        assertEquals(0, runFolders(s));
+    }
+
+    @Test
+    public void copyToInsideTheSessionGives2() throws Exception {
+        Path s = validSession("s-copy-in", "a");
+        Path home = homeFolder("h-copy-in");
+        for (Path t : new Path[] {s.resolve("runs").resolve("x"), s.resolve("scenarios").resolve("out"), s}) {
+            err.reset();
+            assertEquals(t.toString(), 2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", t.toString(), "home", home.toString())));
+            assertTrue(err(), err().contains("run: --copy-to must not be in the session folder"));
+        }
+        assertEquals(0, runFolders(s));
+        assertFalse(Files.exists(s.resolve("scenarios").resolve("out")));
+    }
+
+    @Test
+    public void copyToWithoutSessionGives2() throws Exception {
+        assertEquals(2, Main.run(options("suite", "x.json", "agent", "a.jar", "copy-to", "x")));
+        assertTrue(err(), err().contains("run: --copy-to needs --session"));
+    }
+
+    @Test
+    public void aRunCopiesItsFolder() throws Exception {
+        String[] tokens = {"pass:a", "fail:a"};
+        for (int i = 0; i < 2; i++) {
+            Path s = playSession("s-copy-" + i, tokens[i]);
+            Path home = homeFolder("h-copy-" + i);
+            Path target = tmp.getRoot().toPath().resolve("copy-out-" + i).resolve("deep");
+            assertEquals(i, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+            Path run = onlyRun(s);
+            assertTrue(Files.isRegularFile(target.resolve("junit.xml")));
+            assertTrue(Files.isRegularFile(target.resolve("report.html")));
+            assertFalse(Files.exists(target.resolve("run.lock")));
+            assertFalse(Files.exists(target.resolve("stop-request")));
+            assertArrayEquals(Files.readAllBytes(run.resolve("job-result.json")), Files.readAllBytes(target.resolve("job-result.json")));
+            assertFalse(MachineLock.isHeld(home));
+        }
+    }
+
+    @Test
+    public void aRelativeCopyToIsTakenFromTheCurrentFolder() throws Exception {
+        Path s = playSession("s-copy-rel", "pass:a");
+        Path home = homeFolder("h-copy-rel");
+        String rel = "target/copy-rel-" + System.nanoTime();
+        try {
+            assertEquals(0, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", rel, "home", home.toString())));
+            assertTrue(Files.isRegularFile(Paths.get(rel).toAbsolutePath().resolve("job-result.json")));
+        } finally {
+            deleteTree(Paths.get(rel).toAbsolutePath());
+        }
+    }
+
+    private static void deleteTree(Path p) throws Exception {
+        if (!Files.exists(p)) return;
+        java.util.List<Path> all;
+        try (java.util.stream.Stream<Path> w = Files.walk(p)) {
+            all = w.sorted(java.util.Collections.reverseOrder()).collect(java.util.stream.Collectors.<Path>toList());
+        }
+        for (Path x : all) Files.delete(x);
+    }
+
+    @Test
+    public void aBusyMachineMakesNoCopy() throws Exception {
+        Path s = playSession("s-copy-busy", "pass:a");
+        Path home = homeFolder("h-copy-busy");
+        Path target = tmp.getRoot().toPath().resolve("copy-busy-out");
+        java.io.Closeable held = MachineLock.take(home, 0, null, null);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+        } finally {
+            held.close();
+        }
+        assertFalse(Files.exists(target));
+    }
+
+    @Test
+    public void aCopyErrorGives2() throws Exception {
+        String[] tokens = {"pass:a", "fail:a"};
+        for (int i = 0; i < 2; i++) {
+            Path s = playSession("s-copy-err-" + i, tokens[i]);
+            Path home = homeFolder("h-copy-err-" + i);
+            // an empty folder passes the option check; it cannot take a file
+            Path target = Files.createDirectories(tmp.getRoot().toPath().resolve("copy-ro-" + i));
+            org.junit.Assume.assumeTrue(target.getFileSystem().supportedFileAttributeViews().contains("posix"));
+            org.junit.Assume.assumeTrue(target.toFile().setWritable(false));
+            org.junit.Assume.assumeFalse(Files.isWritable(target));
+            err.reset();
+            try {
+                assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "copy-to", target.toString(), "home", home.toString())));
+            } finally {
+                target.toFile().setWritable(true);
+            }
+            assertTrue(err(), err().contains("run: copy: "));
+            assertTrue(Files.isRegularFile(onlyRun(s).resolve("job-result.json")));
+            assertFalse(MachineLock.isHeld(home));
         }
     }
 }

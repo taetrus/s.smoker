@@ -61,6 +61,7 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-32 | C | The recorder never records a pick with the mouse in a combo box list: the popup closes at the release, so no `MOUSE_CLICKED` comes. It recorded a `CLICK` on the arrow, and the text of an editable combo box as `SET_TEXT` on the inner field, which the replay did not commit. Found on 2026-12-01 on `p2.product` (recorder test of the owner). | `SELECT` on the combo box at the release; `SET_TEXT` on the combo box, and the replay commits it; no step for the arrow. The text of an item comes before the index in `SELECT`. Tests: `RecorderComboAndCloseTest`. Windows check with real clicks: passed for the recording; a filter in a `KeyListener` does not replay (known limit). | none (field finding) |
 | F-33 | C | The recorder did not record the close of a window, for example a dialog that the user closed with the X. The replay then had the dialog open in all later steps. Found on 2026-12-01 on `p2.product`. | Record `CLOSE_WINDOW` (the action exists) for a dialog, and for a frame while another frame shows. A close by application code gives no step. Tests: `RecorderComboAndCloseTest`. Windows check with the X of a dialog: passed. | none (field finding) |
 | F-34 | B | The replay acts on a component in code, so it acts also on a window that a modal dialog blocks. No user can do that. Found on 2026-12-01 on `p2.product`: `Settings` (modal) stayed open, and the replay pressed buttons of the window behind it. | `ModalGuard`: such a step gives ERROR `blocked by the dialog "<title>"`, and ERROR stops the scenario. Tests: `ModalGuardTest`. Windows check on `p2.product`: passed. A `FAIL` step stops the scenario only with `stopOnFail` (R-58). | none (field finding) |
+| F-35 | C | An ignore rule can skip a whole component (`ignore.paths`) or an attribute on every component (`ignore.attributes`), but not one attribute of one component. A field with user data (the model of `@SettingsDialog.modelField` on `p2.product`) then needs a path rule, and the tool no longer checks that the field exists, shows or is enabled. Found on 2026-12-07 in the WP-14 check (`docs/wp-14-windows-report.md`). | OPEN, not designed. Proposal: a rule for one component and named attributes, for example `"ignore": {"fields": [{"path": "<regex>", "attributes": ["text"]}]}`, in `smoker-core` (model, diff, `ScenarioCheck`), the README and the editor form. Needs a short design and a plan. Workaround now: `walk` of `p2.product` has the path rule `@SettingsDialog\\.modelField$`. | none (field finding) |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -110,6 +111,11 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-70 | M | The list of scenarios, the steps of a scenario, the detail of a step, the editor and the start of a recording shall be in one view. | The owner edits a step and saves without leaving the scenario view. |
 | R-71 | S | The record page shall have one state line, the step list as the main element, one side panel and one message line. | The record page shows one state line and one message line during a recording. |
 | R-72 | S | A page shall use the full width at 1280 px and have one line of state. A hint shows only where the user cannot go on without it. | No page has a column of fixed width with an empty half at 1280 px. |
+| R-73 | M | At most one application of a session run or of a session recording shall operate at a time on the machine, for each starter: the UI, a command line, a pipeline job. | Two `run --session` commands that start at the same moment: one runs, the other gives exit code 3. `run --session` during a recording, of the same session and of another session, gives exit code 3 and starts no application. |
+| R-74 | M | `run --session --wait <s>` shall wait while the machine is busy and shall run when it is free. After the limit it shall end with exit code 3. The UI shall show a job that waits. | A job that starts during a recording shows in the UI within 5 s. After the end of the recording the job runs. With a limit of 1 s the job gives exit code 3. |
+| R-75 | M | A run and a recording shall be able to name the build under test: a default in `session.json`, the option `--build`, and a list in the UI. | A run from the UI with a build from the list starts the application of that build folder. A job without `--build` starts the default build. |
+| R-76 | S | Each run shall record its origin and its build. The run list and the run details shall show them. | The run of a job shows the text of `--origin`. A run from the UI shows `UI`. |
+| R-77 | M | A job shall get the result files of its run in a folder of its own, and the exit code shall tell "busy" apart from "failed". | After `run --session --copy-to <folder>`, `<folder>/junit.xml` and `<folder>/report.html` exist. Exit code 3 means that no application started. |
 
 ## 4. Development plan
 
@@ -158,7 +164,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-12 | Web UI, part 3: approve, editor, names | R-59 to R-62 | not estimated | Approve for a step and for a scenario. Scenario editor with a component list from the snapshots. Baseline from the UI. Undo of the last change. No change to the agent. Design: `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md`. |
 | WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
 | WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
-| WP-14 | Web UI, part 5: central page | not designed | not estimated | One page that collects the results of many PCs and of CI. |
+| WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent for WP-14 (the fix wave of the final review corrected a defect of WP-13 in `Recorder`). Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
 | WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
@@ -410,6 +416,30 @@ the owner says that the look is not generic.
 
 State (2026-12-05): the direction is chosen (Developer Console). The owner approved the design and the mockup. The plan is written. No task is done; no product code is changed.
 
+**WP-14 Web UI, part 5: one shared machine (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`. Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
+
+1. DONE: `MachineLock`: the lock and the wait files (R-73, R-74).
+2. DONE: `run --session` takes the machine lock; `--home`, `--wait`, exit code 3 (R-73, R-74).
+3. DONE: `record --session` takes the machine lock (R-73).
+4. DONE: the `build` field of `session.json` and the token `{build}` (R-75).
+5. DONE: `--build` and `--origin`, and the result fields (R-75, R-76).
+6. DONE: `--copy-to` (R-77).
+7. DONE: server: the children get `--home`, `--origin ui` and `--build`; the build list (R-75, R-76).
+8. DONE: server: who waits, the reason `machine`, origin and build in the data, the build fields of the session (R-74, R-76).
+9. DONE: pages: the build select in the run control and in the record forms (R-75).
+10. DONE: pages: origin and build of a run, the wait line, the reason `machine`, the build fields in Settings (R-74, R-76).
+11. DONE: `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild`, and the documents (README "Shared machine", architecture section 3c, this plan, `CLAUDE.md`, `PRODUCT.md`) and `docs/wp-14-windows-check.md`.
+12. DONE 2026-12-06: the audit of the changed views (Impeccable, Chromium, 1280 px, 480 px, 320 px, both themes; no P0, no P1), the push (PR #56), the final review and its fix wave, and a green Windows CI (run 47693440742, head 22f5f69; run 47687607486 on head 182e87c was red, the fix wave corrected its causes).
+13. DONE: the check on `p2.product` (2026-12-07, commit f308740, `docs/wp-14-windows-report.md`): Z-1 to Z-12 pass. A scripted round through the API, then a click round with real input on the desktop of the owner. No new defect of the tool.
+
+Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the jobs `default` and `locale-tr-jre8` of the Windows workflow pass; the integration test of item 11 passes in each of them;
+an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
+WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
+
+State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07); WP-14 is complete when PR #56 is merged.
+
 **WP-08 Extensions (10 pd)**
 
 1. Hints API (3 pd): the interface `SmokerState` with the method `String smokerState()`. A component that paints its own content implements it. Add `Smoker.busy()` and `Smoker.idle()`.
@@ -493,3 +523,6 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
     One run for each commit: a pull request runs the builds; a push to `hosted-check/**` runs them without a pull request; a push to `master` runs nothing.
     A change only to `**.md`, `docs/**`, `.impeccable/**` or `.claude/**` runs no build. The jobs cache the Maven repository and the npm packages.
     Before: three jobs of about 11.5 min, and the same commit ran up to three times (`hosted-check`, the pull request, `master`). The time with the caches is not measured yet.
+13. DECIDED 2026-12-06: WP-14 is not a central page that collects results. The team shares one Windows machine; the CI runner is on it; the scenarios of a product live in one session folder on its disk; at most one application operates at a time on the machine.
+    Effects: WP-14 becomes "one shared machine for people and pipelines" (R-73 to R-77). The rule "one application at a time" moves from the server to a lock file in the home folder (`machine.lock`), so it holds for the UI and for each command line. A job that finds the machine busy waits, up to a limit, or ends with exit code 3.
+    Access to the UI from another PC is open and has no work package.

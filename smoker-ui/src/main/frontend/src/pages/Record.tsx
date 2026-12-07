@@ -13,6 +13,7 @@ import { plural } from '../lib/text.ts'
 import { type Editing, useRecording } from '../lib/useRecording.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RecordState, SaveAnswer } from '../types.ts'
+import { WaitingLine } from '../components/WaitingLine.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 /** The question of `End recording` when changes are not saved: three buttons, so not `Ask`. The focus goes to `Cancel`. */
@@ -566,6 +567,7 @@ export function RecordPage() {
   return (
     <div className="rec">
       {stateLine}
+      <WaitingLine waiting={session.run.waiting} />
       {endQuestion}
       <div className="rec__body">
         {stepsPanel}

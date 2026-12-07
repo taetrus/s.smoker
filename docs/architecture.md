@@ -93,10 +93,12 @@ Three decisions carry the design:
 | | `smoker.cli` | `UiRecord` — start, stop, commands and save of a recording for the server (WP-13); it keeps only the child process that it started |
 | | `smoker.cli` | `SessionFile` — `session.json`: fields, defaults, errors (`session: ...`), atomic write |
 | | `smoker.cli` | `SessionRuns` — run ids (`yyyyMMdd-HHmmss`, then `-2`, `-3`), the list of run folders, the delete of old folders (no link is followed; a run in progress stays), the run lock `run.lock` (`lock`, `isRunning`) and `newestWithResult` (WP-11) |
+| | `smoker.cli` | `MachineLock` — the machine lock `<home>/machine.lock` and the wait files `<home>/wait/wait-<token>.json` and `.lock` (WP-14, R-73, R-74): `home` (the option or `<user home>/.smoker`), `take` (a try window of 2000 ms, then the wait; throws `Busy`), `isHeld` (a shared try, for the server), `waiting` (the pairs whose wait lock is held), `sweep` (deletes the pairs whose lock is free) |
+| | `smoker.cli` | `SessionBuild` — the build of a run (WP-14, R-75): the list of `build.dir` for `GET .../builds` (plain folders, valid names, newest first, at most 50), the name of a request to a folder (`forRequest`), and the choice of `--build`, `build.default` or an error (`resolve`) |
 | | `smoker.cli` | `SessionList` — `<home>/sessions.json`: ids, add, remove; the command text that the UI shows |
 | | `smoker.cli` | `SessionData` — the data of the pages, read from the files: summaries, scenarios, golden changes, history of a step, names, runs, run steps |
 | | `smoker.cli` | `SessionLive` — the live state of a run (`RunLive`) from `job-progress.json`, `job-result.json`, `run-result.json` of each scenario folder and `stop-request`; `cliTail` reads the end of `cli-output.log`. `SessionRuns.Running` (`LOCKED`) tells whether a run is in progress; each function of `SessionData` for runs takes it and reads the lock before the files, so a run that ends keeps its verdict; `running` follows the lock only (WP-11, R-55) |
-| | `smoker.cli` | `SessionEdit` — create, add and change a session (the files that the UI writes) |
+| | `smoker.cli` | `SessionEdit` — create, add and change a session (the files that the UI writes); a change of `session.json` passes `SessionFile.parse`, the rules of the reader, before the write (WP-14) |
 | | `smoker.cli` | `ActionText` — the readable line of an action |
 | | `smoker.cli` | `UiCommand` — the `ui` command: options, start, browser, wait. `UiServer` — the JDK `HttpServer` on `127.0.0.1`: guard, API, static files. `UiGuard` — protection rules 1 and 2 (`Host`, `Origin`, JSON type). `UiApi` — method, path and body give a response; no HTTP types |
 | smoker-ui | none (no Java) | The web UI: React 19, TypeScript, Vite, React Router in Data mode, plain CSS, Vitest. Source in `smoker-ui/src/main/frontend`. The jar has the built files below `smoker/ui/static/`; the shade step of `smoker-cli` copies them into `smoker-cli.jar` |
@@ -176,7 +178,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 - **Release guard (R-40a).** `check-release` is a CLI command, not a Maven plugin. A product build calls it.
 - Details: README sections "Stable conditions", "Matrix report", "Release guard" and "Lint baseline".
 
-## 3c. Sessions and the UI server (WP-10 to WP-13)
+## 3c. Sessions and the UI server (WP-10 to WP-14, WP-16)
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
@@ -244,6 +246,19 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
   - The save (R-65) is the one write of the server during a recording: it sends `save`, then under the lock `changes` it reads the draft with the readers of the tool, copies the old scenario and golden file to the undo store (slot of the scenario), writes the scenario, golden and lint files atomically and writes `saved.json`.
     A new scenario goes into the first folder entry of the suite; the server does not write the suite file. While a recording of the session is in progress, every other write of WP-12 gives 409 `<area>: a recording of this session is in progress`.
   - Tests: the unit tests of each class, and `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` with the demo application and its test input (`-Ddemo.inputFile`).
+- **Shared machine (WP-14, R-73 to R-77).** Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`.
+  - The rule "one application at a time" is a lock of the machine, not of the server: the exclusive lock on `<home>/machine.lock` (`MachineLock.take`). `run --session` takes it after the check of the options, the suite file and the build, and before it makes the run id; `record --session` takes it after the check of the options and before it clears `record/`.
+    Both release it at the end of the process; the operating system frees it after a kill. `run.lock` and `record.lock` stay: they tell the server what operates. `run --suite`, `run --scenarios` and `record` without `--session` take no lock.
+    A command tries the lock for 2000 ms (the server tests the lock with a shared lock for a moment). A lock that stays held gives exit code 3 (`Main.EXIT_BUSY`), no run folder and no change of `record/`.
+  - `--wait <s>` (only `run --session`, not with `--run-id`): after the window the command writes two files in `<home>/wait/`, `wait-<token>.json` (session, origin, build, `since`, `limitS`; one atomic write) and `wait-<token>.lock` (held while it waits), and tries the lock two times each second.
+    `MachineLock.waiting` counts a json file only when its lock is held; a command that gets the machine deletes the pairs whose lock is free (`sweep`). The server deletes nothing. Two files, because a mandatory lock on Windows can block a read of a locked file (not tested).
+  - The server: `UiRuns` and `UiRecord` take the home folder of `ui` (`UiRuns.home()`) and start the child with `--home <home>`; the run child also gets `--origin ui`, and both get `--build <path>` when the request names a build of the list. The browser sends only the name; `SessionBuild.forRequest` makes the path or throws `UiRecord.Invalid` (400, field `build`).
+    `runPart` and `recordPart` get the reason `machine` (a held machine lock that no listed run or recording explains) after `active` and `activeRecord`/`activeRun`, and the session detail gets `run.waiting` from `MachineLock.waiting`. A `POST` answers 201 before the child holds the lock; if a command line job wins, the child ends with exit code 3 (README "Shared machine").
+  - The suite: `SuiteFile` replaces the token `{build}` in `app`, `workDir`, the `command` of `before`, `reset` and `after`, and `agentConfig.log` (`applyBuild`); a reader without a build (`lint --session`, `approve`, the server data views) keeps the token as text. `SessionFile` has `build.default` and `build.dir`.
+  - Results: `job-result.json` and `job-progress.json` have `origin` and `build`; `record.json` has `build`. `run --session` writes a first `job-progress.json` before the first `before` command, so the server knows both from the start. `--copy-to` (`SessionRuns.copyRun`) copies `runs/<id>/` after the prune, without `run.lock` and `stop-request`, under the machine lock.
+  - The pages read `run.waiting` through the session detail; while `Run` is not free for a reason that can end by itself, `SessionLayout` reads the detail again each 4 s.
+  - Not covered: two home folders are two locks; an application that lives after a killed CLI process (WP-13, M-4); a run or a recording without `--session`.
+  - Tests: the unit tests of each class, Vitest, and `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild` with the demo application.
 - **Protection.**
   1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`.
   2. A request that is not `GET` has `Content-Type: application/json`. Its `Origin` is `http://127.0.0.1:<port>` or `http://localhost:<port>`.

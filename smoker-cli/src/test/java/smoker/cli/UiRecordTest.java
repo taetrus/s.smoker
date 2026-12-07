@@ -60,7 +60,7 @@ public class UiRecordTest {
         list = new SessionList(root.resolve("home"));
         list.add(folder, "S1");
         starter = new UiRunsTest.FakeStarter();
-        runs = new UiRuns(list, agent, starter);
+        runs = new UiRuns(list, agent, starter, root.resolve("home"));
         record = new UiRecord(list, agent, starter, runs);
         runs.recordCheck(record);
     }
@@ -131,6 +131,21 @@ public class UiRecordTest {
     }
 
     @Test
+    public void aHeldMachineLockGivesTheReasonMachine() throws Exception {
+        try (Closeable m = MachineLock.take(root.resolve("home"), 0, null, null)) {
+            SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
+            assertFalse(p.canRecord);
+            assertEquals("machine", p.reason);
+            refused("record: the machine is in use", new Call() {
+                public void call() throws Exception {
+                    record.start(entry("s1"), "a", null, null);
+                }
+            });
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
     public void startMakesTheFolderClearsItAndStartsTheCommand() throws Exception {
         Path rec = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
         Files.write(rec.resolve(RecordSession.RECORD), "{}".getBytes(StandardCharsets.UTF_8));
@@ -143,7 +158,8 @@ public class UiRecordTest {
 
         assertEquals(1, starter.count());
         assertEquals(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"), "smoker.cli.Main", "record",
-                "--session", folder.toString(), "--agent", agent.toString(), "--scenario", "a"), starter.commands.get(0));
+                "--session", folder.toString(), "--agent", agent.toString(), "--scenario", "a",
+                "--home", root.resolve("home").toString()), starter.commands.get(0));
         assertEquals(rec.resolve(RecordSession.CLI_OUTPUT), starter.outputs.get(0));
         assertFalse(Files.exists(rec.resolve(RecordSession.RECORD)));
         assertFalse(Files.exists(rec.resolve(RecordSession.EVENTS)));
@@ -166,7 +182,7 @@ public class UiRecordTest {
 
         assertEquals("b_2", record.start(entry("s1"), null, "b_2"));
         List<String> second = starter.commands.get(1);
-        assertEquals(Arrays.asList("--scenario", "b_2", "--new"), second.subList(second.size() - 3, second.size()));
+        assertEquals(Arrays.asList("--scenario", "b_2", "--new", "--home", root.resolve("home").toString()), second.subList(second.size() - 5, second.size()));
     }
 
     @Test
@@ -704,5 +720,80 @@ public class UiRecordTest {
             ids.add(e.getAsJsonObject().get("id").getAsString());
         }
         assertEquals(100, ids.size());
+    }
+
+    // ---- build and home (WP-14, R-75) ----
+
+    private Path withBuilds(String defaultName, boolean token) throws Exception {
+        Path dir = Files.createDirectories(root.resolve("builds"));
+        Files.createDirectories(dir.resolve("4711"));
+        String def = defaultName == null ? "" : ", \"default\": \"" + Files.createDirectories(dir.resolve(defaultName)).toString().replace("\\", "\\\\") + "\"";
+        Files.write(folder.resolve("session.json"), ("{\"schemaVersion\": 1, \"name\": \"S1\", \"build\": {\"dir\": \""
+                + dir.toString().replace("\\", "\\\\") + "\"" + def + "}}").getBytes(StandardCharsets.UTF_8));
+        String suite = "{\"app\":\"" + (token ? "{build}/app" : "app") + "\",\"workDir\":\"" + folder.toString().replace("\\", "\\\\")
+                + "\",\"scenarios\":[\"scenarios\"]}";
+        Files.write(folder.resolve("suite.json"), suite.getBytes(StandardCharsets.UTF_8));
+        return dir;
+    }
+
+    private void invalidBuild(String text, String build) throws Exception {
+        try {
+            record.start(entry("s1"), "a", null, build);
+            fail("Invalid expected: " + text);
+        } catch (UiRecord.Invalid e) {
+            assertEquals(text, e.getMessage());
+            assertEquals("build", e.field);
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void theChildHasHomeAndNoOrigin() throws Exception {
+        Path home = root.resolve("h ö me");
+        runs = new UiRuns(list, agent, starter, home);
+        record = new UiRecord(list, agent, starter, runs);
+        runs.recordCheck(record);
+        record.start(entry("s1"), "a", null);
+        List<String> c = starter.commands.get(0);
+        assertEquals(home.toString(), c.get(c.indexOf("--home") + 1));
+        assertFalse(c.contains("--origin"));
+        assertFalse(c.contains("--build"));
+    }
+
+    @Test
+    public void aListedBuildGivesBuildWithItsPath() throws Exception {
+        Path dir = withBuilds(null, true);
+        record.start(entry("s1"), "a", null, "4711");
+        List<String> c = starter.commands.get(0);
+        assertEquals("--build", c.get(c.size() - 2));
+        assertEquals(dir.resolve("4711").toString(), c.get(c.size() - 1));
+        assertFalse(c.contains("--origin"));
+    }
+
+    @Test
+    public void aBuildThatIsNotInTheListGives400WithTheFieldBuild() throws Exception {
+        withBuilds(null, true);
+        invalidBuild("record: the build .. is not in the list", "..");
+        invalidBuild("record: the build C:\\x is not in the list", "C:\\x");
+        invalidBuild("record: the build nope is not in the list", "nope");
+    }
+
+    @Test
+    public void tokenWithoutDefaultAndWithoutBuildGivesChooseABuild() throws Exception {
+        withBuilds(null, true);
+        invalidBuild("record: choose a build", null);
+    }
+
+    @Test
+    public void aBuildForASuiteWithoutTheTokenGives400() throws Exception {
+        withBuilds(null, false);
+        invalidBuild("record: the suite file has no {build}", "4711");
+    }
+
+    @Test
+    public void theDefaultGivesNoBuildArgument() throws Exception {
+        withBuilds("current", true);
+        record.start(entry("s1"), "a", null, "");
+        assertFalse(starter.commands.get(0).contains("--build"));
     }
 }

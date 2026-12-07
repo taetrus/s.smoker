@@ -890,12 +890,33 @@ public class SuiteRunnerTest {
         assertFalse(Files.exists(out().resolve(SessionRuns.PROGRESS + ".tmp")));
     }
 
-    /** An old file of a run that ended hard: a run with the same id deletes it before the first command. */
+    /** An old file of a run that ended hard: a run with the same id replaces it before the first command (WP-14: by the first file). */
     @Test
-    public void anOldProgressFileIsGoneBeforeTheFirstCommand() throws Exception {
-        Files.write(progressFile(), "{\"scenarios\": []}".getBytes(StandardCharsets.UTF_8));
-        SuiteRunner r = sessionRunner("pass:a exit:0", commands("before", FakeCommand.line("absent", progressFile().toString())), null, "a");
-        assertEquals(0, r.run());
+    public void anOldProgressFileIsReplacedBeforeTheFirstCommand() throws Exception {
+        Files.write(progressFile(), "{\"scenarios\": [{\"key\": \"old\"}]}".getBytes(StandardCharsets.UTF_8));
+        final Path started = marker("started");
+        final Path end = marker("end");
+        final SuiteRunner r = sessionRunner("pass:a exit:0", commands("before",
+                FakeCommand.line("waitfile", started.toString(), end.toString(), marker("ended").toString())), null, "a");
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    r.run();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            for (int i = 0; i < 600 && !Files.exists(started); i++) Thread.sleep(50);
+            assertTrue(Files.exists(started));
+            assertTrue(Json.read(progressFile(), JobResult.class).scenarios.isEmpty());
+        } finally {
+            touch(end);
+            t.join(60000);
+        }
         assertFalse(Files.exists(progressFile()));
     }
 
@@ -961,5 +982,70 @@ public class SuiteRunnerTest {
         String cfg = text("agent-1.cfg");
         assertFalse(cfg, cfg.contains("stopFile"));
         assertFalse(text(JobResult.FILE), text(JobResult.FILE).contains("stopped"));
+    }
+
+    // ---- WP-14: origin and build in the progress file and the result (R-76) --------------------
+
+    @Test
+    public void theFirstProgressFileHasOriginAndBuildAndNoScenario() throws Exception {
+        final Path started = marker("started");
+        final Path end = marker("end");
+        Path ended = marker("ended");
+        final SuiteRunner r = sessionRunner("pass:a exit:0", commands("before", FakeCommand.line("waitfile", started.toString(), end.toString(), ended.toString())),
+                null, "a");
+        r.describe("pipeline 1", "/builds/b1");
+        final int[] code = {-1};
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    code[0] = r.run();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        t.start();
+        try {
+            for (int i = 0; i < 600 && !Files.exists(started); i++) Thread.sleep(50);
+            assertTrue(Files.exists(started));
+            JobResult p = Json.read(progressFile(), JobResult.class);
+            assertEquals("pipeline 1", p.origin);
+            assertEquals("/builds/b1", p.build);
+            assertTrue(p.scenarios.isEmpty());
+        } finally {
+            touch(end);
+            t.join(60000);
+        }
+        assertEquals(0, code[0]);
+        assertEquals("pipeline 1", job().origin);
+        assertEquals("/builds/b1", job().build);
+        assertFalse(Files.exists(progressFile()));
+    }
+
+    @Test
+    public void eachLaterProgressFileKeepsBoth() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next pass:b pass:c exit:0", "", null, "a", "b", "c");
+        r.describe("o", "/b");
+        List<JobResult> progress = readProgressBetweenLaunches(r);
+        assertEquals(0, r.run());
+        assertEquals(2, progress.size());
+        for (JobResult p : progress) {
+            assertEquals("o", p.origin);
+            assertEquals("/b", p.build);
+        }
+    }
+
+    @Test
+    public void aRunWithoutDescribeWritesNoField() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
+        List<JobResult> progress = readProgressBetweenLaunches(r);
+        assertEquals(0, r.run());
+        assertNull(progress.get(0).origin);
+        assertNull(job().origin);
+        assertNull(job().build);
+        String text = text(JobResult.FILE);
+        assertFalse(text, text.contains("origin"));
+        assertFalse(text, text.contains("\"build\""));
     }
 }

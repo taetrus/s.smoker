@@ -8,6 +8,7 @@ import {
   removeSession,
   createSession,
   startRun,
+  getBuilds,
   stopRun,
   runEventsUrl,
   recordEventsUrl,
@@ -190,4 +191,24 @@ test('startRecordPostsTheBodyAndReadsTheKey', async () => {
   expect(await startRecord('s', { newScenario: 'new-one' })).toEqual({ key: 'new-one' })
   expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/s/record')
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newScenario: 'new-one' })
+})
+
+test('getBuildsReadsTheListOfTheSession', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({ token: true, list: [] })))
+  expect(await getBuilds('a b')).toEqual({ token: true, list: [] })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/sessions/a%20b/builds')
+})
+
+test('startRunSendsTheBuildOnlyWhenGiven', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({ id: 'r' }, 201)))
+  await startRun('s', '4712')
+  await startRun('s')
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ build: '4712' })
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({})
+})
+
+test('startRecordSendsTheBuild', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({ key: 'k' })))
+  await startRecord('s', { newScenario: 'k', build: '4712' })
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newScenario: 'k', build: '4712' })
 })

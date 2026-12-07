@@ -87,8 +87,7 @@ final class UiCommand {
             bad = "agent";
             if (o.containsKey("agent")) agent = Paths.get(o.get("agent")).toAbsolutePath().normalize();
             bad = "home";
-            home = o.containsKey("home") ? Paths.get(o.get("home")) : Paths.get(System.getProperty("user.home"), ".smoker");
-            home = home.toAbsolutePath().normalize();
+            home = MachineLock.home(o.get("home"));
             bad = "session";
             if (o.containsKey("session")) folder = Paths.get(o.get("session"));
         } catch (InvalidPathException e) {
@@ -121,7 +120,7 @@ final class UiCommand {
                 return refuse("ui: cannot write " + home.resolve("sessions.json") + ": " + e);
             }
         }
-        UiRuns runs = new UiRuns(list, agent, UiRuns.PROCESS);
+        UiRuns runs = new UiRuns(list, agent, UiRuns.PROCESS, home);
         runs.recordCheck(new UiRecord(list, agent, UiRuns.PROCESS, runs));
         String token = UiGuard.newToken();
         UiServer server = new UiServer(new UiApi(list, cliJar, agent, runs, undo, new UiSettings(home)), port, token);

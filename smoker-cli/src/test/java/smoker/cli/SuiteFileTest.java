@@ -261,4 +261,89 @@ public class SuiteFileTest {
         assertEquals(Integer.valueOf(65535), SuiteFile.read(suite("{'app': 'x', 'scenarios': ['a.json'],"
                 + " 'before': [{'command': 'c', 'background': true, 'readyPort': 65535}]}")).before.get(0).readyPort);
     }
+
+    private Path oneScenario() throws Exception {
+        scenario("a.json");
+        return null;
+    }
+
+    @Test
+    public void theTokenInEachPermittedField() throws Exception {
+        oneScenario();
+        SuiteFile s = SuiteFile.read(suite("{'app': '{build}/x.exe {agent}', 'workDir': '{build}',"
+                + " 'before': [{'command': 'b {build}'}], 'reset': [{'command': 'r {build}'}], 'after': [{'command': 'a {build}'}],"
+                + " 'agentConfig': {'log': ['{build}/1.log', '{build}/2.log']}, 'scenarios': ['a.json']}"));
+        assertTrue(s.buildToken);
+        // An absolute path of the platform: "/b/x" has no drive on Windows (Windows CI run 47687607486).
+        Path build = tmp.getRoot().toPath().resolve("b").resolve("x");
+        s.applyBuild(build);
+        String b = build.toString();
+        assertEquals(b + "/x.exe {agent}", s.app);
+        assertEquals("b " + b, s.before.get(0).command);
+        assertEquals("r " + b, s.reset.get(0).command);
+        assertEquals("a " + b, s.after.get(0).command);
+        assertEquals(b + "/1.log", s.logFiles.get(0));
+        assertEquals(b + "/2.log", s.logFiles.get(1));
+        assertEquals(java.nio.file.Paths.get(b).toAbsolutePath().normalize(), s.workDir);
+        SuiteFile one = SuiteFile.read(suite("{'app': 'x', 'agentConfig': {'log': '{build}/l.log'}, 'scenarios': ['a.json']}"));
+        assertTrue(one.buildToken);
+        one.applyBuild(build);
+        assertEquals(b + "/l.log", one.logFiles.get(0));
+    }
+
+    @Test
+    public void theTokenInTheWorkDirKeepsARelativePartAgainstTheSuiteFolder() throws Exception {
+        oneScenario();
+        SuiteFile s = SuiteFile.read(suite("{'app': 'x', 'workDir': '{build}/sub', 'scenarios': ['a.json']}"));
+        assertTrue(s.buildToken);
+        Path build = tmp.getRoot().toPath().resolve("b").resolve("x");
+        s.applyBuild(build);
+        assertEquals(build.resolve("sub").toAbsolutePath().normalize(), s.workDir);
+    }
+
+    @Test
+    public void noTokenGivesFalseAndApplyChangesNothing() throws Exception {
+        oneScenario();
+        SuiteFile s = SuiteFile.read(suite("{'app': 'x {agent}', 'workDir': 'w', 'scenarios': ['a.json']}"));
+        assertFalse(s.buildToken);
+        Path wd = s.workDir;
+        s.applyBuild(java.nio.file.Paths.get("/b/x"));
+        assertEquals("x {agent}", s.app);
+        assertEquals(wd, s.workDir);
+    }
+
+    @Test
+    public void theTokenInScenariosOrResetScenarioIsAnError() throws Exception {
+        oneScenario();
+        try {
+            SuiteFile.read(suite("{'app': 'x', 'scenarios': ['{build}/a.json']}"));
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("suite: {build} is not permitted in 'scenarios'", e.getMessage());
+        }
+        try {
+            SuiteFile.read(suite("{'app': 'x', 'resetScenario': '{build}/r.json', 'scenarios': ['a.json']}"));
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("suite: {build} is not permitted in 'resetScenario'", e.getMessage());
+        }
+    }
+
+    @Test
+    public void aBuildPathWithABackslashADollarAndABlankIsPlainText() throws Exception {
+        oneScenario();
+        SuiteFile s = SuiteFile.read(suite("{'app': '\\\"{build}\\\\p2.exe\\\" -vmargs {agent}', 'scenarios': ['a.json']}"));
+        String text = "D:\\builds\\p2 (x64)\\$new";
+        Path p = java.nio.file.Paths.get(text);
+        s.applyBuild(p);
+        assertEquals("\"" + p.toString() + "\\p2.exe\" -vmargs {agent}", s.app);
+    }
+
+    @Test
+    public void aReaderWithoutABuildKeepsTheToken() throws Exception {
+        oneScenario();
+        SuiteFile s = SuiteFile.read(suite("{'app': '{build}/x', 'workDir': '{build}', 'scenarios': ['a.json']}"));
+        assertEquals("{build}/x", s.app);
+        assertTrue(s.buildToken);
+    }
 }

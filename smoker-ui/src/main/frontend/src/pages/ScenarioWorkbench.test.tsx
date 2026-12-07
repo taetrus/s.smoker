@@ -304,3 +304,10 @@ test('aScenarioWithTheKeyEditIsNotEditMode', () => {
   expect(reloadScenarios(args('/sessions/s/scenarios/k/edit', '/sessions/s/scenarios/k', 'k', 'k'))).toBe(true)
   expect(reloadScenarios(args('/sessions/s/scenarios/edit/edit', '/sessions/s/scenarios/edit', 'edit', 'edit'))).toBe(true)
 })
+
+test('the record reason machine shows its text', async () => {
+  scenarios([scenario({})], detail({ record: { canRecord: false, reason: 'machine' } }))
+  await screen.findByRole('heading', { level: 1, name: 'a' })
+  expect(screen.queryByRole('button', { name: 'Record a scenario' })).toBeNull()
+  expect(within(panel1()).getByText('This machine is in use.')).toBeInTheDocument()
+})

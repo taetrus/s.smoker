@@ -7,13 +7,14 @@ import { RecordingLine } from '../components/RecordingLine.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { REASON_TEXTS } from '../components/RunControl.tsx'
 import { RunCommand } from '../components/RunCommand.tsx'
+import { WaitingLine } from '../components/WaitingLine.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
 import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { useLiveRun } from '../lib/liveRun.tsx'
 import { needsAction, type ActionItem } from '../lib/needsAction.ts'
 import { paths } from '../lib/paths.ts'
 import { failedScenario, orderScenarios, scenarioValue, verdict, type Entry } from '../lib/runView.ts'
-import { nameOf, plural } from '../lib/text.ts'
+import { nameOf, originBuild, plural } from '../lib/text.ts'
 import { formatTime, formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RunDetail, RunSummary, SessionDetail } from '../types.ts'
@@ -171,6 +172,7 @@ export function WorkplacePage() {
     <div className="work">
       <Panel level="label" label="Needs action" count={items.length > 0 ? items.length : undefined} className="todo">
         <RecordingLine active={record.activeRecord} />
+        <WaitingLine waiting={run.waiting} />
         {reason !== undefined ? (
           <div className="arow arow--warn">
             <AlertMark kind="warn" />
@@ -236,6 +238,7 @@ export function WorkplacePage() {
                   mark={status}
                   markLabel={final(r)}
                   name={<span className="mono">{times[i]}</span>}
+                  sub={originBuild(r.origin, r.build)}
                   value={final(r) ? `${r.failed}/${r.total}` : statusWords[status]}
                   quiet={status === 'PASS'}
                   failing={isFailing(status)}

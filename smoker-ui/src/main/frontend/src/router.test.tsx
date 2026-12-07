@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { paths } from './lib/paths.ts'
 import { routes } from './router.tsx'
 import userEvent from '@testing-library/user-event'
@@ -230,4 +230,34 @@ test('a revalidation keeps what the user typed in the settings', async () => {
   expect(count(fetchMock, '/api/v1/sessions/s')).toBe(2)
   expect(screen.getByLabelText('Application command')).toHaveValue('java -jar p2.jar -Dx=1')
   expect(within(screen.getByRole('main')).getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+describe('the refresh of the session detail', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const loads = (calls: { mock: { calls: unknown[][] } }) => calls.mock.calls.filter((c) => c[0] === '/api/v1/sessions/s').length
+
+  test.each(['active', 'activeRecord', 'machine'] as const)('the detail is read again each 4 s while the reason is %s', async (reason) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const api = mockApi({ '/api/v1/sessions/s': () => answer(detail({ run: { canRun: false, reason } })), '/api/v1/sessions/s/runs': () => answer([]) })
+    open('/sessions/s/runs')
+    await screen.findByRole('heading', { name: 'Runs' })
+    const before = loads(api)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100)
+    })
+    await vi.waitFor(() => expect(loads(api)).toBeGreaterThan(before))
+  })
+
+  test('the detail is not read again when Run is free', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const api = mockApi({ '/api/v1/sessions/s': () => answer(detail()), '/api/v1/sessions/s/runs': () => answer([]) })
+    open('/sessions/s/runs')
+    await screen.findByRole('heading', { name: 'Runs' })
+    const before = loads(api)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+    expect(loads(api)).toBe(before)
+  })
 })

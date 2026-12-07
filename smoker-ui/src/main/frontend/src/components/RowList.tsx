@@ -39,7 +39,7 @@ export function Row({ to, mark, markLabel, id, name, sub, value, selected, quiet
       {id ? <span className="r__id">{id}</span> : null}
       <span className="r__name">
         {name}
-        {sub ? <small>{sub}</small> : null}
+        {sub ? <small title={typeof sub === 'string' ? sub : undefined}>{sub}</small> : null}
       </span>
       {value ? <span className="r__value">{value}</span> : null}
     </>

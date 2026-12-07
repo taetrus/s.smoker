@@ -55,7 +55,7 @@ final class RecordSession {
     /** The name rule of a new scenario (spec section 9.2). */
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
-    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new");
+    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home", "build");
     /** The agent keys that only a replay uses: a recording does not get them. */
     private static final Set<String> REPLAY_KEYS = new HashSet<String>(Arrays.asList("out", "aliveFile", "exitWhenDone",
             "stopOnFail", "failLevel", "failRegex", "allowRegex", "logPattern", "screenshots", "label", "resetScenario"));
@@ -135,6 +135,13 @@ final class RecordSession {
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }
+        Path build;
+        try {
+            build = SessionBuild.resolve("record", suite, session, o.get("build"));
+        } catch (IllegalArgumentException e) {
+            return error(e.getMessage()); // the text has its prefix
+        }
+        suite.applyBuild(build);
         // Step 2: the key.
         Map<String, Path> keyed = SessionData.keyedFiles(session);
         Path scenario = keyed.get(key);
@@ -156,21 +163,43 @@ final class RecordSession {
                 return error("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
             }
         }
-        // Step 3: the folder and its lock.
-        Path folder = folder(session);
-        Closeable lock;
+        // Step 2a: the machine lock (WP-14, R-73). A recording and a pipeline run never operate at the same time.
+        Path home;
         try {
-            Files.createDirectories(folder);
-            lock = SessionRuns.lock(folder, LOCK, LOCK_WAIT_MS);
-        } catch (SessionRuns.InUse e) {
-            return error("record: a recording of this session is in progress");
+            home = MachineLock.home(o.get("home"));
+        } catch (java.nio.file.InvalidPathException e) {
+            return error("record: --home is not a path: " + o.get("home"));
+        }
+        Closeable machine;
+        try {
+            machine = MachineLock.take(home, 0, null, null);
+        } catch (MachineLock.Busy e) {
+            System.err.println("record: the machine is busy");
+            return Main.EXIT_BUSY;
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            return error("record: cannot make " + folder + ": " + e);
+            return error("record: cannot take the machine lock in " + home + ": " + Main.reason(e));
         }
-        Path agent = Paths.get(o.get("agent")).toAbsolutePath();
-        return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock).run();
+        try {
+            // Step 3: the folder and its lock.
+            Path folder = folder(session);
+            Closeable lock;
+            try {
+                Files.createDirectories(folder);
+                lock = SessionRuns.lock(folder, LOCK, LOCK_WAIT_MS);
+            } catch (SessionRuns.InUse e) {
+                return error("record: a recording of this session is in progress");
+            } catch (java.io.InterruptedIOException e) {
+                throw e;
+            } catch (IOException e) {
+                return error("record: cannot make " + folder + ": " + e);
+            }
+            Path agent = Paths.get(o.get("agent")).toAbsolutePath();
+            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock, build).run();
+        } finally {
+            machine.close();
+        }
     }
 
     private static int error(String text) {
@@ -187,6 +216,7 @@ final class RecordSession {
         private final Path scenario;
         private final boolean isNew;
         private final Closeable lock;
+        private final Path build;
         private final Path stopFile;
         private final long stopTimeoutMs;
         /** Guards {@code ended}, {@code app} and the start of a process. */
@@ -197,7 +227,8 @@ final class RecordSession {
         private volatile boolean stopSeen;
         private volatile boolean forced;
 
-        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock) {
+        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock, Path build) {
+            this.build = build;
             this.suite = suite;
             this.folder = folder;
             this.agent = agent;
@@ -289,6 +320,7 @@ final class RecordSession {
             r.addProperty("key", key);
             r.addProperty("newScenario", isNew);
             r.addProperty("startedAt", now);
+            if (build != null) r.addProperty("build", build.toString());
             Json.writeAtomic(folder.resolve(RECORD), r);
             Path draft = draft();
             Files.createDirectories(draft.getParent());

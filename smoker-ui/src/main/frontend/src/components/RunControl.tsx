@@ -5,7 +5,9 @@ import { doneOf, GAVE_UP_TEXT, staleText, useLiveRun, type LiveRun } from '../li
 import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { withoutPrefix } from '../lib/text.ts'
-import type { SessionDetail } from '../types.ts'
+import { useBuildToSend } from '../lib/buildChoice.ts'
+import type { Builds, SessionDetail } from '../types.ts'
+import { BuildSelect, noBuild } from './BuildSelect.tsx'
 import { Icon } from './Icon.tsx'
 import { StatusMark } from './StatusMark.tsx'
 
@@ -13,8 +15,10 @@ import { StatusMark } from './StatusMark.tsx'
 export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reason']>, string>> = {
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
   invalid: 'The session files are not valid.',
+  machine: 'This machine is in use.',
 }
 
+const NO_BUILDS: Builds = { token: false, list: [] }
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? withoutPrefix(error.message) : fallback)
 
 /** The second text beside a disabled `Run`: the run or the recording of today, with a link to it. */
@@ -36,11 +40,13 @@ function reasonLink(id: string, run: SessionDetail['run']): ReactNode {
       <span className="runctl__why">A recording is in progress.</span>
     )
   }
+  if (run.reason === 'machine') return <span className="runctl__why">{REASON_TEXTS.machine}</span>
   return null
 }
 
 /** `Run`, or the disabled `Run` and its reason. A second click while the request is open does nothing. */
-function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
+function StartControl({ id, run, builds }: { id: string; run: SessionDetail['run']; builds: Builds }) {
+  const build = useBuildToSend(id, builds)
   const navigate = useNavigate()
   const { revalidate } = useRevalidator()
   const { pathname } = useLocation()
@@ -54,7 +60,7 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
     busy.current = true
     setFailure(null)
     try {
-      const started = await startRun(id)
+      const started = await startRun(id, build)
       await navigate(paths.run(id, started.id))
       // The session data then names the new run, and the frame opens its stream.
       void revalidate()
@@ -67,6 +73,16 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
     }
   }
 
+  if (run.canRun && noBuild(builds)) {
+    return (
+      <div className="runctl">
+        <button type="button" className="btn" disabled>
+          Run
+        </button>
+        <span className="runctl__why">No build: set a build folder in Settings.</span>
+      </div>
+    )
+  }
   if (!run.canRun) {
     const onOwnRecordPage = run.reason === 'activeRecord' && sectionOf(pathname) === 'record' && (run.activeRecord?.sessionId ?? id) === id
     return (
@@ -81,6 +97,7 @@ function StartControl({ id, run }: { id: string; run: SessionDetail['run'] }) {
   }
   return (
     <div className="runctl">
+      <BuildSelect id={id} builds={builds} />
       <button type="button" className={sectionOf(pathname) === '' ? 'btn btn--primary' : 'btn'} onClick={() => void start()}>
         Run
       </button>
@@ -223,5 +240,5 @@ export function RunControl({ session }: { session: SessionDetail }) {
   const run = session.run
   // Before the first state of the stream, the session data names the run already.
   const own = live ? live.runId : run.activeRun?.sessionId === id ? run.activeRun.runId : null
-  return own !== null ? <LiveControl id={id} runId={own} live={live} /> : <StartControl id={id} run={run} />
+  return own !== null ? <LiveControl id={id} runId={own} live={live} /> : <StartControl id={id} run={run} builds={session.builds ?? NO_BUILDS} />
 }

@@ -54,7 +54,7 @@ public class UiServerTest {
     @Before
     public void startServer() throws Exception {
         SessionList sessions = new SessionList(tmp.newFolder("home").toPath());
-        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE),
+        UiApi api = new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null, new UiRuns(sessions, null, UiRunsTest.REFUSE, tmp.getRoot().toPath().resolve("home")),
                 new SessionUndo(tmp.getRoot().toPath().resolve("home")), new UiSettings(tmp.getRoot().toPath().resolve("home")));
         server = new UiServer(api, 0, TOKEN);
         port = server.start();
@@ -664,7 +664,7 @@ public class UiServerTest {
         SessionList list = new SessionList(root.resolve("home3"));
         list.add(folder, "S1");
         server.stop();
-        server = new UiServer(new UiApi(list, root.resolve("cli.jar"), null, new UiRuns(list, null, UiRunsTest.REFUSE), new SessionUndo(root.resolve("home"))), 0, TOKEN);
+        server = new UiServer(new UiApi(list, root.resolve("cli.jar"), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home")), new SessionUndo(root.resolve("home"))), 0, TOKEN);
         port = server.start();
         return run;
     }
@@ -921,7 +921,7 @@ public class UiServerTest {
         java.nio.file.Path home = tmp.getRoot().toPath().resolve("home");
         SessionList sessions = new SessionList(home);
         UiServer second = new UiServer(new UiApi(sessions, tmp.getRoot().toPath().resolve("cli.jar"), null,
-                new UiRuns(sessions, null, UiRunsTest.REFUSE), new SessionUndo(home), new UiSettings(home)), 0, TOKEN);
+                new UiRuns(sessions, null, UiRunsTest.REFUSE, tmp.getRoot().toPath().resolve("home")), new SessionUndo(home), new UiSettings(home)), 0, TOKEN);
         int first = port;
         port = second.start();
         try {

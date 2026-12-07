@@ -22,3 +22,12 @@ const SERVER_PREFIX = /^(approve|lint|names|record|run|scenario|session|settings
 
 /** The text without its server prefix: `approve: a newer run exists` gives `a newer run exists`. Another text stays as it is. */
 export const withoutPrefix = (text: string) => text.replace(SERVER_PREFIX, '')
+
+/** The origin of a run for a page: `ui` reads `UI`; the text of a pipeline or a person stays as it is; none gives nothing. */
+export const originText = (origin?: string) => (origin === 'ui' ? 'UI' : (origin ?? ''))
+
+/** The name of a build folder: the last element of its path (`/` and `\` split it; a trailing separator is ignored). */
+export const buildName = (path?: string) => (path === undefined ? '' : (path.split(/[\\/]/).filter((part) => part !== '').pop() ?? ''))
+
+/** The origin and the build name of a run as one line: `pipeline 4711, a1b2c3d · current`. Empty when the run has none of them. */
+export const originBuild = (origin?: string, build?: string) => [originText(origin), buildName(build)].filter((part) => part !== '').join(' · ')

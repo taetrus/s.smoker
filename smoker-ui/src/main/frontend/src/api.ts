@@ -1,4 +1,5 @@
 import type {
+  Builds,
   ApproveResult,
   Names,
   RunDetail,
@@ -97,7 +98,9 @@ export const getNames = (id: string) => request<Names>(`${session(id)}/names`)
 export const namesPatchUrl = (id: string) => withToken(`${base}${session(id)}/names/patch`)
 
 /** Starts a run of the session. The answer holds the run id. A refused start (409) throws with the text of the server. */
-export const startRun = (id: string) => request<{ id: string }>(`${session(id)}/runs`, 'POST', {})
+export const startRun = (id: string, build?: string) => request<{ id: string }>(`${session(id)}/runs`, 'POST', build === undefined ? {} : { build })
+/** The builds that a run or a recording of the session can use (R-75). */
+export const getBuilds = (id: string) => request<Builds>(`${session(id)}/builds`)
 export const stopRun = (id: string, runId: string) => request<void>(`${session(id)}/runs/${e(runId)}/stop`, 'POST', {})
 /** The address of the event stream of a run. `EventSource` cannot send a header, so it has the token in the query. */
 export const runEventsUrl = (id: string, runId: string) => withToken(`${base}${session(id)}/runs/${e(runId)}/events`)
@@ -130,7 +133,7 @@ export const getComponents = (id: string, key: string, before: string | null) =>
   request<Components>(`${session(id)}/scenarios/${e(key)}/components?before=${e(before ?? '')}`)
 
 /** Starts a recording: of more steps for the scenario `scenario`, or of a new scenario `newScenario`. A 400 for the name has the text of the server. */
-export const startRecord = (id: string, body: { scenario: string } | { newScenario: string }) =>
+export const startRecord = (id: string, body: ({ scenario: string } | { newScenario: string }) & { build?: string }) =>
   request<{ key: string }>(`${session(id)}/record`, 'POST', body)
 export const getRecord = (id: string) => request<RecordState>(`${session(id)}/record`)
 /** The address of the event stream of the recording. `EventSource` cannot send a header, so it has the token in the query. */

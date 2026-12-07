@@ -6,6 +6,7 @@ import { Panel } from '../components/Panel.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
 import { StatusMark, statusWords } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
+import { originBuild } from '../lib/text.ts'
 import { STACKED } from '../lib/scroll.ts'
 import { formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
@@ -77,6 +78,7 @@ export function RunsPage() {
                         <Link className="tbl__link mono" to={paths.run(summary.id, run.id)}>
                           {times[i]}
                         </Link>
+                        {originBuild(run.origin, run.build) !== '' ? <small className="tbl__sub">{originBuild(run.origin, run.build)}</small> : null}
                       </td>
                       <td>{run.label ?? ''}</td>
                       <td>

@@ -258,3 +258,95 @@ it('anInvalidSessionHasADisabledRunWithItsReason', async () => {
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'The session files are not valid.')
 })
+
+const BUILDS = '/api/v1/sessions/s/builds'
+const withBuilds = (builds: object) => ({
+  [SESSION]: () => json(detail()),
+  [BUILDS]: () => json(builds),
+  'POST /api/v1/sessions/s/runs': () => json({ id: RUN_ID }, 201),
+  [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json({ error: 'stop here' }, 500),
+})
+const list = [
+  { name: '4711', modifiedAt: 1000 },
+  { name: '4712', modifiedAt: 2000 },
+]
+
+it('Run sends the chosen build', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
+  open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4712')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({ build: '4712' })
+})
+
+it('Run with the default sends no build', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
+  open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+})
+
+it('no build disables Run with the reason', async () => {
+  mockApi(withBuilds({ token: true, list: [] }))
+  open('/sessions/s')
+  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(within(bar()).getByText('No build: set a build folder in Settings.')).toBeInTheDocument()
+})
+
+it('a 400 with the field build shows its text beside Run', async () => {
+  const user = userEvent.setup()
+  mockApi({
+    ...withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }),
+    'POST /api/v1/sessions/s/runs': () => json({ error: 'run: the build 9 is not in the list', field: 'build' }, 400),
+  })
+  open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  expect((await within(await screen.findByRole('banner')).findByRole('alert')).textContent).toBe('the build 9 is not in the list')
+})
+
+it.each([
+  ['with a default', { name: 'cur', path: 'p', exists: true }, {}],
+  ['without a default', undefined, { build: '4712' }],
+])('a build that left the list is no longer sent (%s)', async (_n, def, expected) => {
+  const user = userEvent.setup()
+  let builds: object = { token: true, ...(def ? { default: def } : {}), list }
+  const fetchMock = mockApi({ ...withBuilds(builds), [SESSION]: () => json(detail()), [BUILDS]: () => json(builds) })
+  const router = open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4711')
+  builds = { token: true, ...(def ? { default: def } : {}), list: [list[1]] }
+  await act(() => router.revalidate())
+  await waitFor(() => expect((within(bar()).getByLabelText('Build') as HTMLSelectElement).value).toBe(def ? '' : '4712'))
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual(expected)
+})
+
+it.each([
+  ['a failed read of the builds', () => json({ error: 'boom' }, 500)],
+  ['a token that left the suite', () => json({ token: false, list: [] })],
+])('after %s the old choice is not sent (WP-14 final review M-1)', async (_n, later) => {
+  const user = userEvent.setup()
+  let builds: () => Response = () => json({ token: true, default: { name: 'cur', path: 'p', exists: true }, list })
+  const fetchMock = mockApi({ ...withBuilds({}), [BUILDS]: () => builds() })
+  const router = open('/sessions/s')
+  await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4711')
+  builds = later
+  await act(() => router.revalidate())
+  await waitFor(() => expect(within(bar()).queryByLabelText('Build')).toBeNull())
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+})
+
+it('the reason machine shows its text', async () => {
+  mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'machine' } })) })
+  open('/sessions/s')
+  const button = await inBar('button', { name: 'Run' })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('title', 'This machine is in use.')
+  expect(within(bar()).getByText('This machine is in use.')).toBeInTheDocument()
+})

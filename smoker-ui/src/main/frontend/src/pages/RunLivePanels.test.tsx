@@ -11,6 +11,7 @@ import {
   RUN_ID,
   runDetail,
   runningDetail,
+  runningSession,
   runScenarioRow,
   stubEventSource,
 } from '../test-utils.tsx'
@@ -294,4 +295,18 @@ it('at the end the view stays on the step that the user selected', async () => {
   await waitFor(() => expect(within(scenarios()).getByRole('link', { name: /orders/ })).toHaveTextContent('s002 · 1 difference'))
   expect(path(router)).toBe(`${base}/login/s001`)
   expect(screen.getByRole('heading', { level: 1, name: 's001 · Passed' })).toBeInTheDocument()
+})
+
+it('a live run shows origin and build', async () => {
+  const run = runningDetail({ summary: { ...runningDetail().summary, origin: 'ui', build: '/b/current' } })
+  live(base, {}, run)
+  await stream()
+  expect(await screen.findByText('UI · current')).toBeInTheDocument()
+})
+
+it('the wait line shows on the live page', async () => {
+  const waiting = [{ sessionName: 'spike.master', origin: 'pipeline 88', since: Date.now(), limitS: 60 }]
+  live(base, { '/api/v1/sessions/s': () => json({ ...runningSession(), run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2.product', runId: RUN_ID }, waiting } }) })
+  await stream()
+  expect(await screen.findByText(/1 run waits for this machine/)).toHaveTextContent('spike.master, pipeline 88')
 })

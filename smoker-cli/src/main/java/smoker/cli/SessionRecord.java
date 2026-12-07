@@ -40,6 +40,8 @@ final class SessionRecord {
         String phase;
         boolean responds;
         boolean stopRequested;
+        /** The build folder of the recording ({@code build} of record.json, WP-14). Null when none. */
+        String build;
         Long startedAt;
         boolean recording;
         String picking;
@@ -133,6 +135,7 @@ final class SessionRecord {
                 s.key = string(rec, "key");
                 s.newScenario = bool(rec, "newScenario");
                 s.startedAt = number(rec, "startedAt");
+                s.build = string(rec, "build");
             }
             if (s.key == null) s.key = childKey;
             s.inProgress = childAlive || RecordSession.inProgress(folder);

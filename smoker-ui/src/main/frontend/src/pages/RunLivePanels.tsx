@@ -7,11 +7,12 @@ import { FactRows } from '../components/FactRows.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
+import { WaitingLine } from '../components/WaitingLine.tsx'
 import { isFailing } from '../components/Status.tsx'
 import { StatusMark, statusWords, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
 import { GAVE_UP_TEXT, staleText, useLiveRun, type LiveRun } from '../lib/liveRun.tsx'
 import { paths } from '../lib/paths.ts'
-import { nameOf, plural } from '../lib/text.ts'
+import { nameOf, originBuild, plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RunLive, RunScenario, ScenarioDetail } from '../types.ts'
@@ -235,7 +236,7 @@ function LiveFacts({ state, s }: { state: LiveRun | null; s: LiveScenario | unde
 export function RunLivePanels() {
   const state = useLiveRun()
   const run = useRun()
-  const { summary } = useSession()
+  const { summary, run: sessionRun } = useSession()
   const runId = useRunId()
   const { key, stepId } = useParams()
   const mine = state?.runId === runId ? state : null
@@ -247,6 +248,8 @@ export function RunLivePanels() {
   return (
     <div className="wb">
       <Panel level="label" label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
+        <WaitingLine waiting={sessionRun.waiting} />
+        {originBuild(run?.summary.origin, run?.summary.build) !== '' ? <p className="runmeta">{originBuild(run?.summary.origin, run?.summary.build)}</p> : null}
         {live ? <LiveScenarioRows live={live} selectedKey={selectedKey} to={(k) => paths.runScenario(summary.id, runId, k)} /> : null}
       </Panel>
       <LiveSteps s={selected} stepId={stepId} />

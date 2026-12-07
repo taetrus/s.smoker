@@ -12,8 +12,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -277,6 +279,121 @@ public class SessionEditTest {
             + "\"agentConfig\":{\"log\":[\"a.log\"],\"failLevel\":\"ERROR\",\"locale\":\"en-US\"},\"zzz\":1,\"resetScenario\":\"r.json\","
             + "\"scenarios\":[\"sc\"]}";
 
+    private JsonObject sessionTree() throws Exception {
+        return tree(root.resolve("s1").resolve("session.json"));
+    }
+
+    @Test
+    public void buildFieldsAreWritten() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"" + q(root) + "\",\"buildDir\":\"builds\"}"));
+        JsonObject b = sessionTree().getAsJsonObject("build");
+        assertEquals(root.toString(), b.get("default").getAsString());
+        assertEquals("builds", b.get("dir").getAsString());
+        assertEquals("S1", sessionTree().get("name").getAsString());
+        assertEquals("base.json", sessionTree().get("lintBaseline").getAsString());
+        assertEquals(SUITE, read(root.resolve("s1").resolve("suite.json")));
+    }
+
+    @Test
+    public void anEmptyTextRemovesAField() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"a\",\"buildDir\":\"b\"}"));
+        SessionEdit.change(e, body("{\"buildDefault\":\"\"}"));
+        JsonObject b = sessionTree().getAsJsonObject("build");
+        assertFalse(b.has("default"));
+        assertEquals("b", b.get("dir").getAsString());
+    }
+
+    @Test
+    public void bothEmptyRemoveBuild() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"buildDefault\":\"a\",\"buildDir\":\"b\"}"));
+        SessionEdit.change(e, body("{\"buildDefault\":\"\",\"buildDir\":\"\"}"));
+        assertFalse(sessionTree().has("build"));
+    }
+
+    @Test
+    public void aLineBreakGives400() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        for (String key : new String[] {"buildDefault", "buildDir"}) {
+            try {
+                SessionEdit.change(e, body("{\"" + key + "\":\"a\\nb\"}"));
+                fail("expected a refusal");
+            } catch (IllegalArgumentException x) {
+                assertEquals("session: '" + key + "' must not have a line break", x.getMessage());
+            }
+        }
+        assertFalse(sessionTree().has("build"));
+    }
+
+    /** Final review I-2: the server never writes a session.json that {@link SessionFile#read} refuses. */
+    @Test
+    public void aBuildTextThatTheReaderRefusesIsNotWritten() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        byte[] before = Files.readAllBytes(root.resolve("s1").resolve("session.json"));
+        // A NUL character is not a path on each platform; on Windows also '"', '<', '>', '|', '?' and '*'.
+        String[][] cases = {{"buildDefault", "a\\u0000b", "session: 'build.default' is not a path: a\u0000b"},
+            {"buildDir", "a\\u0000b", "session: 'build.dir' is not a path: a\u0000b"},
+            {"buildDefault", "   ", "session: 'build.default' must not be empty"},
+            {"buildDir", " ", "session: 'build.dir' must not be empty"}};
+        for (String[] c : cases) {
+            try {
+                SessionEdit.change(e, body("{\"" + c[0] + "\":\"" + c[1] + "\"}"));
+                fail("expected a refusal: " + c[0]);
+            } catch (UiRecord.Invalid x) {
+                assertEquals(c[2], x.getMessage());
+                assertEquals(c[0], x.field);
+            }
+        }
+        assertArrayEquals(before, Files.readAllBytes(root.resolve("s1").resolve("session.json")));
+        SessionFile.read(root.resolve("s1"));
+    }
+
+    @Test
+    public void aBuildTextWithAQuoteIsRefusedOnWindows() throws Exception {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        SessionList.Entry e = newSession(SUITE);
+        try {
+            SessionEdit.change(e, body("{\"buildDefault\":\"\\\"C:\\\\b\\\"\"}"));
+            fail("expected a refusal");
+        } catch (UiRecord.Invalid x) {
+            assertEquals("session: 'build.default' is not a path: \"C:\\b\"", x.getMessage());
+            assertEquals("buildDefault", x.field);
+        }
+        assertFalse(sessionTree().has("build"));
+    }
+
+    @Test
+    public void aWorkDirThatStartsWithTheTokenIsAccepted() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        SessionEdit.change(e, body("{\"workDir\":\"{build}\"}"));
+        assertEquals("{build}", tree(root.resolve("s1").resolve("suite.json")).get("workDir").getAsString());
+        SessionEdit.change(e, body("{\"workDir\":\"{build}\\\\bin\"}"));
+        assertEquals("{build}\\bin", tree(root.resolve("s1").resolve("suite.json")).get("workDir").getAsString());
+    }
+
+    @Test
+    public void aRelativeWorkDirIsStillRefused() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        try {
+            SessionEdit.change(e, body("{\"workDir\":\"bin/{build}\"}"));
+            fail("expected a refusal");
+        } catch (IllegalArgumentException x) {
+            assertEquals("session: 'workDir' must be an absolute path", x.getMessage());
+        }
+    }
+
+    @Test
+    public void theDetailHasTheTwoTexts() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        assertEquals(null, SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home"))).session.buildDefault);
+        SessionEdit.change(e, body("{\"buildDefault\":\"cur\",\"buildDir\":\"builds\"}"));
+        SessionData.SessionDetail d = SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home")));
+        assertEquals("cur", d.session.buildDefault);
+        assertEquals("builds", d.session.buildDir);
+    }
+
     @Test
     public void changeKeepsTheOtherSuiteFields() throws Exception {
         SessionList.Entry e = newSession(SUITE);
@@ -412,5 +529,20 @@ public class SessionEditTest {
         SessionEdit.change(e, body("{}"));
         assertEquals(before, read(root.resolve("s1").resolve("session.json")));
         assertEquals(SUITE, read(root.resolve("s1").resolve("suite.json")));
+    }
+
+    @Test
+    public void changeOfTheNameKeepsBuild() throws Exception {
+        SessionList.Entry e = newSession(SUITE);
+        Path sf = root.resolve("s1").resolve("session.json");
+        JsonObject t = tree(sf);
+        JsonObject b = new JsonObject();
+        b.addProperty("default", "cur");
+        t.add("build", b);
+        write(sf, t.toString());
+        SessionEdit.change(e, body("{\"name\":\"Renamed\"}"));
+        JsonObject s = tree(sf);
+        assertEquals("Renamed", s.get("name").getAsString());
+        assertEquals("cur", s.getAsJsonObject("build").get("default").getAsString());
     }
 }
