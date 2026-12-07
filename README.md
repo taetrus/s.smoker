@@ -895,7 +895,7 @@ The step page of a run adds a field rule of the scenario with one click (F-35, R
 - Page: each `CHANGED` difference of the step page that the page can split has the button `Ignore this attribute` (also for the count lines `.items:` and `.cells[n]:`), beside `Approve this step`. It shows only when the step data of the run has `canIgnore` true (`GET .../runs/{runId}/scenarios/{key}/steps/{stepId}`): no run and no recording is in progress, and no newer run of the scenario exists. The file time is not a rule, so the button stays after the own write and after `Take back`, also while the approve state is `refused`.
   The click asks `Ignore <attribute> of <component> in all steps of this scenario?` with the second text `Writes the ignore rule to the scenario file. You can take it back.`, `Ignore` and `Cancel`. After a success, the row says `Ignored. The next run does not compare it. You can take it back.`; the status of the run does not change. After `Take back` the row is the same as before the click.
   A refusal shows its text without the prefix at the row.
-- Tested: Java unit tests (`SessionIgnoreTest`, `UiApiTest`), Vitest, and `SelfTestIT` for the rule (not for the request) on macOS. Not tested: a browser, Windows (`docs/f-35-windows-check.md`).
+- Tested: Java unit tests (`SessionIgnoreTest`, `UiApiTest`), Vitest, and `SelfTestIT` for the rule (not for the request) on macOS. Tested on Windows with `p2.product` in Chrome, with real clicks (`docs/f-35-windows-report.md`).
 
 #### Approve in the UI
 
@@ -1504,7 +1504,7 @@ Ignore rules (the object `ignore`; each list is optional):
   Use `fields` for a field with data of the user (for example the model name in `@SettingsDialog.modelField`): the tool still checks that the field exists, shows and is enabled.
   The rule applies to all steps of the scenario, in the replay, in the preview of the recorder, and in the check of `approve` (which needs no change). A name that is not in the list above has no effect. An old tool skips `fields` and compares the attribute again (from the code, not tested).
   `approve` and the recorder write the full snapshot, also the ignored attributes, so the golden holds the value of the PC of the last approve. The check of the editor refuses a `fields` entry without a valid regex or with an unknown name (see "Editor requests").
-  Tested: unit tests and `SelfTestIT` (macOS, demo application): a rule for `text` and `selectedIndex` of the language field gives PASS for the changed step, and the same scenario without the rule gives FAIL. Not tested: Windows, `p2.product` (`docs/f-35-windows-check.md`).
+  Tested: unit tests and `SelfTestIT` (macOS, demo application): a rule for `text` and `selectedIndex` of the language field gives PASS for the changed step, and the same scenario without the rule gives FAIL. Tested on Windows with `p2.product`: a rule for `text` of the model field gives PASS when the model differs from the golden (`docs/f-35-windows-report.md`).
 
 Actions: `CLICK`, `SET_TEXT`, `SELECT` (combo/list/tab by text or index, for a combo box the text comes first; table by row), `KEY` (VK name, `modifiers` =
 `InputEvent.*_DOWN_MASK`), `WAIT` (ms), `CLOSE_WINDOW`, `WAIT_FOR` (see "Wait for a condition"), `SET_CELL` (see below).
