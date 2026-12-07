@@ -61,7 +61,7 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-32 | C | The recorder never records a pick with the mouse in a combo box list: the popup closes at the release, so no `MOUSE_CLICKED` comes. It recorded a `CLICK` on the arrow, and the text of an editable combo box as `SET_TEXT` on the inner field, which the replay did not commit. Found on 2026-12-01 on `p2.product` (recorder test of the owner). | `SELECT` on the combo box at the release; `SET_TEXT` on the combo box, and the replay commits it; no step for the arrow. The text of an item comes before the index in `SELECT`. Tests: `RecorderComboAndCloseTest`. Windows check with real clicks: passed for the recording; a filter in a `KeyListener` does not replay (known limit). | none (field finding) |
 | F-33 | C | The recorder did not record the close of a window, for example a dialog that the user closed with the X. The replay then had the dialog open in all later steps. Found on 2026-12-01 on `p2.product`. | Record `CLOSE_WINDOW` (the action exists) for a dialog, and for a frame while another frame shows. A close by application code gives no step. Tests: `RecorderComboAndCloseTest`. Windows check with the X of a dialog: passed. | none (field finding) |
 | F-34 | B | The replay acts on a component in code, so it acts also on a window that a modal dialog blocks. No user can do that. Found on 2026-12-01 on `p2.product`: `Settings` (modal) stayed open, and the replay pressed buttons of the window behind it. | `ModalGuard`: such a step gives ERROR `blocked by the dialog "<title>"`, and ERROR stops the scenario. Tests: `ModalGuardTest`. Windows check on `p2.product`: passed. A `FAIL` step stops the scenario only with `stopOnFail` (R-58). | none (field finding) |
-| F-35 | C | An ignore rule can skip a whole component (`ignore.paths`) or an attribute on every component (`ignore.attributes`), but not one attribute of one component. A field with user data (the model of `@SettingsDialog.modelField` on `p2.product`) then needs a path rule, and the tool no longer checks that the field exists, shows or is enabled. Found on 2026-12-07 in the WP-14 check (`docs/wp-14-windows-report.md`). | OPEN, not designed. Proposal: a rule for one component and named attributes, for example `"ignore": {"fields": [{"path": "<regex>", "attributes": ["text"]}]}`, in `smoker-core` (model, diff, `ScenarioCheck`), the README and the editor form. Needs a short design and a plan. Workaround now: `walk` of `p2.product` has the path rule `@SettingsDialog\\.modelField$`. | none (field finding) |
+| F-35 | C | An ignore rule can skip a whole component (`ignore.paths`) or an attribute on every component (`ignore.attributes`), but not one attribute of one component. A field with user data (the model of `@SettingsDialog.modelField` on `p2.product`) then needs a path rule, and the tool no longer checks that the field exists, shows or is enabled. Found on 2026-12-07 in the WP-14 check (`docs/wp-14-windows-report.md`). | FIXED in the tool on 2026-12-07 (R-78, R-79): the rule `ignore.fields`, its check, the editor field and the button `Ignore this attribute` on the step page of a run. Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. The Windows check on `p2.product` (`docs/f-35-windows-check.md`) is OPEN. | R-78, R-79 |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -116,6 +116,8 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-75 | M | A run and a recording shall be able to name the build under test: a default in `session.json`, the option `--build`, and a list in the UI. | A run from the UI with a build from the list starts the application of that build folder. A job without `--build` starts the default build. |
 | R-76 | S | Each run shall record its origin and its build. The run list and the run details shall show them. | The run of a job shows the text of `--origin`. A run from the UI shows `UI`. |
 | R-77 | M | A job shall get the result files of its run in a folder of its own, and the exit code shall tell "busy" apart from "failed". | After `run --session --copy-to <folder>`, `<folder>/junit.xml` and `<folder>/report.html` exist. Exit code 3 means that no application started. |
+| R-78 | M | A scenario shall have a rule that skips named attributes of the components whose path matches a regex, and compares each other attribute of them. A component that is gone is still reported. The editor shall show and edit the rule. | `SelfTestIT`: a rule for the changed text of a component gives PASS, and the scenario without the rule gives FAIL with that `CHANGED` line. |
+| R-79 | S | The step page of a run shall add this rule with one click from a `CHANGED` difference, and the user shall be able to take it back. | `POST .../runs/{runId}/scenarios/{key}/ignore` gives 200 and writes the rule; the undo puts back the bytes of the file. |
 
 ## 4. Development plan
 
@@ -437,6 +439,21 @@ Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md`. Plan
 Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the jobs `default` and `locale-tr-jre8` of the Windows workflow pass; the integration test of item 11 passes in each of them;
 an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
 WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
+
+**F-35 One attribute of one component (R-78, R-79)**
+
+Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
+
+1. DONE: the model, `IgnoreRules.ignoresAttribute` and the diff (R-78).
+2. DONE: `ScenarioCheck` for `ignore.fields` (R-78).
+3. DONE: the preview of the recorder (R-78).
+4. DONE: server: the editor save with `fields`, the data, and the request `POST .../ignore` (R-78, R-79).
+5. DONE: the editor field `Ignored attributes of a component` and the view mode (R-78).
+6. DONE: the button `Ignore this attribute` on the step page of a run (R-79).
+7. DONE: the check of `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange`, and the documents (README, this plan, `CLAUDE.md`) and `docs/f-35-windows-check.md`.
+8. OPEN: the check on `p2.product` (`docs/f-35-windows-check.md`).
+
+State on 2026-12-07: items 1 to 7 are done on the branch `f-35-field-ignore`. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). Test counts of the full build: see `CLAUDE.md`. Not tested: Windows, a browser.
 
 State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07); WP-14 is complete when PR #56 is merged.
 

@@ -26,6 +26,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-12-02-wp-12-approve-editor-names-design.md` — WP-12 design (approve, scenario editor, baseline, undo, pages).
    `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md` — WP-13 design (record folder, `record --session`, recorder control, save, record page).
    `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; approved by the owner on 2026-12-05; complete). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md` (15 tasks, all done). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
+   `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md` — F-35 design (the rule `ignore.fields`, the editor field, the button `Ignore this attribute`; section 14 lists the change during the build). Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
+   `docs/f-35-windows-check.md` — F-35 check procedure for the owner (Windows, `p2.product`; not done).
    `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` — WP-14 design (machine lock, wait, build, origin, `--copy-to`; approved by the owner on 2026-12-06). Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
    `docs/wp-14-windows-check.md` — WP-14 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-14-windows-report.md` — WP-14 test report (Windows, pilot application).
@@ -145,8 +147,20 @@ A recording holds the machine: `run --session` of both sessions without `--wait`
 After the end of the recording the job gives exit code 0; `job-result.json` has the origin and the default build; the copy has `junit.xml`, `report.html` and `job-result.json` and no `run.lock`; `<home>/wait` is empty; `demo.log` is in the default build folder.
 `GET .../builds` gives `token` true, the default and `second`; `POST .../runs` with the build `..` gives 400 and with `second` gives 201 (origin `ui`, the log in the folder of `second`). `run --session other --wait 1` during that run gives exit code 3 after 1 s or more.
 Two jobs with `--wait 120`, one for each session, start during that run and both show as waiting; both give exit code 0, start at or after the end of the run, and their intervals do not overlap.
+It checks the F-35 criterion (R-78) in the greet test: a copy of the changed scenario with the field rules `text` and `selectedIndex` of `#demo\\.lang$`, `text` of `#demo\\.result$` and `cells` of `#demo\\.table$` gives PASS (run exit code 0); the same copy without the rules gives FAIL with `CHANGED [#demo.frame]/#demo.lang` `.text`. The request `.../ignore` is tested in `UiApiTest`, not in the IT.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-12-07 (F-35)
+
+- F-35 (a rule for one attribute of one component; R-78, R-79) is code complete on the branch `f-35-field-ignore` (not merged). The check on `p2.product` (`docs/f-35-windows-check.md`) is open.
+  Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
+- Built: `FieldRule` and `IgnoreRules.fields` with `ignoresAttribute` (`smoker-core`, used by `SnapshotDiff` and the preview of the recorder); the check of `ignore.fields` in `ScenarioCheck`; the editor save with `fields`; the request `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/ignore`;
+  the editor field `Ignored attributes of a component` (a rule on each line: attributes, a space, the regex) and the same lines in the view mode; the button `Ignore this attribute` on the step page of a run.
+  README sections "Scenario file", "Editor requests", "Ignore one attribute from the UI", "Scenario editor". The agent does not change; the golden does not change (it holds the ignored attributes in full).
+- Change during the build (design section 14): the ignore request does not refuse a scenario that changed after the run, because its own write would give 409 to a second click. Known limit: after an ignore click, `approve` of the same run gives 409 `approve: the scenario changed after this run. Run the session again.`
+- Tests: macOS, Maven on JDK 27. `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange` alone passes (28.3 s). Counts of the full `mvn -B verify` and `-Plocale-tr`: not yet written.
+- Not tested: Windows, `p2.product`, the pages in a browser, a screen reader, the request in the IT (unit tests only), a rule in a file that an old tool reads.
 
 ## State on 2026-12-06 (WP-14)
 
