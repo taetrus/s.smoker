@@ -27,7 +27,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md` — WP-13 design (record folder, `record --session`, recorder control, save, record page).
    `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md` — WP-16 design (design system, theme switch, workplace, run and scenario workbench, record page; approved by the owner on 2026-12-05; complete). Plan: `docs/superpowers/plans/2026-12-05-wp-16-web-ui-redesign.md` (15 tasks, all done). Mockup: `2026-12-05-wp-16-web-ui-mockup.html` in the same folder.
    `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md` — F-35 design (the rule `ignore.fields`, the editor field, the button `Ignore this attribute`; section 14 lists the change during the build). Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
-   `docs/f-35-windows-check.md` — F-35 check procedure for the owner (Windows, `p2.product`; not done).
+   `docs/f-35-windows-check.md` — F-35 check procedure for the owner (Windows, `p2.product`; done 2026-12-07).
+   `docs/f-35-windows-report.md` — F-35 test report (Windows, pilot application).
    `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` — WP-14 design (machine lock, wait, build, origin, `--copy-to`; approved by the owner on 2026-12-06). Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
    `docs/wp-14-windows-check.md` — WP-14 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-14-windows-report.md` — WP-14 test report (Windows, pilot application).
@@ -153,7 +154,7 @@ after every change to `smoker-agent` or `smoker-core`.
 
 ## State on 2026-12-07 (F-35)
 
-- F-35 (a rule for one attribute of one component; R-78, R-79) is code complete on the branch `f-35-field-ignore` (not merged). The check on `p2.product` (`docs/f-35-windows-check.md`) is open.
+- F-35 (a rule for one attribute of one component; R-78, R-79) is code complete on the branch `f-35-field-ignore` (not merged). The check on `p2.product` passed on 2026-12-07 (commit 81e8a80, `docs/f-35-windows-report.md`): A-1 to A-7 pass, with real clicks in Chrome in the session of the owner (scheduled task) and the jobs through Rex. Findings P-1 (the line problem of the editor stays below the visible part of the panel after `Save`) and P-2 (the undo line of the step page has no left padding) are open. Follow-up: `walk` of the real session uses the field rule in place of the path rule (run `20261207-183408`, PASS).
   Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
 - Built: `FieldRule` and `IgnoreRules.fields` with `ignoresAttribute` (`smoker-core`, used by `SnapshotDiff` and the preview of the recorder); the check of `ignore.fields` in `ScenarioCheck`; the editor save with `fields`; the request `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/ignore`;
   the editor field `Ignored attributes of a component` (a rule on each line: attributes, a space, the regex) and the same lines in the view mode; the button `Ignore this attribute` on the step page of a run.
@@ -163,7 +164,7 @@ after every change to `smoker-agent` or `smoker-core`.
 - Tests: macOS, Maven on JDK 27. `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange` alone passes (28.3 s). `mvn -B verify` and `mvn -B verify -Plocale-tr` on head af5fd50 (after the fix wave of the final review) pass: `smoker-core` 191, `smoker-agent` 521 (7 skipped), `smoker-cli` 1033 (6 skipped), `smoker-ui` 808 (Vitest, 58 files), IT 26.
 - Windows CI run 47868022358 (head 81e8a80): `locale-tr-jre8` passes; `default` failed in one Vitest test, `router.test.tsx` `a tab change makes no request` (expected 4 requests, got 5). Cause: a race in the test from WP-16: it counted the requests when the first tab showed, and the history request of the step or the build list (`builds`) can start later on a slow runner. The test now waits for both requests before it counts. On macOS the old test passes too (both requests start before the tab shows), so the fix has no RED run here.
 - Open minor points of the final review (not corrected): a rule in the file without `attributes` shows in the editor as a line without names and blocks each save until the user repairs it; `canIgnore` does not see a damaged scenario file (409) or a check problem of the file (400), so the button shows and the click gets the refusal at the row; a check problem at the root has `#null` in its text (from before F-35, also in the editor save).
-- Not tested: Windows, `p2.product`, the pages in a browser, a screen reader, the request in the IT (unit tests only), a rule in a file that an old tool reads.
+- Not tested: a screen reader, the request in the IT (unit tests only), a rule in a file that an old tool reads, a count line (`.items:`, `.cells[0]:`) on `p2.product`, a browser other than Chrome.
 - Tests that can be unstable: `liveRun.test.tsx` `strictModeKeepsOneOpenStreamAndTheUnmountClosesIt` failed once in a full `smoker-cli -am` build (2026-12-07) and passed on the next run; cause not known.
 
 ## State on 2026-12-06 (WP-14)

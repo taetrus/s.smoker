@@ -3,7 +3,7 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-35 (a rule for one attribute of one component, R-78 and R-79) on the pilot application `p2.product`.
 Then you write the test report `docs/f-35-windows-report.md`.
 
-Status of this procedure: not done. Nobody ran it on Windows. The commands and the page texts are not tested on Windows. The feature is tested on macOS only (unit tests, Vitest, `SelfTestIT`); nobody looked at the pages in a browser.
+Status of this procedure: done on 2026-12-07 (commit 81e8a80, `docs/f-35-windows-report.md`): A-1 to A-7 pass. Step 9 and the `enabled` part of step 6 (both optional) were not done.
 
 ## What the check proves
 
