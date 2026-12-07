@@ -827,6 +827,9 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
   A component has `name`, `type`, `window`, `text`, and when the snapshot has them `items`, `cells`, `rowCount`, `itemCount` and `values` (the `WAIT_FOR` attributes of the node as texts).
   Only a component with a name shows. An automatic name that more than one component of a window has does not show. A real name of more than one component shows one time with `notUnique` true.
   `unnamed` counts the component nodes that do not show. A window entry is the key of the window title, the form of `windowTitle`. A password field has the text of the snapshot (`***`).
+- `ignore.fields` (F-35, R-78): the save checks each entry before it writes. A problem has the field `ignore.fields`, `ignore.fields[i]`, `ignore.fields[i].path`, `ignore.fields[i].attributes` or `ignore.fields[i].attributes[j]` and one of these texts:
+  `the entry must be a list`, `the entry must be an object with path and attributes`, `the entry must be a text`, `the entry is not a valid regular expression`, `the entry must be a list of attribute names`, `the attribute <name> is not known`.
+  `ignore.attributes` is not checked, so an old file can still be saved.
 - The body `scenario` can have only `description`, `startupTimeoutMs`, `quietMs`, `stepTimeoutMs`, `ignore` and `steps`. Another field gives 400 `scenario: the field <name> cannot change here`.
   An absent `description` removes the field. Each other field of the file stays.
   `ignore`: the server puts the lists of the body into the `ignore` object of the file. A field of `ignore` that the body does not have stays.
@@ -871,6 +874,29 @@ A change of the UI can be taken back (WP-12, R-62). The page `Names` and the sce
   Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`). Not tested: the page, Windows.
 - Tested: Vitest (`UndoLine`, `Names`, `ScenarioPanels`). Not tested: a browser, Windows, a screen reader.
 
+#### Ignore one attribute from the UI
+
+The step page of a run adds a field rule of the scenario with one click (F-35, R-79; the rule: see "Scenario file").
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/v1/sessions/{id}/runs/{runId}/scenarios/{key}/ignore` with the body `{"path": "<node path>", "attribute": "<attr>"}` | 200 `{"added": true, "path": "<regex>", "attribute": "<attr>"}`; 400; 404; 409 |
+
+- The path needs the token, the own `Origin` and `Content-Type: application/json`, as each other `POST`. Each refusal text starts with `ignore: `, except the 404 of an unknown session or run id.
+- `attribute` is one of the 11 names of the rule, or `items[...]` or `cells[...]` (the form `(items|cells)(\[\d+\])+`, mapped to `items` and `cells`). Another `attribute` gives 400 with `field` `attribute`. A `path` that is not a text, is empty, or has a line break gives 400 with `field` `path`. A body that is not a JSON object gives 400.
+- The server writes the regex `^` + the path with each regex metacharacter escaped by a backslash + `$` (not the `\Q...\E` form). It adds the attribute to the entry of `fields` that has exactly this `path` text, else a new entry.
+  A rule that is already there gives 200 with `added` false and writes nothing. A file without `ignore` gets the object.
+- 404: an unknown session, an unknown run id (`no run <id>`), or a key that the session has no scenario file for (`ignore: no scenario <key>`).
+  409: a run or a recording of the session is in progress; `ignore: this run has no result for the scenario`; `ignore: a newer run of this scenario exists (<run id>)`.
+  The server checks these in the order: the body (400), a run in progress, a recording in progress, the key, the run and its result, a newer run (409). A rule that would make the scenario file wrong gives 400 with the problems of the check (`fields`, each problem with `field`), as the editor save does; the text starts with `ignore: `.
+- Unlike `approve`, the request does not refuse a scenario that changed after the run (design, section 14). Its own write makes the file newer than the run, so a second click would get 409. A rule names only a component path, so a rule from an old difference does no harm.
+  Known limit: after an ignore click, `approve` of the same run gives 409 `approve: the scenario changed after this run. Run the session again.` After `Take back` of the ignore, `approve` of the same run still gives this 409, because the undo writes the scenario file again (from the code, not tested).
+- The write follows the rules of the editor: an undo copy first, an atomic write, the order and the other fields of the file kept. The text of the change is `ignored <attribute> of <part of the path after the last />`. The undo copy holds the scenario file only, so a later change of the golden file (for example `approve` from the command line) does not block the undo. `Take back` of the undo line puts the old bytes back.
+- Page: each `CHANGED` difference of the step page that the page can split has the button `Ignore this attribute` (also for the count lines `.items:` and `.cells[n]:`), beside `Approve this step`. It shows only when the step data of the run has `canIgnore` true (`GET .../runs/{runId}/scenarios/{key}/steps/{stepId}`): no run and no recording is in progress, and no newer run of the scenario exists. The file time is not a rule, so the button stays after the own write and after `Take back`, also while the approve state is `refused`.
+  The click asks `Ignore <attribute> of <component> in all steps of this scenario?` with the second text `Writes the ignore rule to the scenario file. You can take it back.`, `Ignore` and `Cancel`. After a success, the row says `Ignored. The next run does not compare it. You can take it back.`; the status of the run does not change. After `Take back` the row is the same as before the click.
+  A refusal shows its text without the prefix at the row.
+- Tested: Java unit tests (`SessionIgnoreTest`, `UiApiTest`), Vitest, and `SelfTestIT` for the rule (not for the request) on macOS. Tested on Windows with `p2.product` in Chrome, with real clicks (`docs/f-35-windows-report.md`).
+
 #### Approve in the UI
 
 The pages of a run have the approve (WP-12, R-59). The pages use the request of the section "Approve from the UI".
@@ -910,7 +936,10 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
    When the editor loaded with `canSave` false, panel 2 shows the reason, and `Save` stays available with the default style: a run can end while the editor is open. The dry run then gets the 409 of the server, panel 2 shows its text, and the changes stay.
 6. When the save removes a golden, a question in panel 2 names the steps. Click `Save` to confirm. After the save, panel 2 of the scenario says `Saved. Run the session and approve the changed steps.`, and panel 1 loads the list again.
 
-- The tab `Scenario settings` of panel 3 has the description, the three time limits and the three ignore lists. A problem of a time limit opens this tab, and the field gets the focus.
+- The tab `Scenario settings` of panel 3 has the description, the three time limits, the three ignore lists and the field `Ignored attributes of a component` (F-35, R-78). A problem of a time limit opens this tab, and the field gets the focus.
+  One rule on each line: the attribute names separated by commas, one or more spaces, then the path regex to the end of the line. The regex can contain spaces. Example: `text @SettingsDialog\.modelField$`.
+  A line without a space gives `Line <n>: Write the attributes, a space, then the path regex.` at the click on `Save`, and a line whose names end with a comma (`text, enabled #x$`) gives `Line <n>: Write the attributes without a space after a comma.`; the page sends nothing. A rule of the file without `attributes` shows as a line without names. Each line is one entry of `fields`, in the order of the lines; two lines with the same regex stay two entries.
+  The save sends the four ignore lists (`paths`, `attributes`, `valuePatterns`, `fields`) only when you changed one of them. An emptied field writes `"fields": []`. A file without `ignore` gets the object. A rule that you add on the step page of a run while the editor is open gives 409 `the file changed on the disk` at the next save.
 - The questions of the editor show in panel 2 above the rows: the question about the goldens, and `Drop the changes of this page?` when you leave with a draft that is not saved (`Cancel`, a link of the top bar, another scenario in panel 1, or the close of the tab).
 - A refusal text of the server shows without its prefix `scenario:`, for example `the file changed on the disk. Load the page again.` with `Load again`. A scenario that is not there shows `no scenario <key>` over panels 2 and 3.
 - Only `Load again` loads the editor data of the same address again. Another load of the page (the start of a run with `Run` in the top bar, the end of a run) keeps the draft.
@@ -923,7 +952,7 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 - `WAIT_FOR`: the form shows the present value of the attribute from the snapshot and a button `Use this regex`. The regex matches this value exactly. The form shows the regex (`Regex`) only when it is not the same text as the value.
 - `CLICK`: `count` and `button` are in the file only for a double click (`count` 2) and the right button (`button` 3). `KEY`: four check boxes (Ctrl, Shift, Alt, Meta) write the mask in `modifiers`. `CLOSE_WINDOW`: the field `Window` writes `locator.windowTitle`.
 - A step with a locator without `name` shows `windowTitle`, `className`, `text` and `index` as text fields. A problem of `index` shows at the field `Index`.
-- Ignore rules: one entry on each line. The save sends the three lists only when you changed one of them. A changed list is written trimmed: one entry for each line that is not empty.
+- Ignore rules: one entry on each line. The save sends the four lists (the three lists and `fields`) only when you changed one of them. A changed list is written trimmed: one entry for each line that is not empty.
 - A change of the page closes the question about the goldens. Click `Save` again to get a new question.
 - A `SET_TEXT` step on a password field shows `Do not put a real password in a scenario file.` The value field is a normal text field. The file holds the text as you type it.
 - A change of the action type keeps the name, the group and the locator. It drops the fields that the new type does not have. A field that no action type names stays in the step.
@@ -1089,6 +1118,7 @@ Run workbench (WP-16, R-68): a finished run shows three panels side by side. Eac
   A scenario that did not run because the run was stopped (`notRun`) shows `Not run` with the ring mark. It is not a failure: not in the count `failed`, not a target of `Next failure`.
 - Panel 2 (420 px), head `<scenario> · <n> steps`: the note, the warnings and the error of the scenario as alert rows; the steps of the run result (mark, id, the step name, else its action in mono, else the id only; the duration of a passed step, else the counts or the status); a group as a label row; below the steps the scenario approve.
 - Panel 3, head `<step> · <n> differences`, `<step> · <n> log hits` or `<step> · <status>`, and `Screenshot` (opens the tab) when the step has a screenshot. The tabs of the step, then `History` with one cell for each kept run (a link to the step in that run, or to the run when the step was not in it), then `Approve this step`.
+  Each `CHANGED` difference has the button `Ignore this attribute` (F-35, see "Ignore one attribute from the UI").
   The history comes from the request of the scenario step after the detail; a failure of that request shows nothing.
 - A click on a scenario selects its first failed step, else the scenario (panel 3 then shows its status, note and error). A click on a step selects it.
 - `Next failure` in the head of panel 2 and the key `J` go to the next failed step of the run, over scenarios in the order of panel 1. `K` goes to the previous one. There is no wrap: after the last failure the button is not available.
@@ -1125,7 +1155,7 @@ Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<i
   Then one row for each scenario: the mark of the last status (its name is the status word; `No run` without a run), the name, `<n> steps` and ` · no golden` when the scenario has no golden. Without a scenario: `No scenario yet`, the folder of the scenarios with `Copy path` and the `record` hint; damaged session files show the error with `Open settings`.
 - Panel 2 (420 px), head: the scenario name (the `h1` of the page), the step count, `Edit` and `Record more steps` (the question opens in the head). The first row is the undo line when the scenario has one (see "Undo"); after a save of the editor, `Saved. Run the session and approve the changed steps.`
   Then the steps: id, the step name, else its action in mono; a group as a label row; the quiet mark `no golden` for a step without a golden (not for the step directly before a `WAIT_FOR`).
-- Panel 3, no step selected: head `Settings and file`, the file with `Copy path`, the description, the three time limits and each ignore list that is not empty.
+- Panel 3, no step selected: head `Settings and file`, the file with `Copy path`, the description, the three time limits and each ignore list that is not empty, with `fields` as one line for each rule in the syntax of the editor (F-35).
   A step selected: head `<step> · <name>`, the name and the action, `Changes of <step>` (the golden changes against the step before, as `Before` and `After`), and `History`: one row for each kept run (mark, time, status word), a link to the step in that run, or to the run when the step was not in it.
 - `/sessions/<id>/scenarios` goes on with replace to the first scenario. Without a scenario panels 2 and 3 are one panel with `Record a scenario, or put a scenario file into the folder.`
 - The list loads one time; a click on another scenario loads only that scenario, a click on a step only that step. The list loads again from another section of the top bar, after an undo, a save or a recording (same address), and when the address goes back from a scenario to `/sessions/<id>/scenarios`.
@@ -1451,7 +1481,8 @@ second hit on `stderr`.
   "name": "orders-create",
   "startupTimeoutMs": 60000, "quietMs": 400, "stepTimeoutMs": 15000, "compare": "all", "maxRows": 20, "autoNames": true,
   "windowKeys": [ { "pattern": "Editor - .*", "key": "Editor" } ],
-  "ignore": { "paths": ["#statusbar\\.clock"], "attributes": [], "valuePatterns": ["\\d{2}:\\d{2}:\\d{2}"] },
+  "ignore": { "paths": ["#statusbar\\.clock"], "attributes": [], "valuePatterns": ["\\d{2}:\\d{2}:\\d{2}"],
+              "fields": [ { "path": "@SettingsDialog\\.modelField$", "attributes": ["text"] } ] },
   "steps": [
     { "id": "s001", "name": "open orders", "action": { "type": "CLICK",    "locator": { "name": "nav.orders" } } },
     { "id": "s002", "name": "customer",    "action": { "type": "SET_TEXT", "locator": { "name": "orders.customer" }, "value": "ACME" } },
@@ -1461,6 +1492,19 @@ second hit on `stderr`.
   ]
 }
 ```
+
+Ignore rules (the object `ignore`; each list is optional):
+
+- `paths`: a regex for the path of a component. The diff skips the whole component, so a component that disappears is not reported.
+- `attributes`: attribute names that the diff skips on every component.
+- `valuePatterns`: a text that matches one of these regexes is not a difference.
+- `fields` (F-35, R-78): a list of rules for one attribute of one component. Each rule has `path` (a regex, matched with `find` against the node path, as in `paths`) and `attributes` (one or more of `type`, `text`, `title`, `visible`, `enabled`, `selected`, `rowCount`, `itemCount`, `selectedIndex`, `items`, `cells`).
+  The diff skips an attribute when a rule matches the node path and names the attribute. It still compares each other attribute of that node. `MISSING` and `UNEXPECTED` of the node are still reported.
+  `items` skips the count and each `items[i]` line of the node. `cells` skips the row count, the column counts and each cell.
+  Use `fields` for a field with data of the user (for example the model name in `@SettingsDialog.modelField`): the tool still checks that the field exists, shows and is enabled.
+  The rule applies to all steps of the scenario, in the replay, in the preview of the recorder, and in the check of `approve` (which needs no change). A name that is not in the list above has no effect. An old tool skips `fields` and compares the attribute again (from the code, not tested).
+  `approve` and the recorder write the full snapshot, also the ignored attributes, so the golden holds the value of the PC of the last approve. The check of the editor refuses a `fields` entry without a valid regex or with an unknown name (see "Editor requests").
+  Tested: unit tests and `SelfTestIT` (macOS, demo application): a rule for `text` and `selectedIndex` of the language field gives PASS for the changed step, and the same scenario without the rule gives FAIL. Tested on Windows with `p2.product`: a rule for `text` of the model field gives PASS when the model differs from the golden (`docs/f-35-windows-report.md`).
 
 Actions: `CLICK`, `SET_TEXT`, `SELECT` (combo/list/tab by text or index, for a combo box the text comes first; table by row), `KEY` (VK name, `modifiers` =
 `InputEvent.*_DOWN_MASK`), `WAIT` (ms), `CLOSE_WINDOW`, `WAIT_FOR` (see "Wait for a condition"), `SET_CELL` (see below).

@@ -498,6 +498,89 @@ public class SessionScenarioEditTest {
         assertEquals(0, now.getAsJsonArray("attributes").size());
     }
 
+    private static JsonObject fieldRule(String path, String... attributes) {
+        JsonObject r = new JsonObject();
+        r.addProperty("path", path);
+        JsonArray a = new JsonArray();
+        for (String x : attributes) a.add(x);
+        r.add("attributes", a);
+        return r;
+    }
+
+    private static JsonObject ignoreWith(JsonArray attributes, JsonArray fields) {
+        JsonObject ig = new JsonObject();
+        ig.add("paths", new JsonArray());
+        ig.add("attributes", attributes);
+        ig.add("valuePatterns", new JsonArray());
+        ig.add("fields", fields);
+        return ig;
+    }
+
+    private JsonObject savedIgnore() throws Exception {
+        return Json.parse(new String(read(file("a")), StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("ignore");
+    }
+
+    @Test
+    public void aSaveWritesFieldsAndKeepsTheOtherIgnoreLists() throws Exception {
+        JsonObject t = tree(clicks("s001"));
+        t.add("ignore", ignoreWith(new JsonArray(), new JsonArray()));
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        JsonArray attrs = new JsonArray();
+        attrs.add("itemCount");
+        JsonArray fields = new JsonArray();
+        fields.add(fieldRule("#f$", "text"));
+        b.getAsJsonObject("scenario").add("ignore", ignoreWith(attrs, fields));
+        assertTrue(save("a", b).saved);
+        JsonObject now = savedIgnore();
+        assertEquals(0, now.getAsJsonArray("paths").size());
+        assertEquals("itemCount", now.getAsJsonArray("attributes").get(0).getAsString());
+        assertEquals(0, now.getAsJsonArray("valuePatterns").size());
+        assertEquals(fieldRule("#f$", "text"), now.getAsJsonArray("fields").get(0));
+    }
+
+    @Test
+    public void anEmptiedFieldsListIsWrittenAsAnEmptyList() throws Exception {
+        JsonObject t = tree(clicks("s001"));
+        JsonArray old = new JsonArray();
+        old.add(fieldRule("#f$", "text"));
+        t.add("ignore", ignoreWith(new JsonArray(), old));
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").add("ignore", ignoreWith(new JsonArray(), new JsonArray()));
+        assertTrue(save("a", b).saved);
+        assertEquals(0, savedIgnore().getAsJsonArray("fields").size());
+        assertTrue(new String(read(file("a")), StandardCharsets.UTF_8).replaceAll("\\s", "").contains("\"fields\":[]"));
+    }
+
+    @Test
+    public void aSaveCreatesTheIgnoreObject() throws Exception {
+        write("a", tree(clicks("s001")));
+        JsonObject b = body(load("a"), false);
+        JsonArray fields = new JsonArray();
+        fields.add(fieldRule("#f$", "text"));
+        b.getAsJsonObject("scenario").add("ignore", ignoreWith(new JsonArray(), fields));
+        assertTrue(save("a", b).saved);
+        assertEquals(fieldRule("#f$", "text"), savedIgnore().getAsJsonArray("fields").get(0));
+    }
+
+    @Test
+    public void aBadFieldRuleGives400WithItsField() throws Exception {
+        write("a", tree(clicks("s001")));
+        byte[] before = read(file("a"));
+        JsonObject b = body(load("a"), false);
+        JsonArray fields = new JsonArray();
+        fields.add(fieldRule("(", "text"));
+        b.getAsJsonObject("scenario").add("ignore", ignoreWith(new JsonArray(), fields));
+        try {
+            save("a", b);
+            fail("400 expected");
+        } catch (SessionScenarioEdit.Invalid e) {
+            assertEquals("ignore.fields[0].path", e.fields.get(0).field);
+        }
+        assertArrayEquals(before, read(file("a")));
+    }
+
     @Test
     public void anIgnoreThatIsAListGives400AndWritesNothing() throws Exception {
         write("a", tree(clicks("s001")));

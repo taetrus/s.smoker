@@ -66,7 +66,12 @@ final class SessionScenarioEdit {
         final transient List<ScenarioCheck.Problem> fields;
 
         Invalid(List<ScenarioCheck.Problem> fields) {
-            super("scenario: " + fields.get(0));
+            this("scenario", fields);
+        }
+
+        /** @param area the prefix of the message, for example {@code ignore} (F-35) */
+        Invalid(String area, List<ScenarioCheck.Problem> fields) {
+            super(area + ": " + fields.get(0));
             this.fields = fields;
         }
     }

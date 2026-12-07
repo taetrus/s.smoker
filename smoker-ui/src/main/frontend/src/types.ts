@@ -103,7 +103,7 @@ export type ScenarioDetail = {
   startupTimeoutMs: number
   quietMs: number
   stepTimeoutMs: number
-  ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
+  ignore: IgnoreLists
   undo?: UndoInfo
   steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean }[]
 }
@@ -186,10 +186,12 @@ export type RunStepEntry = {
 }
 
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
-export type UndoInfo = { what: 'approve' | 'edit' | 'baseline' | 'record'; text: string; at: number; can: boolean; reason?: string }
+export type UndoInfo = { what: 'approve' | 'ignore' | 'edit' | 'baseline' | 'record'; text: string; at: number; can: boolean; reason?: string }
 
 /** What an approve can do for a scenario or a step of a run (the server decides). */
 export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
+/** The answer of the ignore request: the rule is new (`added`), its path regex and its attribute. */
+export type IgnoreResult = { added: boolean; path: string; attribute: string }
 export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
 
 export type RunScenario = {
@@ -218,6 +220,7 @@ export type RunStep = {
   threadDump?: string
   screenshot?: string // URL path of the file endpoint
   approve: ApproveState
+  canIgnore: boolean // the ignore request can write for this run (F-35): no run or recording in progress, no newer run
   newState?: string[] // the lines of the golden that an approve would write, for a step with no golden
   waitTimeout?: boolean
 }
@@ -252,7 +255,8 @@ export type StepTree = Record<string, unknown> & {
 }
 export type ScenarioTree = Record<string, unknown> & { steps: StepTree[] }
 export type ScenarioEdit = { version: string; scenario: ScenarioTree; golden: string[]; canSave: boolean; reason?: string }
-export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[] }
+export type FieldRule = { path: string; attributes: string[] }
+export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[]; fields: FieldRule[] }
 export type SaveBody = {
   version: string
   dryRun: boolean

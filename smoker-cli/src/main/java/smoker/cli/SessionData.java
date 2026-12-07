@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import smoker.core.diff.SnapshotDiff;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
+import smoker.core.model.FieldRule;
 import smoker.core.model.JobResult;
 import smoker.core.model.LintEntry;
 import smoker.core.model.RunResult;
@@ -156,6 +157,11 @@ final class SessionData {
         /** URL path of the file endpoint. Null when the file does not exist. */
         String screenshot;
         SessionApprove.State approve;
+        /**
+         * True when the ignore request can write for this run (F-35): no run or recording is in progress, and no newer
+         * run of the scenario exists. A change of the file after the run does not count, so the own write keeps it true.
+         */
+        boolean canIgnore;
         /** The lines that the golden of the step will get (WP-12). Null for a step that has a golden. */
         List<String> newState;
         /** True for a step with a WAIT_FOR timeout; null otherwise. */
@@ -249,6 +255,13 @@ final class SessionData {
             List<String> paths = new ArrayList<String>();
             List<String> attributes = new ArrayList<String>();
             List<String> valuePatterns = new ArrayList<String>();
+            /** The rules for one attribute of one component (F-35). */
+            List<Field> fields = new ArrayList<Field>();
+        }
+
+        static final class Field {
+            String path;
+            List<String> attributes = new ArrayList<String>();
         }
 
         static final class StepInfo {
@@ -507,6 +520,8 @@ final class SessionData {
             o.threadDump = sr.threadDump;
             o.action = actionOf(s, key, sr.stepId, reads);
             o.approve = SessionApprove.stepState(s, runId, key, sr.stepId, running, reads);
+            o.canIgnore = !running.sessionRunning(s.runs()) && !running.sessionRecording(s.folder)
+                    && SessionApprove.staleReason(s, runId, key, "ignore", false, reads) == null;
             o.newState = SessionApprove.newState(s, runId, key, sr.stepId, reads);
             if (Approve.waitTimeout(sr)) o.waitTimeout = Boolean.TRUE;
             String file = bareName(sr.screenshot);
@@ -868,6 +883,15 @@ final class SessionData {
             d.ignore.paths = nonNull(sc.ignore.paths);
             d.ignore.attributes = nonNull(sc.ignore.attributes);
             d.ignore.valuePatterns = nonNull(sc.ignore.valuePatterns);
+            if (sc.ignore.fields != null) {
+                for (FieldRule rule : sc.ignore.fields) {
+                    if (rule == null) continue;
+                    ScenarioDetail.Field f = new ScenarioDetail.Field();
+                    f.path = rule.path;
+                    f.attributes = nonNull(rule.attributes);
+                    d.ignore.fields.add(f);
+                }
+            }
         }
         Map<String, Snapshot> golden;
         try {

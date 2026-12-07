@@ -8,7 +8,10 @@ import smoker.core.io.Json;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.regex.Pattern;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -61,5 +64,59 @@ public class IgnoreRulesTest {
         assertTrue(r.ignoresPath("[W]/#x"));
         assertTrue(r.ignoresAttribute("title"));
         assertTrue(r.valuesEquivalent("1", "2"));
+    }
+
+    private static FieldRule rule(String path, String... attrs) {
+        FieldRule f = new FieldRule();
+        f.path = path;
+        f.attributes = new java.util.ArrayList<String>(Arrays.asList(attrs));
+        return f;
+    }
+
+    @Test
+    public void aFieldRuleIgnoresItsAttributeOnAMatchingPathOnly() {
+        IgnoreRules r = new IgnoreRules();
+        r.fields.add(rule("@SettingsDialog\\.modelField$", "text"));
+        assertTrue(r.ignoresAttribute("[Settings]/#@SettingsDialog.modelField", "text"));
+        assertFalse(r.ignoresAttribute("[Settings]/#@SettingsDialog.modelField", "enabled"));
+        assertFalse(r.ignoresAttribute("[Settings]/#@SettingsDialog.other", "text"));
+    }
+
+    @Test
+    public void theGlobalListStillIgnoresEverywhere() {
+        IgnoreRules r = new IgnoreRules();
+        r.attributes.add("itemCount");
+        assertTrue(r.ignoresAttribute("[A]/#x", "itemCount"));
+    }
+
+    @Test
+    public void nullListsCountAsEmpty() {
+        IgnoreRules r = new IgnoreRules();
+        r.fields = null;
+        assertFalse(r.ignoresAttribute("[A]/#x", "text"));
+        r.fields = new java.util.ArrayList<FieldRule>();
+        FieldRule f = rule("#x$", "text");
+        f.attributes = null;
+        r.fields.add(f);
+        assertFalse(r.ignoresAttribute("[A]/#x", "text"));
+        r = new IgnoreRules();
+        r.fields.add(rule(null, "text"));
+        assertFalse(r.ignoresAttribute("[A]/#x", "text"));
+    }
+
+    @Test
+    public void exactPathRegexMatchesThatPathOnly() {
+        String path = "[Settings]/#@SettingsDialog.modelField";
+        String re = IgnoreRules.exactPathRegex(path);
+        assertEquals("^\\[Settings\\]/#@SettingsDialog\\.modelField$", re);
+        Pattern p = Pattern.compile(re);
+        assertTrue(p.matcher(path).find());
+        assertFalse(p.matcher("[Settings]/#@SettingsDialogXmodelField").find());
+        assertFalse(p.matcher("[Settings]/#@SettingsDialog.modelField2").find());
+        String odd = "[W]/a$b(c)*d+e?f{g}|h^i\\j";
+        Pattern q = Pattern.compile(IgnoreRules.exactPathRegex(odd));
+        assertTrue(q.matcher(odd).find());
+        assertFalse(q.matcher(odd + "x").find());
+        assertFalse(q.matcher("x" + odd).find());
     }
 }

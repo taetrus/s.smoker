@@ -19,7 +19,7 @@ const step = (id: string, extra: Record<string, unknown> = {}): StepTree => ({
 function editData(steps: StepTree[], extra: Partial<ScenarioEdit> = {}, tree: Record<string, unknown> = {}): ScenarioEdit {
   return {
     version: 'v1',
-    scenario: { name: 'Orders create', startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 5000, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps, ...tree },
+    scenario: { name: 'Orders create', startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 5000, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps, ...tree },
     golden: steps.map((s) => s.id as string),
     canSave: true,
     ...extra,
@@ -40,7 +40,7 @@ const saved: SaveResult = { saved: true, goldenRemoved: [], ids: [] }
 type Put = (call: number, body: Record<string, unknown>) => Response | Promise<Response>
 
 const detailOf = (key: string, name: string) =>
-  json({ key, name, file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] })
+  json({ key, name, file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [] })
 
 function editor(data: ScenarioEdit, put?: Put, key = KEY) {
   const editUrl = `/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}/edit`
@@ -383,7 +383,7 @@ test('aRowThatTheFormDoesNotKnowHasNoEditAndCanMove', async () => {
 // ScenarioEdit.test.tsx: theFoldHasTheTimeLimitsAndTheIgnoreRules (the fold is now the tab `Scenario settings`)
 test('theSettingsTabHasTheTimeLimitsAndTheIgnoreRules', async () => {
   const { fetchMock } = editor(
-    editData([step('s001')], {}, { ignore: { paths: ['a.b', 'c'], attributes: ['x'], valuePatterns: ['\\d+'] } }),
+    editData([step('s001')], {}, { ignore: { paths: ['a.b', 'c'], attributes: ['x'], valuePatterns: ['\\d+'], fields: [] } }),
     () => json(saved),
   )
   await ready()
@@ -399,6 +399,72 @@ test('theSettingsTabHasTheTimeLimitsAndTheIgnoreRules', async () => {
   await userEvent.click(button('Save'))
   await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
   expect((putBodies(fetchMock)[0].scenario as unknown as { ignore: { paths: string[] } }).ignore.paths).toEqual(['a.b', 'c', 'd'])
+})
+
+const FIELDS_HINT = 'One rule on each line: the attributes, a space, the path regex. Example: text @SettingsDialog\\.modelField$'
+const ignoreOf = (body: { scenario: unknown }) => (body.scenario as { ignore?: { fields: unknown } }).ignore
+
+test('theFieldRulesAreAFourthTextAreaWithAHint', async () => {
+  const { fetchMock } = editor(
+    editData([step('s001')], {}, { ignore: { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'a b$', attributes: ['text', 'enabled'] }] } }),
+    () => json(saved),
+  )
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  const area = screen.getByLabelText('Ignored attributes of a component')
+  expect(area).toHaveValue('text,enabled a b$')
+  expect(screen.getByText(FIELDS_HINT)).toBeInTheDocument()
+  await userEvent.type(area, '\nvalue c$')
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
+  expect(ignoreOf(putBodies(fetchMock)[0])?.fields).toEqual([
+    { path: 'a b$', attributes: ['text', 'enabled'] },
+    { path: 'c$', attributes: ['value'] },
+  ])
+})
+
+test('unchangedFieldRulesSendNoIgnore', async () => {
+  const withRule = editData([step('s001')], {}, { ignore: { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'a$', attributes: ['text'] }] } })
+  const { fetchMock } = editor(withRule, () => json(saved))
+  await ready()
+  await rename('s001', 'other')
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
+  expect(ignoreOf(putBodies(fetchMock)[0])).toBeUndefined()
+})
+
+test('anEmptiedFieldRulesTextSendsAnEmptyList', async () => {
+  const withRule = editData([step('s001')], {}, { ignore: { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'a$', attributes: ['text'] }] } })
+  const { fetchMock } = editor(withRule, () => json(saved))
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  await userEvent.clear(screen.getByLabelText('Ignored attributes of a component'))
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
+  expect(ignoreOf(putBodies(fetchMock)[0])?.fields).toEqual([])
+})
+
+test('aFieldRuleLineWithoutASpaceShowsAProblemAtTheFieldAndSendsNothing', async () => {
+  const { fetchMock } = editor(editData([step('s001')]), () => json(saved))
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  await userEvent.type(screen.getByLabelText('Ignored attributes of a component'), 'ok a$\ntext')
+  await userEvent.click(button('Save'))
+  expect(await screen.findByText('Line 2: Write the attributes, a space, then the path regex.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Ignored attributes of a component')).toHaveAttribute('aria-invalid', 'true')
+  expect(putBodies(fetchMock)).toHaveLength(0)
+})
+
+test('aServerProblemOfAFieldRuleShowsAtTheField', async () => {
+  editor(editData([step('s001')]), () =>
+    json({ error: 'scenario: ignore.fields[0].path', fields: [{ field: 'ignore.fields[0].path', message: 'the regular expression is not valid' }] }, 400),
+  )
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  await userEvent.type(screen.getByLabelText('Ignored attributes of a component'), 'text (')
+  await userEvent.click(button('Save'))
+  expect(await screen.findByText('ignore.fields[0].path: the regular expression is not valid')).toBeInTheDocument()
+  expect(screen.getByLabelText('Ignored attributes of a component')).toHaveAttribute('aria-invalid', 'true')
 })
 
 // ScenarioEdit.test.tsx: aClearedLimitShowsAnErrorAndSendsNothing

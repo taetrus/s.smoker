@@ -25,7 +25,7 @@ function api(run: RunDetail, extra: Record<string, () => Response> = {}) {
     const m = /\/runs\/[^/]+\/scenarios\/[^/]+\/steps\/([^/]+)$/.exec(url)
     if (m) {
       const id = decodeURIComponent(m[1])
-      return Promise.resolve(json({ id, status: 'FAIL', durationMs: 1, differences: ['MISSING [x]/#y'], logHits: [], approve: { state: 'none' } }))
+      return Promise.resolve(json({ id, status: 'FAIL', durationMs: 1, differences: ['MISSING [x]/#y'], logHits: [], approve: { state: 'none' }, canIgnore: false }))
     }
     return Promise.resolve(json({ error: `no answer for ${key}` }, 404))
   })
@@ -254,7 +254,7 @@ it('the scenario approve is below the steps, one time', async () => {
 it('with a selected step the step approve is the primary action and the scenario approve is plain', async () => {
   workbench(approveRun({ state: 'open', steps: ['s001', 's002', 's003'] }), `${base}/orders/s001`, {
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders/steps/s001`]: () =>
-      json({ id: 's001', status: 'NO_GOLDEN', durationMs: 1, differences: [], logHits: [], approve: { state: 'open', steps: ['s001'] } }),
+      json({ id: 's001', status: 'NO_GOLDEN', durationMs: 1, differences: [], logHits: [], approve: { state: 'open', steps: ['s001'] }, canIgnore: false }),
   })
   const step = await screen.findByRole('button', { name: 'Approve this step' })
   expect(step).toHaveClass('btn--primary')

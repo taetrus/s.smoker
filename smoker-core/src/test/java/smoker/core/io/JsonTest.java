@@ -316,4 +316,26 @@ public class JsonTest {
         assertEquals("ERROR x", r.steps.get(0).logHits.get(0).line);
         assertNull(r.steps.get(0).logHits.get(0).text);
     }
+
+    @Test
+    public void aScenarioWithFieldsReadsAndWritesBackWithoutLoss() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("fields.json");
+        Files.write(f, ("{\"name\":\"n\",\"ignore\":{\"fields\":[{\"path\":\"#f$\",\"attributes\":[\"text\"]}]},\"steps\":[]}")
+                .getBytes(StandardCharsets.UTF_8));
+        Scenario sc = Json.read(f, Scenario.class);
+        Path g = tmp.getRoot().toPath().resolve("fields2.json");
+        Json.write(g, sc);
+        Scenario back = Json.read(g, Scenario.class);
+        assertEquals(1, back.ignore.fields.size());
+        assertEquals("#f$", back.ignore.fields.get(0).path);
+        assertEquals(Arrays.asList("text"), back.ignore.fields.get(0).attributes);
+    }
+
+    @Test
+    public void aScenarioWithoutFieldsHasAnEmptyList() throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("old.json");
+        Files.write(f, "{\"name\":\"n\",\"ignore\":{\"paths\":[\"#x\"]},\"steps\":[]}".getBytes(StandardCharsets.UTF_8));
+        Scenario sc = Json.read(f, Scenario.class);
+        assertTrue(sc.ignore.fields != null && sc.ignore.fields.isEmpty());
+    }
 }

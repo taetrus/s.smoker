@@ -10,7 +10,7 @@ const st = (id: string, extra: Partial<ScenarioDetail['steps'][number]> = {}) =>
 
 const body = (key: string, extra: Partial<ScenarioDetail> = {}): ScenarioDetail => ({
   key, name: 'Orders create', file: 'C:\\work\\p2\\scenarios\\orders-create.json', startupTimeoutMs: 30000, quietMs: 300,
-  stepTimeoutMs: 5000, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [], ...extra,
+  stepTimeoutMs: 5000, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [], ...extra,
 })
 
 /** The session, a list with the scenario, and its detail. Other answers come from `extra`. */
@@ -103,12 +103,29 @@ test('theFactsHaveTheTimesWithUnitsAndTheFile', async () => {
 
 // Scenario.test.tsx: anEmptyIgnoreListDoesNotShowAndAFilledOneDoes
 test('anEmptyIgnoreListDoesNotShowAndAFilledOneDoes', async () => {
-  scenario({ ignore: { paths: ['[Main]/#clock'], attributes: [], valuePatterns: ['\\d+:\\d+'] }, steps: [st('s001')] })
+  scenario({ ignore: { paths: ['[Main]/#clock'], attributes: [], valuePatterns: ['\\d+:\\d+'], fields: [] }, steps: [st('s001')] })
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
   expect(screen.getByText('Ignored paths')).toBeInTheDocument()
   expect(screen.getByText('[Main]/#clock')).toHaveClass('mono')
   expect(screen.getByText('Ignored value patterns')).toBeInTheDocument()
   expect(screen.queryByText('Ignored attributes')).toBeNull()
+})
+
+test('theFieldRulesShowOneLineEachAndNoRowWhenEmpty', async () => {
+  scenario({
+    ignore: { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'a b$', attributes: ['text', 'enabled'] }, { path: 'c$', attributes: ['value'] }] },
+    steps: [st('s001')],
+  })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getByText('Ignored attributes of a component')).toBeInTheDocument()
+  expect(screen.getByText('text,enabled a b$')).toHaveClass('mono')
+  expect(screen.getByText('value c$')).toBeInTheDocument()
+})
+
+test('noRowForEmptyFieldRules', async () => {
+  scenario({ steps: [st('s001')] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.queryByText('Ignored attributes of a component')).toBeNull()
 })
 
 // Scenario.test.tsx: descriptionAndStepCountAreFacts

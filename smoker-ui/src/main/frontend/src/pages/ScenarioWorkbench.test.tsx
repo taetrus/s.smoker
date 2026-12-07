@@ -11,7 +11,7 @@ const scenario = (extra: Partial<ScenarioSummary>): ScenarioSummary => ({ key: '
 
 const detailOf = (s: ScenarioSummary): ScenarioDetail => ({
   key: s.key, name: s.name, file: `C:\\work\\p2\\scenarios\\${s.key}.json`, startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1,
-  ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [{ id: 's001', action: 'CLICK #x', golden: true, beforeWait: false }],
+  ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [{ id: 's001', action: 'CLICK #x', golden: true, beforeWait: false }],
 })
 
 /** The session, the list, and the detail of each scenario of the list. Other answers come from `extra`. */

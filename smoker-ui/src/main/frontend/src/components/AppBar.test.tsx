@@ -16,7 +16,7 @@ function session() {
     '/api/v1/sessions/s/names': () => json({ counts: { unnamed: 0, proposed: 0, fromFields: 0, fromText: 0, fromLabels: 0, autoNames: 0 }, baseline: { present: false, results: 0, inBaseline: 0, newCount: 0, notFound: 0 }, entries: [] }),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(runDetail({}, [runScenarioRow('a')])),
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/a/steps/s001`]: () =>
-      json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }),
+      json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' }, canIgnore: false }),
   })
 }
 

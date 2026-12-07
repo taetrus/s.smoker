@@ -1,6 +1,7 @@
 package smoker.core.diff;
 
 import org.junit.Test;
+import smoker.core.model.FieldRule;
 import smoker.core.model.IgnoreRules;
 import smoker.core.model.NodeSnapshot;
 import smoker.core.model.Snapshot;
@@ -178,5 +179,59 @@ public class SnapshotDiffTest {
         assertEquals(new ArrayList<String>(), SnapshotDiff.diff(
                 snapshot(withItems("p", "at 10:00"), withCells("q", new String[] {"at 10:00"})),
                 snapshot(withItems("p", "at 11:30"), withCells("q", new String[] {"at 11:30"})), pat));
+    }
+
+    private static IgnoreRules fieldRule(String path, String... attrs) {
+        FieldRule f = new FieldRule();
+        f.path = path;
+        f.attributes.addAll(Arrays.asList(attrs));
+        IgnoreRules r = new IgnoreRules();
+        r.fields.add(f);
+        return r;
+    }
+
+    @Test
+    public void aFieldRuleSkipsTheTextButNotEnabledOfThatNode() {
+        NodeSnapshot e = node("[S]/#f", "");
+        e.enabled = Boolean.TRUE;
+        NodeSnapshot a = node("[S]/#f", "m");
+        a.enabled = Boolean.FALSE;
+        assertEquals(Arrays.asList("CHANGED [S]/#f .enabled: expected=true actual=false"),
+                SnapshotDiff.diff(snapshot(e), snapshot(a), fieldRule("#f$", "text")));
+    }
+
+    @Test
+    public void aFieldRuleDoesNotHideMissingOrUnexpected() {
+        IgnoreRules r = fieldRule("#f$", "text", "visible", "enabled");
+        assertEquals(Arrays.asList("MISSING [S]/#f", "UNEXPECTED [S]/#g"),
+                SnapshotDiff.diff(snapshot(node("[S]/#f", "")), snapshot(node("[S]/#g", "")), r));
+        IgnoreRules r2 = fieldRule("#f2$", "text");
+        List<String> d = SnapshotDiff.diff(snapshot(node("[S]/#f", "")), snapshot(node("[S]/#f", ""), node("[S]/#f2", "")), r2);
+        assertEquals(Arrays.asList("UNEXPECTED [S]/#f2"), d);
+    }
+
+    @Test
+    public void aFieldRuleForItemsAndCellsSkipsCountsAndElements() {
+        NodeSnapshot e = withItems("[S]/#t", "a", "b");
+        e.cells = new ArrayList<List<String>>();
+        e.cells.add(new ArrayList<String>(Arrays.asList("x")));
+        NodeSnapshot a = withItems("[S]/#t", "a", "c", "d");
+        a.cells = new ArrayList<List<String>>();
+        a.cells.add(new ArrayList<String>(Arrays.asList("y")));
+        a.cells.add(new ArrayList<String>(Arrays.asList("z")));
+        assertEquals(new ArrayList<String>(), SnapshotDiff.diff(snapshot(e), snapshot(a), fieldRule("#t$", "items", "cells")));
+        List<String> d = SnapshotDiff.diff(snapshot(e), snapshot(a), new IgnoreRules());
+        assertTrue(d.toString(), d.contains("CHANGED [S]/#t .items: expected=2 rows actual=3 rows"));
+        assertTrue(d.toString(), d.contains("CHANGED [S]/#t .items[1]: expected=\"b\" actual=\"c\""));
+        assertTrue(d.toString(), d.contains("CHANGED [S]/#t .cells: expected=1 rows actual=2 rows"));
+    }
+
+    @Test
+    public void noFieldsGivesTheOldResult() {
+        IgnoreRules r = new IgnoreRules();
+        r.fields = new ArrayList<FieldRule>();
+        assertEquals(SnapshotDiff.diff(demo("Hello"), demo("Merhaba"), new IgnoreRules()),
+                SnapshotDiff.diff(demo("Hello"), demo("Merhaba"), r));
+        assertEquals(1, SnapshotDiff.diff(demo("Hello"), demo("Merhaba"), r).size());
     }
 }

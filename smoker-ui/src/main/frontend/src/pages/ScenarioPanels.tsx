@@ -1,3 +1,4 @@
+import { formatFieldRules } from '../lib/fieldRules.ts'
 import type { ReactNode } from 'react'
 import { isRouteErrorResponse, Link, Outlet, useLocation, useNavigate, useParams, useRevalidator, useRouteError, useRouteLoaderData } from 'react-router'
 import { ApiFailure, undoScenario } from '../api.ts'
@@ -127,6 +128,7 @@ export function ScenarioFacts() {
     ['Ignored paths', scenario.ignore.paths],
     ['Ignored attributes', scenario.ignore.attributes],
     ['Ignored value patterns', scenario.ignore.valuePatterns],
+    ['Ignored attributes of a component', formatFieldRules(scenario.ignore.fields).split('\n').filter((l) => l !== '')],
   ]
   const rows: { label: string; value: ReactNode }[] = [
     { label: 'File', value: <CopyText text={scenario.file} label="Copy path" /> },

@@ -50,7 +50,7 @@ public final class SnapshotDiff {
     }
 
     private static void compareAttr(List<String> out, String path, String attr, Object e, Object a, IgnoreRules rules) {
-        if (rules.ignoresAttribute(attr)) return;
+        if (rules.ignoresAttribute(path, attr)) return;
         if (e == null && a == null) return;
         if (e != null && e.equals(a)) return;
         if (e instanceof String && a instanceof String && rules.valuesEquivalent((String) e, (String) a)) return;
@@ -59,7 +59,7 @@ public final class SnapshotDiff {
 
     /** Null counts as absent: it equals an empty list. */
     private static void compareItems(List<String> out, String path, List<String> e, List<String> a, IgnoreRules rules) {
-        if (rules.ignoresAttribute("items")) return;
+        if (rules.ignoresAttribute(path, "items")) return;
         int ne = e == null ? 0 : e.size();
         int na = a == null ? 0 : a.size();
         if (ne != na) out.add("CHANGED " + path + " .items: expected=" + ne + " rows actual=" + na + " rows");
@@ -69,7 +69,7 @@ public final class SnapshotDiff {
     }
 
     private static void compareCells(List<String> out, String path, List<List<String>> e, List<List<String>> a, IgnoreRules rules) {
-        if (rules.ignoresAttribute("cells")) return;
+        if (rules.ignoresAttribute(path, "cells")) return;
         int ne = e == null ? 0 : e.size();
         int na = a == null ? 0 : a.size();
         if (ne != na) out.add("CHANGED " + path + " .cells: expected=" + ne + " rows actual=" + na + " rows");

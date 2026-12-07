@@ -214,6 +214,44 @@ final class SessionApprove {
         }
     }
 
+    /**
+     * The refusals of a write that depends on a run: the key has no scenario file, the run has no result for the
+     * scenario, a newer run of it exists, or (only with {@code checkFileTime}) the file changed after the run.
+     *
+     * @return null, or the reason with the prefix {@code <area>: }
+     */
+    static String staleReason(SessionFile s, String runId, String key, String area, boolean checkFileTime,
+                              SessionData.Reads reads) {
+        return stale(s, runId, key, area, checkFileTime, reads, new Target());
+    }
+
+    private static String stale(SessionFile s, String runId, String key, String area, boolean checkFileTime,
+                                SessionData.Reads reads, Target t) {
+        if (SessionData.keyedFiles(s).get(key) == null) {
+            return area + ": the session has no scenario file for the key " + key;
+        }
+        if (!locate(s, runId, key, t, reads)) {
+            return area + ": this run has no result for the scenario";
+        }
+        List<Path> folders = SessionRuns.list(s.runs());
+        for (int i = folders.size() - 1; i >= 0; i--) {
+            JobResult job = reads.job(folders.get(i));
+            if (job == null || !hasUsable(folders.get(i), job, key, reads)) continue;
+            String id = folders.get(i).getFileName().toString();
+            if (!id.equals(runId)) return area + ": a newer run of this scenario exists (" + id + ")";
+            break;
+        }
+        if (!checkFileTime) return null;
+        try {
+            if (t.rr.startedAt > 0 && Files.getLastModifiedTime(t.file).toMillis() > t.rr.startedAt) {
+                return area + ": the scenario changed after this run. Run the session again.";
+            }
+        } catch (IOException e) {
+            return area + ": " + e.getMessage();
+        }
+        return null;
+    }
+
     /** The refusals of the design, section 6.4, in their sequence, then the steps that need an approve. */
     private static Target load(SessionFile s, String runId, String key, SessionRuns.Running runs, SessionData.Reads reads) {
         Target t = new Target();
@@ -225,34 +263,8 @@ final class SessionApprove {
             t.reason = SessionWrite.recordingText("approve");
             return t;
         }
-        if (SessionData.keyedFiles(s).get(key) == null) {
-            t.reason = "approve: the session has no scenario file for the key " + key;
-            return t;
-        }
-        if (!locate(s, runId, key, t, reads)) {
-            t.reason = "approve: this run has no result for the scenario";
-            return t;
-        }
-        List<Path> folders = SessionRuns.list(s.runs());
-        for (int i = folders.size() - 1; i >= 0; i--) {
-            JobResult job = reads.job(folders.get(i));
-            if (job == null || !hasUsable(folders.get(i), job, key, reads)) continue;
-            String id = folders.get(i).getFileName().toString();
-            if (!id.equals(runId)) {
-                t.reason = "approve: a newer run of this scenario exists (" + id + ")";
-                return t;
-            }
-            break;
-        }
-        try {
-            if (t.rr.startedAt > 0 && Files.getLastModifiedTime(t.file).toMillis() > t.rr.startedAt) {
-                t.reason = "approve: the scenario changed after this run. Run the session again.";
-                return t;
-            }
-        } catch (IOException e) {
-            t.reason = "approve: " + e.getMessage();
-            return t;
-        }
+        t.reason = stale(s, runId, key, "approve", true, reads, t);
+        if (t.reason != null) return t;
         if (!read(t, reads)) {
             return t;
         }

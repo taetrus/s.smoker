@@ -12,7 +12,7 @@ const step = (id: string, extra: Record<string, unknown> = {}): StepTree => ({
 function edit(steps: StepTree[] = [step('s001'), step('s002'), step('s003')]): ScenarioEdit {
   return {
     version: 'v1',
-    scenario: { name: 'Orders', description: 'old', startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 5000, ignore: { paths: ['a'], attributes: [], valuePatterns: [] }, steps },
+    scenario: { name: 'Orders', description: 'old', startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 5000, ignore: { paths: ['a'], attributes: [], valuePatterns: [], fields: [] }, steps },
     golden: ['s001', 's002', 's003'],
     canSave: true,
   }
@@ -116,12 +116,12 @@ test('bodyOfKeepsEachFieldOfAStepAndLeavesOutRemovedRows', () => {
 test('anEmptiedIgnoreOfAFileThatHadItIsSent', () => {
   const d = draftOf(edit())
   const body = bodyOf({ ...d, ignore: { ...d.ignore, paths: '' } }, false)
-  expect(body.scenario.ignore).toEqual({ paths: [], attributes: [], valuePatterns: [] })
+  expect(body.scenario.ignore).toEqual({ paths: [], attributes: [], valuePatterns: [], fields: [] })
 })
 
 test('anUntouchedIgnoreWithAnUnknownFieldIsNotSent', () => {
   const e = edit()
-  e.scenario.ignore = { paths: ['a'], attributes: [], valuePatterns: [], future: 'k' }
+  e.scenario.ignore = { paths: ['a'], attributes: [], valuePatterns: [], fields: [], future: 'k' }
   let d = draftOf(e)
   d = move(d, uidOf(d, 's001'), 1)
   expect('ignore' in bodyOf(d, false).scenario).toBe(false)
@@ -168,4 +168,10 @@ test('canEditIsFalseForAnUnknownTypeAndForXAndY', () => {
   expect(canEdit({ action: { type: 'LEVITATE' } })).toBe(false)
   expect(canEdit({ action: { type: 'CLICK', locator: { x: 1, y: 2 } } })).toBe(false)
   expect(canEdit({ action: { type: 'CLICK', locator: { name: 'a', y: 2 } } })).toBe(false)
+})
+
+test('a field rule without attributes in the file does not stop the editor', () => {
+  const e = edit()
+  e.scenario.ignore = { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'x$' }, null] as unknown as [] }
+  expect(draftOf(e).ignore.fields).toBe(' x$')
 })

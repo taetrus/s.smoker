@@ -13,6 +13,7 @@ import smoker.core.model.LintFile;
 import smoker.core.model.Locator;
 import smoker.core.model.NodeSnapshot;
 import smoker.core.model.RunResult;
+import smoker.core.model.FieldRule;
 import smoker.core.model.Scenario;
 import smoker.core.model.Snapshot;
 import smoker.core.model.Step;
@@ -354,6 +355,23 @@ public class SessionDataTest {
         assertEquals("s001", d.steps.get(0).id);
         assertEquals("G", d.steps.get(0).group);
         assertEquals("SET_TEXT #demo.name = \"K\"", d.steps.get(0).action);
+    }
+
+    @Test
+    public void theScenarioDetailHasTheFieldRules() throws Exception {
+        Scenario sc = new Scenario();
+        sc.name = "F";
+        FieldRule rule = new FieldRule();
+        rule.path = "#f$";
+        rule.attributes = new java.util.ArrayList<String>(java.util.Arrays.asList("text", "enabled"));
+        sc.ignore.fields = new java.util.ArrayList<FieldRule>(Collections.singletonList(rule));
+        Json.write(scenarios.resolve("f.json"), sc);
+        Json.write(scenarios.resolve("g.json"), new Scenario());
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "f", null);
+        assertEquals(1, d.ignore.fields.size());
+        assertEquals("#f$", d.ignore.fields.get(0).path);
+        assertEquals(java.util.Arrays.asList("text", "enabled"), d.ignore.fields.get(0).attributes);
+        assertEquals(Collections.emptyList(), SessionData.scenario(session(), "g", null).ignore.fields);
     }
 
     private static Locator named(String n) {

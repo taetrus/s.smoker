@@ -8,6 +8,7 @@ import org.junit.Test;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
 import smoker.core.model.Action;
+import smoker.core.model.FieldRule;
 import smoker.core.model.NodeSnapshot;
 import smoker.core.model.RunResult;
 import smoker.core.model.Scenario;
@@ -150,6 +151,39 @@ public class SelfTestIT {
         // F-21: the player continues after FAIL, so the steps after s002 also ran.
         for (String id : Arrays.asList("s003", "s004", "s006")) assertStepRan(r3, id);
         assertJUnitXmlIsValid(dir.resolve("run3/junit.xml"));
+
+        // F-35 (R-78): a field rule for the text of the language field skips that difference. Without it s002 fails again.
+        Scenario ruled = ScenarioFiles.readScenario(regressed);
+        FieldRule fieldRule = new FieldRule();
+        fieldRule.path = "#demo\\.lang$";
+        fieldRule.attributes.add("text");
+        fieldRule.attributes.add("selectedIndex");
+        ruled.ignore.fields.add(fieldRule);
+        // The other steps show the same language in the greeting and in the table: two more rules, so the whole scenario passes.
+        FieldRule resultRule = new FieldRule();
+        resultRule.path = "#demo\\.result$";
+        resultRule.attributes.add("text");
+        ruled.ignore.fields.add(resultRule);
+        FieldRule tableRule = new FieldRule();
+        tableRule.path = "#demo\\.table$";
+        tableRule.attributes.add("cells");
+        ruled.ignore.fields.add(tableRule);
+        Path ruledFile = dir.resolve("greet-ruled.json");
+        Json.write(ruledFile, ruled);
+        Files.copy(golden, ScenarioFiles.goldenPath(ruledFile));
+        Cli runRuled = run(ruledFile, dir.resolve("run-ruled"), log);
+        assertEquals(runRuled.output, 0, runRuled.exit);
+        RunResult rr = result(dir.resolve("run-ruled/greet-ruled"));
+        assertEquals(runRuled.output, RunResult.Status.PASS, rr.status);
+        assertStepStatus(rr, "s002", RunResult.Status.PASS);
+        ruled.ignore.fields.clear();
+        Json.write(ruledFile, ruled);
+        Cli runUnruled = run(ruledFile, dir.resolve("run-unruled"), log);
+        assertEquals(runUnruled.output, 1, runUnruled.exit);
+        RunResult ru = result(dir.resolve("run-unruled/greet-ruled"));
+        RunResult.StepResult s002u = assertStepStatus(ru, "s002", RunResult.Status.FAIL);
+        assertTrue(String.valueOf(s002u.differences),
+                contains(s002u.differences, "CHANGED [#demo.frame]/#demo.lang ", ".text: expected=\"tr\" actual=\"de\""));
 
         // R-58: with stopOnFail no step runs after s002, and approve keeps the goldens of the steps that did not run.
         Path guarded = dir.resolve("greet-guarded.json");

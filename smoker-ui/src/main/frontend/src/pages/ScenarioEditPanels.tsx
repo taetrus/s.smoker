@@ -17,6 +17,7 @@ import {
   draftOf,
   insertAfter,
   isChanged,
+  fieldRulesProblem,
   limitProblems,
   markOf,
   move,
@@ -38,7 +39,7 @@ const LIMITS: { name: LimitName; label: string }[] = [
   { name: 'quietMs', label: 'Quiet time (ms)' },
   { name: 'stepTimeoutMs', label: 'Step time limit (ms)' },
 ]
-const IGNORE: { name: keyof Draft['ignore']; label: string }[] = [
+const IGNORE: { name: Exclude<keyof Draft['ignore'], 'fields'>; label: string }[] = [
   { name: 'paths', label: 'Ignored paths' },
   { name: 'attributes', label: 'Ignored attributes' },
   { name: 'valuePatterns', label: 'Ignored value patterns' },
@@ -166,6 +167,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const [conflict, setConflict] = useState(false)
   const [problems, setProblems] = useState<Problems>(noProblems)
   const [limitErrors, setLimitErrors] = useState<Partial<Record<LimitName, string>>>({})
+  const [fieldsError, setFieldsError] = useState<string | undefined>()
   const [tab, setTab] = useState('step')
   const [list, setList] = useState<{ components: Components | null; loading: boolean }>({ components: null, loading: false })
   const sending = useRef(false)
@@ -191,7 +193,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   // The first problem gets the focus.
   useEffect(() => {
     document.querySelector<HTMLElement>('[data-problem]')?.focus()
-  }, [problems, limitErrors])
+  }, [problems, limitErrors, fieldsError])
 
   // The list of components loads when a form opens, not when the page loads. A row without a form loads none.
   const draftRef = useRef(draft)
@@ -233,6 +235,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     // The question of the removed goldens was for the draft before this change.
     setRemovedGoldens(null)
     setProblems(noProblems())
+    setFieldsError(undefined)
     setError(null)
     setConflict(false)
   }
@@ -244,6 +247,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
       const sent = draft.rows.filter((r) => !r.removed)
       const next = noProblems()
       const limits: Partial<Record<LimitName, string>> = {}
+      let fieldsMessage: string | undefined
       for (const problem of failure.fields) {
         const row =
           problem.step !== undefined
@@ -252,10 +256,12 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
               ? sent[problem.index]
               : undefined
         if (row) next.byRow.set(row.uid, [...(next.byRow.get(row.uid) ?? []), problem])
+        else if (problem.field.startsWith('ignore.fields')) fieldsMessage ??= `${problem.field}: ${problem.message}`
         else if (LIMITS.some((l) => l.name === problem.field)) limits[problem.field as LimitName] = problem.message
         else next.other.push(problem)
       }
-      if (Object.keys(limits).length > 0) {
+      setFieldsError(fieldsMessage)
+      if (Object.keys(limits).length > 0 || fieldsMessage) {
         setLimitErrors(limits)
         setTab('settings')
       }
@@ -265,7 +271,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
       const firstRow = draft.rows.find((r) => r.uid === first)
       if (firstRow && canEdit(firstRow.step)) {
         setForm({ kind: 'edit', uid: firstRow.uid })
-        if (Object.keys(limits).length === 0) setTab('step')
+        if (Object.keys(limits).length === 0 && !fieldsMessage) setTab('step')
       }
       return
     }
@@ -301,7 +307,9 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   function save() {
     const bad = limitProblems(draft)
     setLimitErrors(bad)
-    if (Object.keys(bad).length > 0) {
+    const fieldsBad = fieldRulesProblem(draft)
+    setFieldsError(fieldsBad)
+    if (Object.keys(bad).length > 0 || fieldsBad) {
       setTab('settings')
       return
     }
@@ -579,6 +587,23 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
                   )}
                 </Field>
               ))}
+              <Field
+                id="edit-ignore-fields"
+                label="Ignored attributes of a component"
+                hint={'One rule on each line: the attributes, a space, the path regex. Example: text @SettingsDialog\\.modelField$'}
+                error={fieldsError}
+              >
+                {(p) => (
+                  <textarea
+                    {...p}
+                    className="mono"
+                    rows={3}
+                    value={draft.ignore.fields}
+                    data-problem={fieldsError ? true : undefined}
+                    onChange={(e) => change({ ...draft, ignore: { ...draft.ignore, fields: e.target.value } })}
+                  />
+                )}
+              </Field>
             </div>
           )}
         </TabPanel>
