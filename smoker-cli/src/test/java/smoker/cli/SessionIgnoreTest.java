@@ -97,9 +97,7 @@ public class SessionIgnoreTest {
         Json.write(run.resolve(key).resolve("run-result.json"), rr);
     }
 
-    /** The own write of the server makes the file newer than the run; the test puts the old time back. */
     private SessionIgnore.Result add(String path, String attribute) throws Exception {
-        Files.setLastModifiedTime(file, FileTime.fromMillis(START - 10000));
         return SessionIgnore.add(session, "s1", R1, "a", path, attribute, undo, runs);
     }
 
@@ -124,14 +122,10 @@ public class SessionIgnoreTest {
     }
 
     @Test
-    public void aWriteMakesTheRunOldForTheNextRequest() throws Exception {
+    public void twoClicksOnTheSameRunBothWrite() throws Exception {
         assertTrue(add(PATH, "text").added);
-        try {
-            SessionIgnore.add(session, "s1", R1, "a", PATH, "enabled", undo, runs);
-            fail("Refused expected");
-        } catch (SessionWrite.Refused e) {
-            assertEquals("ignore: the scenario changed after this run. Run the session again.", e.getMessage());
-        }
+        assertTrue(add(PATH, "enabled").added);
+        assertEquals("[\"text\",\"enabled\"]", fields().get(0).getAsJsonObject().getAsJsonArray("attributes").toString());
     }
 
     @Test
@@ -207,7 +201,6 @@ public class SessionIgnoreTest {
             t.remove("ignore");
             if (ignore != null) t.add("ignore", com.google.gson.JsonNull.INSTANCE);
             Json.writeAtomic(file, t);
-            Files.setLastModifiedTime(file, FileTime.fromMillis(START - 10000));
             assertTrue(add(PATH, "text").added);
             JsonObject ig = tree().getAsJsonObject("ignore");
             assertEquals(0, ig.getAsJsonArray("paths").size());
@@ -236,22 +229,27 @@ public class SessionIgnoreTest {
     }
 
     @Test
-    public void refusedForANewerRunAndAChangedScenario() throws Exception {
+    public void refusedForANewerRun() throws Exception {
         run(R2, "a");
         refuses("ignore: a newer run of this scenario exists (" + R2 + ")");
     }
 
     @Test
-    public void refusedForAChangedScenario() throws Exception {
+    public void aScenarioChangedAfterTheRunIsAccepted() throws Exception {
         Files.setLastModifiedTime(file, FileTime.fromMillis(START + 5000));
-        byte[] before = Files.readAllBytes(file);
+        assertTrue(add(PATH, "text").added);
+        assertEquals(1, fields().size());
+    }
+
+    @Test
+    public void anApproveOfTheSameRunAfterAnIgnoreGives409() throws Exception {
+        assertTrue(add(PATH, "text").added);
         try {
-            SessionIgnore.add(session, "s1", R1, "a", PATH, "text", undo, runs);
+            SessionApprove.approve(session, "s1", R1, "a", null, undo, runs);
             fail("Refused expected");
         } catch (SessionWrite.Refused e) {
-            assertEquals("ignore: the scenario changed after this run. Run the session again.", e.getMessage());
+            assertEquals("approve: the scenario changed after this run. Run the session again.", e.getMessage());
         }
-        assertArrayEquals(before, Files.readAllBytes(file));
     }
 
     @Test

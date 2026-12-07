@@ -216,15 +216,17 @@ final class SessionApprove {
 
     /**
      * The refusals of a write that depends on a run: the key has no scenario file, the run has no result for the
-     * scenario, a newer run of it exists, or the file changed after the run.
+     * scenario, a newer run of it exists, or (only with {@code checkFileTime}) the file changed after the run.
      *
      * @return null, or the reason with the prefix {@code <area>: }
      */
-    static String staleReason(SessionFile s, String runId, String key, String area, SessionData.Reads reads) {
-        return stale(s, runId, key, area, reads, new Target());
+    static String staleReason(SessionFile s, String runId, String key, String area, boolean checkFileTime,
+                              SessionData.Reads reads) {
+        return stale(s, runId, key, area, checkFileTime, reads, new Target());
     }
 
-    private static String stale(SessionFile s, String runId, String key, String area, SessionData.Reads reads, Target t) {
+    private static String stale(SessionFile s, String runId, String key, String area, boolean checkFileTime,
+                                SessionData.Reads reads, Target t) {
         if (SessionData.keyedFiles(s).get(key) == null) {
             return area + ": the session has no scenario file for the key " + key;
         }
@@ -239,6 +241,7 @@ final class SessionApprove {
             if (!id.equals(runId)) return area + ": a newer run of this scenario exists (" + id + ")";
             break;
         }
+        if (!checkFileTime) return null;
         try {
             if (t.rr.startedAt > 0 && Files.getLastModifiedTime(t.file).toMillis() > t.rr.startedAt) {
                 return area + ": the scenario changed after this run. Run the session again.";
@@ -260,7 +263,7 @@ final class SessionApprove {
             t.reason = SessionWrite.recordingText("approve");
             return t;
         }
-        t.reason = stale(s, runId, key, "approve", reads, t);
+        t.reason = stale(s, runId, key, "approve", true, reads, t);
         if (t.reason != null) return t;
         if (!read(t, reads)) {
             return t;
