@@ -438,7 +438,7 @@ Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Pl
 an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
 WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
 
-State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07); WP-14 is complete when PR #56 is merged.
+State (2026-12-07): items 1 to 13 are done. Item 12 made WP-14 code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07). WP-14 is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07).
 
 **WP-08 Extensions (10 pd)**
 
