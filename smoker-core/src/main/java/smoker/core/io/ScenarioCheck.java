@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import smoker.core.model.Action;
+import smoker.core.model.IgnoreRules;
 import smoker.core.model.Scenario;
 import smoker.core.model.WindowKey;
 
@@ -181,6 +182,44 @@ public final class ScenarioCheck {
                     out.add(new Problem(null, null, field, "the entry must be a text"));
                 } else if (!regexOk(p)) {
                     out.add(new Problem(null, null, field, "the entry is not a valid regular expression"));
+                }
+            }
+        }
+        checkFields(ig.getAsJsonObject().get("fields"), out);
+    }
+
+    /** The rules of ignore.fields: a path regex and a list of known attribute names for each entry. */
+    private static void checkFields(JsonElement fields, List<Problem> out) {
+        if (fields == null || fields.isJsonNull()) return;
+        if (!fields.isJsonArray()) {
+            out.add(new Problem(null, null, "ignore.fields", "the entry must be a list"));
+            return;
+        }
+        JsonArray a = fields.getAsJsonArray();
+        for (int i = 0; i < a.size(); i++) {
+            String base = "ignore.fields[" + i + "]";
+            if (!a.get(i).isJsonObject()) {
+                out.add(new Problem(null, null, base, "the entry must be an object with path and attributes"));
+                continue;
+            }
+            JsonObject f = a.get(i).getAsJsonObject();
+            String path = text(f.get("path"));
+            if (path == null || path.isEmpty()) {
+                out.add(new Problem(null, null, base + ".path", "the entry must be a text"));
+            } else if (!regexOk(path)) {
+                out.add(new Problem(null, null, base + ".path", "the entry is not a valid regular expression"));
+            }
+            JsonElement at = f.get("attributes");
+            if (at == null || !at.isJsonArray() || at.getAsJsonArray().size() == 0) {
+                out.add(new Problem(null, null, base + ".attributes", "the entry must be a list of attribute names"));
+                continue;
+            }
+            JsonArray names = at.getAsJsonArray();
+            for (int j = 0; j < names.size(); j++) {
+                String n = text(names.get(j));
+                if (n == null || !IgnoreRules.KNOWN_ATTRIBUTES.contains(n)) {
+                    out.add(new Problem(null, null, base + ".attributes[" + j + "]",
+                            "the attribute " + (n == null ? names.get(j).toString() : n) + " is not known"));
                 }
             }
         }

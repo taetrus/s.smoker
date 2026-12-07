@@ -180,6 +180,65 @@ public class ScenarioCheckTest {
         assertEquals("ignore.valuePatterns[2]", p.get(1).field);
     }
 
+    private static List<ScenarioCheck.Problem> fieldsProblems(String fields) {
+        JsonObject n = tree("{\"schemaVersion\":2,\"ignore\":{\"fields\":" + fields + "},\"steps\":[]}");
+        return ScenarioCheck.check(tree(EMPTY), n);
+    }
+
+    private static void assertOneFieldsProblem(String fields, String field, String message) {
+        List<ScenarioCheck.Problem> p = fieldsProblems(fields);
+        assertEquals(p.toString(), 1, p.size());
+        assertEquals(field, p.get(0).field);
+        assertEquals(message, p.get(0).message);
+    }
+
+    @Test
+    public void fieldsNotAList() {
+        assertOneFieldsProblem("{}", "ignore.fields", "the entry must be a list");
+    }
+
+    @Test
+    public void fieldsEntryNotAnObject() {
+        assertOneFieldsProblem("[\"x\"]", "ignore.fields[0]", "the entry must be an object with path and attributes");
+    }
+
+    @Test
+    public void fieldsPathMissingOrEmpty() {
+        assertOneFieldsProblem("[{\"attributes\":[\"text\"]}]", "ignore.fields[0].path", "the entry must be a text");
+        assertOneFieldsProblem("[{\"path\":\"\",\"attributes\":[\"text\"]}]", "ignore.fields[0].path", "the entry must be a text");
+    }
+
+    @Test
+    public void fieldsPathNotARegex() {
+        assertOneFieldsProblem("[{\"path\":\"(\",\"attributes\":[\"text\"]}]", "ignore.fields[0].path",
+                "the entry is not a valid regular expression");
+    }
+
+    @Test
+    public void fieldsAttributesMissingOrEmpty() {
+        assertOneFieldsProblem("[{\"path\":\"#f$\"}]", "ignore.fields[0].attributes", "the entry must be a list of attribute names");
+        assertOneFieldsProblem("[{\"path\":\"#f$\",\"attributes\":[]}]", "ignore.fields[0].attributes",
+                "the entry must be a list of attribute names");
+    }
+
+    @Test
+    public void fieldsUnknownAttribute() {
+        assertOneFieldsProblem("[{\"path\":\"#f$\",\"attributes\":[\"text\",\"colour\"]}]", "ignore.fields[0].attributes[1]",
+                "the attribute colour is not known");
+    }
+
+    @Test
+    public void aValidRuleGivesNoProblem() {
+        assertTrue(fieldsProblems("[{\"path\":\"#f$\",\"attributes\":[\"text\",\"enabled\"]}]").isEmpty());
+        assertTrue(fieldsProblems("null").isEmpty());
+    }
+
+    @Test
+    public void anUnknownNameInIgnoreAttributesIsStillAccepted() {
+        JsonObject n = tree("{\"schemaVersion\":2,\"ignore\":{\"attributes\":[\"colour\"]},\"steps\":[]}");
+        assertTrue(ScenarioCheck.check(tree(EMPTY), n).isEmpty());
+    }
+
     @Test
     public void aLineBreakInANameIsAProblem() {
         String s = "{\"id\":\"s001\",\"name\":\"a\\nb\",\"group\":\"g\\r\",\"action\":{\"type\":\"CLICK\","
