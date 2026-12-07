@@ -40,9 +40,9 @@ beforeEach(() => {
     if (url === '/api/v1/sessions/s/runs/1')
       return Promise.resolve(json({ summary: { id: '1', startedAt: 1, finishedAt: 2, status: 'PASS', total: 1, failed: 0 }, commandErrors: [], scenarios: [runScenarioRow('k')] }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s001')
-      return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
+      return Promise.resolve(json({ id: 's001', name: 'first', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' }, canIgnore: false }))
     if (url === '/api/v1/sessions/s/runs/1/scenarios/k/steps/s002')
-      return Promise.resolve(json({ id: 's002', name: 'second', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
+      return Promise.resolve(json({ id: 's002', name: 'second', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' }, canIgnore: false }))
     if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([]))
     if (url.startsWith('/api/v1/sessions/s/scenarios/'))
       return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [] }))
@@ -208,7 +208,7 @@ test('a tab change makes no request', async () => {
     '/api/v1/sessions/s': () => answer(detail()),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => answer(runDetail({}, [runScenarioRow('k')])),
     [`/api/v1/sessions/s/runs/${RUN_ID}/scenarios/k/steps/s001`]: () =>
-      answer({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [], approve: { state: 'none' } }),
+      answer({ id: 's001', name: 'first', status: 'FAIL', durationMs: 1, differences: ['MISSING x'], logHits: [], approve: { state: 'none' }, canIgnore: false }),
   })
   open(paths.runStep('s', RUN_ID, 'k', 's001'))
   await screen.findByRole('tab', { name: /Differences/ })

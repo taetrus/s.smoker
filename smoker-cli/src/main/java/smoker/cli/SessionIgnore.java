@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -78,11 +79,11 @@ final class SessionIgnore {
         out.added = change(next, regex, name);
         if (!out.added) return out;
         List<ScenarioCheck.Problem> problems = ScenarioCheck.check(old, next);
-        if (!problems.isEmpty()) throw new SessionScenarioEdit.Invalid(problems);
+        if (!problems.isEmpty()) throw new SessionScenarioEdit.Invalid("ignore", problems);
 
         String last = path.substring(path.lastIndexOf('/') + 1);
         SessionUndo.Pending pending = undo.begin(sessionId, SessionUndo.scenarioSlot(key), "ignore",
-                "ignored " + name + " of " + last, SessionUndo.scenarioFiles(s, key));
+                "ignored " + name + " of " + last, Collections.singletonList(file));
         try {
             Json.writeAtomic(file, next);
             pending.commit();

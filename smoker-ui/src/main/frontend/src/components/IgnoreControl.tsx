@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ignoreAttribute } from '../api.ts'
 import type { DiffLine } from '../lib/diffLine.ts'
 import { withoutPrefix } from '../lib/text.ts'
 import { Ask } from './Ask.tsx'
 import { Icon } from './Icon.tsx'
 
-/** The second text of the button (spec section 9.1): what the click writes, and that the undo of the scenario takes it back. */
+/** The second text of the question (spec section 9.1): what the click writes, and that the undo of the scenario takes it back. */
 const IGNORE_WRITES = 'Writes the ignore rule to the scenario file. You can take it back.'
 
 /**
@@ -27,7 +27,6 @@ export function IgnoreControl({ diff, sessionId, runId, scenarioKey, onIgnored }
   const [done, setDone] = useState(false)
   const sending = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
-  const writesId = useId()
 
   // After a cancel the button has the focus again.
   const moved = useRef(false)
@@ -79,26 +78,23 @@ export function IgnoreControl({ diff, sessionId, runId, scenarioKey, onIgnored }
         onConfirm={() => void send()}
         onCancel={() => setAsking(false)}
         confirmPrimary={false}
-      />
+      >
+        {/* In the question only: a step with many differences shows the text one time. */}
+        <p className="writes">{IGNORE_WRITES}</p>
+      </Ask>
     )
   }
   return (
-    <>
-      <button
-        type="button"
-        className="btn btn--plain"
-        ref={button}
-        aria-describedby={writesId}
-        onClick={() => {
-          setError(null)
-          setAsking(true)
-        }}
-      >
-        Ignore this attribute
-      </button>
-      <p className="writes" id={writesId}>
-        {IGNORE_WRITES}
-      </p>
-    </>
+    <button
+      type="button"
+      className="btn btn--plain"
+      ref={button}
+      onClick={() => {
+        setError(null)
+        setAsking(true)
+      }}
+    >
+      Ignore this attribute
+    </button>
   )
 }

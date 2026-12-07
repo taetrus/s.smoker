@@ -21,7 +21,7 @@ const run = runDetail({}, [
 ])
 
 function step(extra: Partial<RunStep>, query = '', answers: Record<string, () => Response> = {}) {
-  const body: RunStep = { id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [], logHits: [], approve: { state: 'none' }, ...extra }
+  const body: RunStep = { id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [], logHits: [], approve: { state: 'none' }, canIgnore: true, ...extra }
   const fetchMock = mockApi({
     '/api/v1/sessions/s': () => json(detail()),
     [`/api/v1/sessions/s/runs/${RUN_ID}`]: () => json(run),
@@ -463,10 +463,27 @@ test('onlyAChangedLineThatParsesHasTheIgnoreButton', async () => {
   expect(ignoreButtons()[0]).toHaveClass('btn--plain')
 })
 
-test('aRefusedApproveStateHasNoIgnoreButton', async () => {
-  step({ differences: [changed], approve: { state: 'refused', reason: 'approve: a newer run exists' } })
+test('aRefusedApproveWithCanIgnoreShowsTheIgnoreButton', async () => {
+  // The server state after the own write: the file is newer than the run, so the approve is refused, but an ignore can write.
+  step({ differences: [changed], approve: { state: 'refused', reason: 'approve: the scenario changed after this run. Run the session again.' }, canIgnore: true })
+  await screen.findByText('[Orders]/#orders.total')
+  expect(ignoreButtons()).toHaveLength(1)
+})
+
+test('canIgnoreFalseHasNoIgnoreButton', async () => {
+  step({ differences: [changed], approve: { state: 'refused', reason: 'approve: a newer run exists' }, canIgnore: false })
   await screen.findByText('[Orders]/#orders.total')
   expect(ignoreButtons()).toHaveLength(0)
+})
+
+test('theSecondTextShowsOnlyInTheQuestion', async () => {
+  step({ differences: [modelField, 'CHANGED [Orders]/#orders.total .text: expected="1" actual="2"'] })
+  await screen.findByText('[Orders]/#orders.total')
+  const writes = 'Writes the ignore rule to the scenario file. You can take it back.'
+  expect(screen.queryAllByText(writes)).toHaveLength(0)
+  await userEvent.click(ignoreButtons()[0])
+  expect(within(screen.getByRole('group', { name: 'Ignore text of #@SettingsDialog.modelField in all steps of this scenario?' })).getByText(writes)).toBeInTheDocument()
+  expect(screen.getAllByText(writes)).toHaveLength(1)
 })
 
 test('aClickAsksWithTheComponentNameAndCancelSendsNothing', async () => {
@@ -533,9 +550,16 @@ test('aRefusalShowsTheServerTextWithoutItsPrefixAtTheRow', async () => {
 test('aTakeBackOfTheIgnoreBringsTheButtonBackAndRemovesTheSuccessText', async () => {
   const undo = { what: 'ignore' as const, text: 'ignored text of #@SettingsDialog.modelField', at: longAgo, can: true }
   let loaded = false
+  let written = false
+  // The server: after the ignore and after its undo the file is newer than the run, so the approve is refused; canIgnore stays true.
+  const refusedStep: RunStep = {
+    id: 's004', name: 'set quantity', status: 'FAIL', durationMs: 5, differences: [modelField], logHits: [],
+    approve: { state: 'refused', reason: 'approve: the scenario changed after this run. Run the session again.' }, canIgnore: true,
+  }
   step({ differences: [modelField] }, '', {
     [ignoreKey]: () => {
       loaded = true
+      written = true
       return json(ignored)
     },
     [scenarioUrl]: () => json(scenario(loaded ? undo : undefined)),
@@ -543,6 +567,7 @@ test('aTakeBackOfTheIgnoreBringsTheButtonBackAndRemovesTheSuccessText', async ()
       loaded = false
       return json(scenario())
     },
+    [stepUrl]: () => json(written ? refusedStep : { ...refusedStep, approve: { state: 'none' } }),
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
   await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))

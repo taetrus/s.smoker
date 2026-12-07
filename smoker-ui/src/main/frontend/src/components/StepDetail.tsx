@@ -11,7 +11,10 @@ import { Icon } from './Icon.tsx'
 import { IgnoreControl } from './IgnoreControl.tsx'
 import { TabPanel, Tabs, useTabParam, type TabItem } from './Tabs.tsx'
 
-/** Where an ignore request of a difference goes. The button shows only with this and a step that an approve may change. */
+/**
+ * Where an ignore request of a difference goes. The button shows only with this and `step.canIgnore` of the server. The
+ * approve state is not the test: after the own write of an ignore the file is newer than the run, so the approve is refused.
+ */
 export type IgnoreTarget = { sessionId: string; runId: string; scenarioKey: string; onIgnored: () => void }
 
 /** The name and the action of the step, then its differences. */
@@ -26,7 +29,7 @@ function Differences({ step, ignore }: { step: RunStep; ignore?: IgnoreTarget })
       {step.differences.length === 0 ? <p className="hint">This step has no differences.</p> : (
         <Diffs
           lines={step.differences}
-          after={ignore && step.approve.state !== 'refused' ? (diff) => <IgnoreControl diff={diff} {...ignore} /> : undefined}
+          after={ignore && step.canIgnore ? (diff) => <IgnoreControl diff={diff} {...ignore} /> : undefined}
         />
       )}
     </>

@@ -93,6 +93,16 @@ public class SessionIgnoreTest {
         rr.startedAt = START;
         rr.finishedAt = START + 1000;
         rr.compare = "all";
+        RunResult.StepResult sr = new RunResult.StepResult();
+        sr.stepId = "s001";
+        sr.stepName = "s001";
+        sr.status = RunResult.Status.FAIL;
+        rr.steps.add(sr);
+        RunResult.StepResult sr2 = new RunResult.StepResult();
+        sr2.stepId = "s002";
+        sr2.stepName = "s002";
+        sr2.status = RunResult.Status.FAIL;
+        rr.steps.add(sr2);
         Files.createDirectories(run.resolve(key));
         Json.write(run.resolve(key).resolve("run-result.json"), rr);
     }
@@ -299,5 +309,80 @@ public class SessionIgnoreTest {
         assertEquals("ignored text of #@SettingsDialog.modelField", info.text);
         undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
         assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    private SessionData.RunStep step(String id) {
+        return SessionData.runStep(session, R1, "a", id, "/x", runs);
+    }
+
+    @Test
+    public void canIgnoreStaysTrueAfterTheOwnWriteAndAfterTheUndo() throws Exception {
+        assertTrue(step("s001").canIgnore);
+        assertTrue(add(PATH, "text").added);
+        SessionData.RunStep after = step("s001");
+        assertEquals("refused", after.approve.state);
+        assertTrue(after.canIgnore);
+        // A second click on another step of the same run.
+        assertTrue(SessionIgnore.add(session, "s1", R1, "a", "[F]/#f.other", "enabled", undo, runs).added);
+        undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
+        SessionData.RunStep back = step("s002");
+        assertEquals("refused", back.approve.state);
+        assertTrue(back.canIgnore);
+    }
+
+    @Test
+    public void canIgnoreIsFalseForAnOlderRunAndDuringARunOrARecording() throws Exception {
+        Path r1 = folder.resolve("runs").resolve(R1);
+        Closeable lock = SessionRuns.lock(r1, 0);
+        try {
+            assertFalse(step("s001").canIgnore);
+        } finally {
+            lock.close();
+        }
+        Path record = Files.createDirectories(folder.resolve(RecordSession.FOLDER));
+        lock = SessionRuns.lock(record, RecordSession.LOCK, 0);
+        try {
+            assertFalse(step("s001").canIgnore);
+        } finally {
+            lock.close();
+        }
+        assertTrue(step("s001").canIgnore);
+        run(R2, "a");
+        assertFalse(step("s001").canIgnore);
+    }
+
+    @Test
+    public void theUndoIgnoresAChangeOfTheGolden() throws Exception {
+        byte[] before = Files.readAllBytes(file);
+        add(PATH, "text");
+        Files.write(smoker.core.io.ScenarioFiles.goldenPath(file), "{}".getBytes("UTF-8"));
+        undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
+        assertArrayEquals(before, Files.readAllBytes(file));
+        assertEquals("{}", new String(Files.readAllBytes(smoker.core.io.ScenarioFiles.goldenPath(file)), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void aCheckProblemHasTheIgnorePrefix() throws Exception {
+        JsonObject t = tree();
+        t.addProperty("stepTimeoutMs", 0);
+        Json.writeAtomic(file, t);
+        Files.setLastModifiedTime(file, FileTime.fromMillis(START - 10000));
+        try {
+            add(PATH, "text");
+            fail("400 expected");
+        } catch (SessionScenarioEdit.Invalid e) {
+            assertTrue(e.getMessage(), e.getMessage().startsWith("ignore: "));
+            assertFalse(e.fields.isEmpty());
+        }
+    }
+
+    @Test
+    public void anUnknownRunGives404() throws Exception {
+        try {
+            SessionIgnore.add(session, "s1", "20240101-000009", "a", PATH, "text", undo, runs);
+            fail("404 expected");
+        } catch (SessionData.NotFound e) {
+            assertEquals("no run 20240101-000009", e.getMessage());
+        }
     }
 }

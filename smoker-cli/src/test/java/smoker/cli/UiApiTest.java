@@ -1012,6 +1012,39 @@ public class UiApiTest {
     }
 
     @Test
+    public void ignoreThenLoadThenIgnoreAgainThenUndoKeepsCanIgnore() throws Exception {
+        long start = System.currentTimeMillis() - 50000;
+        Path d = folder.resolve("runs").resolve("r 1").resolve("d-" + Integer.toHexString("a".hashCode()));
+        RunResult rr = Json.read(d.resolve("run-result.json"), RunResult.class);
+        rr.startedAt = start;
+        Json.write(d.resolve("run-result.json"), rr);
+        Files.setLastModifiedTime(folder.resolve("scenarios").resolve("a.json"),
+                java.nio.file.attribute.FileTime.fromMillis(start - 10000));
+        String url = BASE + "/sessions/s1/runs/r%201/scenarios/a/ignore";
+        String step = "/sessions/s1/runs/r%201/scenarios/a/steps/s001";
+        assertTrue(tree(ok(get(step))).getAsJsonObject().get("canIgnore").getAsBoolean());
+        ok(api.handle("POST", url, bytes("{\"path\":\"[f]/#f.a\",\"attribute\":\"text\"}")));
+        JsonObject after = tree(ok(get(step))).getAsJsonObject();
+        assertEquals("refused", after.getAsJsonObject("approve").get("state").getAsString());
+        assertTrue(after.get("canIgnore").getAsBoolean());
+        JsonObject second = tree(ok(api.handle("POST", url, bytes("{\"path\":\"[f]/#f.b\",\"attribute\":\"enabled\"}"))))
+                .getAsJsonObject();
+        assertTrue(second.get("added").getAsBoolean());
+        ok(postBody("/sessions/s1/scenarios/a/undo"));
+        JsonObject back = tree(ok(get(step))).getAsJsonObject();
+        assertEquals("refused", back.getAsJsonObject("approve").get("state").getAsString());
+        assertTrue(back.get("canIgnore").getAsBoolean());
+    }
+
+    @Test
+    public void ignoreOfAnUnknownRunGives404() throws Exception {
+        UiApi.Response r = api.handle("POST", BASE + "/sessions/s1/runs/20240101-000009/scenarios/a/ignore",
+                bytes("{\"path\":\"[f]/#f.a\",\"attribute\":\"text\"}"));
+        assertEquals(404, r.status);
+        assertEquals("no run 20240101-000009", errorOf(r));
+    }
+
+    @Test
     public void postApproveDuringARunGives409() throws Exception {
         withSnapshot();
         Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));

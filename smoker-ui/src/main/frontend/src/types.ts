@@ -220,6 +220,7 @@ export type RunStep = {
   threadDump?: string
   screenshot?: string // URL path of the file endpoint
   approve: ApproveState
+  canIgnore: boolean // the ignore request can write for this run (F-35): no run or recording in progress, no newer run
   newState?: string[] // the lines of the golden that an approve would write, for a step with no golden
   waitTimeout?: boolean
 }
