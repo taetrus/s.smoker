@@ -212,6 +212,11 @@ test('a tab change makes no request', async () => {
   })
   open(paths.runStep('s', RUN_ID, 'k', 's001'))
   await screen.findByRole('tab', { name: /Differences/ })
+  // The history of the step and the build list load after the detail: count only after both are in (slow runner).
+  await waitFor(() => {
+    expect(count(fetchMock, '/api/v1/sessions/s/scenarios/k/steps/s001')).toBe(1)
+    expect(count(fetchMock, '/api/v1/sessions/s/builds')).toBe(1)
+  })
   const calls = fetchMock.mock.calls.length
   await userEvent.click(screen.getByRole('tab', { name: 'Screenshot' }))
   await userEvent.click(screen.getByRole('tab', { name: /Log hits/ }))
