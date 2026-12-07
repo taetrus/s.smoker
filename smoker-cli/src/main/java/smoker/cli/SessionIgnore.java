@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * The ignore rule of the web UI (F-35, R-79): adds the attribute of one component to {@code ignore.fields} of a
@@ -38,6 +39,9 @@ final class SessionIgnore {
         }
     }
 
+    /** The two attributes that a difference line writes with an index: {@code items[3]}, {@code cells[2][1]}. */
+    private static final Pattern INDEXED = Pattern.compile("(items|cells)(\\[\\d+\\])+");
+
     private SessionIgnore() {
     }
 
@@ -50,16 +54,18 @@ final class SessionIgnore {
     static Result add(SessionFile s, String sessionId, String runId, String key, String path, String attribute,
                       SessionUndo undo, UiRuns runs) throws IOException {
         String name = attribute == null ? "" : attribute;
-        int bracket = name.indexOf('[');
-        if (bracket >= 0) name = name.substring(0, bracket);
+        if (INDEXED.matcher(name).matches()) name = name.substring(0, name.indexOf('['));
         if (!IgnoreRules.KNOWN_ATTRIBUTES.contains(name)) {
             throw new Invalid("ignore: not an attribute of a component: " + attribute, "attribute");
         }
         if (path == null || path.isEmpty()) throw new Invalid("ignore: path must not be empty", "path");
+        if (path.indexOf('\n') >= 0 || path.indexOf('\r') >= 0) {
+            throw new Invalid("ignore: path must not have a line break", "path");
+        }
         SessionWrite.noRun(s, runs, "ignore");
         SessionWrite.noRecording(s, runs, "ignore");
         Path file = SessionData.keyedFiles(s).get(key);
-        if (file == null) throw new SessionData.NotFound("scenario: no scenario " + key);
+        if (file == null) throw new SessionData.NotFound("ignore: no scenario " + key);
         String stale = SessionApprove.staleReason(s, runId, key, "ignore", false, new SessionData.Reads());
         if (stale != null) throw new SessionWrite.Refused(stale);
 
@@ -142,8 +148,8 @@ final class SessionIgnore {
             JsonElement tree = Json.parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
             if (tree != null && tree.isJsonObject()) return tree.getAsJsonObject();
         } catch (RuntimeException e) {
-            throw new SessionWrite.Refused("scenario: " + file.getFileName() + ": " + e.getMessage());
+            throw new SessionWrite.Refused("ignore: " + file.getFileName() + ": " + e.getMessage());
         }
-        throw new SessionWrite.Refused("scenario: " + file.getFileName() + ": not a JSON object.");
+        throw new SessionWrite.Refused("ignore: " + file.getFileName() + ": not a JSON object.");
     }
 }

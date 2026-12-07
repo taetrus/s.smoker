@@ -195,6 +195,42 @@ public class SessionIgnoreTest {
     }
 
     @Test
+    public void onlyItemsAndCellsTakeAnIndex() throws Exception {
+        for (String bad : new String[] {"text[0]", "enabled[x", "text]", "items[x]", "items[", "cells[1]x", "items[]"}) {
+            try {
+                add(PATH, bad);
+                fail("400 expected for " + bad);
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("attribute", e.field);
+            }
+        }
+    }
+
+    @Test
+    public void aPathWithALineBreakGives400() throws Exception {
+        for (String bad : new String[] {"a\nb", "a\rb"}) {
+            try {
+                add(bad, "text");
+                fail("400 expected");
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("path", e.field);
+            }
+        }
+    }
+
+    @Test
+    public void aDamagedFileGivesAnIgnoreRefusal() throws Exception {
+        Files.write(file, "{ not json".getBytes("UTF-8"));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(START - 10000));
+        try {
+            add(PATH, "text");
+            fail("Refused expected");
+        } catch (SessionWrite.Refused e) {
+            assertTrue(e.getMessage(), e.getMessage().startsWith("ignore: "));
+        }
+    }
+
+    @Test
     public void aFileWithoutIgnoreGetsTheObject() throws Exception {
         for (String ignore : new String[] {null, "null"}) {
             JsonObject t = tree();
