@@ -169,3 +169,9 @@ test('canEditIsFalseForAnUnknownTypeAndForXAndY', () => {
   expect(canEdit({ action: { type: 'CLICK', locator: { x: 1, y: 2 } } })).toBe(false)
   expect(canEdit({ action: { type: 'CLICK', locator: { name: 'a', y: 2 } } })).toBe(false)
 })
+
+test('a field rule without attributes in the file does not stop the editor', () => {
+  const e = edit()
+  e.scenario.ignore = { paths: [], attributes: [], valuePatterns: [], fields: [{ path: 'x$' }, null] as unknown as [] }
+  expect(draftOf(e).ignore.fields).toBe(' x$')
+})

@@ -28,3 +28,15 @@ test('two lines with the same path stay two rules and the text round-trips', () 
   expect(rules).toHaveLength(2)
   expect(formatFieldRules(rules)).toBe(t)
 })
+
+test('a rule without attributes or a string path does not break the format', () => {
+  const rules = [{ path: 'x$' }, null, 5, { attributes: ['text'] }, { path: 'y$', attributes: ['text', 3] }] as unknown
+  expect(formatFieldRules(rules)).toBe(' x$\ntext y$')
+  expect(formatFieldRules(null)).toBe('')
+})
+
+test('a first token that ends with a comma is a problem', () => {
+  const r = parseFieldRules('text, enabled #x$')
+  expect(r.problem).toEqual({ line: 1, text: 'Write the attributes without a space after a comma.' })
+  expect(r.rules).toEqual([])
+})
