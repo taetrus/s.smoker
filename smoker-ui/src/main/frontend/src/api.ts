@@ -1,6 +1,7 @@
 import type {
   Builds,
   ApproveResult,
+  IgnoreResult,
   Names,
   RunDetail,
   RunScenario,
@@ -115,6 +116,10 @@ export const getRunStep = (id: string, runId: string, key: string, stepId: strin
 /** Writes the golden of the steps of a scenario of a run. No `steps`: each step that needs an approve. A refusal (409) throws with the text of the server. */
 export const approveSteps = (id: string, runId: string, key: string, steps?: string[]) =>
   request<ApproveResult>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/approve`, 'POST', steps ? { steps } : {})
+
+/** Adds an ignore rule of one attribute of one component (a node path of a difference) to the scenario. A refusal (400, 404, 409) throws with the text of the server. */
+export const ignoreAttribute = (id: string, runId: string, key: string, path: string, attribute: string) =>
+  request<IgnoreResult>(`${session(id)}/runs/${e(runId)}/scenarios/${e(key)}/ignore`, 'POST', { path, attribute })
 
 /** Writes the baseline file of the session from the lint data. A refusal (409) throws with the text of the server. */
 export const writeBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline`, 'POST', {})

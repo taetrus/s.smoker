@@ -8,10 +8,14 @@ import { ApproveControl } from './ApproveControl.tsx'
 import { Diffs } from './Diffs.tsx'
 import { FactRows } from './FactRows.tsx'
 import { Icon } from './Icon.tsx'
+import { IgnoreControl } from './IgnoreControl.tsx'
 import { TabPanel, Tabs, useTabParam, type TabItem } from './Tabs.tsx'
 
+/** Where an ignore request of a difference goes. The button shows only with this and a step that an approve may change. */
+export type IgnoreTarget = { sessionId: string; runId: string; scenarioKey: string; onIgnored: () => void }
+
 /** The name and the action of the step, then its differences. */
-function Differences({ step }: { step: RunStep }) {
+function Differences({ step, ignore }: { step: RunStep; ignore?: IgnoreTarget }) {
   const facts = [
     ...(nameOf(step.name, '') !== '' ? [{ label: 'Name', value: step.name as string }] : []),
     ...(step.action ? [{ label: 'Action', value: <span className="mono">{step.action}</span> }] : []),
@@ -19,7 +23,12 @@ function Differences({ step }: { step: RunStep }) {
   return (
     <>
       {facts.length > 0 ? <FactRows rows={facts} /> : null}
-      {step.differences.length === 0 ? <p className="hint">This step has no differences.</p> : <Diffs lines={step.differences} />}
+      {step.differences.length === 0 ? <p className="hint">This step has no differences.</p> : (
+        <Diffs
+          lines={step.differences}
+          after={ignore && step.approve.state !== 'refused' ? (diff) => <IgnoreControl diff={diff} {...ignore} /> : undefined}
+        />
+      )}
     </>
   )
 }
@@ -89,7 +98,7 @@ export function defaultTab(step: RunStep): string {
 export const useStepTab = (step: RunStep) => useTabParam(tabsOf(step), defaultTab(step))
 
 /** The tabs of a step of a run and their bodies. The state of the bodies (an open log hit, a failed image) belongs to one step: the caller keys this by step. */
-export function StepBody({ step }: { step: RunStep }) {
+export function StepBody({ step, ignore }: { step: RunStep; ignore?: IgnoreTarget }) {
   const items = tabsOf(step)
   const [active, select] = useStepTab(step)
   return (
@@ -97,7 +106,7 @@ export function StepBody({ step }: { step: RunStep }) {
       <Tabs items={items} active={active} label="Details of the step" onChange={select} />
       <TabPanel id={active}>
         {active === 'golden' ? <NewGolden lines={step.newState ?? []} /> : null}
-        {active === 'differences' ? <Differences step={step} /> : null}
+        {active === 'differences' ? <Differences step={step} ignore={ignore} /> : null}
         {active === 'log' ? <LogHits hits={step.logHits} /> : null}
         {active === 'screenshot' ? <Screenshot step={step} /> : null}
         {active === 'thread' ? (

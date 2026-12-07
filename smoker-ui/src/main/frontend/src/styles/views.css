@@ -64,6 +64,7 @@
 .diff { min-width: 0; padding: var(--sp-3) 0; border-bottom: 1px solid var(--seam); }
 .diff:first-child { padding-top: 0; }
 .diff__path { overflow-wrap: anywhere; font-size: var(--fs-mono); }
+.diff__after { margin-top: var(--sp-2); display: grid; gap: var(--sp-1); justify-items: start; }
 .diff dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); align-items: baseline; }
 .diff dd { display: flex; gap: var(--sp-2); min-width: 0; }
 .diff .sign { flex: none; font-size: var(--fs-mono); color: var(--ink-2); }

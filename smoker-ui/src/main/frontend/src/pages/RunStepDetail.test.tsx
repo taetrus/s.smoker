@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { detail, json, longAgo, mockApi, open, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
+import { bodyOf, detail, json, longAgo, mockApi, open, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
 import type { RunStep, ScenarioDetail, ScenarioStep } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -447,4 +447,85 @@ test('approveThenUndoBringsTheApproveBackInPanel2AndPanel3', async () => {
   expect(await screen.findByRole('button', { name: 'Approve this step' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Approve 1 step' })).toBeInTheDocument()
   expect(screen.queryByText(/^Approved/)).toBeNull()
+})
+
+// F-35 (R-79): `Ignore this attribute` beside a CHANGED difference.
+const ignoreUrl = `/api/v1/sessions/s/runs/${RUN_ID}/scenarios/orders-create/ignore`
+const ignoreKey = `POST ${ignoreUrl}`
+const modelField = 'CHANGED [Settings]/#@SettingsDialog.modelField .text: expected="a" actual="b"'
+const ignored = { added: true, path: '^\\[Settings\\]/#@SettingsDialog\\.modelField$', attribute: 'text' }
+const ignoreButtons = () => screen.queryAllByRole('button', { name: 'Ignore this attribute' })
+
+test('onlyAChangedLineThatParsesHasTheIgnoreButton', async () => {
+  step({ differences: [modelField, 'MISSING [Orders]/#old', 'UNEXPECTED [Orders]/#new', 'CHANGED broken actual= actual='] })
+  await screen.findByText('MISSING [Orders]/#old')
+  expect(ignoreButtons()).toHaveLength(1)
+  expect(ignoreButtons()[0]).toHaveClass('btn--plain')
+})
+
+test('aRefusedApproveStateHasNoIgnoreButton', async () => {
+  step({ differences: [changed], approve: { state: 'refused', reason: 'approve: a newer run exists' } })
+  await screen.findByText('[Orders]/#orders.total')
+  expect(ignoreButtons()).toHaveLength(0)
+})
+
+test('aClickAsksWithTheComponentNameAndCancelSendsNothing', async () => {
+  const { fetchMock } = step({ differences: [modelField] })
+  const button = await screen.findByRole('button', { name: 'Ignore this attribute' })
+  await userEvent.click(button)
+  const question = 'Ignore text of #@SettingsDialog.modelField in all steps of this scenario?'
+  expect(screen.getByRole('group', { name: question })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('group', { name: question })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Ignore this attribute' })).toHaveFocus()
+  expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(false)
+})
+
+test('ignoreSendsThePathAndTheAttributeShowsTheTextAndTheUndoLine', async () => {
+  const undo = { what: 'ignore' as const, text: 'ignored text of #@SettingsDialog.modelField', at: longAgo, can: true }
+  let loaded = false
+  const { fetchMock } = step({ differences: [modelField] }, '', {
+    [ignoreKey]: () => {
+      loaded = true
+      return json(ignored)
+    },
+    [scenarioUrl]: () => json(scenario(loaded ? undo : undefined)),
+    'POST /api/v1/sessions/s/scenarios/orders-create/undo': () => json(scenario()),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))
+  expect(await screen.findByText('Ignored. The next run does not compare it. You can take it back.')).toBeInTheDocument()
+  expect(bodyOf(fetchMock, 'POST', ignoreUrl)).toEqual({ path: '[Settings]/#@SettingsDialog.modelField', attribute: 'text' })
+  expect(ignoreButtons()).toHaveLength(0)
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('s004 · 1 difference')
+  expect(await screen.findByText(/^Last change in the UI: ignored text of #@SettingsDialog.modelField/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Take back' }))
+  await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === '/api/v1/sessions/s/scenarios/orders-create/undo' && c[1]?.method === 'POST')).toBe(true))
+})
+
+test('anAlreadyThereRuleShowsTheSameText', async () => {
+  step({ differences: [modelField] }, '', { [ignoreKey]: () => json({ ...ignored, added: false }), [scenarioUrl]: () => json(scenario()) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))
+  expect(await screen.findByText('Ignored. The next run does not compare it. You can take it back.')).toBeInTheDocument()
+})
+
+test('theItemsLineSendsTheAttributeAsItIs', async () => {
+  const { fetchMock } = step({ differences: ['CHANGED [Orders]/#orders.list .items[3]: expected="a" actual="b"'] }, '', { [ignoreKey]: () => json({ ...ignored, attribute: 'items' }), [scenarioUrl]: () => json(scenario()) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
+  expect(screen.getByRole('group', { name: 'Ignore items[3] of #orders.list in all steps of this scenario?' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))
+  await screen.findByText(/^Ignored\./)
+  expect(bodyOf(fetchMock, 'POST', ignoreUrl)).toEqual({ path: '[Orders]/#orders.list', attribute: 'items[3]' })
+})
+
+test('aRefusalShowsTheServerTextWithoutItsPrefixAtTheRow', async () => {
+  step({ differences: [modelField] }, '', { [ignoreKey]: () => json({ error: 'ignore: the scenario changed after this run' }, 409) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('the scenario changed after this run')
+  expect(screen.queryByText(/ignore: /)).toBeNull()
+  expect(screen.queryByText(/^Ignored\./)).toBeNull()
 })

@@ -49,20 +49,35 @@ export function RunStepDetail() {
 
   const done = step.approve.state === 'done'
   const [undo, setUndo] = useState<UndoInfo | null>(null)
+  // The ignore clicks of this step: each one loads the undo line of the scenario (F-35). Another step starts at 0.
+  const where = `${key}/${step.id}`
+  const [clicked, setClicked] = useState({ where: '', count: 0 })
+  const ignores = clicked.where === where ? clicked.count : 0
   // Stable values only: a new load of the same step (the 4 s refresh of a busy machine, WP-14) gives a new object, and
   // a dependency on it closed an open `Take back` question (final review I-3). An approve or its undo changes `done`.
   useEffect(() => {
     setUndo(null)
-    if (!done) return
+    if (!done && ignores === 0) return
     let live = true
     getScenario(id, key).then(
-      (s) => live && setUndo(s.undo?.what === 'approve' ? s.undo : null),
+      (s) => live && setUndo(s.undo?.what === 'approve' || s.undo?.what === 'ignore' ? s.undo : null),
       () => undefined,
     )
     return () => {
       live = false
     }
-  }, [id, key, done, step.id])
+  }, [id, key, done, ignores, step.id])
+
+  const undoLine = undo ? (
+    <UndoLine
+      undo={undo}
+      onUndo={async () => {
+        await undoScenario(id, key)
+        setUndo(null)
+        await revalidate()
+      }}
+    />
+  ) : undefined
 
   const historyLink = (other: string) =>
     // A step that was not in that run has no page in it: the link goes to the run.
@@ -79,7 +94,11 @@ export function RunStepDetail() {
         ) : null
       }
     >
-      <StepBody key={`${key}/${step.id}`} step={step} />
+      <StepBody
+        key={`${key}/${step.id}`}
+        step={step}
+        ignore={{ sessionId: id, runId, scenarioKey: key, onIgnored: () => setClicked((c) => ({ where, count: c.where === where ? c.count + 1 : 1 })) }}
+      />
       {history && history.length > 0 ? (
         <div className="hist">
           <h2 className="title">History</h2>
@@ -92,18 +111,9 @@ export function RunStepDetail() {
         sessionId={id}
         runId={runId}
         scenarioKey={key}
-        undo={
-          undo ? (
-            <UndoLine
-              undo={undo}
-              onUndo={async () => {
-                await undoScenario(id, key)
-                await revalidate()
-              }}
-            />
-          ) : undefined
-        }
+        undo={done ? undoLine : undefined}
       />
+      {!done ? undoLine : null}
     </DetailPanel>
   )
 }

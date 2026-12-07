@@ -1,21 +1,25 @@
-import { parseDiffLine } from '../lib/diffLine.ts'
+import type { ReactNode } from 'react'
+import { parseDiffLine, type DiffLine } from '../lib/diffLine.ts'
 
 /**
  * A list of difference lines. A `CHANGED` line shows as path, attribute and two values; each other line, and a
  * `CHANGED` line that does not parse, shows as it is. The first value is a line with `-`, the second a line with `+`:
  * the sign is text, so the lines read without colour. In a run, the expected value is neutral and the actual value is
  * the wrong one and has the failure colour. With `neutral` (golden changes: a before and an after) neither value has it.
+ * `after` gives the content below a `CHANGED` line that parsed (the ignore button of a run).
  */
 export function Diffs({
   lines,
   first = 'Expected',
   second = 'Actual',
   neutral,
+  after,
 }: {
   lines: string[]
   first?: string
   second?: string
   neutral?: boolean
+  after?: (diff: DiffLine) => ReactNode
 }) {
   return (
     <ul className="diffs">
@@ -38,6 +42,7 @@ export function Diffs({
                 <span className={neutral ? 'val mono' : 'val val--actual mono'}>{diff.actual}</span>
               </dd>
             </dl>
+            {after ? <div className="diff__after">{after(diff)}</div> : null}
           </li>
         ) : (
           <li key={index} className="diff">

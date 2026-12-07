@@ -186,10 +186,12 @@ export type RunStepEntry = {
 }
 
 /** The last change of the UI that the user can take back (the server omits it for an empty slot). */
-export type UndoInfo = { what: 'approve' | 'edit' | 'baseline' | 'record'; text: string; at: number; can: boolean; reason?: string }
+export type UndoInfo = { what: 'approve' | 'ignore' | 'edit' | 'baseline' | 'record'; text: string; at: number; can: boolean; reason?: string }
 
 /** What an approve can do for a scenario or a step of a run (the server decides). */
 export type ApproveState = { state: 'open' | 'done' | 'none' | 'refused'; steps?: string[]; sharedJvm?: boolean; reason?: string }
+/** The answer of the ignore request: the rule is new (`added`), its path regex and its attribute. */
+export type IgnoreResult = { added: boolean; path: string; attribute: string }
 export type ApproveResult = { approved: string[]; changed: { step: string; components: number }[]; warnings: string[] }
 
 export type RunScenario = {
