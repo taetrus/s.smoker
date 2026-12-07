@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import smoker.core.diff.SnapshotDiff;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
+import smoker.core.model.FieldRule;
 import smoker.core.model.JobResult;
 import smoker.core.model.LintEntry;
 import smoker.core.model.RunResult;
@@ -249,6 +250,13 @@ final class SessionData {
             List<String> paths = new ArrayList<String>();
             List<String> attributes = new ArrayList<String>();
             List<String> valuePatterns = new ArrayList<String>();
+            /** The rules for one attribute of one component (F-35). */
+            List<Field> fields = new ArrayList<Field>();
+        }
+
+        static final class Field {
+            String path;
+            List<String> attributes = new ArrayList<String>();
         }
 
         static final class StepInfo {
@@ -868,6 +876,15 @@ final class SessionData {
             d.ignore.paths = nonNull(sc.ignore.paths);
             d.ignore.attributes = nonNull(sc.ignore.attributes);
             d.ignore.valuePatterns = nonNull(sc.ignore.valuePatterns);
+            if (sc.ignore.fields != null) {
+                for (FieldRule rule : sc.ignore.fields) {
+                    if (rule == null) continue;
+                    ScenarioDetail.Field f = new ScenarioDetail.Field();
+                    f.path = rule.path;
+                    f.attributes = nonNull(rule.attributes);
+                    d.ignore.fields.add(f);
+                }
+            }
         }
         Map<String, Snapshot> golden;
         try {
