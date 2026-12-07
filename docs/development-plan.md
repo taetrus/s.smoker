@@ -440,6 +440,8 @@ Completion criterion (spec section 14.5): `mvn -B verify` and `mvn -B verify -Pl
 an Impeccable audit of the changed views gives no P0 and no P1 finding; the check on the Windows PC passes.
 WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 is done too. A run from a real CI runner belongs to the field phase (decision 8).
 
+State (2026-12-07): items 1 to 13 are done. Item 12 made WP-14 code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07). WP-14 is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07).
+
 **F-35 One attribute of one component (R-78, R-79)**
 
 Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
@@ -453,9 +455,7 @@ Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Pl
 7. DONE: the check of `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange`, and the documents (README, this plan, `CLAUDE.md`) and `docs/f-35-windows-check.md`.
 8. DONE: the check on `p2.product` passed on 2026-12-07 (commit 81e8a80, `docs/f-35-windows-report.md`): A-1 to A-7 pass. Findings P-1 (the line problem of the editor stays below the visible part of the panel) and P-2 (the undo line of the step page has no left padding) are open.
 
-State on 2026-12-07: items 1 to 7 are done on the branch `f-35-field-ignore`. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). The final review fix wave adds `canIgnore` to the step data of a run; the page shows the button from it (design section 14). Test counts of the full build: see `CLAUDE.md`. The Windows check passed on 2026-12-07 (Chrome, real clicks).
-
-State (2026-12-06): items 1 to 11 are done on the branch `wp-14-shared-machine`. Pushed (PR #56), not merged. Item 12 is done; WP-14 is code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07); WP-14 is complete when PR #56 is merged.
+State on 2026-12-07: items 1 to 8 are done; F-35 is complete, merged in PR #58. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). The final review fix wave adds `canIgnore` to the step data of a run; the page shows the button from it (design section 14). Test counts of the full build: see `CLAUDE.md`. The Windows check passed on 2026-12-07 (Chrome, real clicks).
 
 **WP-08 Extensions (10 pd)**
 
