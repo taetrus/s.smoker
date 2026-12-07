@@ -132,3 +132,7 @@ README sections "Scenario file", "Scenario editor", the step page of a run in "R
 - The names of the Java class (`FieldRule` is a proposal) and of the TypeScript types.
 - Where the regex escape lives (`smoker-core` or `smoker-cli`), as long as one function does it.
 - The exact place of the button in the difference row, inside the design system of WP-16.
+
+## 14. Changes during the build
+
+- 2026-12-07, Task 4: the ignore request does not refuse with `the scenario changed after this run`. Its own write makes the scenario file newer than the run, so a second click on the same run would get 409. A rule names only a component path: a rule from an old difference does no harm, and the undo takes it back. The request still refuses when the session has no file for the key, when the run has no result for the scenario, and when a newer run of the scenario exists. Known limit: after an ignore click, an approve of the same run gives 409 `approve: the scenario changed after this run. Run the session again.`
