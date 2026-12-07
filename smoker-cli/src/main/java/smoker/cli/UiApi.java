@@ -135,6 +135,11 @@ final class UiApi {
             o.addProperty("error", e.getMessage());
             o.addProperty("field", e.field);
             return json(400, o);
+        } catch (SessionIgnore.Invalid e) {
+            JsonObject o = new JsonObject();
+            o.addProperty("error", e.getMessage());
+            o.addProperty("field", e.field);
+            return json(400, o);
         } catch (UiRecord.NoAnswer e) {
             return error(504, e.getMessage(), "record: the application did not answer");
         } catch (UiRecord.Damaged e) {
@@ -253,11 +258,12 @@ final class UiApi {
             return json(200, record.save(session(r.get(1)), r.get(1), undo, changes));
         }
         if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
+        if (route.equals("ignore") && "POST".equals(method)) return ignore(r, body);
         if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
-        if (!get || route.equals("runStop") || route.equals("approve") || route.equals("baseline")
+        if (!get || route.equals("runStop") || route.equals("approve") || route.equals("ignore") || route.equals("baseline")
                 || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")) {
             return notAllowed(method);
         }
@@ -353,6 +359,7 @@ final class UiApi {
             if (n == 8 && r.get(4).equals("scenarios") && r.get(6).equals("steps")) return "runStep";
             if (n == 7 && r.get(4).equals("files")) return "file";
             if (n == 7 && r.get(4).equals("scenarios") && r.get(6).equals("approve")) return "approve";
+            if (n == 7 && r.get(4).equals("scenarios") && r.get(6).equals("ignore")) return "ignore";
         }
         return null;
     }
@@ -388,6 +395,30 @@ final class UiApi {
             out.add("warnings", strings(res.warnings));
             return json(200, out);
         }
+    }
+
+    /** {@code POST .../runs/{runId}/scenarios/{key}/ignore}, body {@code {"path":"…","attribute":"text"}} (F-35, R-79). */
+    private Response ignore(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        String path = ignoreText(o, "path");
+        String attribute = ignoreText(o, "attribute");
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionIgnore.Result res = SessionIgnore.add(s, r.get(1), r.get(3), r.get(5), path, attribute, undo, runs);
+            JsonObject out = new JsonObject();
+            out.addProperty("added", res.added);
+            out.addProperty("path", res.path);
+            out.addProperty("attribute", res.attribute);
+            return json(200, out);
+        }
+    }
+
+    private static String ignoreText(JsonObject o, String name) {
+        JsonElement e = o.get(name);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+            throw new SessionIgnore.Invalid("ignore: " + name + " must be a text", name);
+        }
+        return e.getAsString();
     }
 
     private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {

@@ -995,6 +995,23 @@ public class UiApiTest {
     }
 
     @Test
+    public void ignoreRequestAddsARule() throws Exception {
+        String url = BASE + "/sessions/s1/runs/r%201/scenarios/a/ignore";
+        UiApi.Response r = api.handle("POST", url, bytes("{\"path\":\"[f]/#f.a\",\"attribute\":\"items[1]\"}"));
+        JsonObject o = tree(ok(r)).getAsJsonObject();
+        assertTrue(o.get("added").getAsBoolean());
+        assertEquals("^\\[f\\]/#f\\.a$", o.get("path").getAsString());
+        assertEquals("items", o.get("attribute").getAsString());
+        assertFalse(tree(ok(api.handle("POST", url, bytes("{\"path\":\"[f]/#f.a\",\"attribute\":\"items\"}"))))
+                .getAsJsonObject().get("added").getAsBoolean());
+        UiApi.Response bad = api.handle("POST", url, bytes("{\"path\":\"[f]\"}"));
+        assertEquals(400, bad.status);
+        assertEquals("attribute", tree(bad).getAsJsonObject().get("field").getAsString());
+        assertEquals(404, api.handle("POST", BASE + "/sessions/s1/runs/r%201/scenarios/zz/ignore",
+                bytes("{\"path\":\"x\",\"attribute\":\"text\"}")).status);
+    }
+
+    @Test
     public void postApproveDuringARunGives409() throws Exception {
         withSnapshot();
         Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
