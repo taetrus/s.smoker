@@ -51,6 +51,7 @@ Follow-up (2026-12-07, after the check, on a request of the owner):
 
 - Finding 1: run `20261207-065549` (FAIL), then `approve` of `walk`: 3 steps approved. The golden of `s001` now has `modelField` `minimax/minimax-m3.1-flash:free`; `s000` got the new model count (408), which the ignore rules of the scenario cover. The next run (`20261207-065555`) gave PASS, exit code 0. The old golden is in `C:\smoke\walk.golden.json.bak`.
 - Finding 2: the entry `p2-product-2` (`D:\Dev\...`) is removed from `sessions.json`; `p2-product` stays. The old file is in `C:\smoke\sessions.json.bak`. The folder of the session did not change.
+- Finding 1, second part: the golden now depends on a setting of the user. `walk.json` got the ignore rule `"paths": ["@SettingsDialog\\.modelField$"]` (old file in `C:\\smoke\\walk.json.bak`). Run `20261207-070338` gave PASS. A run with the old golden (`modelField` `""`) also gave PASS (`20261207-070353`), so the rule operates; then the new golden was put back. A finer rule (one attribute of one component) does not exist: F-35 in `docs/development-plan.md`.
 
 ## Clean up
 
