@@ -47,6 +47,11 @@ No finding is a defect of WP-14.
 3. The page does not see a job that starts while `Run` is free. After `End recording` the ended record page kept the wait line and an enabled `Run` while the job ran. A job of the command line did not show on the workplace until a reload (F5). This is the known limit of README "Shared machine" (the pages read the session again only while `Run` is not free). A click on the place of `Stop run` then hit the theme button.
 4. After a reload the build select showed `current (default)` again. Without a reload the page kept `4711` after the run.
 
+Follow-up (2026-12-07, after the check, on a request of the owner):
+
+- Finding 1: run `20261207-065549` (FAIL), then `approve` of `walk`: 3 steps approved. The golden of `s001` now has `modelField` `minimax/minimax-m3.1-flash:free`; `s000` got the new model count (408), which the ignore rules of the scenario cover. The next run (`20261207-065555`) gave PASS, exit code 0. The old golden is in `C:\smoke\walk.golden.json.bak`.
+- Finding 2: the entry `p2-product-2` (`D:\Dev\...`) is removed from `sessions.json`; `p2-product` stays. The old file is in `C:\smoke\sessions.json.bak`. The folder of the session did not change.
+
 ## Clean up
 
 The session folder was put back from `C:\smoke\wp14\backup` (17 runs, no `build` in `session.json`, the old `workDir`). The undo folders of the session and `C:\smoke\wp14` were deleted. The jars of the branch stay in `C:\tools`; the old jars are in `C:\smoke\wp14-tools-old`. The clone stays on the branch `wp-14-shared-machine`.
