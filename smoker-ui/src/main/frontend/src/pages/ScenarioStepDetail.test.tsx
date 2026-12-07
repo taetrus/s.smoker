@@ -11,7 +11,7 @@ const changed = 'CHANGED [Orders]/#orders.total .text: expected="total 0" actual
 /** The session, the list, the scenario with the steps of `steps`, and each step. */
 function api(key: string, steps: ScenarioStep[]) {
   const scenario: ScenarioDetail = {
-    key, name: 'Orders create', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] },
+    key, name: 'Orders create', file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] },
     steps: steps.map((s) => ({ id: s.id, name: s.name, action: s.action, golden: true, beforeWait: false })),
   }
   const answers: Record<string, () => Response> = {

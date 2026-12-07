@@ -1,4 +1,5 @@
 import { ACTION_TYPES } from './actionFields.ts'
+import { formatFieldRules, parseFieldRules } from './fieldRules.ts'
 import type { IgnoreLists, SaveBody, ScenarioEdit, StepTree } from '../types.ts'
 
 /** A step of the page. `origin` is the index in the loaded file; a new step has none. A removed loaded step stays until the save. */
@@ -10,7 +11,7 @@ export type Draft = {
   rows: Row[]
   description: string
   limits: { startupTimeoutMs: string; quietMs: string; stepTimeoutMs: string }
-  ignore: { paths: string; attributes: string; valuePatterns: string }
+  ignore: { paths: string; attributes: string; valuePatterns: string; fields: string }
 }
 
 /** The values of `smoker.core.model.Scenario` when the file has no such field. */
@@ -33,7 +34,9 @@ export function draftOf(edit: ScenarioEdit): Draft {
       quietMs: limitOf(tree, 'quietMs'),
       stepTimeoutMs: limitOf(tree, 'stepTimeoutMs'),
     },
-    ignore: { paths: lines(ignore.paths), attributes: lines(ignore.attributes), valuePatterns: lines(ignore.valuePatterns) },
+    ignore: { paths: lines(ignore.paths), attributes: lines(ignore.attributes), valuePatterns: lines(ignore.valuePatterns),
+      fields: formatFieldRules(Array.isArray(ignore.fields) ? ignore.fields : []),
+    },
   }
 }
 
@@ -118,7 +121,14 @@ const splitAll = (ignore: Draft['ignore']): IgnoreLists => ({
   paths: splitLines(ignore.paths),
   attributes: splitLines(ignore.attributes),
   valuePatterns: splitLines(ignore.valuePatterns),
+  fields: parseFieldRules(ignore.fields).rules,
 })
+
+/** The first line of the rules text that has no attributes or no path, as a text for the field; `undefined` when all lines are good. */
+export function fieldRulesProblem(d: Draft): string | undefined {
+  const problem = parseFieldRules(d.ignore.fields).problem
+  return problem ? `Line ${problem.line}: ${problem.text}` : undefined
+}
 
 /** The limits that are not a whole number above 0 (the check of the server says the same). */
 export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], string>> {
@@ -133,7 +143,7 @@ export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], s
  * The request body. Each step goes back as it was loaded (each field, also an unknown one). A new step has no id.
  * The server keeps a field that is absent from the body. So a limit that the file did not have and the user did not
  * change is left out (the form shows its default), and so is `ignore` when the user did not change one of its lists.
- * The server puts the three lists into the `ignore` object of the file, so a field of `ignore` that the page does not know stays.
+ * The server puts the four lists into the `ignore` object of the file, so a field of `ignore` that the page does not know stays.
  */
 export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
   const steps = d.rows

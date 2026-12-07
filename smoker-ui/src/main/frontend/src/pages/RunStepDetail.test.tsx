@@ -358,7 +358,7 @@ test('a failed history request shows no error', async () => {
 
 const scenario = (undo?: ScenarioDetail['undo']): ScenarioDetail => ({
   key: 'orders-create', name: 'Orders create', file: 'orders-create.json', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1,
-  ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [], ...(undo ? { undo } : {}),
+  ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [], ...(undo ? { undo } : {}),
 })
 
 test('after an approve the undo line shows below the control', async () => {

@@ -103,7 +103,7 @@ export type ScenarioDetail = {
   startupTimeoutMs: number
   quietMs: number
   stepTimeoutMs: number
-  ignore: { paths: string[]; attributes: string[]; valuePatterns: string[] }
+  ignore: IgnoreLists
   undo?: UndoInfo
   steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean }[]
 }
@@ -252,7 +252,8 @@ export type StepTree = Record<string, unknown> & {
 }
 export type ScenarioTree = Record<string, unknown> & { steps: StepTree[] }
 export type ScenarioEdit = { version: string; scenario: ScenarioTree; golden: string[]; canSave: boolean; reason?: string }
-export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[] }
+export type FieldRule = { path: string; attributes: string[] }
+export type IgnoreLists = { paths: string[]; attributes: string[]; valuePatterns: string[]; fields: FieldRule[] }
 export type SaveBody = {
   version: string
   dryRun: boolean

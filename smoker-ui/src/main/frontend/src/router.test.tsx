@@ -45,7 +45,7 @@ beforeEach(() => {
       return Promise.resolve(json({ id: 's002', name: 'second', status: 'PASS', durationMs: 1, differences: [], logHits: [], approve: { state: 'none' } }))
     if (url === '/api/v1/sessions/s/scenarios') return Promise.resolve(json([]))
     if (url.startsWith('/api/v1/sessions/s/scenarios/'))
-      return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] }, steps: [] }))
+      return Promise.resolve(json({ key: 'k', name: decodeURIComponent(url.split('/').pop() as string), file: 'f', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [], fields: [] }, steps: [] }))
     if (url === '/api/v1/sessions/gone') return Promise.resolve(json({ error: 'session: no session with the id gone' }, 404))
     return Promise.resolve(json({ summary: { id: 'slow', startedAt: 1, finishedAt: 0, status: 'PASS', total: 0, failed: 0 }, commandErrors: [], scenarios: [] }))
   })
