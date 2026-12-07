@@ -40,6 +40,8 @@
 .undo { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
 .undo__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); color: var(--ink-2); }
 .undo__reason { margin-top: 0; }
+/* An undo line that is the only content of a section: the section padding gives its space (P-2 of the F-35 Windows check). */
+.write--undo > .undo { margin-top: 0; }
 .baseline .undo { margin-top: 0; }
 
 /* the start of a recording and the line of a recording in progress */

@@ -190,9 +190,12 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     return () => window.removeEventListener('beforeunload', ask)
   }, [changed])
 
-  // The first problem gets the focus.
+  // The first problem gets the focus. The focus scrolls only the control into view; the field box also holds the problem
+  // text below the control, so the box scrolls too (P-1 of the F-35 Windows check: the last field of the tab).
   useEffect(() => {
-    document.querySelector<HTMLElement>('[data-problem]')?.focus()
+    const first = document.querySelector<HTMLElement>('[data-problem]')
+    first?.focus()
+    first?.closest('.field')?.scrollIntoView?.({ block: 'nearest' })
   }, [problems, limitErrors, fieldsError])
 
   // The list of components loads when a form opens, not when the page loads. A row without a form loads none.
