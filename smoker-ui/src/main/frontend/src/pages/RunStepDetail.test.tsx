@@ -529,3 +529,27 @@ test('aRefusalShowsTheServerTextWithoutItsPrefixAtTheRow', async () => {
   expect(screen.queryByText(/ignore: /)).toBeNull()
   expect(screen.queryByText(/^Ignored\./)).toBeNull()
 })
+
+test('aTakeBackOfTheIgnoreBringsTheButtonBackAndRemovesTheSuccessText', async () => {
+  const undo = { what: 'ignore' as const, text: 'ignored text of #@SettingsDialog.modelField', at: longAgo, can: true }
+  let loaded = false
+  step({ differences: [modelField] }, '', {
+    [ignoreKey]: () => {
+      loaded = true
+      return json(ignored)
+    },
+    [scenarioUrl]: () => json(scenario(loaded ? undo : undefined)),
+    'POST /api/v1/sessions/s/scenarios/orders-create/undo': () => {
+      loaded = false
+      return json(scenario())
+    },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Ignore this attribute' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Ignore' }))
+  await screen.findByText(/^Ignored\./)
+  await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Take back' }))
+  expect(await screen.findByRole('button', { name: 'Ignore this attribute' })).toBeInTheDocument()
+  expect(screen.queryByText(/^Ignored\./)).toBeNull()
+  expect(screen.queryByText(/^Last change in the UI/)).toBeNull()
+})

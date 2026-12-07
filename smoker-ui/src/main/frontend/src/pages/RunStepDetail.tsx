@@ -52,6 +52,8 @@ export function RunStepDetail() {
   // The ignore clicks of this step: each one loads the undo line of the scenario (F-35). Another step starts at 0.
   const where = `${key}/${step.id}`
   const [clicked, setClicked] = useState({ where: '', count: 0 })
+  // Counts the undos of an ignore: the step body gets a new key, so the difference rows are as before the click.
+  const [taken, setTaken] = useState(0)
   const ignores = clicked.where === where ? clicked.count : 0
   // Stable values only: a new load of the same step (the 4 s refresh of a busy machine, WP-14) gives a new object, and
   // a dependency on it closed an open `Take back` question (final review I-3). An approve or its undo changes `done`.
@@ -73,6 +75,7 @@ export function RunStepDetail() {
       undo={undo}
       onUndo={async () => {
         await undoScenario(id, key)
+        if (undo.what === 'ignore') setTaken((n) => n + 1)
         setUndo(null)
         await revalidate()
       }}
@@ -95,7 +98,7 @@ export function RunStepDetail() {
       }
     >
       <StepBody
-        key={`${key}/${step.id}`}
+        key={`${key}/${step.id}/${taken}`}
         step={step}
         ignore={{ sessionId: id, runId, scenarioKey: key, onIgnored: () => setClicked((c) => ({ where, count: c.where === where ? c.count + 1 : 1 })) }}
       />
