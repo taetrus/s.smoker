@@ -92,6 +92,17 @@ public class RecorderToolbarTest {
         assertEquals(Arrays.asList("no changes"), RecorderToolbar.previewLines(labelSnapshot(""), labelSnapshot("Draft"), ignoring, "x"));
     }
 
+    @Test
+    public void thePreviewSkipsAnAttributeOfAFieldRule() {
+        IgnoreRules rules = new IgnoreRules();
+        smoker.core.model.FieldRule f = new smoker.core.model.FieldRule();
+        f.path = "#l$";
+        f.attributes.add("text");
+        rules.fields.add(f);
+        assertEquals(Arrays.asList("no changes"),
+                RecorderToolbar.previewLines(labelSnapshot(""), labelSnapshot("Draft"), rules, null));
+    }
+
     /**
      * The step list rows go to the record log, which is in the console charset of the application (Cp1252 on Windows).
      * The fixed texts of s.smoker are ASCII, so they read the same in every charset (Windows walkthrough, 2026-11-18).
