@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir] [--running]   (no toolbar; the files go to session/record/)
- * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | close --agent smoker-agent.jar [--home h] | list
+ * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | connect ... --pid n | close [--agent smoker-agent.jar] [--home h] | disconnect | restart | list
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -939,7 +939,12 @@ public final class Main {
     }
 
     static void usage(int code) {
-        System.err.println("usage:\n"
+        System.err.println(usageText());
+        System.exit(code);
+    }
+
+    static String usageText() {
+        return ("usage:\n"
                 + "  run     --agent smoker-agent.jar --app \"<cmd>\" --scenarios <dir|file> --out <dir> [--log <file>] [--screenshots off] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>] [--stopOnFail true|false]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
@@ -963,11 +968,13 @@ public final class Main {
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"
                 + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/?token=<token>)\n"
-                + "  app     start --session <session folder> --agent smoker-agent.jar [--build <folder>] [--home <folder>]\n"
-                + "  app     close --agent smoker-agent.jar [--home <folder>]\n"
-                + "  app     list  [--home <folder>]\n"
+                + "  app     start   --session <session folder> --agent smoker-agent.jar [--build <folder>] [--home <folder>]\n"
+                + "  app     connect --session <session folder> --agent smoker-agent.jar --pid <n> [--build <folder>] [--home <folder>]\n"
+                + "  app     close   [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     disconnect [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     restart [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     list    [--home <folder>]\n"
                 + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
-        System.exit(code);
     }
 }

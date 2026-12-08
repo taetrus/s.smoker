@@ -21,9 +21,9 @@ import java.util.Set;
  * The writer of {@code events.jsonl} (WP-13, R-64, spec 7.1). One daemon thread, {@code smoker-control-out}, takes the
  * events from a queue and appends them, one JSON object on each line. No other thread touches the file, so the EDT does
  * no file access for the control channel.
- * <p>When more than one event of a topic that replaces ({@code steps}, {@code mode}, {@code hover}); a {@code phase} is never replaced (WP-15: {@code resetting} must reach the stream)
- * waits in the queue, only the last one of that topic is written, at the place of the first one. A {@code hover} equal to the last written
- * {@code hover} is not written (Review Focus 4).
+ * <p>When more than one event of a topic that replaces ({@code steps}, {@code mode}, {@code hover}) waits in the queue, only the last one
+ * of that topic is written, at the place of the first one. A {@code phase} is never replaced (WP-15: {@code resetting} must reach the
+ * stream). A {@code hover} equal to the last written {@code hover} is not written (Review Focus 4).
  */
 final class ControlEvents implements Closeable {
 

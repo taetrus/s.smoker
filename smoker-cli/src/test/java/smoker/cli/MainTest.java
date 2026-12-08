@@ -1881,4 +1881,13 @@ public class MainTest {
         public void load(long pid, java.nio.file.Path jar, String argument) {
         }
     }
+
+    @Test
+    public void theUsageNamesAllSixAppSubCommandsAndAnOptionalAgentForClose() {
+        String u = Main.usageText();
+        for (String sub : new String[] {"start", "connect", "close", "disconnect", "restart", "list"}) {
+            assertTrue(sub, u.contains("  app     " + sub));
+        }
+        assertTrue(u, u.contains("close   [--agent smoker-agent.jar]"));
+    }
 }
