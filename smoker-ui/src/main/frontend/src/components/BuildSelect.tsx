@@ -8,7 +8,7 @@ export const noBuild = (builds: Builds) => builds.token && !builds.default && bu
 const newest = (builds: Builds) => builds.list.reduce<Builds['list'][number] | undefined>((a, b) => (a === undefined || b.modifiedAt > a.modifiedAt ? b : a), undefined)
 
 /** The build of a run or a recording. Nothing when the session has no token or no build exists. The default is the first option. */
-export function BuildSelect({ id, builds }: { id: string; builds: Builds }): ReactNode {
+export function BuildSelect({ id, builds, label = 'Build' }: { id: string; builds: Builds; label?: string }): ReactNode {
   const [choice, setChoice] = useBuildChoice(id)
   const selectId = useId()
   const fallback = builds.default ? undefined : newest(builds)?.name
@@ -24,7 +24,7 @@ export function BuildSelect({ id, builds }: { id: string; builds: Builds }): Rea
   const value = choice !== undefined && !gone ? choice : builds.default ? '' : (fallback ?? '')
   return (
     <div className="buildselect">
-      <label htmlFor={selectId}>Build</label>
+      <label htmlFor={selectId}>{label}</label>
       <select id={selectId} className="buildselect__select" value={value} onChange={(e) => setChoice(e.target.value === '' ? undefined : e.target.value)}>
         {builds.default ? (
           <option value="">{`${builds.default.name} (default${builds.default.exists ? '' : ', not found'})`}</option>

@@ -15,6 +15,7 @@ import { StatusMark } from './StatusMark.tsx'
 export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reason']>, string>> = {
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
   invalid: 'The session files are not valid.',
+  application: 'An application of another session is running.',
   machine: 'This machine is in use.',
 }
 

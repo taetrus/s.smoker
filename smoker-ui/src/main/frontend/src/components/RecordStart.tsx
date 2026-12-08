@@ -16,6 +16,7 @@ const NAME_RULE = '1 to 64 letters, digits, - and _'
 const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
   active: 'A recording is in progress.',
   activeRun: 'A run is in progress.',
+  application: 'An application of another session is running.',
   machine: 'This machine is in use.',
   invalid: 'The session files are not valid.',
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',

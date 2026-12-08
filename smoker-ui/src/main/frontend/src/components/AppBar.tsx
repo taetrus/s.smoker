@@ -3,6 +3,7 @@ import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { SESSION_ROUTE } from '../pages/SessionLayout.tsx'
 import type { SessionDetail } from '../types.ts'
+import { ApplicationLine } from './ApplicationLine.tsx'
 import { MenuButton } from './MenuButton.tsx'
 import { RunControl } from './RunControl.tsx'
 import { SessionMenu } from './SessionMenu.tsx'
@@ -52,6 +53,7 @@ export function AppBar() {
           <RunControl session={session} />
         </div>
       ) : null}
+      {session ? <ApplicationLine id={session.summary.id} session={session} /> : null}
     </header>
   )
 }
