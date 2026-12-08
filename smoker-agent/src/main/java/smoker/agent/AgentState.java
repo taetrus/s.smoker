@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.Callable;
@@ -36,6 +37,8 @@ final class AgentState {
     private static String agentId;
     private static FileChannel channel;
     private static FileLock fileLock;
+    /** The lock file that this agent holds, or null. */
+    private static Path heldPath;
     private static Runnable abort;
     private static Object jobToken;
 
@@ -197,6 +200,11 @@ final class AgentState {
             return;
         }
         if (state == State.IDLE) {
+            if (cfg.appLock != null && heldPath != null && !sameFile(heldPath, cfg.appLock)) {
+                // a connection of a second home would get a record with no held lock (final review M-8a)
+                refuse(cfg, "the application lock is held for another lock file: " + heldPath);
+                return;
+            }
             Ack.write(cfg.ack, true, "idle", agentId, null);
             return;
         }
@@ -239,24 +247,47 @@ final class AgentState {
         Ack.write(cfg.ack, true, "job", agentId, null);
     }
 
+    private static boolean sameFile(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException | RuntimeException e) {
+            return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
+        }
+    }
+
+    /** Tries for the lock this many times, {@link #LOCK_RETRY_MS} apart: a test of the lock by another process holds it for an instant. */
+    private static final int LOCK_TRIES = 3;
+    private static final long LOCK_RETRY_MS = 100;
+
     /** Returns an error text, or null when the lock is taken. */
     private static String takeLock(Path file) {
-        FileChannel ch = null;
-        try {
-            ch = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-            FileLock l = ch.tryLock();
-            if (l != null) {
-                channel = ch;
-                fileLock = l;
-                return null;
+        for (int i = 0; i < LOCK_TRIES; i++) {
+            FileChannel ch = null;
+            try {
+                ch = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                FileLock l = ch.tryLock();
+                if (l != null) {
+                    channel = ch;
+                    fileLock = l;
+                    heldPath = file;
+                    return null;
+                }
+            } catch (OverlappingFileLockException e) {
+                // held in this JVM
+            } catch (IOException e) {
+                closeQuietly(ch);
+                return "cannot take the application lock " + file + ": " + e.getMessage();
             }
-        } catch (OverlappingFileLockException e) {
-            // held in this JVM
-        } catch (IOException e) {
             closeQuietly(ch);
-            return "cannot take the application lock " + file + ": " + e.getMessage();
+            if (i + 1 < LOCK_TRIES) {
+                try {
+                    Thread.sleep(LOCK_RETRY_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
-        closeQuietly(ch);
         return "the application lock is held: " + file;
     }
 
@@ -265,6 +296,7 @@ final class AgentState {
         FileChannel ch = channel;
         fileLock = null;
         channel = null;
+        heldPath = null;
         try {
             if (l != null) l.release();
         } catch (IOException e) {

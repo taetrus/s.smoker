@@ -129,6 +129,45 @@ public class AgentStateTest {
     }
 
     @Test
+    public void idleAgainWithAnotherLockPathIsRefused() throws Exception {
+        AgentState.call(idle(), false);
+        answer();
+        Path other = tmp.getRoot().toPath().resolve("other").resolve("app.lock");
+        Files.createDirectories(other.getParent());
+        AgentState.call(cfg("mode", "idle", "appLock", other.toString()), false);
+        JsonObject a = answer();
+        assertFalse("a connection from a second home gets no record that holds no lock", a.get("ok").getAsBoolean());
+        assertTrue(a.get("error").getAsString(), a.get("error").getAsString().contains("held for another lock file: " + appLock));
+        assertEquals(AgentState.State.IDLE, AgentState.state());
+        assertTrue(lockIsHeld());
+    }
+
+    @Test
+    public void idleTakesTheLockThatAnotherHolderFreesWithinAMoment() throws Exception {
+        final FileChannel ch = FileChannel.open(appLock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        final FileLock l = ch.tryLock();
+        assertTrue(l != null);
+        Thread t = new Thread() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(100);
+                    l.release();
+                    ch.close();
+                } catch (Exception e) {
+                    // the test fails on its asserts
+                }
+            }
+        };
+        t.start();
+        AgentState.call(idle(), false);
+        t.join();
+        JsonObject a = answer();
+        assertTrue(a.toString(), a.get("ok").getAsBoolean());
+        assertEquals(AgentState.State.IDLE, AgentState.state());
+    }
+
+    @Test
     public void idleWithoutASwingThreadIsRefused() throws Exception {
         AgentState.swingThreadTest = new Callable<Boolean>() {
             public Boolean call() {
