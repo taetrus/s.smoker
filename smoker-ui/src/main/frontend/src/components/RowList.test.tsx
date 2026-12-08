@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Row, RowList } from './RowList.tsx'
@@ -59,4 +60,65 @@ test('a failing row has its class and actions stay outside the link', () => {
 test('theSecondTextKeepsItsFullTextAsTitle', () => {
   show(<RowList label="x"><Row to="/a" name="run" sub="pipeline 4714, d4e5f6a · second" /></RowList>)
   expect(screen.getByText('pipeline 4714, d4e5f6a · second')).toHaveAttribute('title', 'pipeline 4714, d4e5f6a · second')
+})
+
+// Audit 2026-12-08: each row was a Tab stop, so a list of 200 steps put 200 stops before the detail panel.
+// Now a list is one Tab stop (the selected row, else the first); the arrow keys, Home and End move inside it.
+const three = (selected?: string) => (
+  <>
+    <button type="button">before</button>
+    <RowList label="Steps">
+      {['one', 'two', 'three'].map((n) => <Row key={n} to={`/${n}`} name={n} selected={n === selected} />)}
+    </RowList>
+    <button type="button">after</button>
+  </>
+)
+
+test('aRowListIsOneTabStopAtTheSelectedRow', async () => {
+  show(three('two'))
+  await userEvent.click(screen.getByRole('button', { name: 'before' }))
+  await userEvent.tab()
+  expect(screen.getByRole('link', { name: 'two' })).toHaveFocus()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: 'after' })).toHaveFocus()
+  await userEvent.tab({ shift: true })
+  expect(screen.getByRole('link', { name: 'two' })).toHaveFocus()
+})
+
+test('withoutASelectedRowTheFirstRowIsTheTabStop', async () => {
+  show(three())
+  await userEvent.click(screen.getByRole('button', { name: 'before' }))
+  await userEvent.tab()
+  expect(screen.getByRole('link', { name: 'one' })).toHaveFocus()
+})
+
+test('theArrowKeysHomeAndEndMoveInsideTheListAndTheLastRowStaysTheTabStop', async () => {
+  show(three('two'))
+  screen.getByRole('link', { name: 'two' }).focus()
+  await userEvent.keyboard('{ArrowDown}')
+  expect(screen.getByRole('link', { name: 'three' })).toHaveFocus()
+  await userEvent.keyboard('{ArrowDown}')
+  expect(screen.getByRole('link', { name: 'three' })).toHaveFocus()
+  await userEvent.keyboard('{Home}')
+  expect(screen.getByRole('link', { name: 'one' })).toHaveFocus()
+  await userEvent.keyboard('{ArrowUp}')
+  expect(screen.getByRole('link', { name: 'one' })).toHaveFocus()
+  await userEvent.keyboard('{End}')
+  expect(screen.getByRole('link', { name: 'three' })).toHaveFocus()
+  // Tab out and back: the row the user left is the stop.
+  await userEvent.tab()
+  await userEvent.tab({ shift: true })
+  expect(screen.getByRole('link', { name: 'three' })).toHaveFocus()
+})
+
+test('aButtonOfARowStaysATabStop', async () => {
+  show(
+    <RowList label="x">
+      <Row to="/a" name="one" actions={<button type="button">Undo</button>} />
+      <Row to="/b" name="two" />
+    </RowList>,
+  )
+  screen.getByRole('link', { name: 'one' }).focus()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
 })

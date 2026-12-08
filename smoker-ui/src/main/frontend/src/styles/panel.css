@@ -9,6 +9,7 @@
 .ph .cap { display: inline; font-size: var(--fs-label); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: anywhere; }
 .ph .count { margin-inline-start: var(--sp-2); font-size: var(--fs-2); color: var(--ink-2); white-space: nowrap; }
 .ph .spacer { flex: 1; }
+.ph a.link { padding-block: calc((24px - 1lh) / 2); } /* a target of 24 px (WCAG 2.5.8); the inline padding keeps the line and the head height */
 .pb { min-height: 0; overflow: auto; }
 
 .rl { list-style: none; margin: 0; padding: 0; }
@@ -38,6 +39,7 @@
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .m.pulse { animation: none; } }
 
+
 /* each cell is a link of 24 px height (the target); the bar of 8 px or 16 px is drawn at its bottom (final review M-8) */
 .strip { display: flex; justify-content: flex-end; align-items: flex-end; gap: 2px; height: 24px; }
 .strip > a { position: relative; flex: 1 1 0; max-width: 24px; height: 24px; }
@@ -59,4 +61,14 @@
 @media (max-width: 640px) {
   .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .write { flex-wrap: wrap; padding-top: var(--sp-5); }
+}
+
+/* Windows contrast themes (forced colors) remove backgrounds and shadows: the selection takes the system colours of a
+   selection, and the bars of the history strip take the text colour (a failed run keeps its taller bar). */
+@media (forced-colors: active) {
+  .r--sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .r.r--sel > .r__main, .r.r--sel > .r__main * { color: HighlightText; }
+  .r--sel > .r__actions { forced-color-adjust: auto; }
+  .strip > a::before, .strip > a[data-cell="fail"]::before { forced-color-adjust: none; background: CanvasText; }
+  .strip > a[data-cell="none"]::before { background: Canvas; border: 1px solid CanvasText; }
 }

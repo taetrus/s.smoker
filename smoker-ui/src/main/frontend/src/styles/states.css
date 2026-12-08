@@ -3,6 +3,7 @@
 
 /* a slow navigation: the page stays, dimmed, with a thin line at the top */
 .pending { position: fixed; inset: 0 0 auto 0; height: 2px; background: var(--accent); z-index: 1; }
+@media (forced-colors: active) { .pending { forced-color-adjust: none; background: Highlight; } }
 
 .empty { max-width: 52ch; }
 .empty__title { font-weight: 600; }

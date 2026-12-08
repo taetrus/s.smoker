@@ -1,5 +1,5 @@
 *, *::before, *::after { box-sizing: border-box; }
-html { font-size: 16px; }
+html { font-size: 100%; } /* the font size setting of the browser; all sizes are rem */
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: var(--fs-body)/1.5 var(--font);

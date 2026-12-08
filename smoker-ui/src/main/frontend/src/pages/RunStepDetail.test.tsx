@@ -463,6 +463,16 @@ test('onlyAChangedLineThatParsesHasTheIgnoreButton', async () => {
   expect(ignoreButtons()[0]).toHaveClass('btn--plain')
 })
 
+// Audit 2026-12-08: two buttons with one name; the description names the difference of each button.
+test('eachIgnoreButtonIsDescribedByItsDifference', async () => {
+  const total = 'CHANGED [Settings]/#@SettingsDialog.total .enabled: expected=true actual=false'
+  step({ differences: [modelField, total] })
+  await screen.findByText('[Settings]/#@SettingsDialog.total')
+  const [first, second] = ignoreButtons()
+  expect(first).toHaveAccessibleDescription('[Settings]/#@SettingsDialog.modelField · text')
+  expect(second).toHaveAccessibleDescription('[Settings]/#@SettingsDialog.total · enabled')
+})
+
 test('aRefusedApproveWithCanIgnoreShowsTheIgnoreButton', async () => {
   // The server state after the own write: the file is newer than the run, so the approve is refused, but an ignore can write.
   step({ differences: [changed], approve: { state: 'refused', reason: 'approve: the scenario changed after this run. Run the session again.' }, canIgnore: true })
