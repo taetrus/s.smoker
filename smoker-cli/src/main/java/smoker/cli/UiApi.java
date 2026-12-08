@@ -75,6 +75,7 @@ final class UiApi {
     private final Path agentJar;
     private final UiRuns runs;
     private final UiRecord record;
+    private final UiApp app;
     /** The longest wait for the answer to a command (spec section 8.4). Tests set a shorter time. */
     volatile long commandTimeoutMs = 2000;
     private final SessionUndo undo;
@@ -101,6 +102,8 @@ final class UiApi {
         this.undo = undo;
         if (runs.record() == null) runs.recordCheck(new UiRecord(list, agentJar, NO_RECORDING, runs));
         this.record = runs.record();
+        if (runs.app() == null) runs.appCheck(new UiApp(runs.home(), agentJar, NO_RECORDING, null, list));
+        this.app = runs.app();
     }
 
     /** The starter of a server that was made without recordings: a start fails (status 500). */
@@ -191,6 +194,7 @@ final class UiApi {
         if (route == null) return error(404, "ui: no such path", "");
         boolean get = "GET".equals(method);
         if (route.equals("settings")) return settings(method, body);
+        if (isAppRoute(route)) return appRequest(route, method, r, body);
         if (route.equals("sessions")) {
             if (get) return listSessions();
             if ("POST".equals(method)) {
@@ -298,6 +302,63 @@ final class UiApi {
         return new Response(200, "image/png", Files.readAllBytes(png), null);
     }
 
+    /**
+     * The requests of the running application (WP-15, R-84). A start or a connect names a build by a name of the list and a
+     * process by a process id of the present list; each other request has no data. Each {@code POST} gives 202 and an empty object.
+     */
+    private Response appRequest(String route, String method, List<String> r, byte[] body) throws IOException {
+        if (route.equals("app") || route.equals("appProcesses")) {
+            if (!"GET".equals(method)) return notAllowed(method);
+            if (route.equals("app")) return json(200, app.state(null));
+            JsonArray out = new JsonArray();
+            for (Attach.Vm v : app.processes()) {
+                JsonObject o = new JsonObject();
+                o.addProperty("pid", v.pid);
+                o.addProperty("name", v.name);
+                out.add(o);
+            }
+            return json(200, out);
+        }
+        if (!"POST".equals(method)) return notAllowed(method);
+        JsonObject o = object(body);
+        if (route.equals("appClose")) {
+            app.close();
+        } else if (route.equals("appDisconnect")) {
+            app.disconnect();
+        } else if (route.equals("appRestart")) {
+            app.restart();
+        } else {
+            String build = buildName(o);
+            SessionList.Entry e = entry(r.get(1));
+            Path folder = Paths.get(e.path).toAbsolutePath().normalize();
+            Path buildPath = UiRuns.buildOf("app", e, build);
+            if (route.equals("appStart")) {
+                app.start(folder, buildPath);
+            } else {
+                app.connect(folder, pidOf(o), buildPath);
+            }
+        }
+        return json(202, new JsonObject());
+    }
+
+    private static boolean isAppRoute(String route) {
+        return route.equals("app") || route.equals("appProcesses") || route.equals("appClose") || route.equals("appDisconnect")
+                || route.equals("appRestart") || route.equals("appStart") || route.equals("appConnect");
+    }
+
+    private static long pidOf(JsonObject o) throws UiRecord.Invalid {
+        JsonElement v = o.get("pid");
+        if (v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) {
+            try {
+                java.math.BigDecimal d = v.getAsBigDecimal();
+                if (d.signum() > 0 && d.stripTrailingZeros().scale() <= 0) return d.longValueExact();
+            } catch (ArithmeticException | NumberFormatException e) {
+                // not a process id
+            }
+        }
+        throw new UiRecord.Invalid("app: pid must be a whole number", "pid");
+    }
+
     /** {@code GET} and {@code PUT /api/v1/settings}: {@code {"theme":"system|dark|light"}} (WP-16, R-67). */
     private Response settings(String method, byte[] body) throws IOException {
         if ("GET".equals(method)) return settingsJson();
@@ -326,6 +387,15 @@ final class UiApi {
     private static String routeOf(List<String> r) {
         int n = r.size();
         if (n == 1 && "settings".equals(r.get(0))) return "settings";
+        if (n == 1 && "app".equals(r.get(0))) return "app";
+        if (n == 2 && "app".equals(r.get(0))) {
+            String x = r.get(1);
+            if (x.equals("processes")) return "appProcesses";
+            if (x.equals("close")) return "appClose";
+            if (x.equals("disconnect")) return "appDisconnect";
+            if (x.equals("restart")) return "appRestart";
+            return null;
+        }
         if (n == 0 || !"sessions".equals(r.get(0))) return null;
         if (n == 1) return "sessions";
         if (n == 2) return "session";
@@ -339,6 +409,9 @@ final class UiApi {
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
         } else if (sub.equals("builds")) {
             if (n == 3) return "builds";
+        } else if (sub.equals("app")) {
+            if (n == 4 && r.get(3).equals("start")) return "appStart";
+            if (n == 4 && r.get(3).equals("connect")) return "appConnect";
         } else if (sub.equals("names")) {
             if (n == 3) return "names";
             if (n == 4 && r.get(3).equals("patch")) return "patch";

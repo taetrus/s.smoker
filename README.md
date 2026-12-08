@@ -584,7 +584,7 @@ java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--sessio
 |---|---|---|
 | `--port` | TCP port from 0 to 65535; 0 selects a free port | 8765 |
 | `--no-open` | do not open the browser | the browser opens |
-| `--home` | home folder of the tool: the session list, `settings.json`, `undo/`, and (WP-14) `machine.lock` and `wait/`; the children of `ui` get it as their `--home` | `<user.home>/.smoker` |
+| `--home` | home folder of the tool: the session list, `settings.json`, `undo/`, (WP-14) `machine.lock` and `wait/`, and (WP-15) `app/` (the record of the running application, and `cli-output.log` of the `app` children); the children of `ui` get it as their `--home` | `<user.home>/.smoker` |
 | `--session` | add this session folder to the list before the start | none |
 | `--agent` | the agent jar that the shown commands name | `smoker-agent.jar` beside the CLI jar, if it is there |
 
@@ -723,6 +723,28 @@ The server starts and stops a run of a listed session (WP-11, R-54, R-56).
   `GET .../builds` lists the plain subfolders of `build.dir` (the name matches `[A-Za-z0-9._-]{1,100}`, not `.` or `..`; no link is followed), the newest first, at most 50. The server reads the folder at each request.
   A name that is not in the list gives 400 `run: the build <name> is not in the list`. A suite with `{build}`, no `build.default` and no build in the request gives 400 `run: choose a build`. A build in the request and a suite without `{build}` gives 400 `run: the suite file has no {build}`.
   These 400 cases come before the 409 cases. The server never takes a path from the request. Tested in `SessionBuildTest`, `UiRunsTest` and `UiApiTest`.
+
+#### Running application from the UI
+
+The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no `app.json`, and it never stops an application by a process id: a close is the child `app close`.
+
+| Method and path | Answer |
+|---|---|
+| `GET /api/v1/app` | 200, the state (below) without `own` |
+| `GET /api/v1/app/processes` | 200 `[{"pid", "name"}]`, the list of `app list` (the server calls the attach API itself and starts no child); 409 without the module `jdk.attach` |
+| `POST /api/v1/sessions/{id}/app/start` with `{}` or `{"build": "<name>"}` | 202 `{}`; 400 with `field` `build`; 409 |
+| `POST /api/v1/sessions/{id}/app/connect` with `{"pid": <n>}` and optional `"build"` | 202 `{}`; 400 with `field` `pid` when `pid` is not a whole number or not in the present list of the server (`app: no Java process <n> in the list`); 409 |
+| `POST /api/v1/app/close`, `POST /api/v1/app/disconnect`, `POST /api/v1/app/restart` with `{}` | 202 `{}`; 409 |
+
+- Each request needs the token. Each `POST` needs the own `Origin` and `Content-Type: application/json`.
+- The browser names a process by a process id of the present list and a build by a name of the build list, never by a path.
+- The server keeps one child of the kind `app` at a time. A second request gives 409 `app: a request is in progress`. Without the module `jdk.attach` each `POST` gives 409 `app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)`. Without an agent jar a start or a connect gives 409.
+- The child command is `<java> -cp <class path> smoker.cli.Main app <sub> --home <home> [--session <folder>] [--agent <jar>] [--pid <n>] [--build <path>]`. `--session` and `--agent` are in `start` and `connect` only; `close`, `disconnect` and `restart` read the agent jar from `app.json`. The output of the child goes to `<home>/app/cli-output.log` (appended).
+- The state (`GET /api/v1/app`, and the part `app` of `GET /api/v1/sessions/{id}`): `available` (false without `jdk.attach`), `state` (`none`, `running`, `ended`, or `working` while a child runs), `kind`, `own` (only in the session detail: the application belongs to this session), `session` (`{id, name}` when the session of the record is in the list) or `folder`, `pid`, `name`, `java`, `since`, `build` (the name of the build folder), `busy` (the verb of the working child), `lastError`.
+  When the child ends with an exit code that is not 0, `lastError` is the last line of its output that starts with `app:` (else `app: the request failed`). The next request clears it. A damaged `app.json` gives `running` or `ended` with no `session` and no `folder`.
+- `run` and `record` part of the session detail: the reason `application` (a running application of another session lives; `canRun` or `canRecord` false; a start gives 409 `run: an application of another session is running`, `record: ...`). It comes after `active` and `activeRecord` and before `machine`. For the own running application the part has `running` true and no reason, and a start adds `--running` to the child command. A `build` in the body is then 400 `run: --build cannot be used with the running application` (`record: ...`, field `build`).
+- The run data have `application` (`started` or `connected`) for a run in the running application, from `job-result.json` or `job-progress.json`.
+- Tested (macOS, `UiAppTest`, `UiRunsTest`, `UiRecordTest`, `UiApiTest`, `UiServerTest`, `SessionDataRunsTest`, fake children and a fake attach API). Not tested: a real child `app` started by the server, the pages (Task 12 and later).
 
 #### Record from the UI
 

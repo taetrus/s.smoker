@@ -122,6 +122,7 @@ final class UiCommand {
         }
         UiRuns runs = new UiRuns(list, agent, UiRuns.PROCESS, home);
         runs.recordCheck(new UiRecord(list, agent, UiRuns.PROCESS, runs));
+        runs.appCheck(new UiApp(home, agent, UiRuns.PROCESS, Attach.available() ? Attach.jdk() : null, list));
         String token = UiGuard.newToken();
         UiServer server = new UiServer(new UiApi(list, cliJar, agent, runs, undo, new UiSettings(home)), port, token);
         int bound;

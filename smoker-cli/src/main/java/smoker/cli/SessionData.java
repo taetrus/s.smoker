@@ -74,6 +74,8 @@ final class SessionData {
         String origin;
         /** The absolute path of the build folder (WP-14). Null when the run has none. */
         String build;
+        /** {@code started} or {@code connected} for a run in the running application (WP-15). Null for a fresh run. */
+        String application;
     }
 
     static final class RunDetail {
@@ -219,14 +221,18 @@ final class SessionData {
         UiRuns.RunPart run;
         /** Whether the server can start a recording (WP-13). */
         RecordPart record;
+        /** The running application of the machine, with {@code own} for this session (WP-15). */
+        UiApp.AppState app;
     }
 
     /** The {@code record} part of a session detail (WP-13, spec section 8.7). A null field is not in the JSON. */
     static final class RecordPart {
         boolean canRecord;
-        /** {@code active}, {@code activeRun}, {@code machine} (WP-14), {@code invalid} or {@code noAgent}. */
+        /** {@code active}, {@code activeRun}, {@code application} (WP-15), {@code machine} (WP-14), {@code invalid} or {@code noAgent}. */
         String reason;
         UiRecord.Active activeRecord;
+        /** True when a running application of this session lives (WP-15). Null, so absent, otherwise. */
+        Boolean running;
     }
 
     static final class ScenarioSummary {
@@ -679,6 +685,8 @@ final class SessionData {
         d.run = runs.runPart(d.summary);
         UiRecord rec = runs.record();
         if (rec != null) d.record = rec.recordPart(d.summary);
+        UiApp appState = runs.app();
+        if (appState != null) d.app = appState.state(UiRuns.folderOfPath(e.path));
         if ("missing".equals(d.summary.state)) return d;
         Path folder = folderOf(e);
         d.runCommand = SessionList.runCommand(cliJar, agentJar, folder);
@@ -1287,6 +1295,7 @@ final class SessionData {
             if (progress != null) {
                 r.origin = progress.origin;
                 r.build = progress.build;
+                r.application = progress.application;
             }
             r.startedAt = startedFromId(r.id);
             if (r.startedAt == 0) {
@@ -1301,6 +1310,7 @@ final class SessionData {
         r.label = job.label;
         r.origin = job.origin;
         r.build = job.build;
+        r.application = job.application;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
         if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;

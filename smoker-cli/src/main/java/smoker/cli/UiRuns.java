@@ -59,13 +59,15 @@ final class UiRuns implements SessionRuns.Running {
     /** The {@code run} part of a session detail. A null field is not in the JSON. */
     static final class RunPart {
         boolean canRun;
-        /** {@code noAgent}, {@code active}, {@code activeRecord} (WP-13), {@code machine} (WP-14) or {@code invalid}. */
+        /** {@code noAgent}, {@code active}, {@code activeRecord} (WP-13), {@code application} (WP-15), {@code machine} (WP-14) or {@code invalid}. */
         String reason;
         Active activeRun;
         /** The recording in progress for the reason {@code activeRecord} (WP-13). */
         UiRecord.Active activeRecord;
         /** The jobs that wait for the machine, the oldest first (WP-14). Null when none waits. */
         List<Waiting> waiting;
+        /** True when a running application of this session lives (WP-15). Null, so absent, otherwise. */
+        Boolean running;
     }
 
     /** A job that waits for the machine (WP-14, R-74). A null field is not in the JSON. */
@@ -120,6 +122,8 @@ final class UiRuns implements SessionRuns.Running {
     private final AtomicReference<Child> child = new AtomicReference<Child>();
     /** The recordings of the server: no run starts while one is in progress (WP-13, spec section 8.6). */
     private volatile UiRecord record;
+    /** The running application (WP-15): a run starts in it, or is refused when it is another session's. */
+    private volatile UiApp app;
 
     private final Path home;
 
@@ -138,6 +142,16 @@ final class UiRuns implements SessionRuns.Running {
     /** Sets the recordings that this class asks before a start and for a write of a session (WP-13). */
     void recordCheck(UiRecord r) {
         this.record = r;
+    }
+
+    /** Sets the running application of the server (WP-15). */
+    void appCheck(UiApp a) {
+        this.app = a;
+    }
+
+    /** The running application of the server, or null when none was set. */
+    UiApp app() {
+        return app;
     }
 
     /** The recordings of the server, or null when none were set. */
@@ -173,7 +187,11 @@ final class UiRuns implements SessionRuns.Running {
      * @throws UiRecord.Invalid (400, field build) for a name that is not in the list, a missing choice or a suite without the token
      */
     synchronized String start(SessionList.Entry e, String buildName) throws IOException {
-        Path build = buildOf("run", e, buildName);
+        boolean running = ownApp(e.path);
+        if (running && buildName != null && !buildName.isEmpty()) {
+            throw new UiRecord.Invalid("run: --build cannot be used with the running application", "build");
+        }
+        Path build = running ? null : buildOf("run", e, buildName);
         SessionData.SessionSummary summary = SessionData.summary(e, this);
         RunPart part = runPart(summary);
         if (!part.canRun) throw new Refused(refusalText(part, summary));
@@ -213,7 +231,9 @@ final class UiRuns implements SessionRuns.Running {
         command.add(home.toString());
         command.add("--origin");
         command.add("ui");
-        if (build != null) {
+        if (running) {
+            command.add("--running");
+        } else if (build != null) {
             command.add("--build");
             command.add(build.toString());
         }
@@ -333,6 +353,8 @@ final class UiRuns implements SessionRuns.Running {
         } else if (ar != null) {
             r.reason = "activeRecord";
             r.activeRecord = ar;
+        } else if (anotherApp(summary.path)) {
+            r.reason = "application";
         } else if (MachineLock.isHeld(home)) {
             r.reason = "machine";
         } else if (!"ok".equals(summary.state) || summary.error != null) {
@@ -342,8 +364,31 @@ final class UiRuns implements SessionRuns.Running {
         } else {
             r.canRun = true;
         }
+        if (ownApp(summary.path)) r.running = Boolean.TRUE;
         r.waiting = waiting();
         return r;
+    }
+
+    /** True when a running application of another session lives (WP-15). A path that is not a path is false. */
+    boolean anotherApp(String sessionPath) {
+        UiApp a = app;
+        Path f = folderOfPath(sessionPath);
+        return a != null && f != null && a.runningForAnother(f);
+    }
+
+    /** True when a running application of this session lives (WP-15). */
+    boolean ownApp(String sessionPath) {
+        UiApp a = app;
+        Path f = folderOfPath(sessionPath);
+        return a != null && f != null && a.runningFor(f);
+    }
+
+    static Path folderOfPath(String sessionPath) {
+        try {
+            return sessionPath == null ? null : Paths.get(sessionPath).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** The jobs that wait for the machine, the oldest first, or null when none waits (WP-14, R-74). Throws no exception. */
@@ -392,6 +437,7 @@ final class UiRuns implements SessionRuns.Running {
     private static String refusalText(RunPart part, SessionData.SessionSummary summary) {
         if ("active".equals(part.reason)) return "run: a run is in progress";
         if ("activeRecord".equals(part.reason)) return "run: a recording is in progress";
+        if ("application".equals(part.reason)) return "run: an application of another session is running";
         if ("machine".equals(part.reason)) return "run: the machine is in use";
         if ("invalid".equals(part.reason)) return invalidText(summary);
         return "run: the server knows no agent jar; start ui with --agent";

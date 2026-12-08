@@ -796,4 +796,60 @@ public class UiRecordTest {
         record.start(entry("s1"), "a", null, "");
         assertFalse(starter.commands.get(0).contains("--build"));
     }
+
+    // ---- the running application (WP-15, R-84) ----
+
+    private Closeable appRunning(String kind, Path sessionFolder) throws Exception {
+        RunningApp.Record r = new RunningApp.Record();
+        r.schemaVersion = 1;
+        r.kind = kind;
+        r.session = sessionFolder.toString();
+        r.pid = Long.MAX_VALUE;
+        r.name = "x";
+        RunningApp.write(root.resolve("home"), r);
+        runs.appCheck(new UiApp(root.resolve("home"), agent, starter, null, list));
+        Closeable c = SessionRuns.lock(RunningApp.dir(root.resolve("home")), RunningApp.LOCK, 0);
+        locks.add(c);
+        return c;
+    }
+
+    @Test
+    public void theReasonIsApplicationForAForeignRunningApplication() throws Exception {
+        appRunning("started", root.resolve("another"));
+        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        assertEquals("application", p.reason);
+        assertFalse(p.canRecord);
+        assertNull(p.running);
+        refused("record: an application of another session is running", new Call() {
+            public void call() throws Exception {
+                record.start(entry("s1"), "a", null);
+            }
+        });
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void anOwnRunningApplicationAddsRunning() throws Exception {
+        appRunning("connected", folder);
+        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        assertTrue(p.canRecord);
+        assertEquals(Boolean.TRUE, p.running);
+        record.start(entry("s1"), "a", null);
+        assertEquals(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"), "smoker.cli.Main", "record",
+                "--session", folder.toString(), "--agent", agent.toString(), "--scenario", "a",
+                "--home", root.resolve("home").toString(), "--running"), starter.commands.get(0));
+    }
+
+    @Test
+    public void aBuildWithAnOwnRunningApplicationIs400() throws Exception {
+        appRunning("started", folder);
+        try {
+            record.start(entry("s1"), "a", null, "second");
+            fail("Invalid expected");
+        } catch (UiRecord.Invalid e) {
+            assertEquals("record: --build cannot be used with the running application", e.getMessage());
+            assertEquals("build", e.field);
+        }
+        assertEquals(0, starter.count());
+    }
 }

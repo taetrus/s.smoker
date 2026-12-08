@@ -944,4 +944,17 @@ public class SessionDataRunsTest {
             SessionData.readHook = null;
         }
     }
+
+    @Test
+    public void applicationComesFromTheResult() throws Exception {
+        JobResult j = new JobResult();
+        j.application = "connected";
+        Json.write(runFolder("20261208-100000").resolve(JobResult.FILE), j);
+        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        assertEquals("connected", r.application);
+        assertEquals("connected", SessionData.run(session, "20261208-100000", SessionRuns.LOCKED).summary.application);
+        job("20261208-110000", null, 1, scenario("x", null, RunResult.Status.PASS));
+        assertNull(SessionData.runs(session, SessionRuns.LOCKED).get(0).application);
+        assertFalse(Json.toString(SessionData.runs(session, SessionRuns.LOCKED).get(0)).contains("application"));
+    }
 }
