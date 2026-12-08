@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { forgetBuildChoices } from '../lib/buildChoice.ts'
@@ -220,6 +220,36 @@ it.each([
   await user.click(within(await screen.findByRole('group', { name: /^(Close the application|Disconnect\?|Restart the application|End this application)/ })).getByRole('button', { name }))
   await waitFor(() => expect(within(screen.getByRole('region', { name: 'Application' })).queryAllByRole('button')).toHaveLength(0))
   await waitFor(() => expect(screen.getByRole('region', { name: 'Application' })).toHaveFocus())
+})
+
+// Final review M-10: the focus that a request asked for is not kept for a later state change.
+it('a later state change does not take the focus when the request left the line as it was', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    let later = false
+    const state = () => (later ? app({ state: 'working', busy: 'close' }) : started())
+    mockApi({
+      [SESSION]: () => json(detail({ app: state() })),
+      '/api/v1/app': () => json(state()),
+      [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+      'POST /api/v1/app/close': () => json({}, 202), // the reload still shows the buttons
+    })
+    open('/sessions/s')
+    await user.click(await inLine('Close'))
+    await user.click(within(await screen.findByRole('group', { name: /^Close the application/ })).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^Close the application/ })).toBeNull())
+    await user.click(document.body) // the user goes elsewhere
+    expect(document.body).toHaveFocus()
+    later = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100)
+    })
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Application' })).queryAllByRole('button')).toHaveLength(0))
+    expect(screen.getByRole('region', { name: 'Application' })).not.toHaveFocus()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('after Clean up the focus is on the line', async () => {

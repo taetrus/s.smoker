@@ -116,6 +116,18 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
       pendingFocus.current = false
     }
   })
+  // The user acts after the request (a click or a key): the wish for the focus ends, so a later change takes nothing (review M-10).
+  useEffect(() => {
+    const drop = () => {
+      pendingFocus.current = false
+    }
+    document.addEventListener('pointerdown', drop, true)
+    document.addEventListener('keydown', drop, true)
+    return () => {
+      document.removeEventListener('pointerdown', drop, true)
+      document.removeEventListener('keydown', drop, true)
+    }
+  }, [])
   // A new state of the application ends a question and a panel that does not fit it.
   const gone = app?.state !== 'running' && app?.state !== 'ended'
   useEffect(() => {
