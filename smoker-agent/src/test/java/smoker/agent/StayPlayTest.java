@@ -378,6 +378,35 @@ public class StayPlayTest {
     }
 
     @Test
+    public void aBadRegexRefusesTheJobAndTheAgentStaysIdle() throws Exception {
+        Path file = scenarioFile("badre", 10000, setText("s001", "a"));
+        call(map("mode", "play", "scenario.1", file.toString(), "out", out.toString(), "stay", "true",
+                "screenshots", "off", "failRegex", "("));
+        JsonObject a = answer();
+        assertFalse(a.toString(), a.get("ok").getAsBoolean());
+        assertFalse(a.get("error").getAsString().contains("Exception"));
+        assertEquals(AgentState.State.IDLE, AgentState.state());
+        awaitFile(start(endFile(), scenarioFile("after", 10000, setText("s001", "a"))), 20000);
+    }
+
+    @Test
+    public void twoJobsAfterAnAbortLeaveTheJvmAsItWas() throws Exception {
+        Path first = scenarioFile("pic1", 10000, waitNever("s001"));
+        Path second = scenarioFile("pic2", 10000, setText("s001", "a"));
+        JvmPicture before = JvmPicture.take();
+        Path end1 = start(endFile(), first);
+        awaitStep("pic1", "s001");
+        call(map("mode", "leave"));
+        assertTrue(answer().get("ok").getAsBoolean());
+        call(idleConfig());
+        assertTrue(answer().get("ok").getAsBoolean());
+        Path end2 = start(endFile(), second);
+        awaitFile(end1, 10000);
+        awaitFile(end2, 20000);
+        assertPicture(before);
+    }
+
+    @Test
     public void theEarlyKeysGiveWarningsAndDoNotApply() throws Exception {
         Locale old = Locale.getDefault();
         Path file = scenarioFile("early", 10000, setText("s001", "a"));

@@ -231,7 +231,8 @@ final class AgentState {
         if (starter == null) starter = StayJob.STARTER;
         try {
             starter.start(cfg);
-        } catch (Exception e) {
+        } catch (Throwable e) { // also an Error: the caller must get an answer
+            if (!(e instanceof Exception)) System.err.println("[smoker] the job did not start: " + e);
             refuse(cfg, String.valueOf(e.getMessage() == null ? e : e.getMessage()));
             return;
         }

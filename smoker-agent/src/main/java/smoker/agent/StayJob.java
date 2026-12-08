@@ -2,6 +2,8 @@ package smoker.agent;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A job in the running application (WP-15, R-82, spec 7): the agent runs it on a new daemon thread and, at its end,
@@ -25,44 +27,70 @@ final class StayJob {
      * runs the session and then {@link #finish}. Returns at once. The log tailers start at the end of each file.
      */
     static void startPlay(final AgentConfig cfg) {
-        final Session[] holder = new Session[1];
+        final AtomicReference<Session> holder = new AtomicReference<Session>();
+        final AtomicBoolean early = new AtomicBoolean(); // an abort before the session is published
         final Object token = AgentState.beginJobWithToken(new Runnable() {
             @Override
             public void run() {
-                Session s = holder[0];
+                early.set(true);
+                Session s = holder.get();
                 if (s != null) s.abort();
             }
         });
         if (token == null) throw new IllegalStateException(AgentState.ERR_JOB);
-        final Observations obs = new Observations(cfg);
-        final EdtWatchdog watchdog = new EdtWatchdog(cfg.edtHangMs);
-        final Session session = new Session(cfg, obs, watchdog, AppStopper.SYSTEM);
-        holder[0] = session;
+        Observations obs = null;
+        EdtWatchdog watchdog = null;
+        Session session = null;
         try {
-            SmokerAgent.OBS = obs;
-            obs.install(cfg);
+            obs = new Observations(cfg); // a bad regex throws here: the caller gets the refusal
+            watchdog = new EdtWatchdog(cfg.edtHangMs);
+            session = new Session(cfg, obs, watchdog, AppStopper.SYSTEM);
+            holder.set(session);
+            final Observations o = obs;
+            final EdtWatchdog w = watchdog;
+            final Session sn = session;
+            final Thread previous = lastThread;
             Thread t = new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        watchdog.start();
-                        session.run();
+                        joinPrevious(previous); // the end of an aborted job must not meet this install (spec 7.4)
+                        SmokerAgent.OBS = o;
+                        o.install(cfg);
+                        if (early.get()) sn.abort();
+                        w.start();
+                        sn.run();
                     } catch (Throwable e) { // the JVM stays: no System.exit (spec 7.1)
                         System.err.println("[smoker] fatal: " + e);
                         e.printStackTrace();
                     } finally {
-                        finish(cfg, obs, watchdog, session, token);
+                        finish(cfg, o, w, sn, token);
                     }
                 }
             }, "smoker-main");
             t.setDaemon(true);
+            lastThread = t;
             t.start();
-        } catch (RuntimeException | Error e) { // no thread, no answer of success: the agent must not stay in JOB
-            remove(obs, watchdog, session);
+        } catch (Throwable e) { // no thread: the agent must not stay in JOB
+            if (obs != null && watchdog != null && session != null) remove(obs, watchdog, session);
             AgentState.endJob(token);
-            throw e;
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
+            if (e instanceof Error) throw (Error) e;
+            throw new IllegalStateException(e);
         }
         SmokerAgent.log("job started in the running application, scenario=" + cfg.scenarios.get(0));
+    }
+
+    /** The thread of the last job. A new job waits for it, so two jobs never install and remove at once. */
+    private static volatile Thread lastThread;
+
+    private static void joinPrevious(Thread previous) {
+        if (previous == null || previous == Thread.currentThread()) return;
+        try {
+            previous.join(5000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
