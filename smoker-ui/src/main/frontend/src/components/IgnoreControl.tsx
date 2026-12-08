@@ -14,8 +14,10 @@ const IGNORE_WRITES = 'Writes the ignore rule to the scenario file. You can take
  * `onIgnored` runs after a 200 (also with `added` false), so the page can load the undo line of the scenario.
  * A refusal shows without its server prefix (`ignore: `).
  */
-export function IgnoreControl({ diff, sessionId, runId, scenarioKey, onIgnored }: {
+export function IgnoreControl({ diff, describedBy, sessionId, runId, scenarioKey, onIgnored }: {
   diff: DiffLine
+  /** The id of the path line: a step with many differences has many buttons with one name, and this tells them apart. */
+  describedBy?: string
   sessionId: string
   runId: string
   scenarioKey: string
@@ -89,6 +91,7 @@ export function IgnoreControl({ diff, sessionId, runId, scenarioKey, onIgnored }
       type="button"
       className="btn btn--plain"
       ref={button}
+      aria-describedby={describedBy}
       onClick={() => {
         setError(null)
         setAsking(true)

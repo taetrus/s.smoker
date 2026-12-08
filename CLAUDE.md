@@ -152,6 +152,17 @@ It checks the F-35 criterion (R-78) in the greet test: a copy of the changed sce
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
 
+## State on 2026-12-08 (audit fixes of the web UI)
+
+- The Impeccable audit of 2026-12-08 (report `.impeccable/audit/2026-12-08T04-22-13Z__smoker-ui-src-main-frontend.md`, not in Git) found 3 P2 and 3 P3 items, no P0 or P1. Branch `ui-audit-fixes` fixes all six:
+  P2-1 forced colors: `@media (forced-colors: active)` rules in `panel.css` (selected row, history strip), `controls.css` (present or checked item of `.seg`, selected tab, primary button with a 2 px border) and `states.css` (loading bar).
+  P2-2: each `Ignore this attribute` button has `aria-describedby` to the path line of its difference (`Diffs` gives the id to `after`).
+  P2-3: `RowList` is one Tab stop (focused, else selected, else first row); the arrow keys, Home and End move the focus; a row button stays a Tab stop.
+  P3-1: `html { font-size: 100% }`. P3-2: `All runs` and `Back to the steps` are 24 px high (block padding of the inline link). P3-3: the off-scale values stay; `DESIGN.md` now names the two that it did not name (the 2 px side margin of a dot or ring mark, the 7 px block padding of the top bar below 760 px).
+  `DESIGN.md` has two new Do rules (forced colors, one Tab stop of a row list). README paragraph "Keyboard and contrast themes".
+- Tests (macOS): `npm run build` passes: Vitest 814 (58 files), with 5 new tests (`RowList.test.tsx` 4, `RunStepDetail.test.tsx` 1); 2 of the `RowList` tests and the `RunStepDetail` test failed on the old code. Seen in Chromium (Playwright): the Tab order of four pages (each stop with a focus ring), emulated forced colors in both themes, a browser font size of 20 px (no horizontal scroll), the two links at 24 px. The Maven build did not run (no Java change).
+- Not tested: a real Windows contrast theme, a screen reader, Windows.
+
 ## State on 2026-12-07 (F-35)
 
 - F-35 (a rule for one attribute of one component; R-78, R-79) is complete: merged to `master` in PR #58 (2026-12-07). The check on `p2.product` passed on 2026-12-07 (commit 81e8a80, `docs/f-35-windows-report.md`): A-1 to A-7 pass, with real clicks in Chrome in the session of the owner (scheduled task) and the jobs through Rex. Findings P-1 (the line problem of the editor stayed below the visible part of the panel after `Save`) and P-2 (the undo line of the step page had no left padding) are fixed on 2026-12-07, merged in PR #59 (commit c91de70): the first problem of the editor scrolls its whole field box (with the problem text) into view; the ignore undo line of the step page is in its own padded section (`write write--undo`). Vitest (`ScenarioEditPanels.test.tsx`, `RunStepDetail.test.tsx`, both failed on the old code) and a check in Chromium (Playwright, 1920 x 700 and 1920 x 1080, light theme). Not checked on Windows. Follow-up: `walk` of the real session uses the field rule in place of the path rule (run `20261207-183408`, PASS).

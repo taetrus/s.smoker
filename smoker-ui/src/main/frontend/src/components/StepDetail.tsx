@@ -29,7 +29,7 @@ function Differences({ step, ignore }: { step: RunStep; ignore?: IgnoreTarget })
       {step.differences.length === 0 ? <p className="hint">This step has no differences.</p> : (
         <Diffs
           lines={step.differences}
-          after={ignore && step.canIgnore ? (diff) => <IgnoreControl diff={diff} {...ignore} /> : undefined}
+          after={ignore && step.canIgnore ? (diff, pathId) => <IgnoreControl diff={diff} describedBy={pathId} {...ignore} /> : undefined}
         />
       )}
     </>

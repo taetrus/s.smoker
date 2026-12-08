@@ -26,6 +26,12 @@
 .tabs > [aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
 .tabs > *:focus-visible { outline-offset: -2px; }
 
+/* forced colors: the current or checked item of a group and the selected tab keep a visible mark */
+@media (forced-colors: active) {
+  .seg > [aria-current], .seg > [aria-checked=true] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .tabs > [aria-selected="true"]::after { forced-color-adjust: none; background: Highlight; }
+  .btn--primary { border: 2px solid ButtonText; } /* the accent fill is gone: a heavier border marks the one primary action */
+}
 @media (prefers-reduced-motion: reduce) {
   .btn, .seg > * { transition: none; }
 }
