@@ -25,51 +25,55 @@ final class StayJob {
      * runs the session and then {@link #finish}. Returns at once. The log tailers start at the end of each file.
      */
     static void startPlay(final AgentConfig cfg) {
+        final Session[] holder = new Session[1];
+        final Object token = AgentState.beginJobWithToken(new Runnable() {
+            @Override
+            public void run() {
+                Session s = holder[0];
+                if (s != null) s.abort();
+            }
+        });
+        if (token == null) throw new IllegalStateException(AgentState.ERR_JOB);
         final Observations obs = new Observations(cfg);
         final EdtWatchdog watchdog = new EdtWatchdog(cfg.edtHangMs);
         final Session session = new Session(cfg, obs, watchdog, AppStopper.SYSTEM);
-        if (!AgentState.beginJob(new Runnable() {
-            @Override
-            public void run() {
-                session.abort();
-            }
-        })) {
-            throw new IllegalStateException(AgentState.ERR_JOB);
-        }
+        holder[0] = session;
         try {
             SmokerAgent.OBS = obs;
             obs.install(cfg);
-        } catch (RuntimeException e) {
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        watchdog.start();
+                        session.run();
+                    } catch (Throwable e) { // the JVM stays: no System.exit (spec 7.1)
+                        System.err.println("[smoker] fatal: " + e);
+                        e.printStackTrace();
+                    } finally {
+                        finish(cfg, obs, watchdog, session, token);
+                    }
+                }
+            }, "smoker-main");
+            t.setDaemon(true);
+            t.start();
+        } catch (RuntimeException | Error e) { // no thread, no answer of success: the agent must not stay in JOB
             remove(obs, watchdog, session);
-            AgentState.endJob();
+            AgentState.endJob(token);
             throw e;
         }
-        Thread t = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    watchdog.start();
-                    session.run();
-                } catch (Throwable e) { // the JVM stays: no System.exit (spec 7.1)
-                    System.err.println("[smoker] fatal: " + e);
-                    e.printStackTrace();
-                } finally {
-                    finish(cfg, obs, watchdog, session);
-                }
-            }
-        }, "smoker-main");
-        t.setDaemon(true);
-        t.start();
         SmokerAgent.log("job started in the running application, scenario=" + cfg.scenarios.get(0));
     }
 
     /**
      * The end of a job (spec 7.4): the removal, then the state {@code IDLE}, then {@code endFile}. Each step has its
-     * own {@code try}. The steps of a play job need no EDT, so a busy EDT does not delay the end.
+     * own {@code try}. The steps of a play job need no EDT, so a busy EDT does not delay the end. A job that a call
+     * ended earlier does not touch the next job: the state changes only for its own {@code token}, and the static
+     * fields clear only while they still hold its observations.
      */
-    static void finish(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, Session session) {
+    static void finish(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, Session session, Object token) {
         remove(obs, watchdog, session);
-        AgentState.endJob(); // before endFile: a caller that sees the file finds the agent idle
+        AgentState.endJob(token); // before endFile: a caller that sees the file finds the agent idle
         if (cfg.endFile == null) return;
         try {
             Path parent = cfg.endFile.toAbsolutePath().getParent();
@@ -103,7 +107,7 @@ final class StayJob {
             report("shutdown hook", e);
         }
         try {
-            SmokerAgent.clearStatics();
+            if (SmokerAgent.OBS == obs) SmokerAgent.clearStatics(); // else a new job owns them
         } catch (Throwable e) {
             report("static fields", e);
         }

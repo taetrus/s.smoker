@@ -358,6 +358,26 @@ public class StayPlayTest {
     }
 
     @Test
+    public void theEndOfAnAbortedJobDoesNotTouchTheNextJob() throws Exception {
+        Path first = scenarioFile("abort1", 10000, waitNever("s001"));
+        Path second = scenarioFile("abort2", 10000, waitNever("s001"));
+        Path end1 = start(endFile(), first);
+        awaitStep("abort1", "s001");
+        call(map("mode", "leave"));
+        assertTrue(answer().get("ok").getAsBoolean());
+        call(idleConfig()); // at once: the old thread is still in its end
+        assertTrue(answer().get("ok").getAsBoolean());
+        start(endFile(), second);
+        awaitStep("abort2", "s001");
+        awaitFile(end1, 5000);
+        Thread.sleep(300);
+        assertEquals(AgentState.State.JOB, AgentState.state());
+        assertTrue("the old end cleared the observations of the new job", SmokerAgent.OBS != null);
+        call(map("mode", "leave"));
+        assertTrue(answer().get("ok").getAsBoolean());
+    }
+
+    @Test
     public void theEarlyKeysGiveWarningsAndDoNotApply() throws Exception {
         Locale old = Locale.getDefault();
         Path file = scenarioFile("early", 10000, setText("s001", "a"));

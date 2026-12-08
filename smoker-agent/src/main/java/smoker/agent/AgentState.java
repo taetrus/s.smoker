@@ -37,6 +37,7 @@ final class AgentState {
     private static FileChannel channel;
     private static FileLock fileLock;
     private static Runnable abort;
+    private static Object jobToken;
 
     /** A test replaces the look for a Swing thread. */
     static volatile Callable<Boolean> swingThreadTest;
@@ -55,11 +56,24 @@ final class AgentState {
 
     /** Moves {@code IDLE} to {@code JOB} and keeps the action that ends the job at a {@code leave} or {@code stop}. */
     static boolean beginJob(Runnable abortAction) {
+        return beginJobWithToken(abortAction) != null;
+    }
+
+    /** As {@link #beginJob}. Gives the token of the job, or null. {@link #endJob(Object)} needs it. */
+    static Object beginJobWithToken(Runnable abortAction) {
         synchronized (LOCK) {
-            if (state != State.IDLE) return false;
+            if (state != State.IDLE) return null;
             state = State.JOB;
             abort = abortAction;
-            return true;
+            jobToken = new Object();
+            return jobToken;
+        }
+    }
+
+    /** Moves {@code JOB} to {@code IDLE} only when {@code token} is the job in work: a late end of an old job does nothing. */
+    static void endJob(Object token) {
+        synchronized (LOCK) {
+            if (token != null && token == jobToken) endJob();
         }
     }
 
@@ -69,6 +83,7 @@ final class AgentState {
             if (state == State.JOB) {
                 state = State.IDLE;
                 abort = null;
+                jobToken = null;
             }
         }
     }
@@ -95,6 +110,7 @@ final class AgentState {
             state = State.NONE;
             agentId = null;
             abort = null;
+            jobToken = null;
         }
         swingThreadTest = null;
         exit = null;
@@ -155,6 +171,7 @@ final class AgentState {
     private static Runnable takeAbort() {
         Runnable a = abort;
         abort = null;
+        jobToken = null;
         if (state == State.JOB) state = State.IDLE;
         return a;
     }

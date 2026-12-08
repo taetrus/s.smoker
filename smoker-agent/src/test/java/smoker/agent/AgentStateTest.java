@@ -253,6 +253,22 @@ public class AgentStateTest {
     }
 
     @Test
+    public void aLateEndOfAnOldJobDoesNotEndTheNewJob() throws Exception {
+        AgentState.call(idle(), false);
+        answer();
+        Object old = AgentState.beginJobWithToken(null);
+        AgentState.call(cfg("mode", "leave"), false);
+        answer();
+        AgentState.call(idle(), false);
+        answer();
+        Object current = AgentState.beginJobWithToken(null);
+        AgentState.endJob(old);
+        assertEquals(AgentState.State.JOB, AgentState.state());
+        AgentState.endJob(current);
+        assertEquals(AgentState.State.IDLE, AgentState.state());
+    }
+
+    @Test
     public void stopAnswersThenStops() throws Exception {
         AgentState.call(idle(), false);
         answer();
