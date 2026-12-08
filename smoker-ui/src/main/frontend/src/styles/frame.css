@@ -36,6 +36,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .runctl__count { font-family: var(--font-mono); font-size: var(--fs-mono); font-variant-numeric: tabular-nums; }
 .runctl__why { min-width: 0; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
 span.runctl__why { color: var(--ink-2); }
+.runctl__app { flex: none; font-size: var(--fs-2); color: var(--ink-2); white-space: nowrap; }
 .runctl__stop { position: relative; flex: none; }
 /* the question of Stop run and a refusal: below the control, over the page */
 .runctl__pop { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; width: max-content; max-width: min(20rem, calc(100vw - 2 * var(--sp-3)));

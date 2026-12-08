@@ -9,24 +9,26 @@ import type { Builds, RecordPart } from '../types.ts'
 import { Ask } from './Ask.tsx'
 import { BuildSelect } from './BuildSelect.tsx'
 import { Field } from './Field.tsx'
+import { applicationReason, InApplication } from './RunControl.tsx'
 
 const NO_BUILDS: Builds = { token: false, list: [] }
 const NAME_RULE = '1 to 64 letters, digits, - and _'
 
-const REASONS: Record<NonNullable<RecordPart['reason']>, string> = {
+const REASONS: Record<Exclude<NonNullable<RecordPart['reason']>, 'application'>, string> = {
   active: 'A recording is in progress.',
   activeRun: 'A run is in progress.',
-  application: 'An application of another session is running.',
   machine: 'This machine is in use.',
   invalid: 'The session files are not valid.',
   noAgent: 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.',
 }
 
 /** Starts the recording and goes to the record page. A second request while one is open does nothing. */
-function useStart(id: string, builds: Builds, body: () => { scenario: string } | { newScenario: string }) {
+function useStart(id: string, builds: Builds, inApp: boolean, body: () => { scenario: string } | { newScenario: string }) {
   const navigate = useNavigate()
   const busy = useRef(false)
-  const build = useBuildToSend(id, builds)
+  // A recording in the running application has the build of that application: it sends none (spec 9.1).
+  const chosen = useBuildToSend(id, builds)
+  const build = inApp ? undefined : chosen
   const [working, setWorking] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | Error | null>(null)
   async function start() {
@@ -49,17 +51,20 @@ function useStart(id: string, builds: Builds, body: () => { scenario: string } |
 
 /** The text of the reason that a recording cannot start, or nothing when it can. */
 function Reason({ record }: { record: RecordPart }) {
+  const app = useSession().app
   // The line of the recording in progress says it already.
   if (record.activeRecord) return null
-  return <p className="hint recordstart__reason">{REASONS[record.reason ?? 'invalid']}</p>
+  const text = record.reason === 'application' ? applicationReason(app) : REASONS[record.reason ?? 'invalid']
+  return <p className="hint recordstart__reason">{text}</p>
 }
 
 /** `Record a scenario`: a button, then in place a field `Name`. The server checks the name; its error shows at the field. */
 export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
-  const builds = useSession().builds ?? NO_BUILDS
+  const session = useSession()
+  const builds = session.builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
-  const { start, working, failure } = useStart(id, builds, () => ({ newScenario: name.trim() }))
+  const { start, working, failure } = useStart(id, builds, record.running === true, () => ({ newScenario: name.trim() }))
   const input = useRef<HTMLInputElement>(null)
   const onName = failure instanceof ApiFailure && failure.field === 'newScenario'
   // After a failed request the buttons were disabled and the focus is lost: it goes back to the field.
@@ -87,7 +92,7 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
           <input {...props} ref={input} type="text" value={name} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
         )}
       </Field>
-      <BuildSelect id={id} builds={builds} />
+      {record.running ? <InApplication app={session.app} /> : <BuildSelect id={id} builds={builds} />}
       {failure && !onName ? (
         <p className="field__error" role="alert">
           {withoutPrefix(failure.message)}
@@ -107,9 +112,10 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
 
 /** `Record more steps`: a button, then in place the question with what the user must do first. */
 export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKey: string; record: RecordPart }) {
-  const builds = useSession().builds ?? NO_BUILDS
+  const session = useSession()
+  const builds = session.builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
-  const { start, working, failure } = useStart(id, builds, () => ({ scenario: scenarioKey }))
+  const { start, working, failure } = useStart(id, builds, record.running === true, () => ({ scenario: scenarioKey }))
   if (!record.canRecord) return <Reason record={record} />
   if (!asking) {
     return (
@@ -131,7 +137,7 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
       onConfirm={() => void start()}
       onCancel={() => setAsking(false)}
     >
-      <BuildSelect id={id} builds={builds} />
+      {record.running ? <InApplication app={session.app} /> : <BuildSelect id={id} builds={builds} />}
     </Ask>
   )
 }

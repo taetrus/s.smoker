@@ -681,6 +681,7 @@ Protection (the server reads and writes files; a request for a run or a recordin
 #### Run from the UI
 
 The server starts and stops a run of a listed session (WP-11, R-54, R-56).
+With a running application (WP-15, R-84) the page changes in three places. When the application of this session lives, the build select does not show: the run control shows `In the running application` and the build name of the application when it has one, and `Run` sends no build. When the application of another session lives, `Run` is off with the reason `An application of the session "<name>" is running.` The question of `Stop run` of a run in the running application has the sentence `The application stays open.` Tested in Vitest (`RunControl.test.tsx`). Not tested: a browser, Windows.
 
 | Method and path | Answer |
 |---|---|
@@ -749,6 +750,7 @@ The server shows the running application and starts the `app` commands on a requ
 #### Record from the UI
 
 The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
+With a running application (WP-15, R-84): `Record a scenario` and `Record more steps` show `In the running application` in place of the build select and send no build; for the application of another session they show the reason `An application of the session "<name>" is running.` The record page shows `In the running application` in its state line, `The application resets…` for the phase `resetting`, and the ended state for the phase `failed`. The question of `End recording` reads `End the recording?` with the sentence `The application stays open.` Tested in Vitest (`ScenarioPanels.test.tsx`, `Record.test.tsx`). Not tested: a browser, Windows.
 All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `POST` needs the own `Origin` and `Content-Type: application/json`.
 
 | Method and path | Answer |
@@ -1184,6 +1186,7 @@ A move to another step or scenario of the same run loads only the data of the ne
 Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Seen in Chromium on macOS (2026-12-06): the layout at 1280 px and 480 px. Not tested in a browser: the scroll of `main` at each width, the skip link, a width between 480 px and 1280 px except 1024 px.
 
 Run workbench (WP-16, R-68): a finished run shows three panels side by side. Each panel has a head of 36 px and a body that scrolls alone.
+- With a running application (WP-15, R-84): `Run details` has the row `Application` (`Started for this run`, `Running, started by the tool` or `Running, connected`). The list `Runs` and the workplace show `running application` in the second text of such a run, after the origin and the build. The live page shows `In the running application` beside the origin. The page of a scenario with the status HANG in such a run has the sentence `The application stays as it is. Restart ends it and starts it again.` Tested in Vitest. Not tested: a browser.
 - Panel 1 (300 px), head `Run · <time>` and the scenario count: the verdict, the scenarios, and the fold `Run details` (run folder, Java, operating system, locale, time zone, look and feel, label, application starts, command errors).
   The verdict is the first match of `No result`, `Stopped`, `<n> failed` (fail colour), `<n> no golden` (warn colour) and `Passed`. Its second line has the other counts (`<n> failed` for a stopped run, `<n> no golden`, `<n> passed`, `<n> not run`) and the duration, joined with ` · `.
   The order of the scenarios is failed, no golden, passed, not run; inside a group the order of the run. A row has the status mark, the name and a value: `s003 · 1 difference`, `s001 · 2 log hits`, `1 log hit`, `no golden`, `Not run` or `<n> steps`. A failed scenario without a failed step shows the first line of its error.

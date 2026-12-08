@@ -102,3 +102,24 @@ it('a refusal shows its text at the panel and the panel stays open', async () =>
   expect(await within(p).findByRole('alert')).toHaveTextContent('the process is not in the list')
   expect(await panel()).toBeInTheDocument()
 })
+
+// Task 12 review C-1: after Connect the button is gone (state working); the focus goes to the line.
+it('after a successful Connect the focus is on the line of the application', async () => {
+  const user = userEvent.setup()
+  let sent = false
+  mockApi({
+    [SESSION]: () => json(detail({ app: sent ? { available: true, state: 'working', busy: 'connect', own: false } : none })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+    [PROCESSES]: () => json(two),
+    [`POST ${SESSION}/app/connect`]: () => {
+      sent = true
+      return json({}, 202)
+    },
+  })
+  const p = await opened(user)
+  await user.click(await within(p).findByRole('radio', { name: /spike\.master/ }))
+  await user.click(within(p).getByRole('button', { name: 'Connect' }))
+  const line = await screen.findByRole('region', { name: 'Application' })
+  await waitFor(() => expect(line).toHaveTextContent('Connecting…'))
+  await waitFor(() => expect(line).toHaveFocus())
+})

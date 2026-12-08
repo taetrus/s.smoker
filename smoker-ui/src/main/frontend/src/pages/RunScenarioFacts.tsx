@@ -47,6 +47,7 @@ export function RunScenarioFacts() {
   return (
     <DetailPanel label={nameOf(entry.name, entry.key)}>
       <FactRows rows={rows} />
+      {entry.status === 'HANG' && run.summary.application ? <p className="hint pad">The application stays as it is. Restart ends it and starts it again.</p> : null}
     </DetailPanel>
   )
 }

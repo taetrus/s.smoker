@@ -658,6 +658,10 @@ Application   ○ Ended · started here 13:02                          [Clean up
   Connected: `End this application and start it with the tool? The tool ends the process <pid>, by force when it
   does not answer. Then it starts the application of the session.`
 - During a job the buttons are disabled with the text `A run is in progress.` or `A recording is in progress.`
+- While a request of the tool is in progress (the state `working`), the line shows the busy text for `busy`: `Starting…`,
+  `Connecting…`, `Closing…`, `Disconnecting…` or `Restarting…`, and no button.
+- After a request goes through and its button is gone, the focus goes to the line itself (`tabIndex` -1), not to the body.
+- In the question of `Restart` for a connected application the pid is left out when the state has none.
 - `lastError` shows below the line as a warn text until the next request.
 - With `available` false the line shows `Not available: the tool needs a JDK, not a JRE.` and no button.
 - The line of another session has a link to that session and no control.
@@ -666,7 +670,7 @@ Application   ○ Ended · started here 13:02                          [Clean up
 
 `Connect…` opens a panel with the list of the processes (process id and name, mono), a `Refresh` button and the
 primary button `Connect`. When the session has a build list (the token `{build}`), the panel has the build select
-with the label `Build of this application`. One row can be selected (`RowList`). An empty list shows
+with the label `Build of this application`. One row can be selected. The rows are radio buttons, not a `RowList`: the choice is single, the list is one Tab stop, and the arrow keys move and select. An empty list shows
 `No Java process of this user. Start the application first.` A refused connection shows its text at the panel.
 
 ### 10.3 Run and record with a running application
@@ -946,3 +950,11 @@ WP-15 is complete when:
   parent. The session of the PC starts `p2.product` with `java.exe`.
 - That a Swing application always has a thread named `AWT-EventQueue` while it shows a window, on JRE 8 and on
   JRE 21 (from the knowledge of the JDK; the unit test covers the JRE of the build only).
+
+## 21. Changes during the build
+
+- Task 12 and 13: the busy texts, the radio rows of the Connect panel (instead of `RowList`), the focus on the line after a request, and the missing pid are in section 10.1 and 10.2.
+- Task 13: the reason `application` has the name of the session from `app.session.name`. A session that is not in the list has no name, and the text is `An application of another session is running.`
+- Task 13: the question of `End recording` in a running application reads `End the recording?` with the sentence `The application stays open.`; a fresh recording keeps `End the recording and stop the application?`. The question `Changes are not saved.` gets the same sentence.
+- Task 13: the page knows a run or a recording in the running application from `run.running` and `record.running` of the session (the application of this session lives), and a run page from `summary.application`. The record state has no `application` member.
+- Task 13: the record phase `failed` shows the ended state; the error text comes from `result.error` when the result exists.

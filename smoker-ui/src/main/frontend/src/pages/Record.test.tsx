@@ -1032,3 +1032,60 @@ test('the wait line shows on the record page', async () => {
   es.state(recordState())
   expect(await screen.findByText(/1 run waits for this machine/)).toHaveTextContent('spike.master, pipeline 88')
 })
+
+// WP-15, R-84 (spec 10.3): the record page with a running application.
+const inApp = () => json(detail({ record: { canRecord: false, reason: 'active', running: true }, app: { available: true, state: 'running', kind: 'started', own: true, session: { id: 's', name: 'p2.product' } } }))
+
+test('the phase resetting shows The application resets…', async () => {
+  page({ '/api/v1/sessions/s': inApp })
+  const es = await stream()
+  es.state(recordState({ phase: 'resetting' }))
+  expect(await screen.findByText('The application resets…')).toBeInTheDocument()
+  expect(screen.queryByText('The application starts…')).toBeNull()
+})
+
+test('the end question has The application stays open.', async () => {
+  const user = userEvent.setup()
+  page({ '/api/v1/sessions/s': inApp })
+  const es = await stream()
+  es.state(recordState())
+  await user.click(await screen.findByRole('button', { name: 'End recording' }))
+  const ask = screen.getByRole('group', { name: 'End the recording?' })
+  expect(ask).toHaveTextContent('The application stays open.')
+  expect(ask).not.toHaveTextContent('stop the application')
+})
+
+test('the unsaved end question has The application stays open.', async () => {
+  const user = userEvent.setup()
+  page({ '/api/v1/sessions/s': inApp })
+  const es = await stream()
+  es.state(recordState({ unsaved: true, steps: [recStep('s001')] }))
+  await user.click(await screen.findByRole('button', { name: 'End recording' }))
+  expect(screen.getByRole('group', { name: 'Changes are not saved.' })).toHaveTextContent('The application stays open.')
+})
+
+test('a fresh recording has the old end question and no sentence about the application', async () => {
+  const user = userEvent.setup()
+  page()
+  const es = await stream()
+  es.state(recordState())
+  await user.click(await screen.findByRole('button', { name: 'End recording' }))
+  expect(screen.getByRole('group', { name: 'End the recording and stop the application?' })).not.toHaveTextContent('The application stays open.')
+})
+
+test('the state line shows In the running application', async () => {
+  page({ '/api/v1/sessions/s': inApp })
+  const es = await stream()
+  es.state(recordState())
+  expect(await within(screen.getByTestId('stateline')).findByText('In the running application')).toBeInTheDocument()
+})
+
+test('a failed phase shows the ended state with its error', async () => {
+  const state = recordState({ phase: 'failed', result: { endedAt: 1, exit: 2, stopRequested: false, forced: false, error: 'record: the application ended' } })
+  page({}, { state })
+  const es = await stream()
+  es.state(state)
+  expect(await screen.findByText('The recording ended.')).toBeInTheDocument()
+  expect(screen.getByText('record: the application ended')).toBeInTheDocument()
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
+})

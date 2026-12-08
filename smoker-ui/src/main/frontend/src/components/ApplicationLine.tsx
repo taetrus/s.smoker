@@ -94,6 +94,8 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
   const reasonId = useId()
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({})
   const focusBack = useRef<string | null>(null)
+  const lineRef = useRef<HTMLElement>(null)
+  const pendingFocus = useRef(false)
 
   // After a question or the panel closes without a request, the button that opened it has the focus again.
   useEffect(() => {
@@ -102,6 +104,15 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
       focusBack.current = null
     }
   }, [asking, connecting])
+  // A request went through: when the new state removes the button that had the focus, the line takes it (review C-1).
+  useEffect(() => {
+    const line = lineRef.current
+    if (!pendingFocus.current || !line) return
+    if (!line.contains(document.activeElement)) {
+      line.focus()
+      pendingFocus.current = false
+    }
+  })
   // A new state of the application ends a question and a panel that does not fit it.
   const gone = app?.state !== 'running' && app?.state !== 'ended'
   useEffect(() => {
@@ -113,6 +124,11 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
   const reason = jobReason(session.run)
   const off = reason !== undefined || busy
 
+  /** After a request the button that had the focus can be gone (state `working`): the focus goes to the line, not to the body. */
+  function keepFocus() {
+    pendingFocus.current = true
+  }
+
   /** One request. The line shows the answer of the server (state `working`) when the session data has loaded again. */
   async function send(call: () => Promise<unknown>, fallback: string) {
     if (busy) return
@@ -121,6 +137,7 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
     try {
       await call()
       setAsking(null)
+      keepFocus()
       await revalidate()
     } catch (error) {
       setFailure(messageOf(error, fallback))
@@ -187,14 +204,14 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
     question =
       app.kind === 'connected' ? (
         <Ask question="End this application and start it with the tool?" confirm="Restart" cancel="Cancel" confirmPrimary={false} busy={busy} error={failure} onConfirm={() => void send(restartApp, 'The restart did not start.')} onCancel={cancel}>
-          <p className="ask__extra">{`The tool ends the process ${app.pid ?? ''}, by force when it does not answer. Then it starts the application of the session.`}</p>
+          <p className="ask__extra">{`The tool ends the process${app.pid !== undefined ? ` ${app.pid}` : ''}, by force when it does not answer. Then it starts the application of the session.`}</p>
         </Ask>
       ) : (
         <Ask question="Restart the application? The tool ends it and starts it again." confirm="Restart" cancel="Cancel" confirmPrimary={false} busy={busy} error={failure} onConfirm={() => void send(restartApp, 'The restart did not start.')} onCancel={cancel} />
       )
 
   return (
-    <section className="appline" aria-label="Application">
+    <section className="appline" aria-label="Application" ref={lineRef} tabIndex={-1} onBlur={(e) => { if (e.relatedTarget) pendingFocus.current = false }}>
       <div className="appline__row">
         <span className="appline__label">Application</span>
         <span className="appline__state">
@@ -223,6 +240,7 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
           onDone={() => {
             setConnecting(false)
             void revalidate()
+            keepFocus()
           }}
         />
       ) : null}

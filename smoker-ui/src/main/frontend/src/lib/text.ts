@@ -29,5 +29,9 @@ export const originText = (origin?: string) => (origin === 'ui' ? 'UI' : (origin
 /** The name of a build folder: the last element of its path (`/` and `\` split it; a trailing separator is ignored). */
 export const buildName = (path?: string) => (path === undefined ? '' : (path.split(/[\\/]/).filter((part) => part !== '').pop() ?? ''))
 
-/** The origin and the build name of a run as one line: `pipeline 4711, a1b2c3d · current`. Empty when the run has none of them. */
-export const originBuild = (origin?: string, build?: string) => [originText(origin), buildName(build)].filter((part) => part !== '').join(' · ')
+/**
+ * The origin and the build name of a run as one line: `pipeline 4711, a1b2c3d · current`. A run in a running application (WP-15)
+ * has `running application` at the end. Empty when the run has none of them.
+ */
+export const originBuild = (origin?: string, build?: string, application?: string) =>
+  [originText(origin), buildName(build), application ? 'running application' : ''].filter((part) => part !== '').join(' · ')

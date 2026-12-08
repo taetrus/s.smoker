@@ -17,7 +17,7 @@ import { WaitingLine } from '../components/WaitingLine.tsx'
 import { useSession } from './SessionLayout.tsx'
 
 /** The question of `End recording` when changes are not saved: three buttons, so not `Ask`. The focus goes to `Cancel`. */
-function AskUnsaved({ busy, onSaveAndEnd, onEnd, onCancel }: { busy: boolean; onSaveAndEnd: () => void; onEnd: () => void; onCancel: () => void }) {
+function AskUnsaved({ busy, inApp, onSaveAndEnd, onEnd, onCancel }: { busy: boolean; inApp: boolean; onSaveAndEnd: () => void; onEnd: () => void; onCancel: () => void }) {
   const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => cancel.current?.focus(), [])
   function onKeyDown(event: KeyboardEvent) {
@@ -28,6 +28,7 @@ function AskUnsaved({ busy, onSaveAndEnd, onEnd, onCancel }: { busy: boolean; on
   return (
     <div className="ask" role="group" aria-label="Changes are not saved." onKeyDown={onKeyDown}>
       <p className="ask__question">Changes are not saved.</p>
+      {inApp ? <p className="ask__extra">The application stays open.</p> : null}
       <div className="ask__buttons">
         <button type="button" className="btn btn--primary" disabled={busy} onClick={onSaveAndEnd}>
           Save and end
@@ -213,11 +214,11 @@ export function RecordPage() {
     ? 'missing'
     : state === null
       ? 'loading'
-      : ended || state.phase === 'ended' || !state.inProgress
+      : ended || state.phase === 'ended' || state.phase === 'failed' || !state.inProgress
         ? 'ended'
         : stopSent || state.phase === 'stopping' || state.stopRequested
           ? 'stopping'
-          : state.phase === 'starting'
+          : state.phase === 'starting' || state.phase === 'resetting'
             ? 'starting'
             : 'ready'
 
@@ -274,7 +275,14 @@ export function RecordPage() {
 
   // the state line: the title of the page (`Recording` and the scenario name, the way up to the scenario after the first save),
   // the phase, saved or not, Save, End (WP-16 Windows check N-1: the title is visible)
-  const phase = view === 'ready' ? { text: state.recording ? 'Recording' : 'Paused', mark: (state.recording ? 'RUNNING' : 'WAITING') as StatusValue } : PHASES[view]
+  const phase =
+    view === 'ready'
+      ? { text: state.recording ? 'Recording' : 'Paused', mark: (state.recording ? 'RUNNING' : 'WAITING') as StatusValue }
+      : view === 'starting' && state.phase === 'resetting'
+        ? { text: 'The application resets…', mark: 'WAITING' as StatusValue }
+        : PHASES[view]
+  // A recording in the running application (spec 10.3): the application of this session lives, and the recording goes in it.
+  const inApp = session.record.running === true
   const linked = !state.newScenario || state.savedAt !== undefined
   const stateLine = (
     <div className="stateline" data-testid="stateline">
@@ -293,6 +301,7 @@ export function RecordPage() {
         <span className="stateline__phase" aria-live="polite">
           {phase.text}
         </span>
+        {inApp ? <span className="stateline__app">In the running application</span> : null}
       </span>
       {view === 'ready' ? (
         unsaved ? (
@@ -344,15 +353,17 @@ export function RecordPage() {
     !live || !asking ? null : (
       <div className="rec__ask">
         {unsaved ? (
-          <AskUnsaved busy={saving} onSaveAndEnd={() => void endWith(saveAndEnd)} onEnd={() => void endWith(stop)} onCancel={cancelEnd} />
+          <AskUnsaved busy={saving} inApp={inApp} onSaveAndEnd={() => void endWith(saveAndEnd)} onEnd={() => void endWith(stop)} onCancel={cancelEnd} />
         ) : (
           <Ask
-            question="End the recording and stop the application?"
+            question={inApp ? 'End the recording?' : 'End the recording and stop the application?'}
             confirm="End recording"
             cancel="Cancel"
             onConfirm={() => void endWith(stop)}
             onCancel={cancelEnd}
-          />
+          >
+            {inApp ? <p className="ask__extra">The application stays open.</p> : null}
+          </Ask>
         )}
       </div>
     )

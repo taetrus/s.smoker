@@ -15,6 +15,7 @@ export type RunSummary = {
   stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
   origin?: string // who started the run: `ui`, or the text of `--origin`
   build?: string // the path of the build folder of the run
+  application?: 'started' | 'connected' // the run went in a running application (WP-15); absent for a fresh run
 }
 
 /** A job that waits for the machine (WP-14). `sessionId` is there when the session is in the list of the server. */
@@ -92,7 +93,7 @@ export type RecordState = {
   name: string
   newScenario: boolean
   inProgress: boolean
-  phase: 'starting' | 'ready' | 'stopping' | 'ended'
+  phase: 'starting' | 'resetting' | 'ready' | 'stopping' | 'ended' | 'failed'
   responds: boolean
   stopRequested: boolean
   startedAt?: number

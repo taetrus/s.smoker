@@ -197,3 +197,53 @@ it('the line is absent when the detail has no app part', async () => {
   await waitFor(() => expect(screen.getByRole('main')).toBeInTheDocument())
   expect(screen.queryByRole('region', { name: 'Application' })).toBeNull()
 })
+
+// Task 12 review C-1: after a request the button is gone (state working); the focus goes to the line, not to the body.
+it.each([
+  ['Close', started(), 'close'],
+  ['Disconnect', connected(), 'disconnect'],
+  ['Restart', started(), 'restart'],
+])('after %s is confirmed the focus is on the line, not on the body', async (name, before, busy) => {
+  const user = userEvent.setup()
+  let sent = false
+  mockApi({
+    [SESSION]: () => json(detail({ app: sent ? app({ state: 'working', busy: busy as AppState['busy'] }) : before })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+    [`POST /api/v1/app/${busy}`]: () => {
+      sent = true
+      return json({}, 202)
+    },
+  })
+  open('/sessions/s')
+  await user.click(await inLine(name))
+  await user.click(within(await screen.findByRole('group', { name: /^(Close the application|Disconnect\?|Restart the application|End this application)/ })).getByRole('button', { name }))
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Application' })).queryAllByRole('button')).toHaveLength(0))
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Application' })).toHaveFocus())
+})
+
+it('after Clean up the focus is on the line', async () => {
+  const user = userEvent.setup()
+  let sent = false
+  mockApi({
+    [SESSION]: () => json(detail({ app: sent ? app({ state: 'working', busy: 'close' }) : started({ state: 'ended' }) })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+    'POST /api/v1/app/close': () => {
+      sent = true
+      return json({}, 202)
+    },
+  })
+  open('/sessions/s')
+  await user.click(await inLine('Clean up'))
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Application' })).toHaveFocus())
+})
+
+// Task 12 review C-2: a connected application without a pid leaves the pid out.
+it('Restart of a connected application without a pid leaves the pid out of the question', async () => {
+  const user = userEvent.setup()
+  show(connected({ pid: undefined }))
+  open('/sessions/s')
+  await user.click(await inLine('Restart'))
+  const q = await screen.findByRole('group', { name: /End this application and start it with the tool\?/ })
+  expect(q).toHaveTextContent('The tool ends the process, by force when it does not answer.')
+  expect(q).not.toHaveTextContent('process ,')
+})

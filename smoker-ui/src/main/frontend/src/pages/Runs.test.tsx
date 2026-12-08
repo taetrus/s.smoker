@@ -147,3 +147,13 @@ test('a run without both shows no text for them', async () => {
   await screen.findByRole('heading', { name: 'Runs' })
   expect(cells(bodyRows()[0])[0].querySelector('small')).toBeNull()
 })
+
+// WP-15, R-84 (spec 10.4)
+test('a row of a job in the running application has running application in its second text', async () => {
+  runs([run({ id: 'r2', origin: 'pipeline 7', build: '/b/current', application: 'started' }), run({ id: 'r1', origin: 'ui' })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = bodyRows()
+  expect(rows[0].querySelector('.tbl__sub')).toHaveTextContent('pipeline 7 · current · running application')
+  expect(rows[1].querySelector('.tbl__sub')).toHaveTextContent('UI')
+  expect(rows[1].querySelector('.tbl__sub')).not.toHaveTextContent('running application')
+})

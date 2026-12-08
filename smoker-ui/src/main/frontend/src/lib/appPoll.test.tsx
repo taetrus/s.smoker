@@ -67,11 +67,33 @@ it('the same answer does not revalidate', async () => {
   expect(loads).toBe(1)
 })
 
-it('a failed read is ignored', async () => {
+it('a failed read is ignored and keeps the last answer', async () => {
+  // none, a failure, then the same text as before: the failure must not count as a change and must not reset the last answer.
   reads = [() => json({ available: true, state: 'none' }), () => json({ error: 'x' }, 500), () => json({ available: true, state: 'none' })]
   await mount()
   await tick(8000)
+  expect(appReads()).toBeGreaterThanOrEqual(3)
   expect(loads).toBe(1)
+})
+
+it('a failed read between two different answers still revalidates one time', async () => {
+  reads = [() => json({ available: true, state: 'none' }), () => json({ error: 'x' }, 500), () => json({ available: true, state: 'running' })]
+  await mount()
+  await tick(8000)
+  expect(loads).toBe(2)
+})
+
+it('an unmount stops the timer', async () => {
+  reads = [() => json({ available: true, state: 'none' })]
+  const router = createMemoryRouter([{ path: '/', element: <Probe /> }])
+  const { unmount } = render(<RouterProvider router={router} />)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  const before = appReads()
+  unmount()
+  await tick(12000)
+  expect(appReads()).toBe(before)
 })
 
 it('a hidden document makes no request', async () => {

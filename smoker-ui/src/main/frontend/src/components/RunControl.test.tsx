@@ -11,6 +11,7 @@ import {
   open,
   RUN_ID,
   runningDetail,
+  runningSession,
   stubEventSource,
 } from '../test-utils.tsx'
 
@@ -349,4 +350,78 @@ it('the reason machine shows its text', async () => {
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'This machine is in use.')
   expect(within(bar()).getByText('This machine is in use.')).toBeInTheDocument()
+})
+
+// WP-15, R-84 (spec 10.3): the run control with a running application.
+const SINCE = new Date(2026, 11, 8, 13, 2).toISOString()
+const ownApp = (extra: Record<string, unknown> = {}) => ({
+  available: true, state: 'running' as const, kind: 'started' as const, own: true, session: { id: 's', name: 'p2.product' }, since: SINCE, build: 'second', ...extra,
+})
+const APP_BUILDS = { token: true, default: { name: 'current', path: 'x', exists: true }, list: [{ name: 'second', modifiedAt: 5 }] }
+
+it('an own running application hides the build select and shows In the running application', async () => {
+  mockApi({
+    [SESSION]: () => json(detail({ run: { canRun: true, running: true }, app: ownApp() })),
+    [`${SESSION}/builds`]: () => json(APP_BUILDS),
+  })
+  open('/sessions/s')
+  const run = await inBar('button', { name: 'Run' })
+  expect(run).toBeEnabled()
+  expect(within(bar()).queryByRole('combobox')).toBeNull()
+  expect(bar().querySelector('.runctl__app')).toHaveTextContent('In the running application second')
+})
+
+it('an own running application without a build name shows only In the running application', async () => {
+  mockApi({
+    [SESSION]: () => json(detail({ run: { canRun: true, running: true }, app: ownApp({ kind: 'connected', build: undefined }) })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+  })
+  open('/sessions/s')
+  await inBar('button', { name: 'Run' })
+  expect(within(bar()).getByText('In the running application')).toBeInTheDocument()
+})
+
+it('a start then sends no build', async () => {
+  const user = userEvent.setup()
+  const fetchMock = mockApi({
+    [SESSION]: () => json(detail({ run: { canRun: true, running: true }, app: ownApp() })),
+    [`${SESSION}/builds`]: () => json({ token: true, list: [{ name: 'second', modifiedAt: 5 }] }),
+    'POST /api/v1/sessions/s/runs': () => json({ id: RUN_ID }, 201),
+    [RUN]: () => json({ error: 'stop here' }, 500),
+  })
+  open('/sessions/s')
+  await user.click(await inBar('button', { name: 'Run' }))
+  await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+  expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
+})
+
+it('a foreign running application disables Run with the reason An application of the session "walk" is running.', async () => {
+  mockApi({
+    [SESSION]: () =>
+      json(detail({ run: { canRun: false, reason: 'application' }, app: { available: true, state: 'running', kind: 'started', own: false, session: { id: 'w', name: 'walk' } } })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+  })
+  open('/sessions/s')
+  const run = await inBar('button', { name: 'Run' })
+  expect(run).toBeDisabled()
+  const reason = 'An application of the session "walk" is running.'
+  expect(run).toHaveAttribute('title', reason)
+  expect(within(bar()).getByText(reason)).toBeInTheDocument()
+})
+
+it('the stop question has The application stays open. only for a run with application', async () => {
+  const user = userEvent.setup()
+  const own = { [SESSION]: () => json(runningSession({ run: { canRun: false, reason: 'active', running: true, activeRun: { sessionId: 's', sessionName: 'p2.product', runId: RUN_ID } } })) }
+  const first = await liveAt('/sessions/s', own)
+  first.es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await user.click(await inBar('button', { name: 'Stop run' }))
+  expect(screen.getByRole('group', { name: 'Stop this run?' })).toHaveTextContent('The application stays open.')
+})
+
+it('the stop question of a fresh run has no sentence about the application', async () => {
+  const user = userEvent.setup()
+  const { es } = await liveAt()
+  es.state(liveState([liveScenario('a', { state: 'running' })]))
+  await user.click(await inBar('button', { name: 'Stop run' }))
+  expect(screen.getByRole('group', { name: 'Stop this run?' })).not.toHaveTextContent('The application stays open.')
 })
