@@ -50,6 +50,8 @@ public class JobResult {
     public String origin;
     /** The absolute path of the build folder (WP-14). Null when the suite has no token {build}. */
     public String build;
+    /** {@code started} or {@code connected} for a job in the running application (WP-15, R-82). Null for a fresh job. */
+    public String application;
     public List<Scenario> scenarios = new ArrayList<Scenario>();
 
     /**

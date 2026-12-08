@@ -90,6 +90,16 @@ final class SuiteRunner {
             return stopRequested();
         }
     };
+    /** Not null for a job in the running application (WP-15, R-82). */
+    private RunningApp.Record runningApp;
+    private Path home;
+    private Attach.Attacher attacher;
+    /** The agent refused a call or did not answer: exit code 2. */
+    private boolean refused;
+    /** The limit of a scenario passed: the runner made the stop file and left the application alone. */
+    private boolean limitHit;
+    /** The application ended during the job. */
+    private boolean gone;
     /** Test seam: runs between two application starts. */
     Runnable betweenLaunches;
     /** Test seam: stops a process and its descendants; true when the descendants stopped too. */
@@ -125,6 +135,17 @@ final class SuiteRunner {
     void sessionRun(Path stopFile, Path progressFile) {
         this.stopFile = stopFile.toAbsolutePath();
         this.progressFile = progressFile;
+    }
+
+    /**
+     * Before {@link #run}: the job acts in the running application of {@code record}. The runner runs no {@code before}, {@code after}
+     * or reset command, starts no process and stops no process (WP-15, R-82, R-84).
+     */
+    void running(RunningApp.Record record, Path home, Attach.Attacher attacher) {
+        this.runningApp = record;
+        this.home = home;
+        this.attacher = attacher;
+        plan.running();
     }
 
     /** Before {@link #run}: the origin and the build folder (or null) that the progress file and the result show (WP-14, R-76). */
@@ -213,22 +234,22 @@ final class SuiteRunner {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
                 }
-                boolean ready = commands.before(stopRequestCheck, stoppedCheck);
-                if (stopRequested()) giveUpStopped();
-                else if (ready) runLaunches();
-                else giveUp("not run: a before command failed", "not run: a before command failed");
+                if (runningApp != null) {
+                    System.out.println("in the running application (" + runningApp.kind + ", pid " + runningApp.pid + ")");
+                    runLaunchesRunning();
+                } else {
+                    boolean ready = commands.before(stopRequestCheck, stoppedCheck);
+                    if (stopRequested()) giveUpStopped();
+                    else if (ready) runLaunches();
+                    else giveUp("not run: a before command failed", "not run: a before command failed");
+                }
             } catch (IOException e) {
                 failRun(e);
             } catch (RuntimeException e) {
                 failRun(e);
             }
             cleanup();
-            try {
-                return report();
-            } catch (IOException e) {
-                System.err.println("suite: cannot write the reports: " + e.getMessage());
-                return 2;
-            }
+            return reportOrFail();
         } finally {
             cleanup();
             try {
@@ -236,6 +257,15 @@ final class SuiteRunner {
             } catch (IllegalStateException e) {
                 // the JVM is already in shutdown: the hook runs
             }
+        }
+    }
+
+    private int reportOrFail() {
+        try {
+            return report();
+        } catch (IOException e) {
+            System.err.println("suite: cannot write the reports: " + e.getMessage());
+            return 2;
         }
     }
 
@@ -278,6 +308,220 @@ final class SuiteRunner {
             writeProgress();
             if (betweenLaunches != null) betweenLaunches.run();
         }
+    }
+
+    // ---- a job in the running application (WP-15, R-82, R-84) ---------------------------------
+
+    private static final long ANSWER_MS = 10_000;
+    private static final long END_POLL_MS = 250;
+    private static final String APP_ENDED = "the application ended";
+    private static final String NOT_ANSWERED = "the application did not answer";
+
+    private void runLaunchesRunning() throws Exception {
+        int k = 0;
+        while (!plan.done()) {
+            if (stopRequested()) {
+                giveUpStopped();
+                break;
+            }
+            if (isStopping()) {
+                giveUp(STOPPED, "");
+                break;
+            }
+            List<String> launched = plan.launchList();
+            k++;
+            limitHit = false;
+            gone = false;
+            Map<String, RunResult> results = launchRunning(k, launched);
+            if (results == null) {
+                if (!refused) giveUp(STOPPED, "");
+                break;
+            }
+            boolean byUser = stopSeen && !limitHit;
+            if (byUser) plan.recordStopped(launched, results, stoppedNames);
+            else plan.record(launched, results);
+            if (plan.verdict(launched.get(0)) == null) { // nothing came back: do not start the same list again
+                giveUp("not run: no result of the job", "");
+                break;
+            }
+            boolean hang = false;
+            for (String n : launched) {
+                RunResult r = plan.verdict(n);
+                if (r != null && r.status == RunResult.Status.HANG) hang = true;
+            }
+            if (limitHit || hang) {
+                giveUp("not run: " + NOT_ANSWERED, "");
+                break;
+            }
+            if (gone) {
+                giveUp("not run: " + APP_ENDED, "");
+                break;
+            }
+            if (byUser) {
+                giveUpStopped();
+                break;
+            }
+            writeProgress();
+        }
+        writeProgress();
+    }
+
+    /** One attach call for a launch list. Null when the run is stopped by the CLI, or the agent refused ({@link #refused}). */
+    private Map<String, RunResult> launchRunning(int k, List<String> launched) throws Exception {
+        for (String n : launched) deleteTree(out.resolve(n));
+        if (isStopping()) return null;
+        Path cfgFile = out.resolve("agent-" + k + ".cfg");
+        Path endFile = out.resolve("agent-end-" + k);
+        Path ack = out.resolve("ack-" + k + ".json");
+        Files.deleteIfExists(endFile);
+        LinkedHashMap<String, String> cfg = agentConfig(launched);
+        if ("started".equals(runningApp.kind)) {
+            cfg.remove("locale");
+            cfg.remove("timeZone");
+            cfg.remove("lookAndFeel");
+        }
+        cfg.put("stay", "true");
+        cfg.put("endFile", endFile.toString());
+        Path alive = out.resolve("cli-alive");
+        touch(alive);
+        System.out.println("== job " + k + " in the running application: " + launched);
+        try {
+            AgentCall.call(attacher, runningApp.pid, agentJar, cfgFile, cfg, ack, ANSWER_MS);
+        } catch (AgentCall.Failed e) {
+            return refusal(e.getMessage());
+        } catch (IOException e) {
+            return refusal(Main.reason(e));
+        }
+        watchRunning(launched, endFile, alive);
+        stopRequested(); // the job can end before the poll sees the file
+        return collectRunning(launched);
+    }
+
+    private Map<String, RunResult> refusal(String text) {
+        refused = true;
+        System.err.println("run: " + text);
+        giveUp("not run: " + text, "");
+        return null;
+    }
+
+    /**
+     * Waits until the agent ends the job ({@code endFile}), the application ends, or a limit passes. At a limit the runner makes the
+     * stop file and waits for the stop limit; it never stops a process. It sets {@link #limitHit} or {@link #gone}.
+     */
+    private void watchRunning(List<String> launched, Path endFile, Path alive) throws Exception {
+        long workStart = System.currentTimeMillis();
+        long lastAlive = workStart;
+        long lastPoll = 0;
+        int inWork = 0;
+        long stopAt = 0;
+        long stopEnd = Long.MAX_VALUE;
+        while (true) {
+            if (Files.exists(endFile)) return;
+            if (!RunningApp.alive(home)) {
+                if (!Files.exists(endFile)) gone = true;
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (now - lastAlive >= ALIVE_MS) {
+                touch(alive);
+                lastAlive = now;
+            }
+            if (now - lastPoll >= POLL_MS) {
+                lastPoll = now;
+                int before = inWork;
+                while (inWork < launched.size() && isFinal(out.resolve(launched.get(inWork)))) inWork++;
+                if (inWork != before) workStart = now;
+                if (stopRequested() && stopAt == 0) {
+                    stopAt = now;
+                    if (inWork < launched.size()) {
+                        stopEnd = stopAt + stopLimitMs(scenarioOf(launched.get(inWork)), false, suite, stopTimeoutMs);
+                    }
+                }
+            }
+            if (inWork < launched.size()) {
+                Scenario sc = scenarioOf(launched.get(inWork));
+                if (now > stopEnd) {
+                    limitHit = true;
+                    return;
+                }
+                if (now - workStart > limitMs(sc, false, suite, stopTimeoutMs, timeoutS)) {
+                    makeStopFile();
+                    long end = System.currentTimeMillis() + stopLimitMs(sc, false, suite, stopTimeoutMs);
+                    while (System.currentTimeMillis() < end && !Files.exists(endFile) && RunningApp.alive(home)) {
+                        Thread.sleep(END_POLL_MS);
+                    }
+                    limitHit = true;
+                    return;
+                }
+            } else if (now - workStart > 3 * stopTimeoutMs + ANSWER_MS) {
+                limitHit = true; // every scenario has its result, the job does not end
+                return;
+            }
+            Thread.sleep(END_POLL_MS);
+        }
+    }
+
+    private void makeStopFile() {
+        if (stopFile == null || Files.exists(stopFile)) return;
+        try {
+            Files.write(stopFile, new byte[0]);
+        } catch (IOException e) {
+            System.err.println("suite: cannot make the stop file: " + e);
+        }
+    }
+
+    /**
+     * The results of a job. The first scenario without a final result is the one in work: it gets the result of the end that the
+     * runner saw. A scenario after a scenario that is not good, or after the one in work, did not run: null.
+     */
+    private Map<String, RunResult> collectRunning(List<String> launched) throws IOException {
+        Map<String, RunResult> results = new LinkedHashMap<String, RunResult>();
+        boolean stopped = false;
+        boolean byUser = stopSeen && !limitHit && !gone;
+        for (String n : launched) {
+            Path runDir = out.resolve(n);
+            if ((stopped || byUser) && !Files.exists(runDir.resolve("run-result.json"))) {
+                results.put(n, null);
+                continue;
+            }
+            RunResult r;
+            if (isFinal(runDir)) {
+                r = byUser ? stoppedResult(runDir, n, 0, "app-output.log") : Main.resultOf(runDir, n, files.get(n), 0, 0, "app-output.log");
+            } else if (byUser) {
+                r = stoppedResult(runDir, n, 0, "app-output.log");
+            } else {
+                r = unfinished(runDir, n);
+            }
+            results.put(n, r);
+            if (r.status != RunResult.Status.PASS && r.status != RunResult.Status.NO_GOLDEN) stopped = true;
+        }
+        return results;
+    }
+
+    /** The result of the scenario in work when the job ended without a final result for it. */
+    private RunResult unfinished(Path runDir, String n) {
+        RunResult r = null;
+        try {
+            if (Files.exists(runDir.resolve("run-result.json"))) r = Json.read(runDir.resolve("run-result.json"), RunResult.class);
+        } catch (IOException | RuntimeException e) {
+            r = null; // the agent was writing the file
+        }
+        if (r == null) {
+            r = new RunResult();
+            r.scenarioName = n;
+            r.scenarioFile = files.get(n).toString();
+            r.startedAt = System.currentTimeMillis();
+        }
+        String step = r.currentStep != null ? " during step " + r.currentStep : "";
+        if (limitHit) {
+            r.status = RunResult.Status.HANG;
+            r.error = "the scenario did not end in time" + step + "; the application was left running";
+        } else {
+            r.status = RunResult.Status.ERROR;
+            r.error = gone ? APP_ENDED : "the job ended without a result for the scenario" + step;
+        }
+        r.finishedAt = System.currentTimeMillis();
+        return r;
     }
 
     private void giveUp(String error, String retryNote) {
@@ -348,6 +592,7 @@ final class SuiteRunner {
         if (runStopped) j.stopped = Boolean.TRUE;
         j.origin = origin;
         j.build = build;
+        if (runningApp != null) j.application = runningApp.kind;
         for (JobResult.Scenario s : j.scenarios) if (stoppedNames.contains(s.key)) s.stopped = Boolean.TRUE;
         return j;
     }
@@ -518,6 +763,7 @@ final class SuiteRunner {
 
     private void cleanupBody() {
         cleanups.incrementAndGet();
+        if (runningApp != null) return; // no process of the tool, no command: the application is not ours to stop
         Process p = app;
         if (p != null && p.isAlive()) Processes.stopTree(p);
         commands.after();
@@ -565,7 +811,7 @@ final class SuiteRunner {
         }
         System.out.println("\napplication starts: " + plan.applicationStarts());
         System.out.println(verdicts.size() + " scenario(s), " + failures + " failed. Report: " + out.resolve("report.html"));
-        return exitCode(!commands.errors().isEmpty(), verdicts, strict);
+        return exitCode(!commands.errors().isEmpty() || refused, verdicts, strict);
     }
 
     private static SuiteResult.Entry entry(String name, RunResult r, int attempts) {

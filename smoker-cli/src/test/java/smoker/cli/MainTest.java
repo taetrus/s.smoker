@@ -1721,4 +1721,96 @@ public class MainTest {
             assertFalse(MachineLock.isHeld(home));
         }
     }
+
+    // ---- WP-15: run --session --running --------------------------------------------------------
+
+    private String errOf(java.util.concurrent.Callable<Integer> call, int[] code) throws Exception {
+        java.io.PrintStream old = System.err;
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(buf, true, "UTF-8"));
+        try {
+            code[0] = call.call();
+        } finally {
+            System.setErr(old);
+        }
+        return buf.toString("UTF-8");
+    }
+
+    private java.nio.file.Path sessionFolder() throws Exception {
+        java.nio.file.Path d = tmp.getRoot().toPath().resolve("sess");
+        java.nio.file.Files.createDirectories(d.resolve("scenarios"));
+        java.nio.file.Files.write(d.resolve("scenarios").resolve("a.json"),
+                "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}".getBytes("UTF-8"));
+        java.nio.file.Files.write(d.resolve("suite.json"), "{\"app\": \"x\", \"scenarios\": [\"scenarios/a.json\"]}".getBytes("UTF-8"));
+        java.nio.file.Files.write(d.resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"s\"}".getBytes("UTF-8"));
+        return d;
+    }
+
+    @Test
+    public void runningWithBuildGives2() throws Exception {
+        final Map<String, String> o = options("session", sessionFolder().toString(), "agent", "a.jar", "running", "true", "build", "b");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, new NoAttach());
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: --build cannot be used with --running"));
+    }
+
+    @Test
+    public void runningWithoutSessionGives2() throws Exception {
+        final Map<String, String> o = options("suite", "s.json", "agent", "a.jar", "running", "true");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.run(o);
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: --running needs --session"));
+    }
+
+    @Test
+    public void runningWithoutAnApplicationGives2() throws Exception {
+        java.nio.file.Path session = sessionFolder();
+        final Map<String, String> o = options("session", session.toString(), "agent", "a.jar", "running", "true",
+                "home", tmp.getRoot().toPath().resolve("home").toString());
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, new NoAttach());
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: no running application of this session"));
+        assertFalse(java.nio.file.Files.exists(session.resolve("runs")));
+    }
+
+    @Test
+    public void runningOnAJreGives2() throws Exception {
+        final Map<String, String> o = options("session", sessionFolder().toString(), "agent", "a.jar", "running", "true");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, null);
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("module jdk.attach"));
+    }
+
+    private static final class NoAttach implements Attach.Attacher {
+        public java.util.List<Attach.Vm> list() {
+            return new java.util.ArrayList<Attach.Vm>();
+        }
+
+        public java.util.Properties properties(long pid) {
+            return new java.util.Properties();
+        }
+
+        public void load(long pid, java.nio.file.Path jar, String argument) {
+        }
+    }
 }

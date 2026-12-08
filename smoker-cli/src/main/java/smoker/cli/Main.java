@@ -126,11 +126,12 @@ public final class Main {
 
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
     static int runSuite(Map<String, String> o) throws Exception {
-        return runSuite(o, false);
+        return runSuite(o, false, null, null, null);
     }
 
     /** @param session true for a session run: the {@code out} folder can get a stop request and has a progress file (WP-11) */
-    private static int runSuite(Map<String, String> o, boolean session) throws Exception {
+    private static int runSuite(Map<String, String> o, boolean session, RunningApp.Record running, Path home, Attach.Attacher attacher)
+            throws Exception {
         String error = suiteOptionError(o);
         if (error != null) {
             System.err.println(error);
@@ -157,10 +158,11 @@ public final class Main {
         SuiteRunner runner = new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label"));
         runner.describe(o.get("origin"), build == null ? null : build.toString());
         if (session) runner.sessionRun(out.resolve(SessionRuns.STOP), out.resolve(SessionRuns.PROGRESS));
+        if (running != null) runner.running(running, home, attacher);
         return runner.run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin", "copy-to");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin", "copy-to", "running");
 
     /** The exit code of a run that did not start because the machine lock was held (WP-14, R-74). */
     static final int EXIT_BUSY = 3;
@@ -168,6 +170,12 @@ public final class Main {
 
     /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
     static int runSession(Map<String, String> o) throws Exception {
+        return runSession(o, Attach.available() ? Attach.jdk() : null);
+    }
+
+    /** @param attacher null when the Java of the tool has no module {@code jdk.attach}; {@code --running} needs it */
+    static int runSession(Map<String, String> o, Attach.Attacher attacher) throws Exception {
+        boolean running = o.containsKey("running");
         for (String k : new String[] {"suite", "out", "scenarios"}) {
             if (o.containsKey(k)) {
                 System.err.println("run: --session cannot be used with --" + k);
@@ -182,6 +190,14 @@ public final class Main {
         }
         if (o.containsKey("run-id") && !SessionRuns.isRunId(o.get("run-id"))) {
             System.err.println("run: --run-id is not a run id: " + o.get("run-id"));
+            return 2;
+        }
+        if (running && o.containsKey("build")) {
+            System.err.println("run: --build cannot be used with --running");
+            return 2;
+        }
+        if (running && attacher == null) {
+            System.err.println(AppCommand.NO_JDK);
             return 2;
         }
         long waitS = 0;
@@ -238,6 +254,7 @@ public final class Main {
         suiteOptions.remove("home");
         suiteOptions.remove("wait");
         suiteOptions.remove("copy-to");
+        suiteOptions.remove("running");
         suiteOptions.put("suite", session.suite.toString());
         String error = suiteOptionError(suiteOptions);
         if (error != null) {
@@ -246,9 +263,11 @@ public final class Main {
         }
         // The suite is read here too, so that no folder is made for a wrong suite or a reserved scenario name.
         Path build;
+        boolean buildToken;
         try {
             SuiteFile suite = SuiteFile.read(session.suite);
-            build = SessionBuild.resolve("run", suite, session, o.get("build"));
+            buildToken = suite.buildToken;
+            build = running ? null : SessionBuild.resolve("run", suite, session, o.get("build")); // a running application has its own build
             if (build != null) suiteOptions.put("build", build.toString()); // runSuite checks the folder again after the lock
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
@@ -270,10 +289,14 @@ public final class Main {
         info.since = System.currentTimeMillis();
         Closeable machine;
         try {
-            machine = MachineLock.take(home, waitS, info, System.err, MachineLock.Use.FRESH, session.folder, AppCommand.CLEAN_UP, "run");
+            machine = MachineLock.take(home, waitS, info, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                    session.folder, AppCommand.CLEAN_UP, "run");
         } catch (MachineLock.Busy e) {
             System.err.println("run: " + e.getMessage());
             return EXIT_BUSY;
+        } catch (MachineLock.NoRunningApp e) {
+            System.err.println("run: " + e.getMessage());
+            return 2;
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
@@ -281,14 +304,24 @@ public final class Main {
             return 2;
         }
         try {
-            return runWithTheMachine(o, session, suiteOptions, copyTo);
+            RunningApp.Record record = null;
+            if (running) {
+                record = RunningApp.read(home);
+                if (record == null) {
+                    System.err.println("run: " + new MachineLock.NoRunningApp().getMessage());
+                    return 2;
+                }
+                if (buildToken && record.build != null) suiteOptions.put("build", record.build);
+            }
+            return runWithTheMachine(o, session, suiteOptions, copyTo, record, home, attacher);
         } finally {
             machine.close();
         }
     }
 
     /** The run id, the run folder and the run of {@link #runSession}, with the machine lock held (WP-14). */
-    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions, Path copyTo) throws Exception {
+    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions, Path copyTo,
+            RunningApp.Record record, Path home, Attach.Attacher attacher) throws Exception {
         Path runs = session.runs();
         String id = o.get("run-id");
         if (id == null) id = SessionRuns.newRunId(runs, System.currentTimeMillis());
@@ -326,7 +359,7 @@ public final class Main {
                 return 2;
             }
             suiteOptions.put("out", folder.toString());
-            code = runSuite(suiteOptions, true);
+            code = runSuite(suiteOptions, true, record, home, attacher);
             // No result means that the run did not start: old runs stay.
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
@@ -428,6 +461,10 @@ public final class Main {
 
     static int run(Map<String, String> o) throws Exception {
         if (o.containsKey("session")) return runSession(o);
+        if (o.containsKey("running")) {
+            System.err.println("run: --running needs --session");
+            return 2;
+        }
         if (o.containsKey("run-id")) {
             System.err.println("run: --run-id needs --session");
             return 2;
@@ -900,7 +937,7 @@ public final class Main {
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>] [--build <folder>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
                 + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]\n"
+                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>] [--running]\n"
                 + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result;\n"
                 + "          the machine lock is <home>/machine.lock, exit code 3 = the machine is busy)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"

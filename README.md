@@ -325,7 +325,7 @@ The web UI writes files of a session only when the user asks for it (WP-12): a s
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]` works in six steps:
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>] [--running]` works in six steps (`--running`: see "Run in the running application"):
 
 1. It reads `session.json`.
 2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
@@ -398,6 +398,26 @@ Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-
 The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
 It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
 The tool deletes the file after it wrote `job-result.json`. It also replaces an old file of a hard-ended run with the same id, before the first command, by a first file (WP-14, R-76): it has the fields `origin` and `build` (when the run has them) and no scenario. The server reads the origin and the build of a run from that file (reading such a file in `SessionLive`: from the code, not tested). A file that cannot be written gives a `suite:` warning and does not change the run.
+
+#### Run in the running application (WP-15, R-82, R-84)
+
+`run --session <folder> --agent <agent jar> --running` runs the suite in the running application of the session (see "Running application"). It takes the same options as `run --session`, except `--build`.
+
+1. The command takes `machine.lock` as a job in the running application. `app.json` must exist, `app.lock` must be held, and `session` of the record must be the session folder.
+   Else the exit code is 2 and the text is `run: no running application of this session`. `--running` with `--build` gives exit code 2 and `run: --build cannot be used with --running`.
+   `--running` without `--session` gives exit code 2 and `run: --running needs --session`. On a JRE as the Java of the tool the exit code is 2 and the text is the one of `app` (module `jdk.attach`).
+2. The build of the job (the token `{build}`) is `build` of `app.json`.
+3. The command starts no application, runs no `before`, `after` or reset command, and stops no process. The agent runs the reset commands and the reset scenario (the `reset` step) before each launch list.
+4. One attach call carries one launch list. The configuration file is `agent-<k>.cfg` in the run folder. It has the keys of a fresh job, `stay=true`, `endFile` (`agent-end-<k>`) and `ack` (`ack-<k>.json`, at most 10 s for the answer).
+   For an application that the tool started it has no `locale`, `timeZone` or `lookAndFeel`. For a connected application it has them, and the agent warns that it did not apply them.
+5. The job ends when `agent-end-<k>` exists. When `app.lock` is free before that, the application ended: the scenario in work gets ERROR `the application ended` and each other scenario `not run: the application ended`.
+   A job that ends with no result file gives the scenario in work ERROR `the job ended without a result for the scenario`.
+6. There is no retry. A scenario that is not good keeps its status and gets the note `ran in a running application`. The scenarios after it run in one more attach call.
+7. At the time limit of the scenario (the limit of a fresh job without the start part), the command makes `stop-request` and waits for the stop limit. Then the scenario gets HANG and each other scenario `not run: the application did not answer`.
+   After a scenario with HANG the others get that text too. The command never stops the application, not at a limit and not at the end. Use `app restart`.
+8. A refusal of the agent (for example `a job is in progress`) gives each scenario `not run: <text>` and exit code 2. `Stop run` (`stop-request`) works as in a fresh job.
+9. `job-result.json` and `job-progress.json` have `"application": "started"` or `"connected"`. A fresh job has no such field. `applicationStarts` is 0. The console has `application starts: 0` and `in the running application (<kind>, pid <n>)`.
+10. Tested on macOS with a fake agent in `SuiteRunnerTest` and `SuitePlanTest` (the fake plays the job in a thread; the application is a process that holds `app.lock`). Not tested: a real application, Windows.
 
 #### Stop of a session run
 
@@ -1276,7 +1296,7 @@ The IT checks the first appearance of the `waiting` entry with a limit of 30 s, 
 ### Running application (WP-15, R-81)
 
 A running application is an application that stays up between jobs. Use it when the start of the application takes long and a person works at the PC.
-A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app connect`, `app close`, `app disconnect`, `app restart` and `app list`. A job in the running application is not described yet.
+A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app connect`, `app close`, `app disconnect`, `app restart` and `app list`. A job in the running application is in "Run in the running application".
 
 1. **The Java of the tool.** The command `app` needs a JDK as the Java of the tool, version 17 or later (module `jdk.attach`).
    On a JRE each sub-command gives exit code 2 and `app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)`. The application needs no change.

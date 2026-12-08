@@ -20,6 +20,8 @@ final class SuitePlan {
     static final String NOTE_NO_START_FOR_RETRY = "failed in a shared JVM; the application did not start for the retry";
     static final String NOTE_STOPPED_IN_RETRY = "failed in a shared JVM; the run was stopped during the retry";
     static final String ERROR_NO_START = "not run: the application did not start 3 times";
+    /** The note of a scenario that failed in the running application: no retry there (WP-15, R-82). */
+    static final String NOTE_RUNNING = "ran in a running application";
     static final String START_ENTRY_NAME = "(application start)";
     private static final int MAX_STARTUP_FAILURES = 3;
 
@@ -32,6 +34,12 @@ final class SuitePlan {
     private int startupFailures;
     private RunResult startEntry;
     private boolean gaveUp;
+    private boolean running;
+
+    /** The suite runs in a running application (WP-15): no retry, no application start of the tool. */
+    void running() {
+        running = true;
+    }
 
     SuitePlan(List<String> names) {
         this.names = new ArrayList<String>(names);
@@ -44,12 +52,13 @@ final class SuitePlan {
         for (String n : names) {
             if (!verdicts.containsKey(n) && !n.equals(retryName)) list.add(n);
         }
-        starts++;
+        if (!running) starts++;
         return list;
     }
 
     /** Takes the results of a launch. Returns the names whose result folder the CLI moves to {@code <name>.shared}. */
     List<String> record(List<String> launched, Map<String, RunResult> results) {
+        if (running) return recordRunning(launched, results);
         List<String> toMove = new ArrayList<String>();
         if (launched.isEmpty()) return toMove;
         for (String n : launched) {
@@ -93,6 +102,7 @@ final class SuitePlan {
      * @param stopped the names whose scenario the stop ended: they get their verdict, also in a shared JVM
      */
     List<String> recordStopped(List<String> launched, Map<String, RunResult> results, Set<String> stopped) {
+        if (running) return recordRunning(launched, results);
         List<String> toMove = new ArrayList<String>();
         for (int i = 0; i < launched.size(); i++) {
             String n = launched.get(i);
@@ -113,6 +123,24 @@ final class SuitePlan {
             verdicts.put(n, r);
         }
         return toMove;
+    }
+
+    /**
+     * The results of a launch in the running application: each result is a verdict. The first scenario that is not good gets the
+     * note and ends the list: the scenarios after it come in the next launch. Nothing moves.
+     */
+    private List<String> recordRunning(List<String> launched, Map<String, RunResult> results) {
+        for (String n : launched) {
+            RunResult r = results.get(n);
+            if (r == null) continue; // did not run
+            attempts.put(n, attempts(n) + 1);
+            verdicts.put(n, r);
+            if (!ok(r)) {
+                r.note = NOTE_RUNNING;
+                break;
+            }
+        }
+        return new ArrayList<String>();
     }
 
     /**
@@ -147,7 +175,7 @@ final class SuitePlan {
     }
 
     int applicationStarts() {
-        return starts;
+        return running ? 0 : starts;
     }
 
     int startupFailuresInSequence() {
