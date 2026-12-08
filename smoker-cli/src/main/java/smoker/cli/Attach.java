@@ -105,7 +105,7 @@ final class Attach {
         public Properties properties(long pid) throws IOException {
             Object vm = attach(pid);
             try {
-                return (Properties) vm.getClass().getMethod("getSystemProperties").invoke(vm);
+                return (Properties) vmClass().getMethod("getSystemProperties").invoke(vm);
             } catch (Exception e) {
                 throw unwrap(e, "cannot read the properties of the process " + pid);
             } finally {
@@ -116,7 +116,7 @@ final class Attach {
         public void load(long pid, Path agentJar, String argument) throws IOException {
             Object vm = attach(pid);
             try {
-                Method m = vm.getClass().getMethod("loadAgent", String.class, String.class);
+                Method m = vmClass().getMethod("loadAgent", String.class, String.class);
                 m.invoke(vm, agentJar.toAbsolutePath().toString(), argument);
             } catch (InvocationTargetException e) {
                 Throwable c = e.getCause() == null ? e : e.getCause();
@@ -132,6 +132,11 @@ final class Attach {
             }
         }
 
+        /** The exported class: the runtime class of a VM is in a package that the module does not export. */
+        private static Class<?> vmClass() throws ClassNotFoundException {
+            return Class.forName(VM);
+        }
+
         private Object attach(long pid) throws IOException {
             try {
                 Class<?> vm = Class.forName(VM);
@@ -145,7 +150,7 @@ final class Attach {
 
         private static void detach(Object vm) {
             try {
-                vm.getClass().getMethod("detach").invoke(vm);
+                vmClass().getMethod("detach").invoke(vm);
             } catch (Exception e) {
                 // the process may have ended
             }

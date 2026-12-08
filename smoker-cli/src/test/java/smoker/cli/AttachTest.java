@@ -1,13 +1,26 @@
 package smoker.cli;
 
+import org.junit.After;
 import org.junit.Assume;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import java.util.Properties;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -64,5 +77,78 @@ public class AttachTest {
             assertNotNull(e.getMessage());
             assertFalse(e.getMessage(), e.getMessage().contains("com.sun"));
         }
+    }
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private Process child;
+
+    @After
+    public void killChild() {
+        if (child != null) child.destroyForcibly();
+    }
+
+    /** Starts the child JVM and waits until it shows in the list. */
+    private long startChild(Path out) throws Exception {
+        String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        child = new ProcessBuilder(java, "-Dattach.out=" + out, "-cp", System.getProperty("java.class.path"),
+                AttachChild.class.getName()).redirectErrorStream(true).redirectOutput(
+                        ProcessBuilder.Redirect.to(tmp.newFile("child.log"))).start();
+        long pid = pidOf(child);
+        long end = System.currentTimeMillis() + 10000;
+        while (System.currentTimeMillis() < end) {
+            for (Attach.Vm v : Attach.jdk().list()) if (v.pid == pid) return pid;
+            Thread.sleep(100);
+        }
+        fail("the child JVM " + pid + " is not in the list");
+        return pid;
+    }
+
+    private static long pidOf(Process p) throws Exception {
+        Object h = Process.class.getMethod("pid").invoke(p);
+        return ((Long) h).longValue();
+    }
+
+    @Test
+    public void thePropertiesOfAnotherJvmAreRead() throws Exception {
+        Assume.assumeTrue(Attach.available());
+        long pid = startChild(tmp.getRoot().toPath().resolve("out.txt"));
+        Properties p = Attach.jdk().properties(pid);
+        assertEquals(System.getProperty("java.version"), p.getProperty("java.version"));
+    }
+
+    @Test
+    public void anAgentLoadReachesAnotherJvm() throws Exception {
+        Assume.assumeTrue(Attach.available());
+        Path out = tmp.getRoot().toPath().resolve("out.txt");
+        long pid = startChild(out);
+        Path jar = tmp.getRoot().toPath().resolve("test-agent.jar");
+        Manifest mf = new Manifest();
+        mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        mf.getMainAttributes().putValue("Agent-Class", AttachTestAgent.class.getName());
+        String res = AttachTestAgent.class.getName().replace('.', '/') + ".class";
+        JarOutputStream o = new JarOutputStream(Files.newOutputStream(jar), mf);
+        try {
+            o.putNextEntry(new JarEntry(res));
+            InputStream in = AttachTestAgent.class.getClassLoader().getResourceAsStream(res);
+            try {
+                byte[] b = new byte[4096];
+                for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+            } finally {
+                in.close();
+            }
+            o.closeEntry();
+        } finally {
+            o.close();
+        }
+        String arg = "config=" + tmp.getRoot().toPath().resolve("\u00C7a\u011Fr\u0131 \u00D6 x").resolve("a.cfg");
+        try {
+            Attach.jdk().load(pid, jar, arg);
+        } catch (Attach.NoAnswerCode e) {
+            // allowed
+        }
+        assertTrue(Files.exists(out));
+        assertEquals(arg, new String(Files.readAllBytes(out), StandardCharsets.UTF_8));
     }
 }
