@@ -80,9 +80,10 @@ final class AppCommand {
                 }
             }
             if (r.background != null) {
+                long deadline = System.nanoTime() + backgroundWaitMs * 1000000L; // one deadline for all, as stopBackground (N-2)
                 for (RunningApp.Proc b : r.background) {
                     try {
-                        waitForEnd(b, backgroundWaitMs);
+                        waitForEnd(b, deadline);
                         ProcessIds.stopTreeIfSame(b.pid, b.started);
                     } catch (RuntimeException e) {
                         log.println("app: clean-up: cannot stop the process " + b.pid + ": " + text(e));
@@ -95,10 +96,9 @@ final class AppCommand {
     /** Time that the clean-up gives a background process to end by itself, as {@code SuiteCommands.stopBackground} does (final review M-7). */
     static long backgroundWaitMs = 5_000;
 
-    /** Waits until the process of the record ends (or is another process), at most {@code limitMs}. */
-    private static void waitForEnd(RunningApp.Proc b, long limitMs) {
+    /** Waits until the process of the record ends (or is another process), at most until {@code end} ({@code System.nanoTime}). */
+    private static void waitForEnd(RunningApp.Proc b, long end) {
         if (b.started == null) return;
-        long end = System.nanoTime() + limitMs * 1000000L;
         try {
             while (b.started.equals(ProcessIds.started(b.pid)) && System.nanoTime() - end < 0) Thread.sleep(100);
         } catch (InterruptedException e) {
@@ -295,6 +295,7 @@ final class AppCommand {
             cmds.fail(e.getMessage());
             return failed(cmds, err, app);
         }
+        String startedFirst = ProcessIds.started(answer.pid);
         long launcherPid = ProcessIds.pid(app);
         if (launcherPid > 0 && !ProcessIds.selfOrDescendant(launcherPid, answer.pid)) {
             // an answer of another process must not put a foreign pid in the record (final review I-1)
@@ -306,7 +307,7 @@ final class AppCommand {
         r.kind = "started";
         r.session = realPath(session.folder);
         r.pid = answer.pid;
-        r.pidStarted = ProcessIds.started(answer.pid);
+        r.pidStarted = sameStart(startedFirst, ProcessIds.started(answer.pid));
         r.launcher = proc(ProcessIds.pid(app));
         r.since = Instant.now().toString();
         r.name = nameOf(attacher, answer.pid);
@@ -350,6 +351,14 @@ final class AppCommand {
             return Processes.stopTree(p);
         }
     };
+
+    /**
+     * The start time for {@code pidStarted}: only when two reads agree. A process that ended between them and an id that names a new
+     * process would give the start time of that other process (final review N-5). Null: no force stop of {@code pid} later.
+     */
+    private static String sameStart(String first, String second) {
+        return first != null && first.equals(second) ? first : null;
+    }
 
     private static RunningApp.Proc proc(long pid) {
         RunningApp.Proc p = new RunningApp.Proc();
@@ -418,6 +427,7 @@ final class AppCommand {
             return 2;
         }
         Path dir = RunningApp.dir(home);
+        String startedFirst = ProcessIds.started(pid);
         AgentCall.Answer answer;
         try {
             Properties props = attacher.properties(pid);
@@ -442,7 +452,7 @@ final class AppCommand {
         r.kind = "connected";
         r.session = realPath(p.session.folder);
         r.pid = pid;
-        r.pidStarted = ProcessIds.started(pid);
+        r.pidStarted = sameStart(startedFirst, ProcessIds.started(pid));
         r.since = Instant.now().toString();
         r.name = name;
         r.java = answer.java;
@@ -637,7 +647,7 @@ final class AppCommand {
                 AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
                 called = true;
             } catch (IOException | RuntimeException e) {
-                err.println("app: the stop call failed: " + (e instanceof IOException ? Main.reason((IOException) e) : text(e)) + "; the application is stopped by force");
+                err.println("app: the stop call failed: " + (e instanceof IOException ? Main.reason((IOException) e) : text(e)) + (r.launcher != null || r.pidStarted != null ? "; the application is stopped by force" : ""));
             }
             if (called) waitForFreeLock(home, waitMs(stopTimeoutMs));
         }

@@ -167,14 +167,12 @@ public class ProcessIdsTest {
     }
 
     @Test
-    public void anOwnChildIsNotOfAnotherUserAndLaunchdOrInitIsNot() throws Exception {
+    public void anOwnChildIsNotOfAnotherUser() throws Exception {
         Assume.assumeTrue(ProcessIds.available());
         Process p = sleeper();
         try {
             assertFalse(ProcessIds.ownedByAnotherUser(ProcessIds.pid(p)));
             assertFalse(ProcessIds.ownedByAnotherUser(Long.MAX_VALUE - 1));
-            // read only: pid 1 is root on a normal machine; a container that runs as root gives false, so no assert on it
-            ProcessIds.ownedByAnotherUser(1);
         } finally {
             p.destroyForcibly();
             p.waitFor(30, TimeUnit.SECONDS);

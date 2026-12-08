@@ -209,6 +209,7 @@ The home folder of the tool gets one more entry, the folder `app/`:
   "kind": "started",
   "session": "D:\\smoke\\p2",
   "pid": 4321,
+  "pidStarted": "2026-12-08T13:02:06Z",
   "launcher": { "pid": 4300, "started": "2026-12-08T13:02:05Z" },
   "since": "2026-12-08T13:02:11Z",
   "name": "org.eclipse.equinox.launcher.Main -application p2.product",
@@ -963,3 +964,4 @@ WP-15 is complete when:
 - Final review M-4: a record whose `agentJar` is no file gives exit code 2 (`app: the agent jar of the record is not a file: <path>: give --agent`) and no force stop.
 - Final review M-3: `app restart` of an ended application keeps the record that the lock rule cleans up, prints `app: restart: the application had ended`, and starts the application (the clean-up already ran). Step 3 of `app restart` is done by the lock rule in this case.
 - Final review M-1 and M-5: a lock file of `app.lock` that cannot be opened counts as held, and the clean-up of an ended application looks a second time after 250 ms. A fresh job that waits does not take `machine.lock` while an application runs.
+- Final re-review: a record without `pidStarted` gets no force stop of `pid`; the user ends the process, or runs `app disconnect` and `app connect` for a connected record (README, item 8 of "Running application"). The text `the application is stopped by force` shows only when the record has a `launcher` or a `pidStarted`. `pidStarted` is written only when two reads of the start time agree. The clean-up waits with one common limit of 5 s for all background processes. The agent answers `idle` with a refusal for a second lock file (`the application lock is held for another lock file: <path>`) and tries the lock three times.

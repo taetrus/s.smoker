@@ -414,6 +414,7 @@ The tool deletes the file after it wrote `job-result.json`. It also replaces an 
    A job that ends with no result file gives the scenario in work ERROR `the job ended without a result for the scenario`.
 6. There is no retry. A scenario that is not good keeps its status and gets the note `ran in a running application`. The scenarios after it run in one more attach call.
 7. At the time limit of the scenario (the limit of a fresh job without the start part), the command makes `stop-request` and waits for the stop limit. Then the scenario gets HANG and each other scenario `not run: the application did not answer`.
+8. Ctrl+C (or a kill of the command) makes `stop-request`: the agent ends the job and the application stays. Not tested: Ctrl+C.
    If the application ends during that wait, the result is the one of an ended application (item 5). After a scenario with HANG the others get that text too. A scenario that a user stop ended gets no note. The command never stops the application, not at a limit and not at the end. Use `app restart`.
 8. A refusal of the agent (for example `a job is in progress`) gives each scenario `not run: <text>` and exit code 2. `Stop run` (`stop-request`) works as in a fresh job.
 9. `job-result.json` and `job-progress.json` have `"application": "started"` or `"connected"`. A fresh job has no such field. `applicationStarts` is 0. The console has `application starts: 0` and `in the running application (<kind>, pid <n>)`.
@@ -1398,7 +1399,7 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    Security: `Connect…` loads code into a process of the user. The server binds `127.0.0.1` and needs the token. Another user of the PC who has the token can do the same, as with each write of a session.
    The process name can hold program arguments. A password in an argument of the program shows in `app list`, in the `Connect…` panel and in `app.json`. The rule of F-19 covers `JPasswordField` only.
 6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, `app disconnect` and `app restart`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app connect`).
-   For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.
+   For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record. Then it waits at most 5 s (one limit for all) for each background process of the record to end by itself, and it stops each one that lives and whose start time matches.
    For `kind` `connected` it only deletes `app.json`. Each step is best effort: an error is printed and does not stop the command.
 7. **A job in the running application, and the machine.** `run --session --running` and `record --session --running` start no application. The job starts with the reset step, has no retry in a new JVM, reads the log from the start of the job, and leaves the application as it is (see "Run in the running application" and "Record in the running application").
    So a session that uses a running application needs a reset scenario that brings the application to its base state. State that the reset does not undo goes into the next job.
@@ -1406,6 +1407,9 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
 8. **Known limits.**
    - The start of a started application has no log check and no `startup` step.
    - A new agent jar does not replace the agent of a running application, also not of a connected one: the agent keeps the identity of the first jar (`agentId`), and a new connection with a new jar gets `the application has another version of the agent`. End the application too (close it, or disconnect and end it yourself), then start or connect again.
+   - A record without `pidStarted` (a record of a build before the final review of WP-15) gets no force stop of `pid`. If the application hangs and the process of `launcher` is gone, `app close` and `app restart` give exit code 2 and `app: the application did not end`. End the process yourself: the next command cleans up. Or run `app disconnect` and `app connect` (a connected record only): they write a new record with the field.
+   - An `app.lock` that cannot be opened counts as held, not as the end of the application, so a read error never starts a clean-up.
+   - The agent refuses `idle` when the lock file of the call is not the lock file that it holds (`the application lock is held for another lock file: <path>`), for example a connection from a second home. It tries to take the lock three times, 100 ms apart.
    - A running application that the user forgets blocks each pipeline job and each other session.
    - After `Disconnect` the agent classes stay in the JVM. They do nothing.
    - A HANG leaves the application as it is. Use `Restart`.

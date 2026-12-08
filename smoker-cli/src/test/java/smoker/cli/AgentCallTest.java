@@ -53,7 +53,7 @@ public class AgentCallTest {
     public void aGoodAnswerIsReturned() throws Exception {
         Path ack = tmp.getRoot().toPath().resolve("ack.json");
         Fake f = new Fake(ack, (a, arg) -> write(a, "{\"ok\":true,\"state\":\"idle\",\"agentId\":\"x\",\"java\":\"1.8.0_341\",\"pid\":4321}"));
-        AgentCall.Answer r = AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+        AgentCall.Answer r = AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                 new LinkedHashMap<String, String>(), ack, 2000);
         assertTrue(r.ok);
         assertEquals("idle", r.state);
@@ -65,10 +65,10 @@ public class AgentCallTest {
     public void theCodeZeroWithAGoodAnswerIsASuccess() throws Exception {
         Path ack = tmp.getRoot().toPath().resolve("ack.json");
         Fake f = new Fake(ack, (a, arg) -> {
-            write(a, "{\"ok\":true,\"state\":\"idle\",\"pid\":1}");
+            write(a, "{\"ok\":true,\"state\":\"idle\",\"pid\":9223372036854775802}");
             throw new Attach.NoAnswerCode();
         });
-        AgentCall.Answer r = AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+        AgentCall.Answer r = AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                 new LinkedHashMap<String, String>(), ack, 2000);
         assertTrue(r.ok);
     }
@@ -78,7 +78,7 @@ public class AgentCallTest {
         Path ack = tmp.getRoot().toPath().resolve("ack.json");
         Fake f = new Fake(ack, (a, arg) -> { throw new IOException("no such process"); });
         try {
-            AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+            AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                     new LinkedHashMap<String, String>(), ack, 500);
             fail();
         } catch (AgentCall.Failed e) {
@@ -91,7 +91,7 @@ public class AgentCallTest {
         Path ack = tmp.getRoot().toPath().resolve("ack.json");
         Fake f = new Fake(ack, (a, arg) -> write(a, "{\"ok\":false,\"error\":\"a job is in progress\"}"));
         try {
-            AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+            AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                     new LinkedHashMap<String, String>(), ack, 2000);
             fail();
         } catch (AgentCall.Failed e) {
@@ -105,7 +105,7 @@ public class AgentCallTest {
         write(ack, "{\"ok\":true,\"state\":\"idle\"}");
         Fake f = new Fake(ack, (a, arg) -> { });
         try {
-            AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+            AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                     new LinkedHashMap<String, String>(), ack, 1000);
             fail();
         } catch (AgentCall.Failed e) {
@@ -125,7 +125,7 @@ public class AgentCallTest {
             }).start();
         });
         try {
-            AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+            AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                     new LinkedHashMap<String, String>(), ack, 500);
             fail();
         } catch (AgentCall.Failed e) {
@@ -146,7 +146,7 @@ public class AgentCallTest {
                 } catch (Exception e) { /* test thread */ }
             }).start();
         });
-        AgentCall.Answer r = AgentCall.call(f, 1L, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
+        AgentCall.Answer r = AgentCall.call(f, Long.MAX_VALUE - 5, jar(), tmp.getRoot().toPath().resolve("a.cfg"),
                 new LinkedHashMap<String, String>(), ack, 3000);
         assertTrue(r.ok);
     }
@@ -160,7 +160,7 @@ public class AgentCallTest {
         Fake f = new Fake(ack, (a, arg) -> write(a, "{\"ok\":true,\"state\":\"idle\"}"));
         Map<String, String> cfg = new LinkedHashMap<String, String>();
         cfg.put("mode", "idle");
-        AgentCall.call(f, 1L, jar(), cfgFile, cfg, ack, 2000);
+        AgentCall.call(f, Long.MAX_VALUE - 5, jar(), cfgFile, cfg, ack, 2000);
         assertEquals("config=" + cfgFile.toAbsolutePath(), f.argument);
         assertTrue(cfg.containsKey("ack"));
         assertTrue(cfg.containsKey("agentId"));

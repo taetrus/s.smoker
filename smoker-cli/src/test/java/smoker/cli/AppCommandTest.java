@@ -52,6 +52,7 @@ public class AppCommandTest {
     private long oldStopWait;
     private long oldForceWait;
     private long oldCallLimit;
+    private long oldBackgroundWait;
 
     private interface Load {
         void run(long pid, String argument) throws IOException;
@@ -85,6 +86,8 @@ public class AppCommandTest {
         oldStopWait = AppCommand.stopWaitMs;
         oldForceWait = AppCommand.forceWaitMs;
         oldCallLimit = AppCommand.callLimitMs;
+        oldBackgroundWait = AppCommand.backgroundWaitMs;
+        AppCommand.backgroundWaitMs = 300; // the tests do not wait 5 s for a simulator that stays
     }
 
     @After
@@ -93,6 +96,7 @@ public class AppCommandTest {
         AppCommand.stopWaitMs = oldStopWait;
         AppCommand.forceWaitMs = oldForceWait;
         AppCommand.callLimitMs = oldCallLimit;
+        AppCommand.backgroundWaitMs = oldBackgroundWait;
         if (ProcessIds.available()) {
             RunningApp.Record r = RunningApp.read(home());
             if (r != null) {
@@ -100,13 +104,21 @@ public class AppCommandTest {
                 if (r.background != null) for (RunningApp.Proc b : r.background) ProcessIds.stopTreeIfSame(b.pid, b.started);
             }
             long pid = appPidFromLog();
-            if (pid > 0) ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+            stopIfOwnChild(pid);
         }
         for (Process p : holders) RunningAppTest.free(p);
         for (Process p : others) {
             p.destroyForcibly();
             p.waitFor(30, TimeUnit.SECONDS);
         }
+    }
+
+    /**
+     * Stops the tree of {@code pid} only when it is a descendant of this test JVM, with its exact start time of now. A pid from a log
+     * file can name another process later (final review N-1).
+     */
+    private static void stopIfOwnChild(long pid) {
+        if (pid > 0 && ProcessIds.selfOrDescendant(ProcessIds.ownPid(), pid)) ProcessIds.stopTreeIfSame(pid, ProcessIds.started(pid));
     }
 
     // ---- helpers ---------------------------------------------------------------------------------
@@ -382,7 +394,7 @@ public class AppCommandTest {
         final long bg = r.background.get(0).pid;
         fake.body = new Load() {
             public void run(long pid, String argument) throws IOException {
-                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                stopIfOwnChild(pid);
                 writeAck(argument, pid);
             }
         };
@@ -445,7 +457,7 @@ public class AppCommandTest {
         assertEquals(agentJar().toString(), RunningApp.read(home()).agentJar);
         fake.body = new Load() {
             public void run(long pid, String argument) throws IOException {
-                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                stopIfOwnChild(pid);
                 writeAck(argument, pid);
             }
         };
@@ -467,7 +479,7 @@ public class AppCommandTest {
     }
 
     @Test
-    public void forceDoesNotStopAProcessThatStartedAfterSince() throws Exception {
+    public void forceDoesNotStopAProcessThatHasNoPidStarted() throws Exception {
         needProcessIds();
         defaultSession();
         List<String> cmd = new ArrayList<String>();
@@ -511,7 +523,7 @@ public class AppCommandTest {
         fake.body = new Load() {
             public void run(long pid, String argument) throws IOException {
                 seen.put("cfg", ConfigFile.read(java.nio.file.Paths.get(argument.substring("config=".length()))));
-                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                stopIfOwnChild(pid);
                 writeAck(argument, pid);
             }
         };
@@ -553,8 +565,31 @@ public class AppCommandTest {
         b.pid = ProcessIds.pid(bg);
         b.started = ProcessIds.started(b.pid);
         r.background.add(b);
+        AppCommand.backgroundWaitMs = 5000;
         AppCommand.CLEAN_UP.run(home(), r, err);
         assertTrue("the process ended by itself: no hard stop", Files.exists(marker("bg.marker")));
+    }
+
+    @Test
+    public void theCleanUpHasOneDeadlineForAllBackgroundProcesses() throws Exception {
+        needProcessIds();
+        defaultSession();
+        RunningApp.Record r = record("started", NO_PID, null, Instant.now().toString());
+        r.suite = null;
+        r.background = new ArrayList<RunningApp.Proc>();
+        for (int i = 0; i < 3; i++) {
+            Process bg = otherProcess();
+            RunningApp.Proc b = new RunningApp.Proc();
+            b.pid = ProcessIds.pid(bg);
+            b.started = ProcessIds.started(b.pid);
+            r.background.add(b);
+        }
+        AppCommand.backgroundWaitMs = 1000;
+        long t0 = System.nanoTime();
+        AppCommand.CLEAN_UP.run(home(), r, err);
+        long ms = (System.nanoTime() - t0) / 1000000L;
+        assertTrue("one deadline of 1 s, not 3 s: " + ms, ms < 2500);
+        for (RunningApp.Proc b : r.background) assertTrue("stopped", gone(b.pid));
     }
 
     @Test
@@ -723,8 +758,8 @@ public class AppCommandTest {
     @Test
     public void connectWithATokenAndNoBuildGives2() throws Exception {
         tokenSession();
-        Fake fake = attacherFor(5);
-        assertEquals(2, run("connect", connectOptions(5), fake));
+        Fake fake = attacherFor(NO_PID);
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
         assertTrue(errText(), errText().contains("app: the suite has {build}: give --build, or set build.default in session.json"));
         assertTrue(fake.loads.isEmpty());
         assertNull(RunningApp.read(home()));
@@ -733,7 +768,7 @@ public class AppCommandTest {
     @Test
     public void connectToAPidThatIsNotInTheListGives2() throws Exception {
         defaultSession();
-        Fake fake = attacherFor(5);
+        Fake fake = attacherFor(NO_PID);
         assertEquals(2, run("connect", connectOptions(99999), fake));
         assertTrue(errText(), errText().contains("app: no Java process 99999 of this user"));
         assertTrue(fake.loads.isEmpty());
@@ -753,10 +788,10 @@ public class AppCommandTest {
     @Test
     public void connectToAHeadlessProcessGives2() throws Exception {
         defaultSession();
-        Fake fake = attacherFor(5);
+        Fake fake = attacherFor(NO_PID);
         fake.props.setProperty("java.awt.headless", "true");
-        assertEquals(2, run("connect", connectOptions(5), fake));
-        assertTrue(errText(), errText().contains("app: the process 5 is headless"));
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
+        assertTrue(errText(), errText().contains("app: the process " + NO_PID + " is headless"));
         assertEquals(1, fake.propertyCalls);
         assertTrue(fake.loads.isEmpty());
         assertNull(RunningApp.read(home()));
@@ -765,7 +800,7 @@ public class AppCommandTest {
     @Test
     public void connectRefusedByTheAgentGives2WithItsText() throws Exception {
         defaultSession();
-        Fake fake = attacherFor(5);
+        Fake fake = attacherFor(NO_PID);
         fake.body = new Load() {
             public void run(long p, String argument) throws IOException {
                 Path cfg = java.nio.file.Paths.get(argument.substring("config=".length()));
@@ -773,7 +808,7 @@ public class AppCommandTest {
                         "{\"ok\":false,\"error\":\"the process has no Swing event thread\"}");
             }
         };
-        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
         assertTrue(errText(), errText().contains("app: the process has no Swing event thread"));
         assertNull(RunningApp.read(home()));
         assertFalse(MachineLock.isHeld(home()));
@@ -782,10 +817,10 @@ public class AppCommandTest {
     @Test
     public void connectWithNoAnswerGives2() throws Exception {
         defaultSession();
-        Fake fake = attacherFor(5);
+        Fake fake = attacherFor(NO_PID);
         fake.body = null;
         AppCommand.callLimitMs = 300;
-        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
         assertTrue(errText(), errText().contains("app: no answer of the agent in 1 s"));
         assertNull(RunningApp.read(home()));
     }
@@ -795,8 +830,8 @@ public class AppCommandTest {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
         RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
-        Fake fake = attacherFor(5);
-        assertEquals(3, run("connect", connectOptions(5), fake));
+        Fake fake = attacherFor(NO_PID);
+        assertEquals(3, run("connect", connectOptions(NO_PID), fake));
         assertTrue(errText(), errText().contains("app: the machine is busy: an application is running (" + session().toRealPath() + ")"));
         assertTrue(fake.loads.isEmpty());
     }
@@ -804,15 +839,15 @@ public class AppCommandTest {
     @Test
     public void connectNeedsItsOptions() throws Exception {
         defaultSession();
-        assertEquals(2, run("connect", startOptions(), attacherFor(5)));
+        assertEquals(2, run("connect", startOptions(), attacherFor(NO_PID)));
         assertTrue(errText(), errText().contains("app: --pid is missing"));
-        Map<String, String> badPid = connectOptions(5);
+        Map<String, String> badPid = connectOptions(NO_PID);
         badPid.put("pid", "x");
-        assertEquals(2, run("connect", badPid, attacherFor(5)));
+        assertEquals(2, run("connect", badPid, attacherFor(NO_PID)));
         assertTrue(errText(), errText().contains("app: --pid is not a number: x"));
-        Map<String, String> noSession = connectOptions(5);
+        Map<String, String> noSession = connectOptions(NO_PID);
         noSession.remove("session");
-        assertEquals(2, run("connect", noSession, attacherFor(5)));
+        assertEquals(2, run("connect", noSession, attacherFor(NO_PID)));
         assertTrue(errText(), errText().contains("app: --session is missing"));
     }
 
@@ -889,7 +924,7 @@ public class AppCommandTest {
         Fake fake = new Fake();
         fake.body = new Load() {
             public void run(long pid, String argument) throws IOException {
-                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                stopIfOwnChild(pid);
                 writeAck(argument, pid);
             }
         };
@@ -940,7 +975,7 @@ public class AppCommandTest {
     }
 
     @Test
-    public void restartDoesNotStopAProcessThatStartedAfterSince() throws Exception {
+    public void restartDoesNotStopAProcessThatHasNoPidStarted() throws Exception {
         needProcessIds();
         defaultSession();
         List<String> cmd = new ArrayList<String>();
@@ -1007,6 +1042,26 @@ public class AppCommandTest {
     }
 
     @Test
+    public void theStopCallTextSaysForceOnlyWhenAForceCanFollow() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record r = record("connected", NO_PID, null, Instant.now().toString());
+        r.agentJar = agentJar().toString();
+        RunningApp.write(home(), r); // no launcher, no pidStarted: no force stop exists
+        Fake fake = new Fake();
+        fake.body = new Load() {
+            public void run(long p, String argument) {
+                throw new IllegalStateException("load broke");
+            }
+        };
+        AppCommand.forceWaitMs = 200;
+        assertEquals(2, run("restart", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the stop call failed: load broke"));
+        assertFalse(errText(), errText().contains("stopped by force"));
+        assertTrue(errText(), errText().contains("app: the application did not end"));
+    }
+
+    @Test
     public void restartWithTheLockStillHeldGives2() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
@@ -1064,7 +1119,7 @@ public class AppCommandTest {
     public void theNewSubCommandsRefuseForeignOptions() throws Exception {
         assertEquals(2, run("disconnect", startOptions(), new Fake()));
         assertTrue(errText(), errText().contains("app: --session is not permitted with disconnect"));
-        assertEquals(2, run("restart", connectOptions(5), new Fake()));
+        assertEquals(2, run("restart", connectOptions(NO_PID), new Fake()));
         assertTrue(errText(), errText().contains("app: --session is not permitted with restart"));
         assertEquals(2, run("connect", connectOptions(5, "x", "y"), new Fake()));
         assertTrue(errText(), errText().contains("app: --x is not permitted with connect"));
@@ -1138,14 +1193,14 @@ public class AppCommandTest {
     @Test
     public void connectRefusesAnAnswerThatNamesAnotherPid() throws Exception {
         defaultSession();
-        Fake fake = attacherFor(5);
+        Fake fake = attacherFor(NO_PID);
         fake.body = new Load() {
             public void run(long p, String argument) throws IOException {
                 writeAck(argument, Long.MAX_VALUE - 2);
             }
         };
-        assertEquals(2, run("connect", connectOptions(5), fake));
-        assertTrue(errText(), errText().contains("app: the agent answered for the process " + (Long.MAX_VALUE - 2) + ", not for the process 5"));
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
+        assertTrue(errText(), errText().contains("app: the agent answered for the process " + (Long.MAX_VALUE - 2) + ", not for the process " + NO_PID));
         assertNull(RunningApp.read(home()));
     }
 
