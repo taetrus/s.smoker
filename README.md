@@ -193,8 +193,8 @@ Format rules:
 
 | key | values | default |
 |---|---|---|
-| `mode` | `play` / `record` | play |
-| `scenario.1`, `scenario.2`, ... | scenario JSON (play: input, record: output); `scenario.1` is required | required |
+| `mode` | `play` / `record` / `idle` / `leave` / `stop`. The last three are calls to a running application (WP-15): `idle` takes the application lock and waits, `leave` releases it, `stop` stops the application in the three stages. Tested in the unit tests of `smoker-agent` only | play |
+| `scenario.1`, `scenario.2`, ... | scenario JSON (play: input, record: output); `scenario.1` is required for `play` and `record` only | required |
 | `out` | root folder of the results; the agent writes the result of a scenario to `<out>/<scenario file name without extension>/` (run-result.json, screenshots) | smoker-out |
 | `log.1`, `log.2`, ... | one log file to tail for each key (Logback/Log4j output) | — |
 | `logPattern` | Logback pattern of the log lines (the text of `<pattern>` in `logback.xml`) | `%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n` |
@@ -218,6 +218,11 @@ Format rules:
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |
 | `lookAndFeel` | look and feel: a class name, `system` or `crossplatform` | the default of the JRE |
 | `windowSize` | size of the main window in pixels: `<width>x<height>`, `1280x800` | the size that the application sets |
+| `appLock` | with `mode=idle`: the file of the application lock. The agent holds an exclusive lock on it while it is connected. Required for `idle` (`missing key 'appLock'`). WP-15; tested in the unit tests only | — |
+| `ack` | the answer file of a call. The agent writes `<ack>.tmp` and moves it to `<ack>`: `ok`, `state` (`idle` or `job`), `agentId`, `java`, `pid` and, with `ok` false, `error`. WP-15; tested in the unit tests only | — |
+| `agentId` | the identity of the agent jar of the caller: 64 characters `0-9a-f`. The agent keeps the first one. A call `idle`, `play` or `record` with another one gets `ok` false and `the application has another version of the agent. End the application and start it again.` `leave` and `stop` pass with each one. WP-15; tested in the unit tests only | — |
+| `stay` | `true`, with `mode=play` or `mode=record` (and `controlDir` for `record`): a job in the running application. The job code for this key is not yet built (WP-15 task 3 and 4): the agent answers `ok` false. | false |
+| `endFile` | with `stay`: the file that the agent makes when it is idle again. WP-15; not yet built | — |
 
 An unknown `failLevel`, an unknown `logCharset`, an unsupported part of `logPattern`, a wrong value of `stopOnFail`, `locale`,
 `timeZone`, `lookAndFeel` or `windowSize`, or a wrong key stops the application at start with exit code 2.

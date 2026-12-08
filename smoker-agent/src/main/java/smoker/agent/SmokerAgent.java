@@ -34,15 +34,17 @@ public final class SmokerAgent {
             System.exit(2); // as the fatal path of start: the run cannot start
             return;
         }
+        if (cfg.mode != AgentConfig.Mode.PLAY && cfg.mode != AgentConfig.Mode.RECORD) {
+            AgentState.call(cfg, true); // a started application waits for a job (WP-15, spec 7.5)
+            return;
+        }
         Conditions.applyEarly(cfg); // before the application main: it sees the values from its first line (R-34)
         start(cfg);
     }
 
     /** Dynamic attach entry (Java 9+ needs {@code -Djdk.attach.allowAttachSelf} on the attaching side). */
     public static void agentmain(String args, Instrumentation inst) {
-        AgentConfig cfg = parseConfig(args); // the attach call fails, the application continues
-        Conditions.applyEarly(cfg);
-        start(cfg);
+        AgentState.call(parseConfig(args), false); // a bad configuration: the attach call fails, the application continues
     }
 
     /** Parses the agent arguments. A bad argument gives one line {@code [smoker] fatal: <message>} on System.err. */
