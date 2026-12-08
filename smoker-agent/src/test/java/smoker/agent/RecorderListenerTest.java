@@ -60,4 +60,22 @@ public class RecorderListenerTest {
             r.close();
         }
     }
+
+    @Test
+    public void closeRemovesTheAwtListenerAndStopsRecording() throws Exception {
+        org.junit.Assume.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("mode", "record");
+        m.put("scenario.1", "x.json");
+        m.put("screenshots", "off");
+        JvmPicture before = JvmPicture.take();
+        Recorder r = new Recorder(AgentConfig.fromMap(m, "test"), new Scenario(), new HashMap<String, Snapshot>());
+        r.start();
+        org.junit.Assert.assertTrue(r.isRecording());
+        org.junit.Assert.assertFalse("the listener must be added", before.equals(JvmPicture.take()));
+        r.close();
+        org.junit.Assert.assertFalse(r.isRecording());
+        Thread.sleep(300); // the snapshot thread ends
+        org.junit.Assert.assertEquals("", before.diff(JvmPicture.take()));
+    }
 }

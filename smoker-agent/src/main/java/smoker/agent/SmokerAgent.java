@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class SmokerAgent {
 
-    private static volatile Observations OBS;
+    static volatile Observations OBS;
+    private static volatile EdtWatchdog WATCHDOG;
 
     private SmokerAgent() {}
 
@@ -54,6 +55,17 @@ public final class SmokerAgent {
         }
     }
 
+    /**
+     * Clears what a job leaves in static fields (R-85): the observations, the window keys, the automatic names and
+     * their cache. A job in the running application calls it at its end.
+     */
+    static void clearStatics() {
+        OBS = null;
+        Locators.useWindowKeys(null);
+        AutoNames.enable(false);
+        AutoNames.clearCache();
+    }
+
     static Observations observations() {
         return OBS;
     }
@@ -67,6 +79,7 @@ public final class SmokerAgent {
         OBS = obs;
         obs.install(cfg);
         final EdtWatchdog watchdog = new EdtWatchdog(cfg.edtHangMs);
+        WATCHDOG = watchdog;
 
         Thread t = new Thread(new Runnable() {
             @Override
@@ -90,6 +103,7 @@ public final class SmokerAgent {
 
     private static void play(AgentConfig cfg, Observations obs, EdtWatchdog watchdog) {
         new Session(cfg, obs, watchdog, AppStopper.SYSTEM).run();
+        if (!cfg.exitWhenDone) clearStatics(); // the JVM stays: the job leaves nothing in the static fields (R-85)
     }
 
     static Closeable record(final AgentConfig cfg) throws Exception {
@@ -142,6 +156,10 @@ public final class SmokerAgent {
             @Override
             public void close() {
                 control.close();
+                Observations o = OBS;
+                if (o != null) o.stop();          // R-85: the tailers and the watchdog end with the recording
+                EdtWatchdog w = WATCHDOG;
+                if (w != null) w.shutdown();
                 Recorder r;
                 synchronized (recorder) {
                     r = recorder[0];

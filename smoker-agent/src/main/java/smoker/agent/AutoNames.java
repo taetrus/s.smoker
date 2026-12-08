@@ -49,6 +49,15 @@ final class AutoNames {
         enabled = on;
     }
 
+    /** Empties the cache of the field lists (R-85: a job in the running application leaves nothing). */
+    static void clearCache() {
+        FIELDS.clear();
+    }
+
+    static int cacheSize() {
+        return FIELDS.size();
+    }
+
     static boolean enabled() {
         return enabled;
     }

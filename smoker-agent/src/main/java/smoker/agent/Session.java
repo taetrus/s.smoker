@@ -28,6 +28,8 @@ final class Session implements Runnable {
     private final AppStopper.Exit exit;
     /** The player that runs now. The hook reads it. */
     private volatile Player current;
+    /** The shutdown hook of the run. A job that keeps the JVM alive removes it at its end (R-85). */
+    private volatile Thread hook;
 
     Session(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, AppStopper.Exit exit) {
         this.cfg = cfg;
@@ -48,13 +50,14 @@ final class Session implements Runnable {
 
     @Override
     public void run() {
-        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+        hook = new Thread(new Runnable() {
             @Override
             public void run() {
                 Player p = current;
                 if (p != null) p.onExit();
             }
-        }, "smoker-exit"));
+        }, "smoker-exit");
+        Runtime.getRuntime().addShutdownHook(hook);
         boolean bad = false;
         RunResult.Status last = null;
         long lastEnd = Long.MIN_VALUE;
@@ -121,12 +124,31 @@ final class Session implements Runnable {
                 if (bad) break;
             }
         } finally {
-            obs.stop();
             watchdog.shutdown();
             if (cfg.exitWhenDone) {
+                obs.stop();
                 new AppStopper(cfg.stopTimeoutMs, exit).stop(bad ? 1 : 0, last == RunResult.Status.HANG);
+            } else {
+                obs.uninstall();
+                removeHook();
             }
         }
+    }
+
+    /** The hook of the run is not needed when the JVM stays. During the shutdown the call throws: ignore it. */
+    private void removeHook() {
+        Thread h = hook;
+        if (h == null) return;
+        try {
+            Runtime.getRuntime().removeShutdownHook(h);
+        } catch (IllegalStateException e) {
+            // the JVM shuts down: the hook runs, and there is nothing to remove
+        }
+    }
+
+    /** For tests: the shutdown hook of the run. */
+    Thread hook() {
+        return hook;
     }
 
     /** A scenario that cannot be read or run gives a result with status ERROR in its folder. */

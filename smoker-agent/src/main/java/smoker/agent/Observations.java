@@ -44,6 +44,16 @@ public final class Observations {
     private final FailRule rule;
     private final List<LogTailer> tailers = new ArrayList<LogTailer>();
     private final List<ConsoleTee> tees = new ArrayList<ConsoleTee>();
+    // What install replaced, for uninstall (R-85). Only install and uninstall use these fields.
+    private Thread.UncaughtExceptionHandler oldHandler;
+    private Thread.UncaughtExceptionHandler ourHandler;
+    private String oldAwtProperty;
+    private PrintStream oldOut;
+    private PrintStream oldErr;
+    private ConsoleTee outTee;
+    private ConsoleTee errTee;
+    private Handler julHandler;
+    private boolean installed;
     private final Consumer<LogEvent> sink = new Consumer<LogEvent>() {
         @Override
         public void accept(LogEvent e) {
@@ -61,23 +71,30 @@ public final class Observations {
     public void install(AgentConfig cfg) {
         // 1. Uncaught exceptions on any thread (the EDT included — it uses the default handler since Java 7).
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+        oldHandler = prev;
+        ourHandler = new Thread.UncaughtExceptionHandler() {
             @Override
             public void uncaughtException(Thread t, Throwable e) {
                 uncaught("[" + t.getName() + "] ", e);
                 if (prev != null) prev.uncaughtException(t, e);
                 else e.printStackTrace();
             }
-        });
+        };
+        Thread.setDefaultUncaughtExceptionHandler(ourHandler);
         // Java 8 still honours this legacy property for the EDT.
+        oldAwtProperty = System.getProperty("sun.awt.exception.handler");
         System.setProperty("sun.awt.exception.handler", EdtExceptionHandler.class.getName());
 
         // 2. System.out and System.err tees.
-        System.setOut(tee(System.out, ConsoleTee.streamCharset("stdout"), "stdout"));
-        System.setErr(tee(System.err, ConsoleTee.streamCharset("stderr"), "stderr"));
+        oldOut = System.out;
+        oldErr = System.err;
+        outTee = tee(oldOut, ConsoleTee.streamCharset("stdout"), "stdout");
+        errTee = tee(oldErr, ConsoleTee.streamCharset("stderr"), "stderr");
+        System.setOut(outTee);
+        System.setErr(errTee);
 
         // 3. java.util.logging root handler: one event for each record.
-        Logger.getLogger("").addHandler(new Handler() {
+        julHandler = new Handler() {
             @Override
             public void publish(LogRecord r) {
                 String first = r.getLevel() + " " + r.getLoggerName() + " - " + r.getMessage()
@@ -89,10 +106,39 @@ public final class Observations {
             }
             @Override public void flush() {}
             @Override public void close() {}
-        });
+        };
+        Logger.getLogger("").addHandler(julHandler);
 
         // 4. Log files (Logback/Log4j output).
         for (Path p : cfg.logFiles) tail(p, cfg.logCharset);
+        installed = true;
+    }
+
+    /**
+     * The opposite of {@link #install} (R-85). It stops the tailers and removes the JUL handler. It puts a console
+     * stream, the uncaught-exception handler and the AWT property back only when they are still ours. A stream that
+     * the application replaced stays, and its old tee keeps the bytes and observes nothing. Does nothing more than
+     * {@link #stop} when {@code install} did not run.
+     */
+    public void uninstall() {
+        stop();
+        if (!installed) return;
+        installed = false;
+        Logger.getLogger("").removeHandler(julHandler);
+        if (System.out == outTee) System.setOut(oldOut);
+        else outTee.passThrough();
+        if (System.err == errTee) System.setErr(oldErr);
+        else errTee.passThrough();
+        if (Thread.getDefaultUncaughtExceptionHandler() == ourHandler) {
+            Thread.setDefaultUncaughtExceptionHandler(oldHandler);
+        }
+        if (EdtExceptionHandler.class.getName().equals(System.getProperty("sun.awt.exception.handler"))) {
+            if (oldAwtProperty == null) System.clearProperty("sun.awt.exception.handler");
+            else System.setProperty("sun.awt.exception.handler", oldAwtProperty);
+        }
+        // a tee that is put back stops observing too: a thread that still writes to it must not add a hit
+        outTee.passThrough();
+        errTee.passThrough();
     }
 
     /** Public static hook for the legacy sun.awt.exception.handler mechanism. */

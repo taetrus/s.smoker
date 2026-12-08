@@ -128,6 +128,8 @@ final class Recorder implements AWTEventListener {
      */
     void close() {
         closed = true;
+        recording = false;
+        Toolkit.getDefaultToolkit().removeAWTEventListener(this); // R-85: nothing stays in the application
         snapshotThread.interrupt();
     }
 
