@@ -89,7 +89,7 @@ public class RemovalTest {
         obs.install(cfg);
         assertFalse("the install must change something", before.equals(JvmPicture.take()));
         obs.uninstall();
-        Thread.sleep(1000); // the tailer thread ends at its next poll
+        waitForNoTailer(); // the tailer thread ends at its next poll
         assertEquals("", before.diff(JvmPicture.take()));
     }
 
@@ -141,7 +141,6 @@ public class RemovalTest {
     @Test
     public void aTeeInPassThroughKeepsTheBytes() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        final int[] events = {0};
         Observations obs = new Observations(new AgentConfig());
         ConsoleTee tee = obs.tee(new PrintStream(bytes, true, "UTF-8"), StandardCharsets.UTF_8, "stdout");
         tee.passThrough();
@@ -152,10 +151,16 @@ public class RemovalTest {
     }
 
     @Test
-    public void clearStaticsResetsTheStatics() {
+    public void clearStaticsResetsTheStatics() throws Exception {
         Locators.useWindowKeys(new WindowKeys(java.util.Collections.singletonList(new smoker.core.model.WindowKey("A.*", "fixed"))));
         assertEquals("fixed", Locators.keyOfTitle("Abc"));
         AutoNames.enable(true);
+        SwingUtilities.invokeAndWait(new Runnable() {
+            public void run() {
+                AutoNames.of(new nametest.BarPanel().okButton()); // fills the cache
+            }
+        });
+        assertTrue("the cache must hold an entry", AutoNames.cacheSize() > 0);
         SmokerAgent.OBS = new Observations(new AgentConfig());
         SmokerAgent.clearStatics();
         try {

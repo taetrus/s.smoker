@@ -75,6 +75,21 @@ public class RecorderListenerTest {
         org.junit.Assert.assertFalse("the listener must be added", before.equals(JvmPicture.take()));
         r.close();
         org.junit.Assert.assertFalse(r.isRecording());
+        // a synthetic AWT event after the close: no listener sees it, so no step comes
+        final int steps = r.scenario().steps.size();
+        javax.swing.SwingUtilities.invokeAndWait(new Runnable() {
+            public void run() {
+                javax.swing.JButton b = new javax.swing.JButton("x");
+                b.setName("listener.x");
+                java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(new java.awt.event.MouseEvent(b,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, 1, 1, 1, false));
+            }
+        });
+        javax.swing.SwingUtilities.invokeAndWait(new Runnable() {
+            public void run() {
+            }
+        });
+        org.junit.Assert.assertEquals(steps, r.scenario().steps.size());
         Thread.sleep(300); // the snapshot thread ends
         org.junit.Assert.assertEquals("", before.diff(JvmPicture.take()));
     }
