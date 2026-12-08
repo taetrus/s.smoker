@@ -311,7 +311,9 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
    of `AppStopper`. Wait until the lock is free, `3 x stopTimeoutMs` and 10 s at most. Then stop by force: the
    process tree of `launcher`, when the process with that id has the start time of the record, and the process
    `pid`, when it lives and its start time is not after `since`.
-4. Run the clean-up of 5.6.
+4. If `app.lock` is still held after the force: exit code 2 and `app: the application did not end`. The record
+   stays, and no clean-up runs. A record without a held lock would tell each command that the machine is free.
+5. Else run the clean-up of 5.6.
 
 `app disconnect` (a connected application):
 
@@ -329,7 +331,8 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
    its first stage when the EDT does not answer. Then stop by force, as `app close` does. For a connected
    application the force stops the process tree of `pid`, when the process with that id has a start time that is
    not after `since`.
-3. Run the clean-up of 5.6 for the kind of the record.
+3. If `app.lock` is still held: exit code 2 and `app: the application did not end`, as `app close`. Else run the
+   clean-up of 5.6 for the kind of the record.
 4. Do the steps 2 to 6 of `app start`, with the session and the build of the old record. The new record has `kind`
    `started`, also when the old one was `connected`: the tool started this process, with the `app` command of the
    suite.
@@ -432,8 +435,9 @@ A JVM loads the agent classes one time. A later `loadAgent` with a newer jar cal
 - The agent keeps the first `agentId` that it gets (in `premain` or in the first `agentmain`).
 - An `idle`, `play` or `record` call with another `agentId` gets `ok` false and
   `the application has another version of the agent. End the application and start it again.`
-- The configuration of `leave` and of `stop` has only the keys `mode`, `ack` and `agentId`, so an agent of an older
-  version can read it.
+- The configuration of `leave` has only the keys `mode`, `ack` and `agentId`. That of `stop` has also
+  `stopTimeoutMs` of the suite, a key that each version of the agent knows. So an agent of an older version can
+  read both.
 
 On Windows the application holds the agent jar open. A copy of new jars over the old ones fails while a running
 application lives. The README says: close or disconnect, and for a connected application also end it, before an
