@@ -842,14 +842,18 @@ public class UiRecordTest {
 
     @Test
     public void aBuildWithAnOwnRunningApplicationIs400() throws Exception {
+        withBuilds("4711", true); // a session with a build list: a listed name is valid without the application
         appRunning("started", folder);
         try {
-            record.start(entry("s1"), "a", null, "second");
+            record.start(entry("s1"), "a", null, "4711");
             fail("Invalid expected");
         } catch (UiRecord.Invalid e) {
             assertEquals("record: --build cannot be used with the running application", e.getMessage());
             assertEquals("build", e.field);
         }
         assertEquals(0, starter.count());
+        // no build choice is needed: the application has its build
+        record.start(entry("s1"), "a", null);
+        assertFalse(starter.commands.get(0).contains("--build"));
     }
 }

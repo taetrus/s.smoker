@@ -2108,7 +2108,15 @@ public class SelfTestIT {
                 }
                 if (Files.exists(home.resolve("app").resolve("app.json"))) {
                     Cli close = cliWith(toolJava, "app", "close", "--home", home.toString());
+                    if (close.exit == 3) { // the machine was busy: the job processes ended above, so try once more (final review M-15)
+                        Thread.sleep(2000);
+                        close = cliWith(toolJava, "app", "close", "--home", home.toString());
+                    }
                     if (close.exit != 0) cliWith(toolJava, "app", "disconnect", "--agent", agentJar.toString(), "--home", home.toString());
+                    if (Files.exists(home.resolve("app").resolve("app.json"))) {
+                        System.err.println("clean-up of the running-application test: the record of the application stays in " + home
+                                + "; a demo application can live");
+                    }
                 }
             } catch (Throwable t) {
                 System.err.println("clean-up of the running-application test: " + t);
