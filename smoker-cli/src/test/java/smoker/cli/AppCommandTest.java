@@ -398,9 +398,60 @@ public class AppCommandTest {
         };
         AppCommand.stopWaitMs = 1000;
         assertEquals(errText(), 0, run("close", closeOptions(), fake));
+        assertEquals("the stop call was made", 1, fake.loads.size());
         assertTrue("the application is gone", gone(pid));
         assertTrue(Files.exists(marker("after.marker")));
         assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void closeUsesForceWhenTheStopCallFails() throws Exception {
+        needProcessIds();
+        defaultSession();
+        Fake fake = new Fake();
+        assertEquals(errText(), 0, run("start", startOptions(), fake));
+        long pid = RunningApp.read(home()).pid;
+        fake.body = new Load() {
+            public void run(long p, String argument) {
+                throw new IllegalStateException("load broke");
+            }
+        };
+        assertEquals(errText(), 0, run("close", closeOptions(), fake));
+        assertEquals(1, fake.loads.size());
+        assertTrue(errText(), errText().contains("app: the stop call failed: load broke; the application is stopped by force"));
+        assertTrue("the application is gone", gone(pid));
+        assertTrue(Files.exists(marker("after.marker")));
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void closeWithoutAgentUsesTheJarOfTheRecord() throws Exception {
+        needProcessIds();
+        defaultSession();
+        Fake fake = new Fake();
+        assertEquals(errText(), 0, run("start", startOptions(), fake));
+        assertEquals(agentJar().toString(), RunningApp.read(home()).agentJar);
+        fake.body = new Load() {
+            public void run(long pid, String argument) throws IOException {
+                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                writeAck(argument, pid);
+            }
+        };
+        assertEquals(errText(), 0, run("close", homeOnly(), fake));
+        assertEquals(1, fake.loads.size());
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void closeWithoutAgentAndWithoutAJarInTheRecordGives2() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.write(home(), record("started", 1, null, Instant.now().toString()));
+        Fake fake = new Fake();
+        assertEquals(2, run("close", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the record has no agent jar: give --agent"));
+        assertTrue(fake.loads.isEmpty());
+        assertNotNull(RunningApp.read(home()));
     }
 
     @Test
@@ -521,9 +572,7 @@ public class AppCommandTest {
     }
 
     @Test
-    public void closeNeedsTheAgentAndAJdk() throws Exception {
-        assertEquals(2, run("close", homeOnly(), new Fake()));
-        assertTrue(errText(), errText().contains("app: --agent is missing"));
+    public void closeNeedsAJdk() throws Exception {
         assertEquals(2, run("close", closeOptions(), null));
         assertTrue(errText(), errText().contains("app: this function needs a JDK"));
     }

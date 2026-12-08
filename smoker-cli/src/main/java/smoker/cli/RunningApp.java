@@ -43,6 +43,8 @@ final class RunningApp {
         String name;
         String java;
         String agentId;
+        /** The absolute path of the agent jar that the application loaded; {@code app close} uses it when it gets no {@code --agent}. */
+        String agentJar;
         String build;
         String suite;
         List<Proc> background;

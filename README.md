@@ -1291,9 +1291,10 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    5. It starts the application as `run --session` does (the token `{agent}`, `workDir`). The output goes to `app/app-output.log`. The input is the null device (`NUL` on Windows, `/dev/null` else).
    6. It waits at most 60 s for the answer file of the agent. The agent writes it in `premain`, so the time covers only the start of the JVM; the command does not wait for the main window.
       No answer, or a process that ends before it answers: the command stops the process tree, runs the `after` commands and stops the background processes. Exit code 2 and `app: the application did not start: <reason>`.
-   7. It writes `app.json` (`kind` `started`, `session`, `pid` of the JVM from the answer, `launcher` with the start time, `since`, `name`, `java`, `agentId`, `build`, `suite` and the `background` processes with their start times) and ends with exit code 0.
+   7. It writes `app.json` (`kind` `started`, `session`, `pid` of the JVM from the answer, `launcher` with the start time, `since`, `name`, `java`, `agentId`, `agentJar` (the absolute path of the agent jar), `build`, `suite` and the `background` processes with their start times) and ends with exit code 0.
       The application and the background processes stay up.
-4. **`app close --agent <jar> [--home <folder>]`.** It needs `--agent` for the call of the agent (the call loads the agent jar into the application). The text of the design table does not name this option; this is a difference.
+4. **`app close [--agent <jar>] [--home <folder>]`.** The call of the agent loads an agent jar into the application. The command uses `--agent` when given, else `agentJar` of the record (the jar that `app start` loaded).
+   A record without `agentJar` and no `--agent` give exit code 2 and `app: the record has no agent jar: give --agent`.
    1. It takes `machine.lock` as a control command: a job in progress holds it, so the command gives exit code 3 and `app: the machine is busy`.
    2. No record: `app: no running application`, exit code 0. An ended application: the clean-up runs (below), exit code 0.
    3. `kind` `connected` gives exit code 2 and `app: the application is connected. Use app disconnect.`
@@ -1302,7 +1303,7 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    5. If the lock is still held, the command stops by force: the process tree of `launcher`, only when the process with that id has the start time of the record, and the process `pid`, only when its start time is not after `since`.
       Another process that got the id later is not stopped. It waits 5 s for the free lock.
    6. If the lock is still held: exit code 2 and `app: the application did not end`. The record stays and no clean-up runs.
-   7. Else the clean-up runs, `app.json` is deleted, and the command gives exit code 0. A stop call that fails (no answer, or the agent refuses) is printed and the command goes on to the force stop.
+   7. Else the clean-up runs, `app.json` is deleted, and the command gives exit code 0. A stop call that fails (no answer, the agent refuses, or an error) is printed and the command goes on to the force stop.
 5. **`app list [--home <folder>]`.** It prints one line `<pid> <name>` for each Java process of the user that `app connect` can take. It leaves out the tool itself: the own process, each name that starts with `smoker.cli.Main` and each name that has `smoker-cli`.
 6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app close`).
    For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.

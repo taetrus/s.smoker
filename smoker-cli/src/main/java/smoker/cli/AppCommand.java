@@ -121,7 +121,7 @@ final class AppCommand {
                 return 2;
             }
         }
-        List<String> required = "start".equals(sub) ? Arrays.asList("session", "agent") : "close".equals(sub) ? Arrays.asList("agent") : new ArrayList<String>();
+        List<String> required = "start".equals(sub) ? Arrays.asList("session", "agent") : new ArrayList<String>();
         for (String k : required) {
             if (!o.containsKey(k)) {
                 err.println("app: --" + k + " is missing");
@@ -136,16 +136,18 @@ final class AppCommand {
             return 2;
         }
         if ("list".equals(sub)) return list(attacher, out, err);
-        Path agent;
-        try {
-            agent = Paths.get(o.get("agent")).toAbsolutePath();
-        } catch (InvalidPathException e) {
-            err.println("app: --agent is not a path: " + o.get("agent"));
-            return 2;
-        }
-        if (!Files.isRegularFile(agent)) {
-            err.println("app: --agent is not a file: " + agent);
-            return 2;
+        Path agent = null;
+        if (o.containsKey("agent")) {
+            try {
+                agent = Paths.get(o.get("agent")).toAbsolutePath();
+            } catch (InvalidPathException e) {
+                err.println("app: --agent is not a path: " + o.get("agent"));
+                return 2;
+            }
+            if (!Files.isRegularFile(agent)) {
+                err.println("app: --agent is not a file: " + agent);
+                return 2;
+            }
         }
         if ("start".equals(sub)) return start(o, home, agent, attacher, out, err);
         return close(home, agent, attacher, out, err);
@@ -240,6 +242,18 @@ final class AppCommand {
             return failed(cmds, err, null);
         }
         final Process app = p;
+        try {
+            return afterTheStart(session, suite, build, home, agent, attacher, out, err, cmds, cfg, ack, app);
+        } catch (RuntimeException e) {
+            cmds.fail(text(e));
+            return failed(cmds, err, app);
+        }
+    }
+
+    private static int afterTheStart(SessionFile session, SuiteFile suite, Path build, Path home, Path agent, Attach.Attacher attacher,
+            PrintStream out, PrintStream err, SuiteCommands cmds, LinkedHashMap<String, String> cfg, Path ack, final Process app)
+            throws Exception {
+        Path dir = RunningApp.dir(home);
         AgentCall.Answer answer;
         try {
             answer = AgentCall.await(ack, premainLimitMs, () -> !app.isAlive());
@@ -257,6 +271,7 @@ final class AppCommand {
         r.name = nameOf(attacher, answer.pid);
         r.java = answer.java;
         r.agentId = answer.agentId != null ? answer.agentId : cfg.get("agentId");
+        r.agentJar = agent.toString();
         r.build = build == null ? null : build.toString();
         r.suite = session.suite.toString();
         r.background = new ArrayList<RunningApp.Proc>();
@@ -347,18 +362,49 @@ final class AppCommand {
 
     private static int closeStarted(Path home, RunningApp.Record r, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
             throws Exception {
+        int code = stop(home, r, agent, attacher, err);
+        if (code != 0) return code;
+        cleanUpAndDelete(home, r, out);
+        out.println("app: closed");
+        return 0;
+    }
+
+    /** The agent jar of a call: {@code --agent}, else the jar that the record names. Null when neither is known (the text is printed). */
+    private static Path agentOf(Path given, RunningApp.Record r, PrintStream err) {
+        if (given != null) return given;
+        if (r.agentJar != null) {
+            try {
+                return Paths.get(r.agentJar);
+            } catch (InvalidPathException e) {
+                // the same text as no jar
+            }
+        }
+        err.println("app: the record has no agent jar: give --agent");
+        return null;
+    }
+
+    /**
+     * Ends the application of the record: the stop call of the agent, the wait for the free lock, then the force stop. A failed stop call
+     * (also a runtime error of it) goes to the force stop. For a connected record the force stops the tree of {@code pid} when its start
+     * time is not after {@code since}.
+     *
+     * @return 0 when {@code app.lock} is free, else 2 (the text is printed)
+     */
+    private static int stop(Path home, RunningApp.Record r, Path agentGiven, Attach.Attacher attacher, PrintStream err) throws Exception {
         long stopTimeoutMs = stopTimeoutOf(r);
         Path dir = RunningApp.dir(home);
         boolean called = false;
         if (RunningApp.alive(home)) {
+            Path agent = agentOf(agentGiven, r, err);
+            if (agent == null) return 2;
             LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
             cfg.put("mode", "stop");
             cfg.put("stopTimeoutMs", Long.toString(stopTimeoutMs));
             try {
                 AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), CALL_LIMIT_MS);
                 called = true;
-            } catch (IOException e) {
-                err.println("app: the stop call failed: " + Main.reason(e) + "; the application is stopped by force");
+            } catch (IOException | RuntimeException e) {
+                err.println("app: the stop call failed: " + (e instanceof IOException ? Main.reason((IOException) e) : text(e)) + "; the application is stopped by force");
             }
             if (called) waitForFreeLock(home, waitMs(stopTimeoutMs));
         }
@@ -371,14 +417,16 @@ final class AppCommand {
             err.println("app: the application did not end");
             return 2;
         }
+        return 0;
+    }
+
+    private static void cleanUpAndDelete(Path home, RunningApp.Record r, PrintStream out) {
         try {
             CLEAN_UP.run(home, r, out);
         } catch (RuntimeException e) {
             out.println("app: clean-up failed: " + text(e));
         }
         RunningApp.delete(home);
-        out.println("app: closed");
-        return 0;
     }
 
     /** The {@code stopTimeoutMs} of the suite of the record, else the default of the agent. */

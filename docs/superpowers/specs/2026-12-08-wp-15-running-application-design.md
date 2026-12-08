@@ -214,6 +214,7 @@ The home folder of the tool gets one more entry, the folder `app/`:
   "name": "org.eclipse.equinox.launcher.Main -application p2.product",
   "java": "1.8.0_341",
   "agentId": "5f0c…",
+  "agentJar": "D:\\tools\\smoker-agent.jar",
   "build": "D:\\builds\\default",
   "suite": "D:\\smoke\\p2\\suite.json",
   "background": [ { "pid": 5120, "started": "2026-12-08T13:02:03Z" } ]
@@ -230,7 +231,8 @@ The home folder of the tool gets one more entry, the folder `app/`:
 - `suite` and `background` are in the file only for `started`. `background` holds the processes of the
   `before` commands with `background` true, each with its start time, so that a later command stops the same
   process and not another one with the same id.
-- `agentId` is the identity of the agent jar that the application loaded (section 6.4).
+- `agentId` is the identity of the agent jar that the application loaded (section 6.4). `agentJar` is the absolute path of that jar,
+  from `app start` and `app connect`. `app close`, `app disconnect` and `app restart` use it when they get no `--agent`.
 - The server only reads the folder. It writes nothing there and deletes nothing.
 
 The state of the machine comes from two facts:
@@ -249,9 +251,9 @@ The CLI gets the command `app` with six sub-commands. Each takes `--home <folder
 |---|---|---|
 | `app start --session <folder> --agent <jar> [--build <path>]` | Starts the application of the session and leaves it up (5.3). | 0, 2 (it did not start), 3 (busy) |
 | `app connect --session <folder> --agent <jar> --pid <n> [--build <path>]` | Loads the agent into the process and makes it the running application (5.4). | 0, 2 (refused), 3 (busy) |
-| `app close` | Ends a started application and runs the clean-up (5.5). | 0, 2, 3 (a job is in progress) |
-| `app disconnect` | Makes the agent leave a connected application (5.5). | 0, 2, 3 |
-| `app restart --agent <jar>` | Ends the running application of each kind, by force when necessary, and starts the application of its session (5.5). | 0, 2, 3 |
+| `app close [--agent <jar>]` | Ends a started application and runs the clean-up (5.5). | 0, 2, 3 (a job is in progress) |
+| `app disconnect [--agent <jar>]` | Makes the agent leave a connected application (5.5). | 0, 2, 3 |
+| `app restart [--agent <jar>]` | Ends the running application of each kind, by force when necessary, and starts the application of its session (5.5). | 0, 2, 3 |
 | `app list` | Prints the Java processes that `app connect` can take: one line `<pid> <name>` for each. | 0, 2 |
 
 - Each sub-command except `app list` takes the machine lock for its whole work, with the try window of 2000 ms and
