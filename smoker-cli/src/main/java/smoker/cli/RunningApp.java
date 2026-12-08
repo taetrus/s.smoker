@@ -19,7 +19,7 @@ final class RunningApp {
     static final String LOCK = "app.lock";
     static final String FILE = "app.json";
     /** Shown in a text when the record is damaged. */
-    static final String UNKNOWN = "(unknown session)";
+    static final String UNKNOWN = "unknown session";
 
     private RunningApp() {
     }

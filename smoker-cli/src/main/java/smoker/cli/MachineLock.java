@@ -122,7 +122,9 @@ final class MachineLock {
             lock = SessionRuns.lock(home, FILE, WINDOW_MS);
         } catch (SessionRuns.InUse e) {
             if (waitS * 1000 <= WINDOW_MS) throw new Busy("the machine is busy");
-            return waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, null);
+            Closeable waited = waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, null);
+            sweep(home);
+            return waited;
         }
         if (accepted(home, lock, use, sessionFolder, cleanUp, command, out)) {
             sweep(home);
@@ -130,7 +132,9 @@ final class MachineLock {
         }
         String session = sessionText(home);
         if (waitS * 1000 <= WINDOW_MS) throw new AppBusy(session);
-        return waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, session);
+        Closeable waited = waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, session);
+        sweep(home);
+        return waited;
     }
 
     /** The session of the running application for a text. */

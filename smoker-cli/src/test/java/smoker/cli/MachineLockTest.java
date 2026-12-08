@@ -373,7 +373,7 @@ public class MachineLockTest {
                 MachineLock.take(home, 0, null, null, MachineLock.Use.FRESH, null, new Cleaner(), "run");
                 fail("busy");
             } catch (MachineLock.AppBusy e) {
-                assertEquals("the machine is busy: an application is running ((unknown session))", e.getMessage());
+                assertEquals("the machine is busy: an application is running (unknown session)", e.getMessage());
             }
         } finally {
             RunningAppTest.free(p);
@@ -416,6 +416,50 @@ public class MachineLockTest {
         assertEquals(1, cleaner.seen.size());
         assertEquals(RunningApp.State.NONE, RunningApp.state(home));
         assertEquals(0, MachineLock.waiting(home).size());
+    }
+
+    @Test
+    public void aJobThatWaitsSweepsTheStaleWaitFiles() throws Exception {
+        final Path home = tmp.getRoot().toPath();
+        Path wait = home.resolve(MachineLock.WAIT);
+        Files.createDirectories(wait);
+        Files.write(wait.resolve("wait-deadbeef.json"), "{}".getBytes(StandardCharsets.UTF_8));
+        Files.write(wait.resolve("wait-deadbeef.lock"), new byte[0]);
+        final Process p = child("holdFile", home.toString(), MachineLock.FILE);
+        assertEquals("locked", firstLine(p));
+        Thread helper = new Thread() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(2500);
+                    p.destroyForcibly();
+                } catch (Exception e) {
+                    // ignore
+                }
+            }
+        };
+        helper.start();
+        Closeable c = MachineLock.take(home, 30, info("s", "o"), sink(new ByteArrayOutputStream()));
+        try {
+            assertEquals(0, filesIn(wait));
+        } finally {
+            c.close();
+            p.destroyForcibly();
+        }
+        helper.join();
+    }
+
+    @Test
+    public void aForeignFileInTheAppFolderKeepsTheStateRunning() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("x"));
+        Files.write(RunningApp.dir(home).resolve("app-output.log"), "x".getBytes(StandardCharsets.UTF_8));
+        Process p = RunningAppTest.hold(home);
+        try {
+            assertEquals(RunningApp.State.RUNNING, RunningApp.state(home));
+        } finally {
+            RunningAppTest.free(p);
+        }
     }
 
     @Test
