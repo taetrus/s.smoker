@@ -20,6 +20,8 @@ final class Session implements Runnable {
     /** The CLI touches the alive file at least each 2 s (Task 7); a file older than this means the CLI stopped. */
     static final long ALIVE_MAX_AGE_MS = 10_000;
 
+    static final String NO_WINDOW = "no main window shows";
+
     private static final String STOP_LOG = "stop request; stopping the application";
 
     private final AgentConfig cfg;
@@ -30,12 +32,21 @@ final class Session implements Runnable {
     private volatile Player current;
     /** The shutdown hook of the run. A job that keeps the JVM alive removes it at its end (R-85). */
     private volatile Thread hook;
+    /** A {@code leave} or {@code stop} call ended the job (WP-15). */
+    private volatile boolean aborted;
 
     Session(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, AppStopper.Exit exit) {
         this.cfg = cfg;
         this.obs = obs;
         this.watchdog = watchdog;
         this.exit = exit;
+    }
+
+    /** Ends the job: the player in work and the list stop. The error of the scenario is {@link Player#ABORTED_ERROR}. */
+    void abort() {
+        aborted = true;
+        Player p = current;
+        if (p != null) p.abort();
     }
 
     /** @return false when the alive file is set and missing or older than 10 s */
@@ -76,7 +87,7 @@ final class Session implements Runnable {
                 }
             }
             for (int i = 0; !bad && i < cfg.scenarios.size(); i++) {
-                if (Player.stopRequested(cfg)) { // also before the reset step of a scenario after another
+                if (aborted || Player.stopRequested(cfg)) { // also before the reset step of a scenario after another
                     SmokerAgent.log(STOP_LOG);
                     bad = true;
                     break;
@@ -95,7 +106,7 @@ final class Session implements Runnable {
                         sc = ScenarioFiles.readScenario(file);
                         golden = ScenarioFiles.readGolden(file);
                     } catch (Exception e) {
-                        writeError(file, name, outDir, i > 0, e);
+                        writeError(file, name, outDir, cfg.stay || i > 0, e);
                         bad = true;
                         last = RunResult.Status.ERROR;
                         break;
@@ -104,18 +115,29 @@ final class Session implements Runnable {
                     Locators.useWindowKeys(new WindowKeys(sc.windowKeys));
                     AutoNames.enable(sc.autoNames);
                     Files.createDirectories(outDir);
-                    Player player = new Player(cfg, file, sc, golden, obs, watchdog, outDir, i > 0);
-                    Player.First first = i == 0 ? Player.First.STARTUP : Player.First.RESET;
+                    if (cfg.stay && i == 0) { // a job in the running application: the main window is up (spec 7.2)
+                        String why = waitForWindow(sc.startupTimeoutMs);
+                        if (why != null) {
+                            writeErrorText(file, name, outDir, true, why);
+                            bad = true;
+                            last = RunResult.Status.ERROR;
+                            break;
+                        }
+                        Conditions.applyWindowSizeForJob(cfg);
+                    }
+                    Player player = new Player(cfg, file, sc, golden, obs, watchdog, outDir, cfg.stay || i > 0);
+                    Player.First first = i == 0 && !cfg.stay ? Player.First.STARTUP : Player.First.RESET;
                     player.setResetScenario(resetScenario);
                     player.begin(first);
                     current = player;
+                    if (aborted) player.abort();
                     last = player.play(first, lastEnd);
                     lastEnd = player.lastEnd();
-                    if (player.stopped()) SmokerAgent.log(STOP_LOG);
+                    if (player.stopped()) SmokerAgent.log(cfg.stay ? "stop request; the job ends" : STOP_LOG);
                 } catch (Throwable t) {
                     System.err.println("[smoker] fatal: " + t);
                     t.printStackTrace();
-                    writeError(file, name, outDir, i > 0, t);
+                    writeError(file, name, outDir, cfg.stay || i > 0, t);
                     bad = true;
                     last = RunResult.Status.ERROR;
                     break;
@@ -125,7 +147,9 @@ final class Session implements Runnable {
             }
         } finally {
             watchdog.shutdown();
-            if (cfg.exitWhenDone) {
+            if (cfg.stay) {
+                // the JVM stays: StayJob.finish removes the rest (spec 7.4)
+            } else if (cfg.exitWhenDone) {
                 obs.stop();
                 new AppStopper(cfg.stopTimeoutMs, exit).stop(bad ? 1 : 0, last == RunResult.Status.HANG);
             } else {
@@ -136,7 +160,7 @@ final class Session implements Runnable {
     }
 
     /** The hook of the run is not needed when the JVM stays. During the shutdown the call throws: ignore it. */
-    private void removeHook() {
+    void removeHook() {
         Thread h = hook;
         if (h == null) return;
         try {
@@ -146,6 +170,19 @@ final class Session implements Runnable {
         }
     }
 
+    /** The wait for the main window of a job. @return null when it shows, else the error text of the scenario */
+    private String waitForWindow(long timeoutMs) {
+        boolean shown = Player.waitForMainWindow(timeoutMs, new java.util.function.BooleanSupplier() {
+            @Override
+            public boolean getAsBoolean() {
+                return aborted || Player.stopRequested(cfg);
+            }
+        });
+        if (shown) return null;
+        if (aborted) return Player.ABORTED_ERROR;
+        return Player.stopRequested(cfg) ? Player.STOPPED_ERROR : NO_WINDOW;
+    }
+
     /** For tests: the shutdown hook of the run. */
     Thread hook() {
         return hook;
@@ -153,15 +190,20 @@ final class Session implements Runnable {
 
     /** A scenario that cannot be read or run gives a result with status ERROR in its folder. */
     static void writeError(Path file, String name, Path outDir, boolean shared, Throwable e) {
+        writeErrorText(file, name, outDir, shared, String.valueOf(e));
+    }
+
+    /** As {@link #writeError}, with the text of the error. */
+    static void writeErrorText(Path file, String name, Path outDir, boolean shared, String error) {
         RunResult r = new RunResult();
         r.scenarioName = name;
         r.scenarioFile = file.toString();
         r.startedAt = System.currentTimeMillis();
         r.finishedAt = r.startedAt;
         r.status = RunResult.Status.ERROR;
-        r.error = String.valueOf(e);
+        r.error = error;
         r.sharedJvm = shared;
-        SmokerAgent.log("scenario '" + name + "' ERROR: " + e);
+        SmokerAgent.log("scenario '" + name + "' ERROR: " + error);
         try {
             Files.createDirectories(outDir);
             Json.writeAtomic(outDir.resolve("run-result.json"), r);

@@ -155,6 +155,23 @@ public class ConditionsTest {
         }
     }
 
+    @Test
+    public void stayWarningsNameEachEarlyKeyThatIsSet() {
+        assertTrue(Conditions.stayWarnings(cfg("stay", "true")).isEmpty());
+        assertEquals(Arrays.asList("locale: not applied, the application was already up",
+                        "timeZone: not applied, the application was already up",
+                        "lookAndFeel: not applied, the application was already up"),
+                Conditions.stayWarnings(cfg("stay", "true", "locale", "tr-TR", "timeZone", "UTC",
+                        "lookAndFeel", "crossplatform")));
+    }
+
+    @Test
+    public void describeOfAStayJobGivesOnlyTheStayWarnings() {
+        RunResult r = new RunResult();
+        Conditions.describe(cfg("stay", "true", "locale", "tr-TR"), r, null);
+        assertEquals(Collections.singletonList("locale: not applied, the application was already up"), r.warnings);
+    }
+
     private static void setLookAndFeel(final String name) throws Exception {
         javax.swing.SwingUtilities.invokeAndWait(new Runnable() {
             @Override

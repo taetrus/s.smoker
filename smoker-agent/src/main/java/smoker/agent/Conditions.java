@@ -67,6 +67,30 @@ final class Conditions {
         }
     }
 
+    /**
+     * A job in the running application (spec 7.3): sets the size of the first main window when the key is set and
+     * the size differs, at each job. Call off the EDT, after the main window shows.
+     */
+    static void applyWindowSizeForJob(AgentConfig cfg) {
+        if (cfg.windowWidth <= 0 || cfg.windowHeight <= 0) return;
+        if (Ui.applySizeIfDiffers(cfg.windowWidth, cfg.windowHeight)) {
+            SmokerAgent.log("windowSize=" + cfg.windowWidth + "x" + cfg.windowHeight);
+        }
+    }
+
+    /** One text for each of {@code locale}, {@code timeZone} and {@code lookAndFeel} that is set (spec 7.3). */
+    static java.util.List<String> stayWarnings(AgentConfig cfg) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        if (cfg.locale != null) out.add(notApplied("locale"));
+        if (cfg.timeZone != null) out.add(notApplied("timeZone"));
+        if (cfg.lookAndFeel != null) out.add(notApplied("lookAndFeel"));
+        return out;
+    }
+
+    private static String notApplied(String key) {
+        return key + ": not applied, the application was already up";
+    }
+
     /** Writes the actual conditions to the result and a warning for each configured value that differs. Call off the EDT. */
     static void describe(AgentConfig cfg, RunResult r) {
         describe(cfg, r, Ui.read());
@@ -76,12 +100,16 @@ final class Conditions {
     static void describe(AgentConfig cfg, RunResult r, String[] ui) {
         r.locale = Locale.getDefault().toLanguageTag();
         r.timeZone = TimeZone.getDefault().getID();
-        if (cfg.locale != null) warn(r, "locale", r.locale, cfg.locale.toLanguageTag());
-        if (cfg.timeZone != null) warn(r, "time zone", r.timeZone, cfg.timeZone.getID());
+        if (cfg.stay) {
+            r.warnings.addAll(stayWarnings(cfg)); // the keys were not applied: no comparison
+        } else {
+            if (cfg.locale != null) warn(r, "locale", r.locale, cfg.locale.toLanguageTag());
+            if (cfg.timeZone != null) warn(r, "time zone", r.timeZone, cfg.timeZone.getID());
+        }
         if (ui == null) return;
         r.lookAndFeel = ui[0];
         r.windowSize = ui[1];
-        if (cfg.lookAndFeel != null) warn(r, "look and feel", r.lookAndFeel, cfg.lookAndFeel);
+        if (cfg.lookAndFeel != null && !cfg.stay) warn(r, "look and feel", r.lookAndFeel, cfg.lookAndFeel);
         if (cfg.windowWidth > 0) warn(r, "window size", r.windowSize, cfg.windowWidth + "x" + cfg.windowHeight);
     }
 
@@ -125,6 +153,19 @@ final class Conditions {
             });
             Quiescence.await(400, EDT_WAIT_MS);
             return done != null && done.booleanValue();
+        }
+
+        /** @return true when a main window got the size; false when it has the size or no main window shows */
+        static boolean applySizeIfDiffers(final int w, final int h) {
+            Boolean same = onEdt(new Callable<Boolean>() {
+                @Override
+                public Boolean call() {
+                    Window win = mainWindow();
+                    return win == null ? null : Boolean.valueOf(win.getWidth() == w && win.getHeight() == h);
+                }
+            });
+            if (same == null || same.booleanValue()) return false;
+            return applySize(w, h);
         }
 
         /** @return {class name of the look and feel or null, size of the first main window or null}; null when the EDT does not answer */

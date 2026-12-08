@@ -276,6 +276,27 @@ public class AgentStateTest {
     }
 
     @Test
+    public void stopFromIdlePassesWithAnotherAgentId() throws Exception {
+        AgentState.call(idle("agentId", ID1), false);
+        answer();
+        final CountDownLatch exited = new CountDownLatch(1);
+        final AtomicInteger code = new AtomicInteger(-1);
+        AgentState.exit = new AppStopper.Exit() {
+            public void exit(int c) {
+                code.set(c);
+                exited.countDown();
+            }
+
+            public void halt(int c) {
+            }
+        };
+        AgentState.call(cfg("mode", "stop", "agentId", ID2, "stopTimeoutMs", "100"), false);
+        assertTrue(answer().get("ok").getAsBoolean());
+        assertTrue("no exit call", exited.await(20, TimeUnit.SECONDS));
+        assertEquals(0, code.get());
+    }
+
+    @Test
     public void premainIdleAppliesTheEarlyConditions() throws Exception {
         Locale old = Locale.getDefault();
         String lang = System.getProperty("user.language");

@@ -41,8 +41,8 @@ final class AgentState {
     /** A test replaces the look for a Swing thread. */
     static volatile Callable<Boolean> swingThreadTest;
     /** A test replaces the end of the JVM. */
-    static volatile AppStopper.Exit exit = AppStopper.SYSTEM;
-    /** Set by the job code (Task 3). Null: a job call is refused. */
+    static volatile AppStopper.Exit exit;
+    /** A test replaces the job code. Null: {@link StayJob#STARTER}, loaded when a job call comes. */
     static volatile JobStarter jobStarter;
 
     private AgentState() {}
@@ -97,7 +97,7 @@ final class AgentState {
             abort = null;
         }
         swingThreadTest = null;
-        exit = AppStopper.SYSTEM;
+        exit = null;
         jobStarter = null;
     }
 
@@ -211,10 +211,7 @@ final class AgentState {
             return;
         }
         JobStarter starter = jobStarter;
-        if (starter == null) {
-            refuse(cfg, "a job in the running application is not available");
-            return;
-        }
+        if (starter == null) starter = StayJob.STARTER;
         try {
             starter.start(cfg);
         } catch (Exception e) {
@@ -273,7 +270,8 @@ final class AgentState {
             @Override
             public void run() {
                 SmokerAgent.log("stop request of a call; stopping the application");
-                new AppStopper(cfg.stopTimeoutMs, exit).stop(0, !Quiescence.edtResponds(1000));
+                AppStopper.Exit e = exit; // AppStopper loads AWT classes: only this thread resolves it
+                new AppStopper(cfg.stopTimeoutMs, e != null ? e : AppStopper.SYSTEM).stop(0, !Quiescence.edtResponds(1000));
             }
         }, "smoker-stop");
         t.setDaemon(true);

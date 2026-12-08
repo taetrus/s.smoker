@@ -59,6 +59,10 @@ final class Player {
 
     /** The error of a scenario that the stop file ended (WP-11, R-56). */
     static final String STOPPED_ERROR = "run stopped by the user";
+    /** The error of a scenario that a {@code leave} or {@code stop} call ended (WP-15). */
+    static final String ABORTED_ERROR = "run stopped: the agent left";
+    /** A call ended the job (WP-15): the step loop and a {@code WAIT_FOR} end as for the stop file. */
+    private volatile boolean aborted;
 
     /** @param golden golden snapshot per step id, from the golden file; a step without an entry gives NO_GOLDEN */
     Player(AgentConfig cfg, Scenario scenario, Map<String, Snapshot> golden, Observations obs, EdtWatchdog watchdog) {
@@ -136,6 +140,30 @@ final class Player {
         return result.status;
     }
 
+    /** Ends the scenario as the stop file does, with the error {@link #ABORTED_ERROR}. */
+    void abort() {
+        aborted = true;
+    }
+
+    /**
+     * Waits until a main window shows. Gives false at the time limit and when {@code stop} gives true; a window that
+     * shows at the first look gives true also with a limit of 0.
+     */
+    static boolean waitForMainWindow(long timeoutMs, java.util.function.BooleanSupplier stop) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (true) {
+            if (stop != null && stop.getAsBoolean()) return false;
+            if (mainWindowShown(1000)) return true;
+            if (System.currentTimeMillis() >= deadline) return false;
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+    }
+
     /** True when the stop file ended this scenario (WP-11). */
     boolean stopped() {
         return stopped;
@@ -143,7 +171,7 @@ final class Player {
 
     /** True when the key {@code stopFile} is set and the file exists. A file that cannot be looked at is no request. */
     private boolean stopRequested() {
-        return stopRequested(cfg);
+        return aborted || stopRequested(cfg);
     }
 
     static boolean stopRequested(AgentConfig cfg) {
@@ -231,7 +259,7 @@ final class Player {
                 result.error = String.valueOf(failure);
             } else if (stopped) {
                 result.status = RunResult.Status.ERROR;
-                result.error = STOPPED_ERROR;
+                result.error = aborted ? ABORTED_ERROR : STOPPED_ERROR;
             }
             result.currentStep = null;
             result.finishedAt = System.currentTimeMillis();

@@ -221,8 +221,8 @@ Format rules:
 | `appLock` | with `mode=idle`: the file of the application lock. The agent holds an exclusive lock on it while it is connected. Required for `idle` (`missing key 'appLock'`). WP-15; tested in the unit tests only | — |
 | `ack` | the answer file of a call. The agent writes `<ack>.tmp` and moves it to `<ack>`: `ok`, `state` (`idle` or `job`), `agentId`, `java`, `pid` and, with `ok` false, `error`. WP-15; tested in the unit tests only | — |
 | `agentId` | the identity of the agent jar of the caller: 64 characters `0-9a-f`. The agent keeps the first one. A call `idle`, `play` or `record` with another one gets `ok` false and `the application has another version of the agent. End the application and start it again.` `leave` and `stop` pass with each one. WP-15; tested in the unit tests only | — |
-| `stay` | `true`, with `mode=play` or `mode=record` (and `controlDir` for `record`): a job in the running application. The job code for this key is not yet built (WP-15 task 3 and 4): the agent answers `ok` false. | false |
-| `endFile` | with `stay`: the file that the agent makes when it is idle again. WP-15; not yet built | — |
+| `stay` | `true`, with `mode=play` or `mode=record` (and `controlDir` for `record`): a job in the running application. With `mode=play` the job is built: the agent waits for a main window, runs the reset step (no `startup` step), keeps the JVM, removes what the job installed and goes idle again. `exitWhenDone` has no effect. `locale`, `timeZone` and `lookAndFeel` give a warning `<key>: not applied, the application was already up`; `windowSize` applies at each job. With `mode=record` the agent answers `ok` false (WP-15 task 4: not yet built). Tested: `StayPlayTest` (macOS). | false |
+| `endFile` | with `stay`: the file that the agent makes (empty) when the job has ended and the agent is idle again. Built for `mode=play` (`StayPlayTest`); for `mode=record`: not yet built | — |
 
 An unknown `failLevel`, an unknown `logCharset`, an unsupported part of `logPattern`, a wrong value of `stopOnFail`, `locale`,
 `timeZone`, `lookAndFeel` or `windowSize`, or a wrong key stops the application at start with exit code 2.
