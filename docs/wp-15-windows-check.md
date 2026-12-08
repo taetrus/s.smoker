@@ -114,7 +114,8 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
       Expected: a panel with the Java processes of your user. One row (process id and name) shows `p2.product`. The names of the rows come from the JVM; `p2.product` shows a name such as `plugins\org.eclipse.osgi_… -configuration configuration -consoleLog`.
       Write the list. Write the process id of `p2.product`.
    3. Select the row of `p2.product`. If the panel has the select `Build of this application`, select a build. Click `Connect`.
-      Expected: the busy text `Connecting…`, then the line `Running · connected <time> · pid <n> · p2.product` with the buttons `Restart` and `Disconnect`. The product shows no new window.
+      Expected: the busy text `Connecting…`, then the line `Running · connected <time> · pid <n> · <name>` with the buttons `Restart` and `Disconnect`. The product shows no new window.
+      `<name>` is the JVM name that the list of step 7.2 showed for the row (not the text `p2.product`). Write the line and compare the name with the row.
    4. In window B:
       ```powershell
       Get-Content $HomeUi\app\app.json
@@ -179,7 +180,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        Get-Content $HomeUi\app\app-output.log -TotalCount 20
        Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'java.exe','javaw.exe','p2.exe' } | Select-Object ProcessId, Name, CommandLine | Format-List | Out-File C:\smoke\wp15\processes-started.txt
        ```
-       Expected: `"kind": "started"` with a `pid`, a `launcher` with a start time, `agentJar` and `since`. Write the `pid`.
+       Expected: `"kind": "started"` with a `pid`, a `pidStarted` (the start time of that process), a `launcher` with a start time, `agentJar` and `since`. Write the `pid`. A connected record (step 7.4) has `pidStarted` too.
     3. Click `Run` two times. Expected: two results with `"application": "started"` and `"applicationStarts": 0`. The product stays open.
     4. Click `Restart`. The question reads `Restart the application? The tool ends it and starts it again.`. Confirm.
        Expected: the busy text `Restarting…`, the old process ends, a new product starts, and the line shows `Running · started here <time>`. The `pid` in `app.json` differs from step 12.2.
@@ -190,6 +191,12 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        Get-Content C:\smoke\wp15\processes-restarted.txt
        ```
        Expected: the old product process of step 12.2 is gone. The process of the new product is there. Each other process of `processes-before.txt` is still there. Write each process that is gone.
+    7. Ctrl+C on `ui` while the application lives (A-8; spec 20 did not confirm this on Windows). In window A, press Ctrl+C. In window B, write whether the process of the product lives:
+       ```powershell
+       Get-CimInstance Win32_Process -Filter "ProcessId=<the pid in app.json now>" | Select-Object ProcessId, Name
+       ```
+       Expected: the product process lives (a console event on Windows can reach each process of the console: write it if the product ended). Start `ui` again as in step 5. Expected: the line shows `Running · started here <time>` (or `Ended` when the product ended). If the product ended, the line `Ended` is the correct state; click `Clean up` and `Start` again.
+    8. Close the product with its own close button. Expected within a few seconds: the line shows `Ended · started here <time>` with the button `Clean up` (no question). Click `Clean up`. Expected: the line shows `Not running`, and `Test-Path $HomeUi\app\app.json` gives `False`. Then click `Start` again, so that step 13 has a running application.
 13. A job that waits, and `Close` (A-9).
     1. In window C, start a job that waits. The command keeps the window busy:
        ```powershell
@@ -243,6 +250,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        Expected: `app: no running application` and exit code `0`. No process ends.
     2. Compare the list of the processes now with `processes-before.txt`. Expected: the same processes, except the ones that you started or ended on purpose. `ui` (window A) is there.
     3. Write in the report: no process other than the application of the tool (and the product processes of steps 12 and 14) ended during the check. The tool never ends process 1, its own process or an ancestor of its own process (a test shows this on macOS; on Windows this is not tested).
+    4. The refusals that you cannot cause on the product: a stop call that cannot be made (a missing agent jar), a connection to a process that answers for another process id, and a force stop of a process that is not the recorded one. The unit tests cover them on macOS. They are not checked here (write "not checked" in the report).
 17. Clean up and check (A-13).
     1. In window A, press Ctrl+C.
     2. In window B:

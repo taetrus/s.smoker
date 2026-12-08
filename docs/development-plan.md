@@ -466,9 +466,9 @@ Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`.
 11. DONE: Server: the application requests, the state, the reason `application` (R-84)
 12. DONE: Pages: the application line and `Connect…` (R-84)
 13. DONE: Pages: run, record and runs with a running application (R-84)
-14. PARTLY DONE: `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` (done, commit f21dc35) and the documents (done). Open: the audit, the Windows CI and the check on `p2.product` (`docs/wp-15-windows-check.md`, not yet run).
+14. PARTLY DONE: `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` (done, commit f21dc35) and the documents (done). DONE 2026-12-09: the audit (17 of 20, no P0, no P1) and the final review (Fable, "with fixes") with its fix wave (commits 70a03f9..60c90e9 and the documents). Open: a green Windows CI and the check on `p2.product` (`docs/wp-15-windows-check.md`, not yet run).
 
-State (2026-12-08): items 0 to 13 are done. Item 14 is open in part. WP-15 is code complete when the audit and the Windows CI pass. It is complete when the check on `p2.product` passes. R-80 to R-85: code and tests done on macOS (unit tests, Vitest and the integration test, which passed alone four times: twice on a JDK and twice with a JRE 8 as `-Djvm`); not tested on Windows or with a real application. The wait of `app close` and `app restart` for the free lock after the stop call is at most 3 x `stopTimeoutMs` and at most 30 s (decision of the owner, 2026-12-08).
+State (2026-12-08): items 0 to 13 are done. Item 14 is open in part. WP-15 is code complete when the audit, the final review, its fix wave and a green Windows CI are done (the audit, the final review and its fix wave are done on 2026-12-09; the Windows CI is open). It is complete when the check on `p2.product` passes. R-80 to R-85: code and tests done on macOS (unit tests, Vitest and the integration test, which passed alone four times: twice on a JDK and twice with a JRE 8 as `-Djvm`); not tested on Windows or with a real application. The wait of `app close` and `app restart` for the free lock after the stop call is at most 3 x `stopTimeoutMs` and at most 30 s (decision of the owner, 2026-12-08).
 
 **F-35 One attribute of one component (R-78, R-79)**
 

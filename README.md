@@ -193,7 +193,7 @@ Format rules:
 
 | key | values | default |
 |---|---|---|
-| `mode` | `play` / `record` / `idle` / `leave` / `stop`. The last three are calls to a running application (WP-15): `idle` takes the application lock and waits, `leave` releases it, `stop` stops the application in the three stages. Tested in the unit tests of `smoker-agent` only | play |
+| `mode` | `play` / `record` / `idle` / `leave` / `stop`. The last three are calls to a running application (WP-15): `idle` takes the application lock and waits, `leave` releases it, `stop` stops the application in the three stages. Tested in the unit tests of `smoker-agent` and in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product`, a native launcher, a Java 21 application | play |
 | `scenario.1`, `scenario.2`, ... | scenario JSON (play: input, record: output); `scenario.1` is required for `play` and `record` only | required |
 | `out` | root folder of the results; the agent writes the result of a scenario to `<out>/<scenario file name without extension>/` (run-result.json, screenshots) | smoker-out |
 | `log.1`, `log.2`, ... | one log file to tail for each key (Logback/Log4j output) | — |
@@ -218,9 +218,9 @@ Format rules:
 | `timeZone` | default time zone of the application: a time zone ID, `UTC` or `Europe/Istanbul` | the time zone of the PC |
 | `lookAndFeel` | look and feel: a class name, `system` or `crossplatform` | the default of the JRE |
 | `windowSize` | size of the main window in pixels: `<width>x<height>`, `1280x800` | the size that the application sets |
-| `appLock` | with `mode=idle`: the file of the application lock. The agent holds an exclusive lock on it while it is connected. Required for `idle` (`missing key 'appLock'`). WP-15; tested in the unit tests only | — |
-| `ack` | the answer file of a call. The agent writes `<ack>.tmp` and moves it to `<ack>`: `ok`, `state` (`idle` or `job`), `agentId`, `java`, `pid` and, with `ok` false, `error`. WP-15; tested in the unit tests only | — |
-| `agentId` | the identity of the agent jar of the caller: 64 characters `0-9a-f`. The agent keeps the first one. A call `idle`, `play` or `record` with another one gets `ok` false and `the application has another version of the agent. End the application and start it again.` `leave` and `stop` pass with each one. WP-15; tested in the unit tests only | — |
+| `appLock` | with `mode=idle`: the file of the application lock. The agent holds an exclusive lock on it while it is connected. Required for `idle` (`missing key 'appLock'`). WP-15; tested in the unit tests and in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product` | — |
+| `ack` | the answer file of a call. The agent writes `<ack>.tmp` and moves it to `<ack>`: `ok`, `state` (`idle` or `job`), `agentId`, `java`, `pid` and, with `ok` false, `error`. WP-15; tested in the unit tests and in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product` | — |
+| `agentId` | the identity of the agent jar of the caller: 64 characters `0-9a-f`. The agent keeps the first one. A call `idle`, `play` or `record` with another one gets `ok` false and `the application has another version of the agent. End the application and start it again.` `leave` and `stop` pass with each one. WP-15; tested in the unit tests and in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product` | — |
 | `stay` | `true`, with `mode=play` or `mode=record` (and `controlDir` for `record`): a job in the running application. With `mode=play` the job is built: the agent waits for a main window, runs the reset step (no `startup` step), keeps the JVM, removes what the job installed and goes idle again. `exitWhenDone` has no effect. `locale`, `timeZone` and `lookAndFeel` give a warning `<key>: not applied, the application was already up`; `windowSize` applies at each job. With `mode=record` the agent waits for a main window, runs the reset step, sends `phase` `resetting` and then `ready` or `failed`, and the stop file ends the recording, not the JVM (see "Record folder"). Tested: `StayPlayTest`, `StayRecordTest` (macOS). | false |
 | `endFile` | with `stay`: the file that the agent makes (empty) when the job has ended and the agent is idle again. Built for `mode=play` (`StayPlayTest`) and `mode=record` (`StayRecordTest`) | — |
 
@@ -417,7 +417,7 @@ The tool deletes the file after it wrote `job-result.json`. It also replaces an 
    If the application ends during that wait, the result is the one of an ended application (item 5). After a scenario with HANG the others get that text too. A scenario that a user stop ended gets no note. The command never stops the application, not at a limit and not at the end. Use `app restart`.
 8. A refusal of the agent (for example `a job is in progress`) gives each scenario `not run: <text>` and exit code 2. `Stop run` (`stop-request`) works as in a fresh job.
 9. `job-result.json` and `job-progress.json` have `"application": "started"` or `"connected"`. A fresh job has no such field. `applicationStarts` is 0. The console has `application starts: 0` and `in the running application (<kind>, pid <n>)`.
-10. Tested on macOS with a fake agent in `SuiteRunnerTest` and `SuitePlanTest` (the fake plays the job in a thread; the application is a process that holds `app.lock`). Not tested: a real application, Windows.
+10. Tested on macOS with a fake agent in `SuiteRunnerTest` and `SuitePlanTest` (the fake plays the job in a thread; the application is a process that holds `app.lock`). Tested also in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product`, a native launcher, a Java 21 application.
 
 #### Stop of a session run
 
@@ -559,13 +559,13 @@ Without a running application of the session the exit code is 2 and the text is 
   The command never stops a process. A last `phase` event `failed` gives its text as `error`. A refusal of the agent (for example `a job is in progress`) gives exit code 2 and the same text as `error`.
 - `record.json` and `record-result.json` have `"application": "started"` or `"connected"`. `record-result.json` has `"left": true` and no `exit`. A fresh recording has none of these fields.
 - Ctrl+C on the command makes `stop-request`, so the agent ends the recording. The application stays.
-- Tested on macOS with a fake agent in `RecordSessionTest` (the application is a process that holds `app.lock`). Not tested: a real application, Windows, Ctrl+C.
+- Tested on macOS with a fake agent in `RecordSessionTest` (the application is a process that holds `app.lock`). Tested also in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product`, a native launcher, a Java 21 application, Ctrl+C.
 
 In a running application (agent keys `stay=true`, `mode=record`, `controlDir`; WP-15, R-82) the events are `hello`, `phase` `resetting`, then `phase` `ready`, or `phase` `failed` with the field `error`.
 The agent first waits for a main window (the `startupTimeoutMs` of the scenario), then runs the reset step: it closes the open dialogs, runs the `resetCommand.N` commands and replays the `resetScenario`.
 A log hit in the reset step does not fail the recording. A missing main window gives `error` `no main window shows`. A failed reset command or a reset step with ERROR or HANG gives `error` `reset: <text>`.
 After `failed` the agent goes idle, makes `endFile` and starts no recorder. The stop file gives `phase` `stopping`; the agent then closes the recorder and the control, goes idle and makes `endFile`. It ends no application. A fresh recording (no `stay`) does not change: it sends `starting`, and with no main window at the time limit it still goes to `ready`.
-Tested (macOS, `StayRecordTest` with a test frame): the order `resetting`, `ready`; the closed dialog; `failed` for a failing reset command and for no main window; no `failed` for a log hit; the stop file ends the recording, goes idle, makes `endFile`, leaves the JVM as it was and records no later click; `leave` ends a recording. Not tested: a real application, Windows.
+Tested (macOS, `StayRecordTest` with a test frame): the order `resetting`, `ready`; the closed dialog; `failed` for a failing reset command and for no main window; no `failed` for a log hit; the stop file ends the recording, goes idle, makes `endFile`, leaves the JVM as it was and records no later click; `leave` ends a recording. Tested also in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product`, a native launcher, a Java 21 application.
 
 Tested (macOS, `RecordSessionTest`, `SessionRunsTest`, a child JVM in place of the application): the rows of the table above, the lock, the clear of an earlier recording,
 the kept `stop-request` (no `before` command, no application start, the `after` commands run), the draft copy without the lint file, the keys of `agent.cfg`,
@@ -727,7 +727,7 @@ With a running application (WP-15, R-84) the page changes in three places. When 
 
 #### Running application from the UI
 
-The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no `app.json`, and it never stops an application by a process id: a close is the child `app close`.
+The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no record and deletes nothing. It makes the folder `app/` and the log of its child (`cli-output.log`). It never stops an application by a process id: a close is the child `app close`.
 
 | Method and path | Answer |
 |---|---|
@@ -745,7 +745,7 @@ The server shows the running application and starts the `app` commands on a requ
   When the child ends with an exit code that is not 0, `lastError` is the last line of its output that starts with `app:` (else `app: the request failed`). The next request clears it. A damaged `app.json` gives `running` or `ended` with no `session` and no `folder`.
 - `run` and `record` part of the session detail: the reason `application` (a running application of another session lives; `canRun` or `canRecord` false; a start gives 409 `run: an application of another session is running`, `record: ...`). It comes after `active` and `activeRecord` and before `machine`. For the own running application the part has `running` true and no reason, and a start adds `--running` to the child command. A `build` in the body is then 400 `run: --build cannot be used with the running application` (`record: ...`, field `build`).
 - The run data have `application` (`started` or `connected`) for a run in the running application, from `job-result.json` or `job-progress.json`.
-- Tested (macOS, `UiAppTest`, `UiRunsTest`, `UiRecordTest`, `UiApiTest`, `UiServerTest`, `SessionDataRunsTest`, fake children and a fake attach API). Not tested: a real child `app` started by the server, the pages (Task 12 and later).
+- Tested (macOS, `UiAppTest`, `UiRunsTest`, `UiRecordTest`, `UiApiTest`, `UiServerTest`, `SessionDataRunsTest`, fake children and a fake attach API). The IT starts a run through the server with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`); the pages have Vitest tests and a browser audit (Chromium, macOS). Not tested: Windows, `p2.product`, a browser other than Chromium.
 
 #### Record from the UI
 
@@ -1328,7 +1328,7 @@ This section gives the use and the limits.
    A fresh `run --session` or `record --session` takes `machine.lock` as before, then tests the application. If an application runs, the command gives up the lock.
    With `--wait` it keeps waiting (its wait files stay in `<home>/wait/`); else it gives exit code 3 and `run: the machine is busy: an application is running (<session folder>)` (`record:` for a recording), and it makes no run folder.
    A damaged `app.json` with a held lock shows `(unknown session)` in the busy text. If `app.json` is there and the lock is free, the application ended: the command prints `<command>: clean-up of the ended application of <session folder>` (`of unknown session` for a damaged `app.json`), runs the clean-up, deletes `app.json` and goes on.
-   The clean-up is described in "Running application". An error of a clean-up step is printed and does not stop the command. Tested with fake records and a lock held by a child process in `RunningAppTest`, `MachineLockTest`, `MainTest`, `RecordSessionTest` and `AppCommandTest`; not tested with a real application or on Windows.
+   The clean-up is described in "Running application". An error of a clean-up step is printed and does not stop the command. Tested with fake records and a lock held by a child process in `RunningAppTest`, `MachineLockTest`, `MainTest`, `RecordSessionTest` and `AppCommandTest`; tested also in the IT with the demo application on macOS (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: Windows, `p2.product`.
 7. **The limits.**
    - One application at a time for all products on the machine, not for one session. A job for product B waits while a person records product A.
    - The waiters have no order: the first one that tries after the release gets the machine. A `Run` in the UI can get it before a job that waits.
@@ -1346,7 +1346,7 @@ This section gives the use and the limits.
 Tested (macOS): `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild` with the demo application: a recording holds the machine, two jobs without `--wait` give exit code 3 and no run folder, a job with `--wait` and `--origin` and `--copy-to` shows as `waiting` in two sessions, runs after the recording, and copies its result; the build list; a `Run` from the UI with a second build writes its log in that build folder; a `--wait 1` job gives exit code 3 after 1 s; two waiting jobs run one after the other and their times do not overlap.
 The IT checks the first appearance of the `waiting` entry with a limit of 30 s, not 5 s.
 
-### Running application (WP-15, R-81)
+### Running application (WP-15, R-80 to R-85)
 
 A running application is an application that stays up between jobs. Use it when the start of the application takes long and a person works at the PC.
 A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app connect`, `app close`, `app disconnect`, `app restart` and `app list`. A job in the running application is in "Run in the running application".
@@ -1396,7 +1396,8 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    The new record has `kind` `started`, also for a connected application: **the process of a connected application ends and the suite starts the application** (the `before` commands run). If the user started the application in another way (a script, an IDE), it comes back as the suite starts it. An ended application is cleaned up first, and then the command starts it again (a note `app: restart: the application had ended` shows). No record gives exit code 2 and `app: no running application to restart`.
    `app disconnect` and `app restart` use `agentJar` of the record when they get no `--agent`.
    Security: `Connect…` loads code into a process of the user. The server binds `127.0.0.1` and needs the token. Another user of the PC who has the token can do the same, as with each write of a session.
-6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app connect`, `app close`).
+   The process name can hold program arguments. A password in an argument of the program shows in `app list`, in the `Connect…` panel and in `app.json`. The rule of F-19 covers `JPasswordField` only.
+6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, `app disconnect` and `app restart`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app connect`).
    For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.
    For `kind` `connected` it only deletes `app.json`. Each step is best effort: an error is printed and does not stop the command.
 7. **A job in the running application, and the machine.** `run --session --running` and `record --session --running` start no application. The job starts with the reset step, has no retry in a new JVM, reads the log from the start of the job, and leaves the application as it is (see "Run in the running application" and "Record in the running application").
@@ -1404,14 +1405,14 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    A running application holds the machine (see "Shared machine", item 6). A fresh job of each session waits or gives exit code 3. Close or disconnect before a pipeline needs the machine.
 8. **Known limits.**
    - The start of a started application has no log check and no `startup` step.
-   - A new agent jar does not replace the agent of a running application. Close or disconnect and start or connect again.
+   - A new agent jar does not replace the agent of a running application, also not of a connected one: the agent keeps the identity of the first jar (`agentId`), and a new connection with a new jar gets `the application has another version of the agent`. End the application too (close it, or disconnect and end it yourself), then start or connect again.
    - A running application that the user forgets blocks each pipeline job and each other session.
    - After `Disconnect` the agent classes stay in the JVM. They do nothing.
    - A HANG leaves the application as it is. Use `Restart`.
    - `Restart` of a connected application starts it as the suite says, not as the user started it.
    - The process list shows the name that the JVM gives. Two copies of one product differ only in the process id.
    - The application of `app start` is a child of a command that ends. A terminal or a service that ends its whole process tree ends the application too (seen with Rex: a command of Rex ends its process tree, so use `ui` and `app start` in an open window).
-9. **Not tested.** Tested on macOS with a fake application (also one that takes the agent through a fake attach call) in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
+9. **Not tested.** Tested on macOS with a fake application (also one that takes the agent through a fake attach call) in `AppCommandTest` and `ProcessIdsTest`, and in the IT with the demo application (JDK of Maven, and JRE 8 as `-Djvm`). Not tested: `p2.product`, Windows,
    a native launcher that starts the JVM as a child (the force stop of the tree is from the design, not run), a Java 21 application (it prints a warning at the first connection), a tool on Java 8 (the `app` commands are refused there).
    On a Java 8 test JVM (`-Djvm=<JRE 8>`) the tests that need `ProcessHandle` are skipped.
 
