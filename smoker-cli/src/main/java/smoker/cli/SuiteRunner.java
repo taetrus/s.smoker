@@ -217,11 +217,20 @@ final class SuiteRunner {
 
     // ---- run -----------------------------------------------------------------------------------
 
+    /**
+     * The shutdown hook (Ctrl+C or a kill of the CLI). A job in the running application makes the stop file, so the agent ends the job
+     * at once and the application stays (final review M-6); then the clean-up runs.
+     */
+    void onShutdown() {
+        if (runningApp != null) makeStopFile();
+        cleanup();
+    }
+
     int run() throws Exception {
         Thread hook = new Thread(new Runnable() {
             @Override
             public void run() {
-                cleanup();
+                onShutdown();
             }
         }, "smoker-suite-cleanup");
         Runtime.getRuntime().addShutdownHook(hook);

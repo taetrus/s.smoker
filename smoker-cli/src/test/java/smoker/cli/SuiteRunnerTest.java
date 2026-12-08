@@ -1218,6 +1218,28 @@ public class SuiteRunnerTest {
     }
 
     @Test
+    public void aShutdownOfAJobInTheRunningApplicationMakesTheStopFile() throws Exception {
+        Process holder = holdApp();
+        try {
+            SuiteRunner r = runningRunner(new FakeAgent(), "started", "", null, "a");
+            Files.createDirectories(out()); // the runner makes it in run()
+            assertFalse(Files.exists(stopFile()));
+            r.onShutdown();
+            assertTrue("the agent ends the job and the application stays", Files.exists(stopFile()));
+            assertEquals("no process was stopped", 0, stops.get());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void aShutdownOfAFreshJobMakesNoStopFile() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
+        r.onShutdown();
+        assertFalse(Files.exists(stopFile()));
+    }
+
+    @Test
     public void aFreshRunHasNoApplicationField() throws Exception {
         SuiteRunner r = sessionRunner("pass:a exit:0", "", null, "a");
         assertEquals(0, r.run());
