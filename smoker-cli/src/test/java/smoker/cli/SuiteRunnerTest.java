@@ -1063,6 +1063,7 @@ public class SuiteRunnerTest {
         /** This scenario stays in work: its result has no finish time, {@code atWork} runs, and the job ends only when {@code finishAfterWork}. */
         String inWork;
         boolean noResults;
+        Runnable atStart;
         Runnable atWork;
         boolean finishAfterWork;
 
@@ -1103,6 +1104,7 @@ public class SuiteRunnerTest {
             Files.write(Paths.get(cfg.get("ack")), a.toString().getBytes(StandardCharsets.UTF_8));
             if (refusal != null) return;
             Path out = Paths.get(cfg.get("out"));
+            if (atStart != null) atStart.run();
             for (int i = 1; !noResults && cfg.containsKey("scenario." + i); i++) {
                 String file = Paths.get(cfg.get("scenario." + i)).getFileName().toString();
                 String name = file.substring(0, file.lastIndexOf('.'));
@@ -1135,10 +1137,23 @@ public class SuiteRunnerTest {
         return tmp.getRoot().toPath().resolve("home");
     }
 
+    private long appPid = NO_PID;
+
+    /** The process that plays the application: holds app.lock. The record gets its pid, so a stop of that pid would show. */
+    private Process holdApp() throws Exception {
+        Process p = RunningAppTest.hold(home());
+        try {
+            appPid = ((Long) Process.class.getMethod("pid").invoke(p)).longValue();
+        } catch (ReflectiveOperationException e) {
+            appPid = NO_PID; // Java 8: no Process.pid
+        }
+        return p;
+    }
+
     private RunningApp.Record appRecord(String kind) {
         RunningApp.Record r = RunningAppTest.record("session");
         r.kind = kind;
-        r.pid = NO_PID;
+        r.pid = appPid;
         return r;
     }
 
@@ -1155,6 +1170,13 @@ public class SuiteRunnerTest {
         r.sessionRun(stopFile(), progressFile());
         r.describe("o", "/b");
         r.running(appRecord(kind), home(), fake);
+        r.stopper = new SuiteRunner.Stopper() {
+            @Override
+            public boolean stopTree(Process p) {
+                stops.incrementAndGet();
+                return false;
+            }
+        };
         return r;
     }
 
@@ -1172,7 +1194,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void aRunInTheRunningApplicationStartsNoProcess() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             SuiteRunner r = runningRunner(fake, "started", "", null, "a", "b");
@@ -1187,7 +1209,7 @@ public class SuiteRunnerTest {
             assertEquals(RunResult.Status.PASS, j.scenarios.get(0).status);
             assertEquals(RunResult.Status.PASS, j.scenarios.get(1).status);
             assertEquals(0, resultOf(out()).applicationStarts);
-            assertTrue(console, console.contains("in the running application (started, pid " + NO_PID + ")"));
+            assertTrue(console, console.contains("in the running application (started, pid " + appPid + ")"));
             assertTrue(console, console.contains("application starts: 0"));
             assertTrue(holder.isAlive());
         } finally {
@@ -1208,7 +1230,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theConfigurationHasStayAndNoEarlyKeyForAStartedApplication() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             SuiteRunner r = runningRunner(fake, "started", CONDITIONS, null, "a");
@@ -1232,7 +1254,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theEarlyKeysStayForAConnectedApplication() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             SuiteRunner r = runningRunner(fake, "connected", CONDITIONS, null, "a");
@@ -1249,7 +1271,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theScenariosAfterAFailureRunInOneMoreCall() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.statuses.put("b", RunResult.Status.FAIL);
@@ -1274,7 +1296,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void afterAHangTheOthersDoNotRun() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.statuses.put("a", RunResult.Status.HANG);
@@ -1293,7 +1315,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theApplicationEndsDuringTheJob() throws Exception {
-        final Process holder = RunningAppTest.hold(home());
+        final Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.inWork = "b"; // b starts, then the application ends: no end file
@@ -1319,7 +1341,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void atTheLimitTheRunnerStopsAndKillsNothing() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.inWork = "a"; // the first scenario starts and never ends
@@ -1340,7 +1362,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void aRefusalOfTheAgentIsAnErrorOfTheRun() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.refusal = "a job is in progress";
@@ -1357,7 +1379,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void theStopFileGivesTheStoppedResult() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.inWork = "a";
@@ -1381,6 +1403,7 @@ public class SuiteRunnerTest {
             assertEntry(j.scenarios.get(0), "a", RunResult.Status.ERROR, BY_USER, Boolean.TRUE);
             assertEntry(j.scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
             assertEquals("started", j.application);
+            assertNull(j.scenarios.get(0).note);
             assertEquals(1, fake.configs.size());
             assertEquals(0, stops.get());
             assertTrue(holder.isAlive());
@@ -1391,7 +1414,7 @@ public class SuiteRunnerTest {
 
     @Test
     public void aJobThatEndsWithoutAResultIsAnErrorOfTheScenarioInWork() throws Exception {
-        Process holder = RunningAppTest.hold(home());
+        Process holder = holdApp();
         try {
             FakeAgent fake = new FakeAgent();
             fake.noResults = true; // a failed install: the end file and no result file
@@ -1402,6 +1425,134 @@ public class SuiteRunnerTest {
             assertTrue(j.scenarios.get(0).error, j.scenarios.get(0).error.startsWith("the job ended without a result"));
             assertEquals(RunResult.Status.ERROR, j.scenarios.get(1).status);
             assertEquals(2, fake.configs.size()); // the scenario after the one in work runs in one more call
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theApplicationEndsDuringTheStopWait() throws Exception {
+        final Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.inWork = "a";
+            fake.atWork = new Runnable() { // the application ends after the runner made the stop file
+                @Override
+                public void run() {
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                while (!Files.exists(stopFile())) Thread.sleep(20);
+                                holder.destroyForcibly();
+                            } catch (Exception e) {
+                                throw new IllegalStateException(e);
+                            }
+                        }
+                    }).start();
+                }
+            };
+            SuiteRunner r = runningRunner(fake, "started", "\"agentConfig\": {\"stopTimeoutMs\": 1000},", 1L, "a", "b");
+            assertEquals(1, r.run());
+            JobResult j = job();
+            assertEntry(j.scenarios.get(0), "a", RunResult.Status.ERROR, "the application ended", null);
+            assertEntry(j.scenarios.get(1), "b", RunResult.Status.ERROR, "not run: the application ended", null);
+            assertEquals(0, stops.get());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theProgressFileOfARunningJobHasTheApplication() throws Exception {
+        Process holder = holdApp();
+        try {
+            final FakeAgent fake = new FakeAgent();
+            fake.statuses.put("b", RunResult.Status.FAIL);
+            fake.inWork = "c"; // the second call: the progress file has the verdicts of the first one
+            fake.finishAfterWork = true;
+            final String[] seen = new String[1];
+            fake.atWork = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        seen[0] = new String(Files.readAllBytes(progressFile()), StandardCharsets.UTF_8);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            };
+            SuiteRunner r = runningRunner(fake, "connected", "", null, "a", "b", "c");
+            assertEquals(1, r.run());
+            assertNotNull(seen[0]);
+            assertTrue(seen[0], seen[0].contains("\"application\": \"connected\""));
+            assertTrue(seen[0], seen[0].contains("\"key\": \"a\""));
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theProgressFileOfAFreshRunHasNoApplication() throws Exception {
+        SuiteRunner r = sessionRunner("pass:a fail:b exit:1 next pass:b exit:0", "", null, "a", "b");
+        List<JobResult> progress = readProgressBetweenLaunches(r);
+        r.run();
+        assertFalse(progress.isEmpty());
+        String text = new String(Files.readAllBytes(progressFile().getParent().resolve(JobResult.FILE)), StandardCharsets.UTF_8);
+        assertFalse(text, text.contains("application"));
+        for (JobResult p : progress) assertNull(p.application);
+    }
+
+    @Test
+    public void aStopTheAgentIgnoresGivesHang() throws Exception {
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.inWork = "a";
+            fake.atWork = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        touch(stopFile());
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }; // the job never ends
+            SuiteRunner r = runningRunner(fake, "started", "\"agentConfig\": {\"stopTimeoutMs\": 0},", null, "a", "b");
+            assertEquals(1, r.run());
+            JobResult j = job();
+            assertEquals(RunResult.Status.HANG, j.scenarios.get(0).status);
+            assertEquals("not run: the application did not answer", j.scenarios.get(1).error);
+            assertEquals(0, stops.get());
+            assertTrue(holder.isAlive());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void aStopBeforeTheFirstResultGivesTheStoppedText() throws Exception {
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.noResults = true;
+            fake.atStart = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        touch(stopFile());
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            };
+            SuiteRunner r = runningRunner(fake, "started", "", null, "a", "b");
+            assertEquals(1, r.run());
+            JobResult j = job();
+            assertEntry(j.scenarios.get(0), "a", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+            assertEntry(j.scenarios.get(1), "b", RunResult.Status.ERROR, NOT_RUN, Boolean.TRUE);
+            assertEquals(1, fake.configs.size());
         } finally {
             RunningAppTest.free(holder);
         }

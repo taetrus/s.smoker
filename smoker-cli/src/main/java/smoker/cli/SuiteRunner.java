@@ -341,6 +341,10 @@ final class SuiteRunner {
             if (byUser) plan.recordStopped(launched, results, stoppedNames);
             else plan.record(launched, results);
             if (plan.verdict(launched.get(0)) == null) { // nothing came back: do not start the same list again
+                if (byUser) {
+                    giveUpStopped();
+                    break;
+                }
                 giveUp("not run: no result of the job", "");
                 break;
             }
@@ -450,7 +454,8 @@ final class SuiteRunner {
                     while (System.currentTimeMillis() < end && !Files.exists(endFile) && RunningApp.alive(home)) {
                         Thread.sleep(END_POLL_MS);
                     }
-                    limitHit = true;
+                    if (!Files.exists(endFile) && !RunningApp.alive(home)) gone = true; // it ended during the wait
+                    else limitHit = true;
                     return;
                 }
             } else if (now - workStart > 3 * stopTimeoutMs + ANSWER_MS) {

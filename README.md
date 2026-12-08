@@ -406,7 +406,7 @@ The tool deletes the file after it wrote `job-result.json`. It also replaces an 
 1. The command takes `machine.lock` as a job in the running application. `app.json` must exist, `app.lock` must be held, and `session` of the record must be the session folder.
    Else the exit code is 2 and the text is `run: no running application of this session`. `--running` with `--build` gives exit code 2 and `run: --build cannot be used with --running`.
    `--running` without `--session` gives exit code 2 and `run: --running needs --session`. On a JRE as the Java of the tool the exit code is 2 and the text is the one of `app` (module `jdk.attach`).
-2. The build of the job (the token `{build}`) is `build` of `app.json`.
+2. The build of the job (the token `{build}`) is `build` of `app.json`. A suite with `{build}` and a record without a build gives exit code 2 (`run: the suite has {build}, but the running application has no build: start it with app start --build, or connect it with app connect --build`).
 3. The command starts no application, runs no `before`, `after` or reset command, and stops no process. The agent runs the reset commands and the reset scenario (the `reset` step) before each launch list.
 4. One attach call carries one launch list. The configuration file is `agent-<k>.cfg` in the run folder. It has the keys of a fresh job, `stay=true`, `endFile` (`agent-end-<k>`) and `ack` (`ack-<k>.json`, at most 10 s for the answer).
    For an application that the tool started it has no `locale`, `timeZone` or `lookAndFeel`. For a connected application it has them, and the agent warns that it did not apply them.
@@ -414,7 +414,7 @@ The tool deletes the file after it wrote `job-result.json`. It also replaces an 
    A job that ends with no result file gives the scenario in work ERROR `the job ended without a result for the scenario`.
 6. There is no retry. A scenario that is not good keeps its status and gets the note `ran in a running application`. The scenarios after it run in one more attach call.
 7. At the time limit of the scenario (the limit of a fresh job without the start part), the command makes `stop-request` and waits for the stop limit. Then the scenario gets HANG and each other scenario `not run: the application did not answer`.
-   After a scenario with HANG the others get that text too. The command never stops the application, not at a limit and not at the end. Use `app restart`.
+   If the application ends during that wait, the result is the one of an ended application (item 5). After a scenario with HANG the others get that text too. A scenario that a user stop ended gets no note. The command never stops the application, not at a limit and not at the end. Use `app restart`.
 8. A refusal of the agent (for example `a job is in progress`) gives each scenario `not run: <text>` and exit code 2. `Stop run` (`stop-request`) works as in a fresh job.
 9. `job-result.json` and `job-progress.json` have `"application": "started"` or `"connected"`. A fresh job has no such field. `applicationStarts` is 0. The console has `application starts: 0` and `in the running application (<kind>, pid <n>)`.
 10. Tested on macOS with a fake agent in `SuiteRunnerTest` and `SuitePlanTest` (the fake plays the job in a thread; the application is a process that holds `app.lock`). Not tested: a real application, Windows.

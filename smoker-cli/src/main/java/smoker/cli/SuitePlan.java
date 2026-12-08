@@ -58,7 +58,7 @@ final class SuitePlan {
 
     /** Takes the results of a launch. Returns the names whose result folder the CLI moves to {@code <name>.shared}. */
     List<String> record(List<String> launched, Map<String, RunResult> results) {
-        if (running) return recordRunning(launched, results);
+        if (running) return recordRunning(launched, results, null);
         List<String> toMove = new ArrayList<String>();
         if (launched.isEmpty()) return toMove;
         for (String n : launched) {
@@ -102,7 +102,7 @@ final class SuitePlan {
      * @param stopped the names whose scenario the stop ended: they get their verdict, also in a shared JVM
      */
     List<String> recordStopped(List<String> launched, Map<String, RunResult> results, Set<String> stopped) {
-        if (running) return recordRunning(launched, results);
+        if (running) return recordRunning(launched, results, stopped);
         List<String> toMove = new ArrayList<String>();
         for (int i = 0; i < launched.size(); i++) {
             String n = launched.get(i);
@@ -129,14 +129,14 @@ final class SuitePlan {
      * The results of a launch in the running application: each result is a verdict. The first scenario that is not good gets the
      * note and ends the list: the scenarios after it come in the next launch. Nothing moves.
      */
-    private List<String> recordRunning(List<String> launched, Map<String, RunResult> results) {
+    private List<String> recordRunning(List<String> launched, Map<String, RunResult> results, Set<String> stopped) {
         for (String n : launched) {
             RunResult r = results.get(n);
             if (r == null) continue; // did not run
             attempts.put(n, attempts(n) + 1);
             verdicts.put(n, r);
             if (!ok(r)) {
-                r.note = NOTE_RUNNING;
+                if (stopped == null || !stopped.contains(n)) r.note = NOTE_RUNNING; // a stop is no failure of the scenario
                 break;
             }
         }

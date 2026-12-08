@@ -1801,6 +1801,74 @@ public class MainTest {
         assertTrue(err, err.contains("module jdk.attach"));
     }
 
+    /** Takes the call: keeps the configuration file and answers with a refusal, so that no job runs. */
+    private static final class RefusingAttach implements Attach.Attacher {
+        java.nio.file.Path cfg;
+
+        public java.util.List<Attach.Vm> list() {
+            return new java.util.ArrayList<Attach.Vm>();
+        }
+
+        public java.util.Properties properties(long pid) {
+            return new java.util.Properties();
+        }
+
+        public void load(long pid, java.nio.file.Path jar, String argument) throws java.io.IOException {
+            cfg = java.nio.file.Paths.get(argument.substring("config=".length()));
+            java.util.Map<String, String> c = smoker.core.io.ConfigFile.read(cfg);
+            java.nio.file.Files.write(java.nio.file.Paths.get(c.get("ack")), "{\"ok\": false, \"error\": \"refused\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private int runningWithBuild(String build, RefusingAttach attach, int[] code, java.nio.file.Path[] session) throws Exception {
+        java.nio.file.Path folder = sessionFolder();
+        session[0] = folder;
+        java.nio.file.Files.write(folder.resolve("suite.json"), ("{\"app\": \"x\", \"agentConfig\": {\"log\": [\"{build}/x.log\"]},"
+                + " \"scenarios\": [\"scenarios/a.json\"]}").getBytes("UTF-8"));
+        java.nio.file.Path home = tmp.getRoot().toPath().resolve("home");
+        RunningApp.Record r = RunningAppTest.record(folder.toString());
+        r.build = build;
+        RunningApp.write(home, r);
+        Process holder = RunningAppTest.hold(home);
+        try {
+            final Map<String, String> o = options("session", folder.toString(), "agent", java.nio.file.Files.write(
+                    tmp.getRoot().toPath().resolve("agent.jar"), new byte[] {1}).toString(), "running", "true", "home", home.toString());
+            final RefusingAttach a = attach;
+            errOf(new java.util.concurrent.Callable<Integer>() {
+                public Integer call() throws Exception {
+                    return Main.runSession(o, a);
+                }
+            }, code);
+            return code[0];
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theBuildOfTheRecordFillsTheToken() throws Exception {
+        java.nio.file.Path build = java.nio.file.Files.createDirectories(tmp.getRoot().toPath().resolve("buildA"));
+        RefusingAttach a = new RefusingAttach();
+        int[] code = new int[1];
+        runningWithBuild(build.toString(), a, code, new java.nio.file.Path[1]);
+        assertEquals(2, code[0]); // the fake agent refuses: the configuration is all that counts here
+        assertNotNull(a.cfg);
+        String log = smoker.core.io.ConfigFile.read(a.cfg).get("log.1");
+        assertTrue(log, log.contains("buildA"));
+        assertFalse(log, log.contains("{build}"));
+    }
+
+    @Test
+    public void aRecordWithoutABuildGives2ForASuiteWithTheToken() throws Exception {
+        RefusingAttach a = new RefusingAttach();
+        int[] code = new int[1];
+        java.nio.file.Path[] session = new java.nio.file.Path[1];
+        runningWithBuild(null, a, code, session);
+        assertEquals(2, code[0]);
+        assertNull(a.cfg);
+        assertFalse(java.nio.file.Files.exists(session[0].resolve("runs")));
+    }
+
     private static final class NoAttach implements Attach.Attacher {
         public java.util.List<Attach.Vm> list() {
             return new java.util.ArrayList<Attach.Vm>();

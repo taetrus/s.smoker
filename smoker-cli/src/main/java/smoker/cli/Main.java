@@ -311,7 +311,12 @@ public final class Main {
                     System.err.println("run: " + new MachineLock.NoRunningApp().getMessage());
                     return 2;
                 }
-                if (buildToken && record.build != null) suiteOptions.put("build", record.build);
+                if (buildToken && record.build == null) {
+                    System.err.println("run: the suite has " + SuiteFile.BUILD_TOKEN + ", but the running application has no build: "
+                            + "start it with app start --build, or connect it with app connect --build");
+                    return 2;
+                }
+                if (buildToken) suiteOptions.put("build", record.build);
             }
             return runWithTheMachine(o, session, suiteOptions, copyTo, record, home, attacher);
         } finally {
