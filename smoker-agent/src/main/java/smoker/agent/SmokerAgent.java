@@ -170,10 +170,7 @@ public final class SmokerAgent {
                 out.close();
             }
         };
-        JsonObject hello = new JsonObject();
-        hello.addProperty("t", "hello");
-        hello.addProperty("protocol", 1);
-        out.send(hello);
+        out.sendHello();
         JsonObject starting = new JsonObject();
         starting.addProperty("t", "phase");
         starting.addProperty("phase", "starting");

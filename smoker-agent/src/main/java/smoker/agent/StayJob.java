@@ -1,6 +1,5 @@
 package smoker.agent;
 
-import com.google.gson.JsonObject;
 import smoker.core.io.ScenarioFiles;
 import smoker.core.model.Scenario;
 import smoker.core.model.Snapshot;
@@ -176,10 +175,7 @@ final class StayJob {
                 if (interrupted) return;
                 watchdog.start();
                 out = new ControlEvents(cfg.controlDir.resolve("events.jsonl"));
-                JsonObject hello = new JsonObject();
-                hello.addProperty("t", "hello");
-                hello.addProperty("protocol", 1);
-                out.send(hello);
+                out.sendHello();
                 final RecorderControl c = new RecorderControl(cfg.controlDir, out);
                 control = c;
                 c.phase("resetting", null);
