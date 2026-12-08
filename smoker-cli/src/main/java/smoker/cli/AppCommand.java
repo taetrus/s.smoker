@@ -280,11 +280,18 @@ final class AppCommand {
             cmds.fail(e.getMessage());
             return failed(cmds, err, app);
         }
+        long launcherPid = ProcessIds.pid(app);
+        if (launcherPid > 0 && !ProcessIds.selfOrDescendant(launcherPid, answer.pid)) {
+            // an answer of another process must not put a foreign pid in the record (final review I-1)
+            cmds.fail("the agent answered for the process " + answer.pid + ", which is not the application that was started");
+            return failed(cmds, err, app);
+        }
         RunningApp.Record r = new RunningApp.Record();
         r.schemaVersion = 1;
         r.kind = "started";
         r.session = realPath(session.folder);
         r.pid = answer.pid;
+        r.pidStarted = ProcessIds.started(answer.pid);
         r.launcher = proc(ProcessIds.pid(app));
         r.since = Instant.now().toString();
         r.name = nameOf(attacher, answer.pid);
@@ -411,11 +418,16 @@ final class AppCommand {
             err.println("app: " + reasonOf(e));
             return 2;
         }
+        if (answer.pid > 0 && answer.pid != pid) {
+            err.println("app: the agent answered for the process " + answer.pid + ", not for the process " + pid);
+            return 2;
+        }
         RunningApp.Record r = new RunningApp.Record();
         r.schemaVersion = 1;
         r.kind = "connected";
         r.session = realPath(p.session.folder);
-        r.pid = answer.pid > 0 ? answer.pid : pid;
+        r.pid = pid;
+        r.pidStarted = ProcessIds.started(pid);
         r.since = Instant.now().toString();
         r.name = name;
         r.java = answer.java;
@@ -553,10 +565,17 @@ final class AppCommand {
     private static Path agentOf(Path given, RunningApp.Record r, PrintStream err) {
         if (given != null) return given;
         if (r.agentJar != null) {
+            Path jar = null;
             try {
-                return Paths.get(r.agentJar);
+                jar = Paths.get(r.agentJar);
             } catch (InvalidPathException e) {
                 // the same text as no jar
+            }
+            if (jar != null) {
+                if (Files.isRegularFile(jar)) return jar;
+                // a call that cannot be made must not turn into a force stop (final review M-4)
+                err.println("app: the agent jar of the record is not a file: " + jar + ": give --agent");
+                return null;
             }
         }
         err.println("app: the record has no agent jar: give --agent");
@@ -565,8 +584,8 @@ final class AppCommand {
 
     /**
      * Ends the application of the record: the stop call of the agent, the wait for the free lock, then the force stop. A failed stop call
-     * (also a runtime error of it) goes to the force stop. For a connected record the force stops the tree of {@code pid} when its start
-     * time is not after {@code since}.
+     * (also a runtime error of it) goes to the force stop. The force stops the tree of {@code pid} only when its start time is exactly
+     * {@code pidStarted}; a record without that field gets no force stop of {@code pid}.
      *
      * @return 0 when {@code app.lock} is free, else 2 (the text is printed)
      */
@@ -590,7 +609,7 @@ final class AppCommand {
         }
         if (RunningApp.alive(home)) {
             if (r.launcher != null) ProcessIds.stopTreeIfSame(r.launcher.pid, r.launcher.started);
-            ProcessIds.stopTree(r.pid, r.since);
+            ProcessIds.stopTreeIfSame(r.pid, r.pidStarted); // a record without pidStarted gets no force stop of pid
             waitForFreeLock(home, forceWaitMs);
         }
         if (RunningApp.alive(home)) {

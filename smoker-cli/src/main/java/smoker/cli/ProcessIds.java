@@ -51,6 +51,29 @@ final class ProcessIds {
         }
     }
 
+    /**
+     * True when {@code pid} is {@code root} or a descendant of {@code root}: the chain of parents of {@code pid} reaches {@code root}.
+     * False when {@code pid} lives no more, when this Java cannot tell, or when {@code root} is not in the chain.
+     */
+    static boolean selfOrDescendant(long root, long pid) {
+        if (root <= 0 || pid <= 0) return false;
+        try {
+            Object cur = handle(pid);
+            Class<?> h = Class.forName(HANDLE);
+            Class<?> optional = Class.forName("java.util.Optional");
+            Method parent = h.getMethod("parent");
+            Method pidOf = h.getMethod("pid");
+            for (int depth = 0; cur != null && depth < 256; depth++) {
+                if (((Number) pidOf.invoke(cur)).longValue() == root) return true;
+                Object opt = parent.invoke(cur);
+                cur = ((Boolean) optional.getMethod("isPresent").invoke(opt)) ? optional.getMethod("get").invoke(opt) : null;
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** The start time of the process as an ISO-8601 instant, or null when no such process lives or its start time is not known. */
     static String started(long pid) {
         try {
@@ -69,7 +92,8 @@ final class ProcessIds {
 
     /**
      * Stops the process and its descendants only when its start time is not after {@code notAfter}. A process without a known start
-     * time is not stopped.
+     * time is not stopped. The commands do not use this rule any more (it is weak: a long-lived process of any user passes it); they use
+     * {@link #stopTreeIfSame}.
      *
      * @return true when the stop was sent
      */
@@ -112,7 +136,7 @@ final class ProcessIds {
         if (pid <= 1 || selfOrAncestor(pid)) return false;
         try {
             Object handle = handle(pid);
-            if (handle == null) return false;
+            if (handle == null || ownedByAnotherUser(handle)) return false;
             Class<?> h = Class.forName(HANDLE);
             Method destroy = h.getMethod("destroyForcibly");
             Object stream = h.getMethod("descendants").invoke(handle);
@@ -123,6 +147,35 @@ final class ProcessIds {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** True when both users are known and differ: the root of a stop belongs to another user (final review I-1). Else false. */
+    static boolean ownedByAnotherUser(long pid) {
+        try {
+            Object handle = handle(pid);
+            return handle != null && ownedByAnotherUser(handle);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean ownedByAnotherUser(Object handle) {
+        try {
+            String other = userOf(handle);
+            Class<?> h = Class.forName(HANDLE);
+            String own = userOf(h.getMethod("current").invoke(null));
+            return other != null && own != null && !other.equals(own);
+        } catch (Exception e) {
+            return false; // not known (for example Java 8): the other guards stay
+        }
+    }
+
+    private static String userOf(Object handle) throws Exception {
+        Class<?> h = Class.forName(HANDLE);
+        Object info = h.getMethod("info").invoke(handle);
+        Object opt = Class.forName(HANDLE + "$Info").getMethod("user").invoke(info);
+        Class<?> optional = Class.forName("java.util.Optional");
+        return ((Boolean) optional.getMethod("isPresent").invoke(opt)) ? String.valueOf(optional.getMethod("get").invoke(opt)) : null;
     }
 
     /** True when the process is this JVM or an ancestor of it. True also when this Java cannot tell: then no stop is safe. */

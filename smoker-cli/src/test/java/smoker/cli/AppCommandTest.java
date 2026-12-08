@@ -272,6 +272,8 @@ public class AppCommandTest {
         assertEquals(pid, r.pid);
         assertEquals(pid, r.launcher.pid);
         assertNotNull(r.launcher.started);
+        assertNotNull(r.pidStarted);
+        assertEquals(ProcessIds.started(pid), r.pidStarted);
         assertNotNull(r.since);
         assertEquals(build.toString(), r.build);
         assertEquals(session().resolve("suite.json").toString(), r.suite);
@@ -673,6 +675,7 @@ public class AppCommandTest {
         assertEquals("connected", r.kind);
         assertEquals(pid, r.pid);
         assertEquals("p2.product", r.name);
+        assertEquals(ProcessIds.started(pid), r.pidStarted);
         assertEquals(System.getProperty("java.version"), r.java);
         assertEquals(build.toString(), r.build);
         assertEquals(agentJar().toString(), r.agentJar);
@@ -1020,6 +1023,115 @@ public class AppCommandTest {
         assertTrue(errText(), errText().contains("app: --session is not permitted with restart"));
         assertEquals(2, run("connect", connectOptions(5, "x", "y"), new Fake()));
         assertTrue(errText(), errText().contains("app: --x is not permitted with connect"));
+    }
+
+    // ---- the force stop of pid needs its exact start time (final review I-1) ---------------------
+
+    /** A process of the test that plays a process of another user: the force stop must leave it alone. */
+    private Process otherProcess() throws Exception {
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(FakeCommand.class.getName());
+        cmd.add("sleep");
+        cmd.add("60000");
+        Process other = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        others.add(other);
+        return other;
+    }
+
+    /** A started record that names {@code pid} with the given {@code pidStarted}, and a lock that stays held. */
+    private Fake forceRecord(long pid, String pidStarted) throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record r = record("started", pid, null, Instant.now().toString());
+        r.pidStarted = pidStarted;
+        r.agentJar = agentJar().toString();
+        RunningApp.write(home(), r);
+        Fake fake = new Fake();
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                writeAck(argument, p);
+            }
+        };
+        AppCommand.stopWaitMs = 300;
+        AppCommand.forceWaitMs = 300;
+        return fake;
+    }
+
+    @Test
+    public void forceDoesNotStopAPidWithoutPidStarted() throws Exception {
+        needProcessIds();
+        Process other = otherProcess();
+        Fake fake = forceRecord(ProcessIds.pid(other), null);
+        assertEquals(2, run("close", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the application did not end"));
+        assertTrue("the other process lives", other.isAlive());
+        assertNotNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void forceDoesNotStopAPidWithAWrongPidStarted() throws Exception {
+        needProcessIds();
+        Process other = otherProcess();
+        Fake fake = forceRecord(ProcessIds.pid(other), Instant.now().minusSeconds(3600).toString());
+        assertEquals(2, run("close", homeOnly(), fake));
+        assertTrue("the other process lives", other.isAlive());
+    }
+
+    @Test
+    public void forceStopsAPidWithItsExactPidStarted() throws Exception {
+        needProcessIds();
+        Process other = otherProcess();
+        long pid = ProcessIds.pid(other);
+        Fake fake = forceRecord(pid, ProcessIds.started(pid));
+        assertEquals("the lock stays held by the fake holder", 2, run("close", homeOnly(), fake));
+        assertTrue("the process with the exact start time is stopped", other.waitFor(30, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void connectRefusesAnAnswerThatNamesAnotherPid() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(5);
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                writeAck(argument, Long.MAX_VALUE - 2);
+            }
+        };
+        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: the agent answered for the process " + (Long.MAX_VALUE - 2) + ", not for the process 5"));
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void startRefusesAnAnswerThatNamesAProcessOutsideTheLauncher() throws Exception {
+        needProcessIds();
+        session("--answer-pid=" + (Long.MAX_VALUE - 3), null, "{}");
+        assertEquals(2, run("start", startOptions(), new Fake()));
+        assertTrue(errText(), errText().contains("app: the application did not start: the agent answered for the process "
+                + (Long.MAX_VALUE - 3) + ", which is not the application that was started"));
+        assertNull(RunningApp.read(home()));
+        assertTrue(Files.exists(marker("after.marker")));
+        long pid = appPidFromLog();
+        assertTrue(pid > 0);
+        assertTrue("the process that the tool started is gone", gone(pid));
+    }
+
+    @Test
+    public void closeWithAJarOfTheRecordThatIsGoneGives2AndStopsNothing() throws Exception {
+        needProcessIds();
+        Process other = otherProcess();
+        long pid = ProcessIds.pid(other);
+        Fake fake = forceRecord(pid, ProcessIds.started(pid));
+        RunningApp.Record r = RunningApp.read(home());
+        r.agentJar = root().resolve("gone.jar").toString();
+        RunningApp.write(home(), r);
+        assertEquals(2, run("close", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the agent jar of the record is not a file: " + root().resolve("gone.jar") + ": give --agent"));
+        assertTrue(fake.loads.isEmpty());
+        assertTrue("no force stop", other.isAlive());
+        assertNotNull(RunningApp.read(home()));
     }
 
     // ---- app list -------------------------------------------------------------------------------

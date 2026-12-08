@@ -145,4 +145,39 @@ public class ProcessIdsTest {
         assertEquals(ProcessIds.ownPid(), ProcessIds.ownPid());
         assertTrue(ProcessIds.ownPid() > 0);
     }
+
+    @Test
+    public void selfOrDescendantFollowsTheChainOfParents() throws Exception {
+        Assume.assumeTrue(ProcessIds.available());
+        Process p = sleeper();
+        try {
+            long child = ProcessIds.pid(p);
+            long own = ProcessIds.ownPid();
+            assertTrue(ProcessIds.selfOrDescendant(own, child));
+            assertTrue(ProcessIds.selfOrDescendant(child, child));
+            assertFalse("the parent is not a descendant of its child", ProcessIds.selfOrDescendant(child, own));
+            assertFalse(ProcessIds.selfOrDescendant(Long.MAX_VALUE - 1, child));
+            assertFalse(ProcessIds.selfOrDescendant(own, Long.MAX_VALUE - 1));
+            assertFalse(ProcessIds.selfOrDescendant(0, child));
+            assertFalse(ProcessIds.selfOrDescendant(own, -1));
+        } finally {
+            p.destroyForcibly();
+            p.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    public void anOwnChildIsNotOfAnotherUserAndLaunchdOrInitIsNot() throws Exception {
+        Assume.assumeTrue(ProcessIds.available());
+        Process p = sleeper();
+        try {
+            assertFalse(ProcessIds.ownedByAnotherUser(ProcessIds.pid(p)));
+            assertFalse(ProcessIds.ownedByAnotherUser(Long.MAX_VALUE - 1));
+            // read only: pid 1 is root on a normal machine; a container that runs as root gives false, so no assert on it
+            ProcessIds.ownedByAnotherUser(1);
+        } finally {
+            p.destroyForcibly();
+            p.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
 }

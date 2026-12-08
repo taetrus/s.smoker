@@ -22,6 +22,9 @@ import java.util.Map;
  */
 public final class FakeApp {
 
+    /** {@code --answer-pid=<n>}: the pid that the answer file names, in place of the own pid (a test of a wrong answer). */
+    private static long answerPid = -1;
+
     private FakeApp() {}
 
     public static void main(String[] args) throws Exception {
@@ -31,6 +34,7 @@ public final class FakeApp {
         for (String a : args) {
             if ("--exit".equals(a)) return;
             if ("--no-answer".equals(a)) noAnswer = true;
+            if (a.startsWith("--answer-pid=")) answerPid = Long.parseLong(a.substring("--answer-pid=".length()));
             if (a.startsWith("--attachable=")) handOver = a.substring("--attachable=".length());
             int at = a.indexOf("config=");
             if (at >= 0 && !a.startsWith("--attachable=")) cfg = a.substring(at + "config=".length());
@@ -60,7 +64,7 @@ public final class FakeApp {
             ch = null;
         }
         String json = "{\"ok\":true,\"state\":\"idle\",\"agentId\":\"" + c.get("agentId") + "\",\"java\":\""
-                + System.getProperty("java.version") + "\",\"pid\":" + ProcessIds.ownPid() + "}";
+                + System.getProperty("java.version") + "\",\"pid\":" + (answerPid > 0 ? answerPid : ProcessIds.ownPid()) + "}";
         Path ack = Paths.get(c.get("ack"));
         Path tmp = ack.resolveSibling(ack.getFileName() + ".tmp");
         Files.write(tmp, json.getBytes(StandardCharsets.UTF_8));

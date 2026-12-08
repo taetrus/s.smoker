@@ -312,7 +312,8 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 3. If `app.lock` is held: call the agent with `mode=stop`. The agent stops the application with the three stages
    of `AppStopper`. Wait until the lock is free, `3 x stopTimeoutMs` and 30 s at most (decision of the owner, 2026-12-08). Then stop by force: the
    process tree of `launcher`, when the process with that id has the start time of the record, and the process
-   `pid`, when it lives and its start time is not after `since`. The force never stops the process 1 (or a lower id),
+   `pid`, when its start time is exactly `pidStarted` (a field of `app.json`; a record without it gets no force stop of `pid`).
+   The force never stops a process of another user (when Java tells both users), never stops the process 1 (or a lower id),
    the process of the tool or an ancestor of it: the tree of process 1 holds all processes of the user (two test runs on 2026-12-08 did so).
 4. If `app.lock` is still held after the force: exit code 2 and `app: the application did not end`. The record
    stays, and no clean-up runs. A record without a held lock would tell each command that the machine is free.
@@ -331,9 +332,8 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 1. Take the machine lock. A job in progress holds it, so the command gives exit code 3. The user stops the job
    first; a job in an application that does not answer ends by its time limits (8.2).
 2. If `app.lock` is held: call the agent with `mode=stop`, and wait as `app close` does. `AppStopper` leaves out
-   its first stage when the EDT does not answer. Then stop by force, as `app close` does. For a connected
-   application the force stops the process tree of `pid`, when the process with that id has a start time that is
-   not after `since`.
+   its first stage when the EDT does not answer. Then stop by force, as `app close` does. The force stops the process tree
+   of `pid` only when its start time is exactly `pidStarted`.
 3. If `app.lock` is still held: exit code 2 and `app: the application did not end`, as `app close`. Else run the
    clean-up of 5.6 for the kind of the record.
 4. Do the steps 2 to 6 of `app start`, with the session and the build of the old record. The new record has `kind`
@@ -958,3 +958,6 @@ WP-15 is complete when:
 - Task 13: the question of `End recording` in a running application reads `End the recording?` with the sentence `The application stays open.`; a fresh recording keeps `End the recording and stop the application?`. The question `Changes are not saved.` gets the same sentence.
 - Task 13: the page knows a run or a recording in the running application from `run.running` and `record.running` of the session (the application of this session lives), and a run page from `summary.application`. The record state has no `application` member.
 - Task 13: the record phase `failed` shows the ended state; the error text comes from `result.error` when the result exists.
+- Final review I-1: `app.json` has the field `pidStarted`, the exact start time of `pid` (read by `app start` and `app connect`). The force stop of `pid` uses it; the rule "start time not after `since`" is gone (a long-lived process of any user passes it). A record without the field gets no force stop of `pid`.
+  `app start` accepts the `pid` of the answer only when it is the launcher or a descendant of it. `app connect` refuses an answer that names another pid than `--pid`: exit code 2, `app: the agent answered for the process <a>, not for the process <n>`. `kill` refuses a root process of another user when Java tells both users.
+- Final review M-4: a record whose `agentJar` is no file gives exit code 2 (`app: the agent jar of the record is not a file: <path>: give --agent`) and no force stop.

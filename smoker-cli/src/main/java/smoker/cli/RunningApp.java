@@ -38,6 +38,11 @@ final class RunningApp {
         String kind;
         String session;
         long pid;
+        /**
+         * The exact start time of {@code pid} (ISO-8601), read when the record was made. The force stop of {@code pid} needs it. A record
+         * without it gets no force stop of {@code pid}.
+         */
+        String pidStarted;
         Proc launcher;
         String since;
         String name;

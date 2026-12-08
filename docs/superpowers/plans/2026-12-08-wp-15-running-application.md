@@ -68,6 +68,9 @@
 | no answer of the agent | CLI | 2 | `app: no answer of the agent in <n> s` |
 | `app disconnect`, no answer | CLI | 2 | `app: the agent did not answer; the application keeps the lock until it ends` |
 | `app close` or `app restart`, the lock is still held after the force | CLI | 2 | `app: the application did not end` |
+| `app connect`, the answer names another pid than `--pid` | CLI | 2 | `app: the agent answered for the process <a>, not for the process <n>` |
+| `app start`, the answer names a process that is not the launcher or its descendant | CLI | 2 | `app: the application did not start: the agent answered for the process <n>, which is not the application that was started` |
+| the `agentJar` of the record is no file | CLI | 2 | `app: the agent jar of the record is not a file: <path>: give --agent` |
 | clean-up | CLI | — | `<command>: clean-up of the ended application of <session folder>` |
 | job line | CLI | — | `in the running application (<kind>, pid <n>)` |
 | a job is in progress | agent | answer | `a job is in progress` |

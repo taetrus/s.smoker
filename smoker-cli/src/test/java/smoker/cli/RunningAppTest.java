@@ -126,8 +126,9 @@ public class RunningAppTest {
         Path home = tmp.getRoot().toPath().resolve("Çağrı Ö");
         RunningApp.Record r = record("D:\\smoke\\p2");
         r.launcher = new RunningApp.Proc();
-        r.launcher.pid = 4300;
+        r.launcher.pid = Long.MAX_VALUE - 1; // never a real process (safety rule)
         r.launcher.started = "2026-12-08T13:02:05Z";
+        r.pidStarted = "2026-12-08T13:02:06Z";
         r.background = new ArrayList<RunningApp.Proc>();
         r.background.add(r.launcher);
         r.name = "Main -application p2.product";
@@ -138,7 +139,8 @@ public class RunningAppTest {
         assertEquals(r.session, x.session);
         assertEquals(Long.MAX_VALUE, x.pid);
         assertEquals("started", x.kind);
-        assertEquals(4300, x.launcher.pid);
+        assertEquals(Long.MAX_VALUE - 1, x.launcher.pid);
+        assertEquals("2026-12-08T13:02:06Z", x.pidStarted);
         assertEquals(1, x.background.size());
         assertEquals("b", x.build);
         assertEquals(1, x.schemaVersion);
