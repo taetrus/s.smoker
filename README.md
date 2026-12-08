@@ -474,7 +474,7 @@ Not tested: a junction (the tests exist and run on Windows only), a delete on Wi
 
 #### Record folder
 
-`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>] [--build <folder>]` records one scenario of a session (WP-13, R-63).
+`record --session <folder> --agent <agent jar> --scenario <key> [--new] [--home <folder>] [--build <folder>] [--running]` records one scenario (`--running`: see "Record in the running application") of a session (WP-13, R-63).
 The command shows no toolbar. The web UI controls the recorder through the files of `<session>/record/`. You can start the command by hand too.
 `<key>` is the name of the scenario file without `.json`. With `--new`, `<key>` is the name of a new scenario.
 The command works in these steps:
@@ -545,6 +545,21 @@ The files of `record/`. Each file has one writer.
 In `record-result.json`, `exit` is the exit code of the application. It is -1 when the application did not start (a failed `before` command, a stop request before the start, a start error) or when Ctrl+C ended the command. It is -999 when the application still lived 10 s after the stop with force (`forced` is then true).
 `forced` is true when the command stopped the application with force. `error` holds the text of a start failure (a failed `before` command,
 an application that did not start); else the field is absent.
+
+#### Record in the running application (WP-15, R-82)
+
+`record --session <folder> --agent <agent jar> --scenario <key> --running [--new] [--home <folder>]` records in the running application of the session (see "Running application").
+It does not take `--build` (exit code 2, `record: --build cannot be used with --running`). `--running` without `--session` gives exit code 2 and `record: --running needs --session`.
+Without a running application of the session the exit code is 2 and the text is `record: no running application of this session`. The build for the token `{build}` is `build` of `app.json` (as for `run --running`).
+
+- The command takes `machine.lock`. It runs no `before` and no `after` command and starts and stops no process.
+- One attach call gives the job to the agent. `agent.cfg` has the keys of a fresh recording and `stay=true`, `endFile=<record>/agent-end`, `ack=<record>/ack.json` (at most 10 s for the answer), `agentId`, `resetCommand.N`, `resetTimeoutS.N` and `resetScenario`.
+  For an application that the tool started it has no `locale`, `timeZone` or `lookAndFeel`. The phases are `resetting`, then `ready` (see above).
+- The recording ends when `agent-end` exists, or when `app.lock` is free (`error` `the application ended`), or when the agent makes no `agent-end` in 3 times `stopTimeoutMs` after `stop-request` (`forced` true and `error` `the agent did not answer; the application was left`).
+  The command never stops a process. A last `phase` event `failed` gives its text as `error`. A refusal of the agent (for example `a job is in progress`) gives exit code 2 and the same text as `error`.
+- `record.json` and `record-result.json` have `"application": "started"` or `"connected"`. `record-result.json` has `"left": true` and no `exit`. A fresh recording has none of these fields.
+- Ctrl+C on the command makes `stop-request`, so the agent ends the recording. The application stays.
+- Tested on macOS with a fake agent in `RecordSessionTest` (the application is a process that holds `app.lock`). Not tested: a real application, Windows, Ctrl+C.
 
 In a running application (agent keys `stay=true`, `mode=record`, `controlDir`; WP-15, R-82) the events are `hello`, `phase` `resetting`, then `phase` `ready`, or `phase` `failed` with the field `error`.
 The agent first waits for a main window (the `startupTimeoutMs` of the scenario), then runs the reset step: it closes the open dialogs, runs the `resetCommand.N` commands and replays the `resetScenario`.

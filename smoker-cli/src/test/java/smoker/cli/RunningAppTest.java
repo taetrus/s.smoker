@@ -27,7 +27,7 @@ public class RunningAppTest {
         r.schemaVersion = 1;
         r.kind = "started";
         r.session = session;
-        r.pid = 4321;
+        r.pid = Long.MAX_VALUE; // never a real process (safety rule)
         r.since = "2026-12-08T13:02:11Z";
         return r;
     }
@@ -136,7 +136,7 @@ public class RunningAppTest {
         RunningApp.Record x = RunningApp.read(home);
         assertNotNull(x);
         assertEquals(r.session, x.session);
-        assertEquals(4321, x.pid);
+        assertEquals(Long.MAX_VALUE, x.pid);
         assertEquals("started", x.kind);
         assertEquals(4300, x.launcher.pid);
         assertEquals(1, x.background.size());

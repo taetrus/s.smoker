@@ -616,4 +616,352 @@ public class RecordSessionTest {
         assertEquals(0, RecordSession.run(options("scenario", "greet", "home", root().resolve("home").toString())));
         assertFalse(Json.readTree(record().resolve(RecordSession.RECORD)).getAsJsonObject().has("build"));
     }
+
+    // ---- WP-15: a recording in the running application (R-82) ----------------------------------
+
+    /** A fake agent: answers the attach call, then plays one behavior as the agent in the application would. */
+    private final class FakeAgent implements Attach.Attacher {
+        final List<Map<String, String>> configs = new ArrayList<Map<String, String>>();
+        /** The stop file ends the job: the end file comes after it. */
+        boolean endOnStop;
+        /** A line that the fake writes to {@code events.jsonl} at the start. */
+        String eventLine;
+        boolean endAtOnce;
+        String refusal;
+
+        @Override
+        public List<Attach.Vm> list() {
+            return new ArrayList<Attach.Vm>();
+        }
+
+        @Override
+        public java.util.Properties properties(long pid) {
+            return new java.util.Properties();
+        }
+
+        @Override
+        public synchronized void load(long pid, Path agentJar, String argument) throws java.io.IOException {
+            final Map<String, String> cfg = ConfigFile.read(java.nio.file.Paths.get(argument.substring("config=".length())));
+            configs.add(cfg);
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        play(cfg);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+        }
+
+        private void play(Map<String, String> cfg) throws Exception {
+            String ack = refusal == null ? "{\"ok\": true, \"state\": \"job\"}" : "{\"ok\": false, \"error\": \"" + refusal + "\"}";
+            Files.write(java.nio.file.Paths.get(cfg.get("ack")), ack.getBytes(StandardCharsets.UTF_8));
+            if (refusal != null) return;
+            if (eventLine != null) {
+                Files.write(java.nio.file.Paths.get(cfg.get("controlDir")).resolve("events.jsonl"),
+                        (eventLine + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+            if (endAtOnce) Files.write(java.nio.file.Paths.get(cfg.get("endFile")), new byte[0]);
+            if (endOnStop) {
+                Path stop = java.nio.file.Paths.get(cfg.get("stopFile"));
+                long until = System.currentTimeMillis() + 30000;
+                while (!Files.exists(stop) && System.currentTimeMillis() < until) Thread.sleep(20);
+                Files.write(java.nio.file.Paths.get(cfg.get("endFile")), new byte[0]);
+            }
+        }
+    }
+
+    private Path home() {
+        return root().resolve("home");
+    }
+
+    /** The process that plays the application (holds app.lock). Its pid goes into app.json, so a stop of it would show. */
+    private Process holdApp() throws Exception {
+        Process p = RunningAppTest.hold(home());
+        long pid;
+        try {
+            pid = ((Long) Process.class.getMethod("pid").invoke(p)).longValue();
+        } catch (ReflectiveOperationException e) {
+            pid = Long.MAX_VALUE; // Java 8: no Process.pid
+        }
+        RunningApp.Record r = RunningAppTest.record(session().toRealPath().toString());
+        r.kind = "connected";
+        r.pid = pid;
+        RunningApp.write(home(), r);
+        return p;
+    }
+
+    private int runRunning(FakeAgent fake, String... kv) throws Exception {
+        Files.write(root().resolve("smoker-agent.jar"), new byte[] {1}); // AgentCall reads its bytes for the id
+        Map<String, String> o = options("running", "true", "home", home().toString());
+        for (int i = 0; i < kv.length; i += 2) o.put(kv[i], kv[i + 1]);
+        return RecordSession.run(o, fake);
+    }
+
+    private AtomicInteger countStops() {
+        final AtomicInteger stops = new AtomicInteger();
+        RecordSession.stopper = new SuiteRunner.Stopper() {
+            @Override
+            public boolean stopTree(Process p) {
+                stops.incrementAndGet();
+                return false;
+            }
+        };
+        return stops;
+    }
+
+    /** Runs {@code action} on a thread when the answer file of the fake agent exists. */
+    private void whenTheAgentAnswered(final Runnable action) {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    long until = System.currentTimeMillis() + 20000;
+                    while (System.currentTimeMillis() < until && !Files.exists(record().resolve("ack.json"))) Thread.sleep(20);
+                    action.run();
+                } catch (Exception e) {
+                    // the test fails on the missing effect
+                }
+            }
+        });
+        threads.add(t);
+        t.start();
+    }
+
+    @Test
+    public void aRecordingInTheRunningApplicationStartsNoProcess() throws Exception {
+        Path beforeMarker = root().resolve("before-ran");
+        Path afterMarker = root().resolve("after-ran");
+        session(app(0, 0), "\"before\": [{\"command\": " + q(FakeCommand.line("touch", beforeMarker.toString())) + "}],"
+                + " \"after\": [{\"command\": " + q(FakeCommand.line("touch", afterMarker.toString())) + "}],"
+                + " \"reset\": [{\"command\": \"reset-it\", \"timeoutS\": 7}], \"resetScenario\": \"scenarios/greet.json\",",
+                "[\"scenarios\"]");
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.endAtOnce = true;
+            assertEquals(err(), 0, runRunning(fake, "scenario", "greet"));
+            assertEquals(1, fake.configs.size());
+            Map<String, String> c = fake.configs.get(0);
+            assertEquals("record", c.get("mode"));
+            assertEquals("true", c.get("stay"));
+            assertEquals(record().resolve("agent-end").toString(), c.get("endFile"));
+            assertEquals(record().toString(), c.get("controlDir"));
+            assertEquals(record().resolve("stop-request").toString(), c.get("stopFile"));
+            assertEquals(record().resolve("ack.json").toString(), c.get("ack"));
+            assertEquals(64, c.get("agentId").length());
+            assertEquals("reset-it", c.get("resetCommand.1"));
+            assertEquals("7", c.get("resetTimeoutS.1"));
+            assertEquals(session().resolve("scenarios/greet.json").toString(), c.get("resetScenario"));
+            assertFalse(Files.exists(record().resolve("app-output.log")));
+            assertFalse(Files.exists(marker()));
+            assertFalse("no before command", Files.exists(beforeMarker));
+            assertFalse("no after command", Files.exists(afterMarker));
+            assertEquals("connected", Json.readTree(record().resolve("record.json")).getAsJsonObject().get("application").getAsString());
+            assertEquals("connected", result().get("application").getAsString());
+            assertTrue(result().get("left").getAsBoolean());
+            assertFalse(result().has("exit"));
+            assertTrue(holder.isAlive());
+            assertFalse(RecordSession.inProgress(record()));
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void aFreshRecordingHasNoApplicationOrLeftField() throws Exception {
+        session(app(0, 0), "", "[\"scenarios\"]");
+        assertEquals(0, RecordSession.run(options("scenario", "greet")));
+        String text = new String(Files.readAllBytes(record().resolve("record.json")), StandardCharsets.UTF_8)
+                + new String(Files.readAllBytes(record().resolve("record-result.json")), StandardCharsets.UTF_8);
+        assertFalse(text, text.contains("application"));
+        assertFalse(text, text.contains("left"));
+    }
+
+    @Test
+    public void theStopFileGivesLeftTrue() throws Exception {
+        defaultSession();
+        Process holder = holdApp();
+        try {
+            AtomicInteger stops = countStops();
+            final FakeAgent fake = new FakeAgent();
+            fake.endOnStop = true;
+            final int[] code = {-1};
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        code[0] = runRunning(fake, "scenario", "greet");
+                    } catch (Exception e) {
+                        code[0] = -2;
+                    }
+                }
+            });
+            threads.add(t);
+            t.start();
+            long until = System.currentTimeMillis() + 20000;
+            while (fake.configs.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(20);
+            assertTrue(RecordSession.inProgress(record()));
+            write(record().resolve(RecordSession.STOP), "");
+            t.join(30000);
+            assertEquals(err(), 0, code[0]);
+            JsonObject r = result();
+            assertTrue(r.get("left").getAsBoolean());
+            assertTrue(r.get("stopRequested").getAsBoolean());
+            assertFalse(r.get("forced").getAsBoolean());
+            assertFalse(r.has("exit"));
+            assertFalse(r.has("error"));
+            assertFalse(RecordSession.inProgress(record()));
+            assertEquals(0, stops.get());
+            assertTrue(holder.isAlive());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void aSilentAgentAfterTheStopGivesForcedAndKillsNothing() throws Exception {
+        session(app(0, 0), "\"agentConfig\": {\"stopTimeoutMs\": 300},", "[\"scenarios\"]");
+        Process holder = holdApp();
+        try {
+            AtomicInteger stops = countStops();
+            whenTheAgentAnswered(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        write(record().resolve(RecordSession.STOP), "");
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            long t = System.currentTimeMillis();
+            assertEquals(err(), 0, runRunning(new FakeAgent(), "scenario", "greet"));
+            long ms = System.currentTimeMillis() - t;
+            assertTrue("3 x 300 ms passed: " + ms, ms >= 900);
+            JsonObject r = result();
+            assertTrue(r.get("forced").getAsBoolean());
+            assertTrue(r.get("left").getAsBoolean());
+            assertEquals("the agent did not answer; the application was left", r.get("error").getAsString());
+            assertEquals(0, stops.get());
+            assertTrue("the application lives", holder.isAlive());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theApplicationEndsDuringTheRecording() throws Exception {
+        defaultSession();
+        final Process holder = holdApp();
+        try {
+            AtomicInteger stops = countStops();
+            whenTheAgentAnswered(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        RunningAppTest.free(holder); // the application ends: the test started this process
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            long t = System.currentTimeMillis();
+            assertEquals(err(), 0, runRunning(new FakeAgent(), "scenario", "greet"));
+            assertTrue("the end comes within 2 s", System.currentTimeMillis() - t < 2000);
+            JsonObject r = result();
+            assertEquals("the application ended", r.get("error").getAsString());
+            assertTrue(r.get("left").getAsBoolean());
+            assertFalse(r.get("forced").getAsBoolean());
+            assertEquals(0, stops.get());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void phaseFailedGivesItsError() throws Exception {
+        defaultSession();
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.eventLine = "{\"t\":\"phase\",\"phase\":\"failed\",\"error\":\"reset: exit code 1\"}";
+            fake.endAtOnce = true;
+            runRunning(fake, "scenario", "greet");
+            JsonObject r = result();
+            assertEquals("reset: exit code 1", r.get("error").getAsString());
+            assertTrue(r.get("left").getAsBoolean());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void aRefusalOfTheAgentGives2AndLeavesTheApplication() throws Exception {
+        defaultSession();
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            fake.refusal = "a job is in progress";
+            assertEquals(2, runRunning(fake, "scenario", "greet"));
+            assertTrue(err(), err().contains("record: a job is in progress"));
+            JsonObject r = result();
+            assertEquals("a job is in progress", r.get("error").getAsString());
+            assertTrue(r.get("left").getAsBoolean());
+            assertTrue(holder.isAlive());
+            assertFalse(RecordSession.inProgress(record()));
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void runningWithBuildGives2() throws Exception {
+        defaultSession();
+        Process holder = holdApp();
+        try {
+            assertEquals(2, runRunning(new FakeAgent(), "scenario", "greet", "build", "x"));
+            assertTrue(err(), err().contains("record: --build cannot be used with --running"));
+            assertFalse(Files.exists(record()));
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void runningWithoutAnApplicationGives2() throws Exception {
+        defaultSession();
+        FakeAgent fake = new FakeAgent();
+        assertEquals(2, runRunning(fake, "scenario", "greet"));
+        assertTrue(err(), err().contains("record: no running application of this session"));
+        assertTrue(fake.configs.isEmpty());
+        assertFalse(Files.exists(record().resolve(RecordSession.RECORD)));
+    }
+
+    @Test
+    public void runningWithoutASessionGives2() throws Exception {
+        Map<String, String> o = new LinkedHashMap<String, String>();
+        o.put("agent", "a.jar");
+        o.put("app", "x");
+        o.put("scenario", "s.json");
+        o.put("running", "true");
+        assertEquals(2, Main.record(o));
+        assertTrue(err(), err().contains("record: --running needs --session"));
+    }
+
+    @Test
+    public void aSuiteWithTheBuildTokenAndNoBuildOfTheApplicationGives2() throws Exception {
+        session("x {build}", "", "[\"scenarios\"]");
+        Process holder = holdApp();
+        try {
+            assertEquals(2, runRunning(new FakeAgent(), "scenario", "greet"));
+            assertTrue(err(), err().contains("record: the suite has {build}, but the running application has no build"));
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
 }

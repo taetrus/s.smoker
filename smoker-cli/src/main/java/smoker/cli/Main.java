@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s] [--build dir] [--origin text] [--copy-to dir]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir] [--running]   (no toolbar; the files go to session/record/)
  * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | close --agent smoker-agent.jar [--home h] | list
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
@@ -637,6 +637,10 @@ public final class Main {
 
     static int record(Map<String, String> o) throws Exception {
         if (o.containsKey("session")) return RecordSession.run(o);
+        if (o.containsKey("running")) {
+            System.err.println("record: --running needs --session");
+            return 2;
+        }
         String conditions = checkConditions(o, "record");
         if (conditions != null) {
             System.err.println(conditions);
@@ -948,7 +952,7 @@ public final class Main {
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>]\n"
+                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>] [--running]\n"
                 + "          (no toolbar: the web UI controls the recorder through <session>/record/; the file stop-request ends it)\n"
                 + "  approve --run <out/scenario-dir> --scenario <file> [--steps s001,s002]\n"
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"
