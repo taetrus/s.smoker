@@ -312,7 +312,8 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 3. If `app.lock` is held: call the agent with `mode=stop`. The agent stops the application with the three stages
    of `AppStopper`. Wait until the lock is free, `3 x stopTimeoutMs` and 30 s at most (decision of the owner, 2026-12-08). Then stop by force: the
    process tree of `launcher`, when the process with that id has the start time of the record, and the process
-   `pid`, when it lives and its start time is not after `since`.
+   `pid`, when it lives and its start time is not after `since`. The force never stops the process 1 (or a lower id),
+   the process of the tool or an ancestor of it: the tree of process 1 holds all processes of the user (two test runs on 2026-12-08 did so).
 4. If `app.lock` is still held after the force: exit code 2 and `app: the application did not end`. The record
    stays, and no clean-up runs. A record without a held lock would tell each command that the machine is free.
 5. Else run the clean-up of 5.6.

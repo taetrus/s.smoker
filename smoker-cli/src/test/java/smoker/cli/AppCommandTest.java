@@ -39,6 +39,9 @@ public class AppCommandTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
+    /** A pid that names no process. Never use 1: it is the ancestor of all processes, and a force stop of its tree stops them all. */
+    private static final long NO_PID = Long.MAX_VALUE;
+
     private final ByteArrayOutputStream outBytes = new ByteArrayOutputStream();
     private final ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
     private final PrintStream out = new PrintStream(outBytes, true);
@@ -48,6 +51,7 @@ public class AppCommandTest {
     private long oldPremain;
     private long oldStopWait;
     private long oldForceWait;
+    private long oldCallLimit;
 
     private interface Load {
         void run(long pid, String argument) throws IOException;
@@ -62,8 +66,12 @@ public class AppCommandTest {
             return vms;
         }
 
+        final Properties props = new Properties();
+        int propertyCalls;
+
         public Properties properties(long pid) {
-            return new Properties();
+            propertyCalls++;
+            return props;
         }
 
         public void load(long pid, Path agentJar, String argument) throws IOException {
@@ -76,6 +84,7 @@ public class AppCommandTest {
         oldPremain = AppCommand.premainLimitMs;
         oldStopWait = AppCommand.stopWaitMs;
         oldForceWait = AppCommand.forceWaitMs;
+        oldCallLimit = AppCommand.callLimitMs;
     }
 
     @After
@@ -83,6 +92,7 @@ public class AppCommandTest {
         AppCommand.premainLimitMs = oldPremain;
         AppCommand.stopWaitMs = oldStopWait;
         AppCommand.forceWaitMs = oldForceWait;
+        AppCommand.callLimitMs = oldCallLimit;
         if (ProcessIds.available()) {
             RunningApp.Record r = RunningApp.read(home());
             if (r != null) {
@@ -147,11 +157,11 @@ public class AppCommandTest {
     private void session(String appFlag, String beforeCommand, String agentConfig) throws Exception {
         write(session().resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"demo\"}");
         String app = javaLine(FakeApp.class.getName(), appFlag, "{agent}");
-        String before = beforeCommand != null ? beforeCommand : FakeCommand.line("touch", marker("before.marker").toString());
+        String before = beforeCommand != null ? beforeCommand : FakeCommand.line("append", marker("before.marker").toString());
         write(session().resolve("suite.json"), "{\"app\": " + q(app) + ","
                 + " \"before\": [{\"command\": " + q(before) + "},"
                 + " {\"command\": " + q(FakeCommand.line("sleep", "60000")) + ", \"background\": true}],"
-                + " \"after\": [{\"command\": " + q(FakeCommand.line("touch", marker("after.marker").toString())) + "}],"
+                + " \"after\": [{\"command\": " + q(FakeCommand.line("append", marker("after.marker").toString())) + "}],"
                 + " \"agentConfig\": " + agentConfig + ","
                 + " \"scenarios\": []}");
     }
@@ -323,7 +333,7 @@ public class AppCommandTest {
     public void startWhileAnApplicationRunsGives3() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
-        RunningApp.write(home(), record("started", 1, null, Instant.now().toString()));
+        RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
         assertEquals(3, run("start", startOptions(), new Fake()));
         assertTrue(errText(), errText().contains("app: the machine is busy: an application is running (" + session().toRealPath() + ")"));
         assertFalse(Files.exists(marker("before.marker")));
@@ -446,7 +456,7 @@ public class AppCommandTest {
     public void closeWithoutAgentAndWithoutAJarInTheRecordGives2() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
-        RunningApp.write(home(), record("started", 1, null, Instant.now().toString()));
+        RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
         Fake fake = new Fake();
         assertEquals(2, run("close", homeOnly(), fake));
         assertTrue(errText(), errText().contains("app: the record has no agent jar: give --agent"));
@@ -523,7 +533,7 @@ public class AppCommandTest {
     @Test
     public void closeOfAnEndedApplicationOnlyCleansUp() throws Exception {
         defaultSession();
-        RunningApp.write(home(), record("started", 1, null, Instant.now().toString()));
+        RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
         Fake fake = new Fake();
         assertEquals(errText(), 0, run("close", closeOptions(), fake));
         assertTrue(Files.exists(marker("after.marker")));
@@ -551,7 +561,7 @@ public class AppCommandTest {
     public void closeOfAConnectedApplicationGives2() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
-        RunningApp.write(home(), record("connected", 1, null, Instant.now().toString()));
+        RunningApp.write(home(), record("connected", NO_PID, null, Instant.now().toString()));
         Fake fake = new Fake();
         assertEquals(2, run("close", closeOptions(), fake));
         assertTrue(errText(), errText().contains("app: the application is connected. Use app disconnect."));
@@ -575,6 +585,441 @@ public class AppCommandTest {
     public void closeNeedsAJdk() throws Exception {
         assertEquals(2, run("close", closeOptions(), null));
         assertTrue(errText(), errText().contains("app: this function needs a JDK"));
+    }
+
+    // ---- app connect, app disconnect, app restart -----------------------------------------------
+
+    private Path handOver() {
+        return root().resolve("handover");
+    }
+
+    /** As {@code loadAgent}: gives the argument to the process {@code FakeApp --attachable}. */
+    private void giveToTheProcess(String argument) throws IOException {
+        Path tmp = root().resolve("handover.tmp");
+        write(tmp, argument);
+        Files.move(tmp, handOver(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /** A fake application that the test starts without an agent. */
+    private Process attachableApp() throws Exception {
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(FakeApp.class.getName());
+        cmd.add("--attachable=" + handOver());
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        others.add(p);
+        return p;
+    }
+
+    private Fake attacherFor(long pid) {
+        Fake fake = new Fake();
+        fake.vms.add(new Attach.Vm(pid, "p2.product"));
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                giveToTheProcess(argument);
+            }
+        };
+        return fake;
+    }
+
+    private Map<String, String> connectOptions(long pid, String... kv) throws Exception {
+        Map<String, String> o = startOptions(kv);
+        o.put("pid", Long.toString(pid));
+        return o;
+    }
+
+    /** A session with the token {build} in the application command. */
+    private void tokenSession() throws Exception {
+        write(session().resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"demo\"}");
+        String app = javaLine(FakeApp.class.getName(), "--build={build}", "{agent}");
+        write(session().resolve("suite.json"), "{\"app\": " + q(app) + ","
+                + " \"before\": [{\"command\": " + q(FakeCommand.line("append", marker("before.marker").toString())) + "}],"
+                + " \"after\": [{\"command\": " + q(FakeCommand.line("append", marker("after.marker").toString())) + "}],"
+                + " \"agentConfig\": {\"stopTimeoutMs\": 4000},"
+                + " \"scenarios\": []}");
+    }
+
+    private Path buildFolder() throws IOException {
+        Path b = root().resolve("build");
+        Files.createDirectories(b);
+        return b;
+    }
+
+    private int lines(String marker) throws IOException {
+        return Files.exists(marker(marker)) ? Files.readAllLines(marker(marker), StandardCharsets.UTF_8).size() : 0;
+    }
+
+    private static boolean waitForTheLock(Path home, boolean held) throws Exception {
+        for (int i = 0; i < 200; i++) {
+            if (RunningApp.alive(home) == held) return true;
+            Thread.sleep(50);
+        }
+        return false;
+    }
+
+    @Test
+    public void connectMakesTheRecord() throws Exception {
+        needProcessIds();
+        tokenSession();
+        Process app = attachableApp();
+        long pid = ProcessIds.pid(app);
+        Path build = buildFolder();
+        Fake fake = attacherFor(pid);
+        assertEquals(errText(), 0, run("connect", connectOptions(pid, "build", build.toString()), fake));
+        RunningApp.Record r = RunningApp.read(home());
+        assertNotNull(r);
+        assertEquals("connected", r.kind);
+        assertEquals(pid, r.pid);
+        assertEquals("p2.product", r.name);
+        assertEquals(System.getProperty("java.version"), r.java);
+        assertEquals(build.toString(), r.build);
+        assertEquals(agentJar().toString(), r.agentJar);
+        assertEquals(session().toRealPath().toString(), r.session);
+        assertEquals(64, r.agentId.length());
+        assertNotNull(r.since);
+        assertNull(r.launcher);
+        assertNull(r.suite);
+        assertNull(r.background);
+        assertEquals(1, fake.loads.size());
+        Map<String, String> cfg = ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg"));
+        assertEquals(new HashSet<String>(Arrays.asList("mode", "appLock", "ack", "agentId")), new HashSet<String>(cfg.keySet()));
+        assertEquals("idle", cfg.get("mode"));
+        assertEquals(RunningApp.State.RUNNING, RunningApp.state(home()));
+        assertFalse("connect runs no before command", Files.exists(marker("before.marker")));
+        assertTrue(outText(), outText().contains("app: connected, pid " + pid));
+        assertFalse(MachineLock.isHeld(home()));
+    }
+
+    @Test
+    public void connectWithATokenAndNoBuildGives2() throws Exception {
+        tokenSession();
+        Fake fake = attacherFor(5);
+        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: the suite has {build}: give --build, or set build.default in session.json"));
+        assertTrue(fake.loads.isEmpty());
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void connectToAPidThatIsNotInTheListGives2() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(5);
+        assertEquals(2, run("connect", connectOptions(99999), fake));
+        assertTrue(errText(), errText().contains("app: no Java process 99999 of this user"));
+        assertTrue(fake.loads.isEmpty());
+        assertEquals(0, fake.propertyCalls);
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void connectToTheToolItselfGives2() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(ProcessIds.ownPid());
+        assertEquals(2, run("connect", connectOptions(ProcessIds.ownPid()), fake));
+        assertTrue(errText(), errText().contains("no Java process " + ProcessIds.ownPid() + " of this user"));
+        assertTrue(fake.loads.isEmpty());
+    }
+
+    @Test
+    public void connectToAHeadlessProcessGives2() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(5);
+        fake.props.setProperty("java.awt.headless", "true");
+        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: the process 5 is headless"));
+        assertEquals(1, fake.propertyCalls);
+        assertTrue(fake.loads.isEmpty());
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void connectRefusedByTheAgentGives2WithItsText() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(5);
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                Path cfg = java.nio.file.Paths.get(argument.substring("config=".length()));
+                write(java.nio.file.Paths.get(ConfigFile.read(cfg).get("ack")),
+                        "{\"ok\":false,\"error\":\"the process has no Swing event thread\"}");
+            }
+        };
+        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: the process has no Swing event thread"));
+        assertNull(RunningApp.read(home()));
+        assertFalse(MachineLock.isHeld(home()));
+    }
+
+    @Test
+    public void connectWithNoAnswerGives2() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(5);
+        fake.body = null;
+        AppCommand.callLimitMs = 300;
+        assertEquals(2, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: no answer of the agent in 1 s"));
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void connectWhileAnApplicationRunsGives3() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
+        Fake fake = attacherFor(5);
+        assertEquals(3, run("connect", connectOptions(5), fake));
+        assertTrue(errText(), errText().contains("app: the machine is busy: an application is running (" + session().toRealPath() + ")"));
+        assertTrue(fake.loads.isEmpty());
+    }
+
+    @Test
+    public void connectNeedsItsOptions() throws Exception {
+        defaultSession();
+        assertEquals(2, run("connect", startOptions(), attacherFor(5)));
+        assertTrue(errText(), errText().contains("app: --pid is missing"));
+        Map<String, String> badPid = connectOptions(5);
+        badPid.put("pid", "x");
+        assertEquals(2, run("connect", badPid, attacherFor(5)));
+        assertTrue(errText(), errText().contains("app: --pid is not a number: x"));
+        Map<String, String> noSession = connectOptions(5);
+        noSession.remove("session");
+        assertEquals(2, run("connect", noSession, attacherFor(5)));
+        assertTrue(errText(), errText().contains("app: --session is missing"));
+    }
+
+    @Test
+    public void disconnectFreesTheLockAndKeepsTheProcess() throws Exception {
+        needProcessIds();
+        tokenSession();
+        Process app = attachableApp();
+        long pid = ProcessIds.pid(app);
+        Fake fake = attacherFor(pid);
+        assertEquals(errText(), 0, run("connect", connectOptions(pid, "build", buildFolder().toString()), fake));
+        assertTrue("the lock is held", waitForTheLock(home(), true));
+        assertEquals(errText(), 0, run("disconnect", homeOnly(), fake));
+        assertEquals(2, fake.loads.size());
+        Map<String, String> cfg = ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg"));
+        assertEquals(new HashSet<String>(Arrays.asList("mode", "ack", "agentId")), new HashSet<String>(cfg.keySet()));
+        assertEquals("leave", cfg.get("mode"));
+        assertNull(RunningApp.read(home()));
+        assertFalse(Files.exists(RunningApp.dir(home()).resolve(RunningApp.FILE)));
+        assertTrue("the lock is free", waitForTheLock(home(), false));
+        assertTrue("the process lives", app.isAlive());
+        assertFalse(MachineLock.isHeld(home()));
+    }
+
+    @Test
+    public void disconnectOfAStartedApplicationGives2() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));
+        Fake fake = new Fake();
+        assertEquals(2, run("disconnect", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the tool started the application. Use app close."));
+        assertTrue(fake.loads.isEmpty());
+        assertNotNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void disconnectWithoutAnAnswerDeletesTheRecordAndGives2() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record r = record("connected", NO_PID, null, Instant.now().toString());
+        r.agentJar = agentJar().toString();
+        RunningApp.write(home(), r);
+        Fake fake = new Fake();
+        AppCommand.callLimitMs = 300;
+        assertEquals(2, run("disconnect", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the agent did not answer; the application keeps the lock until it ends"));
+        assertEquals(1, fake.loads.size());
+        assertNull(RunningApp.read(home()));
+        assertFalse(Files.exists(RunningApp.dir(home()).resolve(RunningApp.FILE)));
+    }
+
+    @Test
+    public void disconnectWithNoApplicationGives0() throws Exception {
+        assertEquals(errText(), 0, run("disconnect", homeOnly(), new Fake()));
+        assertTrue(outText(), outText().contains("app: no running application"));
+    }
+
+    @Test
+    public void disconnectDuringAJobGives3() throws Exception {
+        java.io.Closeable machine = MachineLock.take(home(), 0, null, null);
+        try {
+            assertEquals(3, run("disconnect", homeOnly(), new Fake()));
+            assertTrue(errText(), errText().contains("app: the machine is busy"));
+        } finally {
+            machine.close();
+        }
+    }
+
+    @Test
+    public void restartOfAStartedApplication() throws Exception {
+        needProcessIds();
+        defaultSession();
+        Fake fake = new Fake();
+        fake.body = new Load() {
+            public void run(long pid, String argument) throws IOException {
+                ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString());
+                writeAck(argument, pid);
+            }
+        };
+        assertEquals(errText(), 0, run("start", startOptions(), fake));
+        RunningApp.Record old = RunningApp.read(home());
+        assertEquals(1, lines("before.marker"));
+        assertEquals(errText(), 0, run("restart", closeOptions(), fake));
+        RunningApp.Record r = RunningApp.read(home());
+        assertNotNull(r);
+        assertEquals("started", r.kind);
+        assertTrue("a new pid", r.pid != old.pid);
+        assertTrue("the old application is gone", gone(old.pid));
+        assertEquals(1, lines("after.marker"));
+        assertEquals(2, lines("before.marker"));
+        assertEquals(RunningApp.State.RUNNING, RunningApp.state(home()));
+        assertEquals(agentJar().toString(), r.agentJar);
+        assertEquals(session().toRealPath().toString(), r.session);
+        assertEquals(1, r.background.size());
+        assertEquals(errText(), 0, run("close", homeOnly(), fake));
+        assertEquals(2, lines("after.marker"));
+        assertEquals(2, lines("before.marker"));
+        assertNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void restartOfAConnectedApplicationEndsItAndStartsTheSuiteCommand() throws Exception {
+        needProcessIds();
+        tokenSession();
+        Process app = attachableApp();
+        long pid = ProcessIds.pid(app);
+        Path build = buildFolder();
+        Fake fake = attacherFor(pid);
+        assertEquals(errText(), 0, run("connect", connectOptions(pid, "build", build.toString()), fake));
+        assertTrue(waitForTheLock(home(), true));
+        assertEquals(errText(), 0, run("restart", homeOnly(), fake));
+        assertTrue("the process of the test is gone", app.waitFor(30, TimeUnit.SECONDS));
+        RunningApp.Record r = RunningApp.read(home());
+        assertNotNull(r);
+        assertEquals("started", r.kind);
+        assertNotNull(r.launcher);
+        assertTrue(r.pid != pid);
+        assertEquals(build.toString(), r.build);
+        assertEquals(agentJar().toString(), r.agentJar);
+        assertNotNull(r.suite);
+        assertEquals(1, lines("before.marker"));
+        assertEquals("a connected application has no after command", 0, lines("after.marker"));
+        assertEquals(RunningApp.State.RUNNING, RunningApp.state(home()));
+    }
+
+    @Test
+    public void restartDoesNotStopAProcessThatStartedAfterSince() throws Exception {
+        needProcessIds();
+        defaultSession();
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(FakeCommand.class.getName());
+        cmd.add("sleep");
+        cmd.add("60000");
+        Process other = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        others.add(other);
+        long pid = ProcessIds.pid(other);
+        final Process holder = RunningAppTest.hold(home());
+        holders.add(holder);
+        RunningApp.Record old = record("connected", pid, null, Instant.now().minusSeconds(3600).toString());
+        old.agentJar = agentJar().toString();
+        RunningApp.write(home(), old);
+        Fake fake = new Fake();
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                writeAck(argument, p);
+            }
+        };
+        AppCommand.stopWaitMs = 300;
+        // the lock is freed after the force stop has run (and has left the newer process alone)
+        Thread freeLater = new Thread() {
+            public void run() {
+                try {
+                    Thread.sleep(1000);
+                    RunningAppTest.free(holder);
+                } catch (Exception e) {
+                    // the test fails on its asserts
+                }
+            }
+        };
+        freeLater.start();
+        assertEquals(errText(), 0, run("restart", homeOnly(), fake));
+        freeLater.join();
+        assertTrue("the newer process lives", other.isAlive());
+        RunningApp.Record r = RunningApp.read(home());
+        assertEquals("started", r.kind);
+        assertTrue(r.pid != pid);
+        assertEquals(1, lines("before.marker"));
+    }
+
+    @Test
+    public void restartWithTheLockStillHeldGives2() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record old = record("started", NO_PID, null, Instant.now().toString());
+        old.agentJar = agentJar().toString();
+        RunningApp.write(home(), old);
+        Fake fake = new Fake();
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                writeAck(argument, p);
+            }
+        };
+        AppCommand.stopWaitMs = 200;
+        AppCommand.forceWaitMs = 200;
+        assertEquals(2, run("restart", homeOnly(), fake));
+        assertTrue(errText(), errText().contains("app: the application did not end"));
+        assertNotNull(RunningApp.read(home()));
+        assertFalse(Files.exists(marker("before.marker")));
+    }
+
+    @Test
+    public void restartWithABadSessionGives2AndStopsNothing() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record old = record("connected", NO_PID, null, Instant.now().toString());
+        old.session = root().resolve("gone").toString();
+        old.agentJar = agentJar().toString();
+        RunningApp.write(home(), old);
+        Fake fake = new Fake();
+        assertEquals(2, run("restart", homeOnly(), fake));
+        assertTrue(errText(), errText().startsWith("app: "));
+        assertTrue(fake.loads.isEmpty());
+        assertNotNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void restartWithNoApplicationGives2() throws Exception {
+        assertEquals(2, run("restart", homeOnly(), new Fake()));
+        assertTrue(errText(), errText().contains("app: no running application to restart"));
+    }
+
+    @Test
+    public void restartDuringAJobGives3() throws Exception {
+        defaultSession();
+        java.io.Closeable machine = MachineLock.take(home(), 0, null, null);
+        try {
+            assertEquals(3, run("restart", closeOptions(), new Fake()));
+            assertTrue(errText(), errText().contains("app: the machine is busy"));
+        } finally {
+            machine.close();
+        }
+    }
+
+    @Test
+    public void theNewSubCommandsRefuseForeignOptions() throws Exception {
+        assertEquals(2, run("disconnect", startOptions(), new Fake()));
+        assertTrue(errText(), errText().contains("app: --session is not permitted with disconnect"));
+        assertEquals(2, run("restart", connectOptions(5), new Fake()));
+        assertTrue(errText(), errText().contains("app: --session is not permitted with restart"));
+        assertEquals(2, run("connect", connectOptions(5, "x", "y"), new Fake()));
+        assertTrue(errText(), errText().contains("app: --x is not permitted with connect"));
     }
 
     // ---- app list -------------------------------------------------------------------------------

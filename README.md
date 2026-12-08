@@ -1276,7 +1276,7 @@ The IT checks the first appearance of the `waiting` entry with a limit of 30 s, 
 ### Running application (WP-15, R-81)
 
 A running application is an application that stays up between jobs. Use it when the start of the application takes long and a person works at the PC.
-A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app close` and `app list`. A job in the running application is not described yet.
+A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app connect`, `app close`, `app disconnect`, `app restart` and `app list`. A job in the running application is not described yet.
 
 1. **The Java of the tool.** The command `app` needs a JDK as the Java of the tool, version 17 or later (module `jdk.attach`).
    On a JRE each sub-command gives exit code 2 and `app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)`. The application needs no change.
@@ -1302,13 +1302,28 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
       The command waits for the free `app.lock` at most `3 x stopTimeoutMs` and at most 30 s (decision of the owner, 2026-12-08).
    5. If the lock is still held, the command stops by force: the process tree of `launcher`, only when the process with that id has the start time of the record, and the process `pid`, only when its start time is not after `since`.
       Another process that got the id later is not stopped. It waits 5 s for the free lock.
+      The command never stops by force the process 1 (or a lower id), its own process or an ancestor of its own process: the tree of process 1 holds all processes of the user.
    6. If the lock is still held: exit code 2 and `app: the application did not end`. The record stays and no clean-up runs.
    7. Else the clean-up runs, `app.json` is deleted, and the command gives exit code 0. A stop call that fails (no answer, the agent refuses, or an error) is printed and the command goes on to the force stop.
 5. **`app list [--home <folder>]`.** It prints one line `<pid> <name>` for each Java process of the user that `app connect` can take. It leaves out the tool itself: the own process, each name that starts with `smoker.cli.Main` and each name that has `smoker-cli`.
-6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app close`).
+5a. **`app connect --session <folder> --agent <jar> --pid <n> [--build <path>] [--home <folder>]` (`Connect…` in the UI).** It makes an application that the user started the running application of the session.
+   1. It reads the session and the suite and resolves the build as `app start` does. The build starts nothing: it says which build the application is. A suite with `{build}` and no build gives exit code 2 (`app: the suite has {build}: give --build, or set build.default in session.json`).
+   2. It takes `machine.lock`. The process id must be in the list of `app list` now, else exit code 2 and `app: no Java process <n> of this user`.
+   3. It reads the system properties of the process. `java.awt.headless=true` gives exit code 2 and `app: the process <n> is headless`; the agent is not loaded.
+   4. It writes `app/agent.cfg` (`mode=idle`, `appLock`, `ack`, `agentId`), loads the agent and waits at most 10 s for the answer. A refusal of the agent (for example `the process has no Swing event thread`), no answer or an error of the attach call gives exit code 2 and `app: <reason>`.
+   5. It writes `app.json` with `kind` `connected`, `pid`, `name` (from the list), `java` (from the answer), `build`, `agentJar` and `since`. It has no `launcher`, `suite` or `background`.
+5b. **`app disconnect [--agent <jar>] [--home <folder>]`.** `kind` `started` gives exit code 2 and `app: the tool started the application. Use app close.` Else the command calls the agent with `mode=leave` (the keys `mode`, `ack`, `agentId` only), waits at most 10 s, and deletes `app.json`.
+   The application keeps running. With no answer the record is deleted too, and the command gives exit code 2 and `app: the agent did not answer; the application keeps the lock until it ends`.
+5c. **`app restart [--agent <jar>] [--home <folder>]` (`Restart` in the UI).** It works for each kind. It takes `machine.lock` as a control command (exit code 3 during a job).
+   It reads the session and the build of the record first: a session that cannot start the application does not end it. Then it stops the application as `app close` does (stop call, wait, force stop; for a connected application the force stop takes the process `pid` only when its start time is not after `since`).
+   The lock still held gives exit code 2 and `app: the application did not end`. Else the clean-up runs and the command does the steps 3 to 7 of `app start` with the session and the build of the record.
+   The new record has `kind` `started`, also for a connected application: **the process of a connected application ends and the suite starts the application** (the `before` commands run). If the user started the application in another way (a script, an IDE), it comes back as the suite starts it. No record gives exit code 2 and `app: no running application to restart`.
+   `app disconnect` and `app restart` use `agentJar` of the record when they get no `--agent`.
+   Security: `Connect…` loads code into a process of the user. The server binds `127.0.0.1` and needs the token. Another user of the PC who has the token can do the same, as with each write of a session.
+6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app connect`, `app close`).
    For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.
    For `kind` `connected` it only deletes `app.json`. Each step is best effort: an error is printed and does not stop the command.
-7. **Not tested.** Tested on macOS with a fake application in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
+7. **Not tested.** Tested on macOS with a fake application (also one that takes the agent through a fake attach call) in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
    a native launcher that starts the JVM as a child (the force stop of the tree is from the design, not run), a Java 21 application (it prints a warning at the first connection), a tool on Java 8 (the `app` commands are refused there).
    On a Java 8 test JVM (`-Djvm=<JRE 8>`) the tests that need `ProcessHandle` are skipped.
 

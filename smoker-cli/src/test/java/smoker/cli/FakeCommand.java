@@ -56,6 +56,9 @@ public final class FakeCommand {
             }
         } else if ("touch".equals(op)) {
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
+        } else if ("append".equals(op)) { // adds one line to the file: a marker that counts the runs
+            Files.write(new File(args[1]).toPath(), java.util.Collections.singletonList("x"), java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
         } else if ("touchexit".equals(op)) {
             Files.write(new File(args[1]).toPath(), new ArrayList<String>());
             System.exit(Integer.parseInt(args[2]));

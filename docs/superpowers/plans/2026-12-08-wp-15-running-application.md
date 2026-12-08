@@ -354,6 +354,7 @@ This plan file is committed already (with the design, on the branch `wp-15-runni
   static String started(long pid);                         // ISO instant, or null when no such process
   static boolean stopTree(long pid, String notAfter);      // stops the tree only when started(pid) <= notAfter; true when it stopped
   static boolean stopTreeIfSame(long pid, String started); // stops the tree only when started(pid) equals started
+  static boolean selfOrAncestor(long pid);                 // true for this JVM and its ancestors; both stops refuse them and pid <= 1
   ```
 - Produces `AppCommand`:
   ```java

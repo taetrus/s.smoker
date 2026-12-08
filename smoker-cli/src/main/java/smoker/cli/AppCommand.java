@@ -17,10 +17,12 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The command {@code app}: {@code start}, {@code close} and {@code list} (WP-15, R-81; spec 5.2, 5.3, 5.5, 5.6). The application that
+ * The command {@code app}: {@code start}, {@code connect}, {@code close}, {@code disconnect}, {@code restart} and {@code list}
+ * (WP-15, R-80, R-81; spec 5.2 to 5.6). The application that
  * {@code app start} makes stays up between jobs. Its agent holds {@code <home>/app/app.lock}; the record is {@code <home>/app/app.json}.
  * Each sub-command except {@code list} holds the machine lock for its whole work.
  */
@@ -33,7 +35,7 @@ final class AppCommand {
     /** Time for the free lock after a force stop. */
     static long forceWaitMs = 5_000;
 
-    static final long CALL_LIMIT_MS = 10_000;
+    static long callLimitMs = 10_000;
     static final long DEFAULT_STOP_TIMEOUT_MS = 10_000;
     /** Decision of the owner (2026-12-08): the wait after the stop call is at most 30 s, then the force stop. */
     static final long MAX_WAIT_MS = 30_000;
@@ -43,7 +45,7 @@ final class AppCommand {
 
     static final String NO_JDK = "app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)";
 
-    private static final List<String> SUBS = Arrays.asList("start", "close", "list");
+    private static final List<String> SUBS = Arrays.asList("start", "connect", "close", "disconnect", "restart", "list");
 
     private AppCommand() {}
 
@@ -106,7 +108,7 @@ final class AppCommand {
      */
     static int run(String sub, Map<String, String> o, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
         if (!SUBS.contains(sub)) {
-            err.println("app: unknown sub-command " + sub + " (start, close, list)");
+            err.println("app: unknown sub-command " + sub + " (start, connect, close, disconnect, restart, list)");
             return 2;
         }
         if (attacher == null) {
@@ -114,14 +116,16 @@ final class AppCommand {
             return 2;
         }
         List<String> allowed = "start".equals(sub) ? Arrays.asList("session", "agent", "build", "home")
-                : "close".equals(sub) ? Arrays.asList("agent", "home") : Arrays.asList("home");
+                : "connect".equals(sub) ? Arrays.asList("session", "agent", "pid", "build", "home")
+                : "list".equals(sub) ? Arrays.asList("home") : Arrays.asList("agent", "home");
         for (String k : o.keySet()) {
             if (!allowed.contains(k)) {
                 err.println("app: --" + k + " is not permitted with " + sub);
                 return 2;
             }
         }
-        List<String> required = "start".equals(sub) ? Arrays.asList("session", "agent") : new ArrayList<String>();
+        List<String> required = "start".equals(sub) ? Arrays.asList("session", "agent")
+                : "connect".equals(sub) ? Arrays.asList("session", "agent", "pid") : new ArrayList<String>();
         for (String k : required) {
             if (!o.containsKey(k)) {
                 err.println("app: --" + k + " is missing");
@@ -150,6 +154,9 @@ final class AppCommand {
             }
         }
         if ("start".equals(sub)) return start(o, home, agent, attacher, out, err);
+        if ("connect".equals(sub)) return connect(o, home, agent, attacher, out, err);
+        if ("disconnect".equals(sub)) return disconnect(home, agent, attacher, out, err);
+        if ("restart".equals(sub)) return restart(home, agent, attacher, out, err);
         return close(home, agent, attacher, out, err);
     }
 
@@ -181,30 +188,42 @@ final class AppCommand {
 
     // ---- app start ------------------------------------------------------------------------------
 
-    private static int start(Map<String, String> o, Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
-            throws Exception {
+    /** The session, its suite (with the build applied) and the build of a command that names a session. */
+    private static final class Prepared {
         SessionFile session;
         SuiteFile suite;
         Path build;
+    }
+
+    /** Reads the session and the suite and resolves the build as {@code run --session} does. Null when it failed (the text is printed). */
+    private static Prepared prepare(Path sessionFolder, String buildOption, PrintStream err) throws IOException {
+        Prepared p = new Prepared();
         try {
-            session = SessionFile.read(Paths.get(o.get("session")));
-            suite = SuiteFile.read(session.suite, true);
+            p.session = SessionFile.read(sessionFolder);
+            p.suite = SuiteFile.read(p.session.suite, true);
         } catch (IllegalArgumentException e) {
             err.println("app: " + e.getMessage());
-            return 2;
+            return null;
         }
         try {
-            build = SessionBuild.resolve("app", suite, session, o.get("build"));
+            p.build = SessionBuild.resolve("app", p.suite, p.session, buildOption);
         } catch (IllegalArgumentException e) {
             err.println(e.getMessage()); // the text has its prefix
-            return 2;
+            return null;
         }
-        if (build != null) suite.applyBuild(build);
+        if (p.build != null) p.suite.applyBuild(p.build);
+        return p;
+    }
+
+    private static int start(Map<String, String> o, Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws Exception {
+        Prepared p = prepare(Paths.get(o.get("session")), o.get("build"), err);
+        if (p == null) return 2;
         int[] code = new int[1];
-        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.FRESH, session.folder, err, code);
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.FRESH, p.session.folder, err, code);
         if (machine == null) return code[0];
         try {
-            return startWithTheMachine(session, suite, build, home, agent, attacher, out, err);
+            return startWithTheMachine(p.session, p.suite, p.build, home, agent, attacher, out, err);
         } finally {
             machine.close();
         }
@@ -334,6 +353,174 @@ final class AppCommand {
         }
     }
 
+    // ---- app connect ----------------------------------------------------------------------------
+
+    private static int connect(Map<String, String> o, Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws Exception {
+        long pid;
+        try {
+            pid = Long.parseLong(o.get("pid"));
+        } catch (NumberFormatException e) {
+            err.println("app: --pid is not a number: " + o.get("pid"));
+            return 2;
+        }
+        Prepared p = prepare(Paths.get(o.get("session")), o.get("build"), err);
+        if (p == null) return 2;
+        int[] code = new int[1];
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.FRESH, p.session.folder, err, code);
+        if (machine == null) return code[0];
+        try {
+            return connectWithTheMachine(p, pid, home, agent, attacher, out, err);
+        } finally {
+            machine.close();
+        }
+    }
+
+    private static int connectWithTheMachine(Prepared p, long pid, Path home, Path agent, Attach.Attacher attacher, PrintStream out,
+            PrintStream err) throws Exception {
+        String name = null;
+        boolean listed = false;
+        try {
+            for (Attach.Vm v : connectable(attacher)) {
+                if (v.pid == pid) {
+                    listed = true;
+                    name = v.name;
+                }
+            }
+        } catch (IOException e) {
+            err.println("app: " + Main.reason(e));
+            return 2;
+        }
+        if (!listed) {
+            err.println("app: no Java process " + pid + " of this user");
+            return 2;
+        }
+        Path dir = RunningApp.dir(home);
+        AgentCall.Answer answer;
+        try {
+            Properties props = attacher.properties(pid);
+            if ("true".equals(props.getProperty("java.awt.headless"))) {
+                err.println("app: the process " + pid + " is headless");
+                return 2;
+            }
+            LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+            cfg.put("mode", "idle");
+            cfg.put("appLock", dir.resolve(RunningApp.LOCK).toAbsolutePath().toString());
+            answer = AgentCall.call(attacher, pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
+        } catch (IOException | RuntimeException e) {
+            err.println("app: " + reasonOf(e));
+            return 2;
+        }
+        RunningApp.Record r = new RunningApp.Record();
+        r.schemaVersion = 1;
+        r.kind = "connected";
+        r.session = realPath(p.session.folder);
+        r.pid = answer.pid > 0 ? answer.pid : pid;
+        r.since = Instant.now().toString();
+        r.name = name;
+        r.java = answer.java;
+        r.agentId = answer.agentId;
+        r.agentJar = agent.toString();
+        r.build = p.build == null ? null : p.build.toString();
+        try {
+            RunningApp.write(home, r);
+        } catch (IOException e) {
+            err.println("app: cannot write the record of the application: " + Main.reason(e));
+            return 2;
+        }
+        out.println("app: connected, pid " + r.pid);
+        return 0;
+    }
+
+    private static String reasonOf(Exception e) {
+        return e instanceof IOException ? Main.reason((IOException) e) : text(e);
+    }
+
+    // ---- app disconnect -------------------------------------------------------------------------
+
+    private static int disconnect(Path home, Path agentGiven, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+        int[] code = new int[1];
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
+        if (machine == null) return code[0];
+        try {
+            RunningApp.Record r = recordToEnd(home, out, err);
+            if (r == null) return RunningApp.state(home) == RunningApp.State.NONE ? 0 : 2;
+            if ("started".equals(r.kind)) {
+                err.println("app: the tool started the application. Use app close.");
+                return 2;
+            }
+            boolean answered = true;
+            if (RunningApp.alive(home)) {
+                Path agent = agentOf(agentGiven, r, err);
+                if (agent == null) return 2;
+                Path dir = RunningApp.dir(home);
+                LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+                cfg.put("mode", "leave");
+                try {
+                    AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
+                } catch (IOException | RuntimeException e) {
+                    answered = false;
+                }
+            }
+            RunningApp.delete(home);
+            if (!answered) {
+                err.println("app: the agent did not answer; the application keeps the lock until it ends");
+                return 2;
+            }
+            out.println("app: disconnected");
+            return 0;
+        } finally {
+            machine.close();
+        }
+    }
+
+    /**
+     * The record for a command that ends the application. Null, with the text printed, when there is no record ({@code State.NONE}) or it
+     * is damaged.
+     */
+    private static RunningApp.Record recordToEnd(Path home, PrintStream out, PrintStream err) {
+        if (RunningApp.state(home) == RunningApp.State.NONE) {
+            out.println("app: no running application");
+            return null;
+        }
+        RunningApp.Record r = RunningApp.read(home);
+        if (r == null) {
+            err.println("app: the record " + RunningApp.dir(home).resolve(RunningApp.FILE) + " is damaged: end the application and delete the file");
+        }
+        return r;
+    }
+
+    // ---- app restart ----------------------------------------------------------------------------
+
+    private static int restart(Path home, Path agentGiven, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+        int[] code = new int[1];
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
+        if (machine == null) return code[0];
+        try {
+            if (RunningApp.state(home) == RunningApp.State.NONE) {
+                err.println("app: no running application to restart");
+                return 2;
+            }
+            RunningApp.Record r = recordToEnd(home, out, err);
+            if (r == null) return 2;
+            Path agent = agentOf(agentGiven, r, err);
+            if (agent == null) return 2;
+            if (r.session == null) {
+                err.println("app: the record has no session");
+                return 2;
+            }
+            // read the session before the stop: a session that cannot start the application must not end it
+            Prepared p = prepare(Paths.get(r.session), r.build, err);
+            if (p == null) return 2;
+            int stopped = stop(home, r, agent, attacher, err);
+            if (stopped != 0) return stopped;
+            cleanUpAndDelete(home, r, out);
+            return startWithTheMachine(p.session, p.suite, p.build, home, agent, attacher, out, err);
+        } finally {
+            machine.close();
+        }
+    }
+
     // ---- app close ------------------------------------------------------------------------------
 
     private static int close(Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
@@ -341,15 +528,8 @@ final class AppCommand {
         Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
         if (machine == null) return code[0];
         try {
-            if (RunningApp.state(home) == RunningApp.State.NONE) {
-                out.println("app: no running application");
-                return 0;
-            }
-            RunningApp.Record r = RunningApp.read(home);
-            if (r == null) {
-                err.println("app: the record " + RunningApp.dir(home).resolve(RunningApp.FILE) + " is damaged: end the application and delete the file");
-                return 2;
-            }
+            RunningApp.Record r = recordToEnd(home, out, err);
+            if (r == null) return RunningApp.state(home) == RunningApp.State.NONE ? 0 : 2;
             if ("connected".equals(r.kind)) {
                 err.println("app: the application is connected. Use app disconnect.");
                 return 2;
@@ -401,7 +581,7 @@ final class AppCommand {
             cfg.put("mode", "stop");
             cfg.put("stopTimeoutMs", Long.toString(stopTimeoutMs));
             try {
-                AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), CALL_LIMIT_MS);
+                AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
                 called = true;
             } catch (IOException | RuntimeException e) {
                 err.println("app: the stop call failed: " + (e instanceof IOException ? Main.reason((IOException) e) : text(e)) + "; the application is stopped by force");

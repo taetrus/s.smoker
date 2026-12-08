@@ -89,6 +89,56 @@ public class ProcessIdsTest {
         }
     }
 
+    /** pid 1 is the ancestor of all processes: a stop of its tree stops each process of the user (2026-12-08, two test runs did so). */
+    @Test
+    public void stopTreeRefusesPidOneAndLower() {
+        Assume.assumeTrue(ProcessIds.available());
+        String future = Instant.now().plusSeconds(60).toString();
+        assertFalse(ProcessIds.stopTree(1, future));
+        assertFalse(ProcessIds.stopTree(0, future));
+        assertFalse(ProcessIds.stopTree(-1, future));
+        assertFalse(ProcessIds.stopTreeIfSame(1, ProcessIds.started(1)));
+    }
+
+    @Test
+    public void stopTreeRefusesThisJvmAndItsAncestors() {
+        Assume.assumeTrue(ProcessIds.available());
+        String future = Instant.now().plusSeconds(60).toString();
+        long own = ProcessIds.ownPid();
+        assertTrue(ProcessIds.selfOrAncestor(own));
+        assertFalse(ProcessIds.stopTree(own, future));
+        long parent = parentPid();
+        Assume.assumeTrue(parent > 1);
+        assertTrue(ProcessIds.selfOrAncestor(parent));
+        assertFalse(ProcessIds.stopTreeIfSame(parent, ProcessIds.started(parent)));
+    }
+
+    /** The pid of the parent of this JVM, or -1. Reflective: the tests compile with {@code --release 8}. */
+    private static long parentPid() {
+        try {
+            Class<?> h = Class.forName("java.lang.ProcessHandle");
+            Object cur = h.getMethod("current").invoke(null);
+            Object opt = h.getMethod("parent").invoke(cur);
+            Class<?> optional = Class.forName("java.util.Optional");
+            if (!((Boolean) optional.getMethod("isPresent").invoke(opt))) return -1;
+            return ((Number) h.getMethod("pid").invoke(optional.getMethod("get").invoke(opt))).longValue();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    @Test
+    public void aChildIsNotAnAncestor() throws Exception {
+        Assume.assumeTrue(ProcessIds.available());
+        Process p = sleeper();
+        try {
+            assertFalse(ProcessIds.selfOrAncestor(ProcessIds.pid(p)));
+        } finally {
+            p.destroyForcibly();
+            p.waitFor(30, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
     public void ownPidEqualsTheProcessHandleOfThisJvm() {
         Assume.assumeTrue(ProcessIds.available());

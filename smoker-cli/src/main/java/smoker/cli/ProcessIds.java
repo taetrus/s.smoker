@@ -104,7 +104,12 @@ final class ProcessIds {
         return ((Boolean) optional.getMethod("isPresent").invoke(opt)) ? optional.getMethod("get").invoke(opt) : null;
     }
 
+    /**
+     * Stops the process and all its descendants. Refuses pid 1 and lower, this JVM and each ancestor of this JVM: the descendants of
+     * pid 1 ({@code launchd}, {@code init}) are all the processes of the user, and an ancestor has this JVM as a descendant.
+     */
     private static boolean kill(long pid) {
+        if (pid <= 1 || selfOrAncestor(pid)) return false;
         try {
             Object handle = handle(pid);
             if (handle == null) return false;
@@ -117,6 +122,25 @@ final class ProcessIds {
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** True when the process is this JVM or an ancestor of it. True also when this Java cannot tell: then no stop is safe. */
+    static boolean selfOrAncestor(long pid) {
+        try {
+            Class<?> h = Class.forName(HANDLE);
+            Class<?> optional = Class.forName("java.util.Optional");
+            Method parent = h.getMethod("parent");
+            Method pidOf = h.getMethod("pid");
+            Object cur = h.getMethod("current").invoke(null);
+            while (cur != null) {
+                if (((Number) pidOf.invoke(cur)).longValue() == pid) return true;
+                Object opt = parent.invoke(cur);
+                cur = ((Boolean) optional.getMethod("isPresent").invoke(opt)) ? optional.getMethod("get").invoke(opt) : null;
+            }
+            return false;
+        } catch (Exception e) {
+            return true;
         }
     }
 }
