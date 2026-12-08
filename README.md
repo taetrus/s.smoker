@@ -1254,8 +1254,8 @@ This section gives the use and the limits.
 6. **A running application (WP-15, R-83).** A running application holds the machine. The agent in it holds an exclusive lock on `<home>/app/app.lock`, and `<home>/app/app.json` is its record.
    A fresh `run --session` or `record --session` takes `machine.lock` as before, then tests the application. If an application runs, the command gives up the lock.
    With `--wait` it keeps waiting (its wait files stay in `<home>/wait/`); else it gives exit code 3 and `run: the machine is busy: an application is running (<session folder>)` (`record:` for a recording), and it makes no run folder.
-   A damaged `app.json` with a held lock shows `(unknown session)`. If `app.json` is there and the lock is free, the application ended: the command prints `<command>: clean-up of the ended application of <session folder>`, runs the clean-up, deletes `app.json` and goes on.
-   An error of the clean-up is printed and does not stop the command. At present the clean-up only deletes `app.json`. Tested with fake records and a lock held by a child process in `RunningAppTest`, `MachineLockTest`, `MainTest` and `RecordSessionTest`; not tested with a real application or on Windows.
+   A damaged `app.json` with a held lock shows `(unknown session)` in the busy text. If `app.json` is there and the lock is free, the application ended: the command prints `<command>: clean-up of the ended application of <session folder>` (`of unknown session` for a damaged `app.json`), runs the clean-up, deletes `app.json` and goes on.
+   The clean-up is described in "Running application". An error of a clean-up step is printed and does not stop the command. Tested with fake records and a lock held by a child process in `RunningAppTest`, `MachineLockTest`, `MainTest`, `RecordSessionTest` and `AppCommandTest`; not tested with a real application or on Windows.
 7. **The limits.**
    - One application at a time for all products on the machine, not for one session. A job for product B waits while a person records product A.
    - The waiters have no order: the first one that tries after the release gets the machine. A `Run` in the UI can get it before a job that waits.
@@ -1272,6 +1272,44 @@ This section gives the use and the limits.
 
 Tested (macOS): `SelfTestIT#aJobWaitsForTheMachineAndUsesItsBuild` with the demo application: a recording holds the machine, two jobs without `--wait` give exit code 3 and no run folder, a job with `--wait` and `--origin` and `--copy-to` shows as `waiting` in two sessions, runs after the recording, and copies its result; the build list; a `Run` from the UI with a second build writes its log in that build folder; a `--wait 1` job gives exit code 3 after 1 s; two waiting jobs run one after the other and their times do not overlap.
 The IT checks the first appearance of the `waiting` entry with a limit of 30 s, not 5 s.
+
+### Running application (WP-15, R-81)
+
+A running application is an application that stays up between jobs. Use it when the start of the application takes long and a person works at the PC.
+A pipeline uses fresh jobs (`run --session` as before). This section describes `app start`, `app close` and `app list`. A job in the running application is not described yet.
+
+1. **The Java of the tool.** The command `app` needs a JDK as the Java of the tool, version 17 or later (module `jdk.attach`).
+   On a JRE each sub-command gives exit code 2 and `app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)`. The application needs no change.
+2. **The folder `<home>/app/`.** `app.lock` (the lock, no content; the agent in the application holds it), `app.json` (the record), `app-output.log` (the output of the application, new at each `app start`),
+   `agent.cfg` and `ack.json` (the configuration and the answer file of the last call), and `before-<n>.log` and `after-<n>.log` of the commands of the suite.
+3. **`app start --session <folder> --agent <jar> [--build <path>] [--home <folder>]`.**
+   1. The command reads `session.json` and the suite file (the suite can have no scenario) and resolves the build as `run --session` does.
+   2. It takes `machine.lock` without a wait. A running application of any session gives exit code 3 and `app: the machine is busy: an application is running (<session folder>)`.
+      An ended application is cleaned up first.
+   3. It runs the `before` commands of the suite. A failed command gives exit code 2, and the `after` commands run.
+   4. It writes `app/agent.cfg` with `mode=idle`, `appLock`, `ack`, `agentId` and the suite keys `locale`, `timeZone` and `lookAndFeel` that the suite sets. No other suite key is in the file.
+   5. It starts the application as `run --session` does (the token `{agent}`, `workDir`). The output goes to `app/app-output.log`. The input is the null device (`NUL` on Windows, `/dev/null` else).
+   6. It waits at most 60 s for the answer file of the agent. The agent writes it in `premain`, so the time covers only the start of the JVM; the command does not wait for the main window.
+      No answer, or a process that ends before it answers: the command stops the process tree, runs the `after` commands and stops the background processes. Exit code 2 and `app: the application did not start: <reason>`.
+   7. It writes `app.json` (`kind` `started`, `session`, `pid` of the JVM from the answer, `launcher` with the start time, `since`, `name`, `java`, `agentId`, `build`, `suite` and the `background` processes with their start times) and ends with exit code 0.
+      The application and the background processes stay up.
+4. **`app close --agent <jar> [--home <folder>]`.** It needs `--agent` for the call of the agent (the call loads the agent jar into the application). The text of the design table does not name this option; this is a difference.
+   1. It takes `machine.lock` as a control command: a job in progress holds it, so the command gives exit code 3 and `app: the machine is busy`.
+   2. No record: `app: no running application`, exit code 0. An ended application: the clean-up runs (below), exit code 0.
+   3. `kind` `connected` gives exit code 2 and `app: the application is connected. Use app disconnect.`
+   4. The command calls the agent with `mode=stop` and the `stopTimeoutMs` of the suite (default 10000). The agent stops the application with its three stages.
+      The command waits for the free `app.lock` at most `3 x stopTimeoutMs` and at most 30 s (decision of the owner, 2026-12-08).
+   5. If the lock is still held, the command stops by force: the process tree of `launcher`, only when the process with that id has the start time of the record, and the process `pid`, only when its start time is not after `since`.
+      Another process that got the id later is not stopped. It waits 5 s for the free lock.
+   6. If the lock is still held: exit code 2 and `app: the application did not end`. The record stays and no clean-up runs.
+   7. Else the clean-up runs, `app.json` is deleted, and the command gives exit code 0. A stop call that fails (no answer, or the agent refuses) is printed and the command goes on to the force stop.
+5. **`app list [--home <folder>]`.** It prints one line `<pid> <name>` for each Java process of the user that `app connect` can take. It leaves out the tool itself: the own process, each name that starts with `smoker.cli.Main` and each name that has `smoker-cli`.
+6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app close`).
+   For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.
+   For `kind` `connected` it only deletes `app.json`. Each step is best effort: an error is printed and does not stop the command.
+7. **Not tested.** Tested on macOS with a fake application in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
+   a native launcher that starts the JVM as a child (the force stop of the tree is from the design, not run), a Java 21 application (it prints a warning at the first connection), a tool on Java 8 (the `app` commands are refused there).
+   On a Java 8 test JVM (`-Djvm=<JRE 8>`) the tests that need `ProcessHandle` are skipped.
 
 ### Suite file
 

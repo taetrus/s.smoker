@@ -333,7 +333,7 @@ public class MachineLockTest {
         RuntimeException fail;
 
         @Override
-        public void run(RunningApp.Record r, PrintStream log) {
+        public void run(Path home, RunningApp.Record r, PrintStream log) {
             seen.add(r);
             if (fail != null) throw fail;
         }

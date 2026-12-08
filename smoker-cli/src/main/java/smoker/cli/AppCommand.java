@@ -1,0 +1,417 @@
+package smoker.cli;
+
+import smoker.core.io.ConfigFile;
+import smoker.core.proc.Processes;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The command {@code app}: {@code start}, {@code close} and {@code list} (WP-15, R-81; spec 5.2, 5.3, 5.5, 5.6). The application that
+ * {@code app start} makes stays up between jobs. Its agent holds {@code <home>/app/app.lock}; the record is {@code <home>/app/app.json}.
+ * Each sub-command except {@code list} holds the machine lock for its whole work.
+ */
+final class AppCommand {
+
+    /** Time for the answer of {@code premain} (spec 5.3 step 5). */
+    static long premainLimitMs = 60_000;
+    /** Test seam: when 0 or more, the wait for the free lock after the stop call (instead of {@link #waitMs}). */
+    static long stopWaitMs = -1;
+    /** Time for the free lock after a force stop. */
+    static long forceWaitMs = 5_000;
+
+    static final long CALL_LIMIT_MS = 10_000;
+    static final long DEFAULT_STOP_TIMEOUT_MS = 10_000;
+    /** Decision of the owner (2026-12-08): the wait after the stop call is at most 30 s, then the force stop. */
+    static final long MAX_WAIT_MS = 30_000;
+    private static final long POLL_MS = 250;
+    private static final long STOP_PROCESS_MS = 10_000;
+    private static final String LOG = "app-output.log";
+
+    static final String NO_JDK = "app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)";
+
+    private static final List<String> SUBS = Arrays.asList("start", "close", "list");
+
+    private AppCommand() {}
+
+    /** The time to wait for the free lock after the stop call: {@code 3 x stopTimeoutMs}, 30 s at most. */
+    static long waitMs(long stopTimeoutMs) {
+        if (stopWaitMs >= 0) return stopWaitMs;
+        return Math.min(3 * stopTimeoutMs, MAX_WAIT_MS);
+    }
+
+    /**
+     * The clean-up of an ended application (spec 5.6): the {@code after} commands of the suite of the record, with the build of the
+     * record, and the stop of each background process whose start time matches. Each step is best effort. A null record (a damaged
+     * {@code app.json}) has nothing to run; a connected application has nothing to run. The caller deletes {@code app.json}.
+     */
+    static final RunningApp.CleanUp CLEAN_UP = new RunningApp.CleanUp() {
+        @Override
+        public void run(Path home, RunningApp.Record r, PrintStream log) {
+            if (r == null || "connected".equals(r.kind)) return;
+            if (r.suite != null) {
+                try {
+                    SuiteFile suite = SuiteFile.read(Paths.get(r.suite), true);
+                    if (suite.buildToken && r.build == null) {
+                        log.println("app: clean-up: the suite has {build} and the record has no build: the after commands did not run");
+                    } else {
+                        if (r.build != null) suite.applyBuild(Paths.get(r.build));
+                        Path dir = RunningApp.dir(home);
+                        Files.createDirectories(dir);
+                        new SuiteCommands(suite, dir, new Object()).after();
+                    }
+                } catch (Exception e) {
+                    log.println("app: clean-up: the after commands did not run: " + text(e));
+                }
+            }
+            if (r.background != null) {
+                for (RunningApp.Proc b : r.background) {
+                    try {
+                        ProcessIds.stopTreeIfSame(b.pid, b.started);
+                    } catch (RuntimeException e) {
+                        log.println("app: clean-up: cannot stop the process " + b.pid + ": " + text(e));
+                    }
+                }
+            }
+        }
+    };
+
+    /** The Java processes that {@code app connect} can take: the list without this process and without the tool. */
+    static List<Attach.Vm> connectable(Attach.Attacher a) throws IOException {
+        long own = ProcessIds.ownPid();
+        List<Attach.Vm> out = new ArrayList<Attach.Vm>();
+        for (Attach.Vm v : a.list()) {
+            if (v.pid == own || v.name.startsWith("smoker.cli.Main") || v.name.contains("smoker-cli")) continue;
+            out.add(v);
+        }
+        return out;
+    }
+
+    /**
+     * @param attacher null when the Java of the tool has no module {@code jdk.attach}
+     * @return the exit code: 0, 2, or {@link Main#EXIT_BUSY}
+     */
+    static int run(String sub, Map<String, String> o, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+        if (!SUBS.contains(sub)) {
+            err.println("app: unknown sub-command " + sub + " (start, close, list)");
+            return 2;
+        }
+        if (attacher == null) {
+            err.println(NO_JDK);
+            return 2;
+        }
+        List<String> allowed = "start".equals(sub) ? Arrays.asList("session", "agent", "build", "home")
+                : "close".equals(sub) ? Arrays.asList("agent", "home") : Arrays.asList("home");
+        for (String k : o.keySet()) {
+            if (!allowed.contains(k)) {
+                err.println("app: --" + k + " is not permitted with " + sub);
+                return 2;
+            }
+        }
+        List<String> required = "start".equals(sub) ? Arrays.asList("session", "agent") : "close".equals(sub) ? Arrays.asList("agent") : new ArrayList<String>();
+        for (String k : required) {
+            if (!o.containsKey(k)) {
+                err.println("app: --" + k + " is missing");
+                return 2;
+            }
+        }
+        Path home;
+        try {
+            home = MachineLock.home(o.get("home"));
+        } catch (InvalidPathException e) {
+            err.println("app: --home is not a path: " + o.get("home"));
+            return 2;
+        }
+        if ("list".equals(sub)) return list(attacher, out, err);
+        Path agent;
+        try {
+            agent = Paths.get(o.get("agent")).toAbsolutePath();
+        } catch (InvalidPathException e) {
+            err.println("app: --agent is not a path: " + o.get("agent"));
+            return 2;
+        }
+        if (!Files.isRegularFile(agent)) {
+            err.println("app: --agent is not a file: " + agent);
+            return 2;
+        }
+        if ("start".equals(sub)) return start(o, home, agent, attacher, out, err);
+        return close(home, agent, attacher, out, err);
+    }
+
+    private static int list(Attach.Attacher attacher, PrintStream out, PrintStream err) {
+        try {
+            for (Attach.Vm v : connectable(attacher)) out.println(v.pid + " " + v.name);
+            return 0;
+        } catch (IOException e) {
+            err.println("app: " + Main.reason(e));
+            return 2;
+        }
+    }
+
+    /** Takes the machine lock for {@code start} and {@code close}. Null when it failed; the exit code is in {@code code[0]}. */
+    private static Closeable take(Path home, RunningApp.CleanUp cleanUp, MachineLock.Use use, Path session, PrintStream err, int[] code) throws IOException {
+        try {
+            return MachineLock.take(home, 0, null, err, use, session, cleanUp, "app");
+        } catch (MachineLock.Busy e) {
+            err.println("app: " + e.getMessage());
+            code[0] = Main.EXIT_BUSY;
+        } catch (InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            err.println("app: cannot take the machine lock in " + home + ": " + Main.reason(e));
+            code[0] = 2;
+        }
+        return null;
+    }
+
+    // ---- app start ------------------------------------------------------------------------------
+
+    private static int start(Map<String, String> o, Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws Exception {
+        SessionFile session;
+        SuiteFile suite;
+        Path build;
+        try {
+            session = SessionFile.read(Paths.get(o.get("session")));
+            suite = SuiteFile.read(session.suite, true);
+        } catch (IllegalArgumentException e) {
+            err.println("app: " + e.getMessage());
+            return 2;
+        }
+        try {
+            build = SessionBuild.resolve("app", suite, session, o.get("build"));
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage()); // the text has its prefix
+            return 2;
+        }
+        if (build != null) suite.applyBuild(build);
+        int[] code = new int[1];
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.FRESH, session.folder, err, code);
+        if (machine == null) return code[0];
+        try {
+            return startWithTheMachine(session, suite, build, home, agent, attacher, out, err);
+        } finally {
+            machine.close();
+        }
+    }
+
+    private static int startWithTheMachine(SessionFile session, SuiteFile suite, Path build, Path home, Path agent,
+            Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+        Path dir = RunningApp.dir(home);
+        Files.createDirectories(dir);
+        SuiteCommands cmds = new SuiteCommands(suite, dir, new Object());
+        boolean ok;
+        try {
+            ok = cmds.before(() -> false, () -> false);
+        } catch (Exception e) {
+            ok = cmds.fail("before: " + text(e));
+        }
+        if (!ok) return failed(cmds, err, null);
+        Path cfgFile = dir.resolve("agent.cfg");
+        Path ack = dir.resolve("ack.json");
+        LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+        cfg.put("mode", "idle");
+        cfg.put("appLock", dir.resolve(RunningApp.LOCK).toAbsolutePath().toString());
+        for (String k : new String[] {"locale", "timeZone", "lookAndFeel"}) {
+            if (suite.agentConfig.containsKey(k)) cfg.put(k, suite.agentConfig.get(k));
+        }
+        cfg.put("ack", ack.toAbsolutePath().toString());
+        Process p = null;
+        try {
+            cfg.put("agentId", AgentCall.agentId(agent));
+            ConfigFile.write(cfgFile, cfg);
+            Files.deleteIfExists(ack);
+            p = Main.start(suite.app, agent, cfgFile, suite.workDir, dir.resolve(LOG), true);
+        } catch (IOException e) {
+            cmds.fail("cannot start the application: " + Main.reason(e));
+            return failed(cmds, err, null);
+        }
+        final Process app = p;
+        AgentCall.Answer answer;
+        try {
+            answer = AgentCall.await(ack, premainLimitMs, () -> !app.isAlive());
+        } catch (AgentCall.Failed e) {
+            cmds.fail(e.getMessage());
+            return failed(cmds, err, app);
+        }
+        RunningApp.Record r = new RunningApp.Record();
+        r.schemaVersion = 1;
+        r.kind = "started";
+        r.session = realPath(session.folder);
+        r.pid = answer.pid;
+        r.launcher = proc(ProcessIds.pid(app));
+        r.since = Instant.now().toString();
+        r.name = nameOf(attacher, answer.pid);
+        r.java = answer.java;
+        r.agentId = answer.agentId != null ? answer.agentId : cfg.get("agentId");
+        r.build = build == null ? null : build.toString();
+        r.suite = session.suite.toString();
+        r.background = new ArrayList<RunningApp.Proc>();
+        for (Process b : new ArrayList<Process>(cmds.background())) r.background.add(proc(ProcessIds.pid(b)));
+        try {
+            RunningApp.write(home, r);
+        } catch (IOException e) {
+            cmds.fail("cannot write the record of the application: " + Main.reason(e));
+            return failed(cmds, err, app);
+        }
+        out.println("app: started, pid " + answer.pid + " (" + dir.resolve(LOG) + ")");
+        return 0;
+    }
+
+    /** Stops the process tree of the application when given, runs {@code after}, stops the background processes. Always 2. */
+    private static int failed(SuiteCommands cmds, PrintStream err, Process app) {
+        if (app != null) {
+            Processes.stopTree(app);
+            try {
+                app.waitFor(STOP_PROCESS_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        cmds.after();
+        cmds.stopBackground(STOPPER);
+        List<String> errors = cmds.errors();
+        err.println("app: the application did not start" + (errors.isEmpty() ? "" : ": " + errors.get(0)));
+        return 2;
+    }
+
+    private static final SuiteRunner.Stopper STOPPER = new SuiteRunner.Stopper() {
+        @Override
+        public boolean stopTree(Process p) {
+            return Processes.stopTree(p);
+        }
+    };
+
+    private static RunningApp.Proc proc(long pid) {
+        RunningApp.Proc p = new RunningApp.Proc();
+        p.pid = pid;
+        p.started = pid > 0 ? ProcessIds.started(pid) : null;
+        return p;
+    }
+
+    private static String nameOf(Attach.Attacher a, long pid) {
+        try {
+            for (Attach.Vm v : a.list()) if (v.pid == pid) return v.name;
+        } catch (IOException | RuntimeException e) {
+            // the name is for the display only
+        }
+        return null;
+    }
+
+    private static String realPath(Path folder) {
+        try {
+            return folder.toRealPath().toString();
+        } catch (IOException e) {
+            return folder.toAbsolutePath().normalize().toString();
+        }
+    }
+
+    // ---- app close ------------------------------------------------------------------------------
+
+    private static int close(Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+        int[] code = new int[1];
+        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
+        if (machine == null) return code[0];
+        try {
+            if (RunningApp.state(home) == RunningApp.State.NONE) {
+                out.println("app: no running application");
+                return 0;
+            }
+            RunningApp.Record r = RunningApp.read(home);
+            if (r == null) {
+                err.println("app: the record " + RunningApp.dir(home).resolve(RunningApp.FILE) + " is damaged: end the application and delete the file");
+                return 2;
+            }
+            if ("connected".equals(r.kind)) {
+                err.println("app: the application is connected. Use app disconnect.");
+                return 2;
+            }
+            return closeStarted(home, r, agent, attacher, out, err);
+        } finally {
+            machine.close();
+        }
+    }
+
+    private static int closeStarted(Path home, RunningApp.Record r, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws Exception {
+        long stopTimeoutMs = stopTimeoutOf(r);
+        Path dir = RunningApp.dir(home);
+        boolean called = false;
+        if (RunningApp.alive(home)) {
+            LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+            cfg.put("mode", "stop");
+            cfg.put("stopTimeoutMs", Long.toString(stopTimeoutMs));
+            try {
+                AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), CALL_LIMIT_MS);
+                called = true;
+            } catch (IOException e) {
+                err.println("app: the stop call failed: " + Main.reason(e) + "; the application is stopped by force");
+            }
+            if (called) waitForFreeLock(home, waitMs(stopTimeoutMs));
+        }
+        if (RunningApp.alive(home)) {
+            if (r.launcher != null) ProcessIds.stopTreeIfSame(r.launcher.pid, r.launcher.started);
+            ProcessIds.stopTree(r.pid, r.since);
+            waitForFreeLock(home, forceWaitMs);
+        }
+        if (RunningApp.alive(home)) {
+            err.println("app: the application did not end");
+            return 2;
+        }
+        try {
+            CLEAN_UP.run(home, r, out);
+        } catch (RuntimeException e) {
+            out.println("app: clean-up failed: " + text(e));
+        }
+        RunningApp.delete(home);
+        out.println("app: closed");
+        return 0;
+    }
+
+    /** The {@code stopTimeoutMs} of the suite of the record, else the default of the agent. */
+    private static long stopTimeoutOf(RunningApp.Record r) {
+        try {
+            if (r.suite != null) {
+                String v = SuiteFile.read(Paths.get(r.suite), true).agentConfig.get("stopTimeoutMs");
+                if (v != null) return Long.parseLong(v);
+            }
+        } catch (Exception e) {
+            // the default
+        }
+        return DEFAULT_STOP_TIMEOUT_MS;
+    }
+
+    /** True when the lock of {@code app.lock} is free within the limit. */
+    private static boolean waitForFreeLock(Path home, long limitMs) throws InterruptedIOException {
+        long end = System.nanoTime() + limitMs * 1000000L;
+        while (RunningApp.alive(home)) {
+            long left = (end - System.nanoTime()) / 1000000L;
+            if (left <= 0) return false;
+            try {
+                Thread.sleep(Math.min(POLL_MS, left));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("interrupted while waiting for the application to end");
+            }
+        }
+        return true;
+    }
+
+    private static String text(Throwable e) {
+        String m = e.getMessage();
+        return m == null || m.isEmpty() ? e.getClass().getSimpleName() : m;
+    }
+}

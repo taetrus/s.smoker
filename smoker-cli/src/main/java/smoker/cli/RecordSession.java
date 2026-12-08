@@ -172,7 +172,7 @@ final class RecordSession {
         }
         Closeable machine;
         try {
-            machine = MachineLock.take(home, 0, null, System.err, MachineLock.Use.FRESH, session.folder, MachineLock.DELETE_ONLY, "record");
+            machine = MachineLock.take(home, 0, null, System.err, MachineLock.Use.FRESH, session.folder, AppCommand.CLEAN_UP, "record");
         } catch (MachineLock.Busy e) {
             System.err.println("record: " + e.getMessage());
             return Main.EXIT_BUSY;

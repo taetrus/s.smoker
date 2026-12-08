@@ -1,0 +1,122 @@
+package smoker.cli;
+
+import java.lang.management.ManagementFactory;
+import java.lang.reflect.Method;
+import java.time.Instant;
+
+/**
+ * Process ids with their start time (WP-15, R-81). A process id can name another process later (Windows gives an id again), so a stop of
+ * a process of the record needs the start time too. {@code ProcessHandle} is not in the API of {@code --release 8}: each call is reflective.
+ * On a Java 8 tool JVM the start time is not known; the functions answer null or false (the commands {@code app} are refused there).
+ */
+final class ProcessIds {
+
+    private static final String HANDLE = "java.lang.ProcessHandle";
+
+    private ProcessIds() {}
+
+    /** True when this Java has {@code ProcessHandle} (Java 9 or later). */
+    static boolean available() {
+        try {
+            Class.forName(HANDLE);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** The id of the process, or -1 when this Java cannot tell (Java 8). */
+    static long pid(Process p) {
+        try {
+            return ((Number) Process.class.getMethod("pid").invoke(p)).longValue();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** The id of this JVM. */
+    static long ownPid() {
+        try {
+            Class<?> h = Class.forName(HANDLE);
+            Object cur = h.getMethod("current").invoke(null);
+            return ((Number) h.getMethod("pid").invoke(cur)).longValue();
+        } catch (Exception e) {
+            String name = ManagementFactory.getRuntimeMXBean().getName();
+            int at = name.indexOf('@');
+            try {
+                return Long.parseLong(at > 0 ? name.substring(0, at) : name);
+            } catch (NumberFormatException x) {
+                return -1;
+            }
+        }
+    }
+
+    /** The start time of the process as an ISO-8601 instant, or null when no such process lives or its start time is not known. */
+    static String started(long pid) {
+        try {
+            Object handle = handle(pid);
+            if (handle == null) return null;
+            Class<?> h = Class.forName(HANDLE);
+            Object info = h.getMethod("info").invoke(handle);
+            Object opt = Class.forName(HANDLE + "$Info").getMethod("startInstant").invoke(info);
+            Class<?> optional = Class.forName("java.util.Optional");
+            if (!((Boolean) optional.getMethod("isPresent").invoke(opt))) return null;
+            return String.valueOf(optional.getMethod("get").invoke(opt));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Stops the process and its descendants only when its start time is not after {@code notAfter}. A process without a known start
+     * time is not stopped.
+     *
+     * @return true when the stop was sent
+     */
+    static boolean stopTree(long pid, String notAfter) {
+        Instant limit = instant(notAfter);
+        Instant s = instant(started(pid));
+        if (limit == null || s == null || s.isAfter(limit)) return false;
+        return kill(pid);
+    }
+
+    /** Stops the process and its descendants only when its start time equals {@code started}. True when the stop was sent. */
+    static boolean stopTreeIfSame(long pid, String started) {
+        Instant expected = instant(started);
+        Instant s = instant(started(pid));
+        if (expected == null || s == null || !s.equals(expected)) return false;
+        return kill(pid);
+    }
+
+    private static Instant instant(String text) {
+        if (text == null) return null;
+        try {
+            return Instant.parse(text);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Object handle(long pid) throws Exception {
+        Class<?> h = Class.forName(HANDLE);
+        Object opt = h.getMethod("of", long.class).invoke(null, pid);
+        Class<?> optional = Class.forName("java.util.Optional");
+        return ((Boolean) optional.getMethod("isPresent").invoke(opt)) ? optional.getMethod("get").invoke(opt) : null;
+    }
+
+    private static boolean kill(long pid) {
+        try {
+            Object handle = handle(pid);
+            if (handle == null) return false;
+            Class<?> h = Class.forName(HANDLE);
+            Method destroy = h.getMethod("destroyForcibly");
+            Object stream = h.getMethod("descendants").invoke(handle);
+            Object[] all = (Object[]) Class.forName("java.util.stream.Stream").getMethod("toArray").invoke(stream);
+            for (Object d : all) destroy.invoke(d);
+            destroy.invoke(handle);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

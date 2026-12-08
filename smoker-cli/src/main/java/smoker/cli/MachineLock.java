@@ -95,10 +95,10 @@ final class MachineLock {
         return take(home, waitS, info, log, Use.FRESH, null, DELETE_ONLY, "run");
     }
 
-    /** The clean-up that only deletes the record (the real one comes with the {@code app} commands). */
+    /** The clean-up that only deletes the record. {@code AppCommand.CLEAN_UP} is the real one. */
     static final RunningApp.CleanUp DELETE_ONLY = new RunningApp.CleanUp() {
         @Override
-        public void run(RunningApp.Record r, PrintStream log) {
+        public void run(Path home, RunningApp.Record r, PrintStream log) {
             // nothing: the caller deletes app.json
         }
     };
@@ -155,7 +155,7 @@ final class MachineLock {
                 RunningApp.Record r = RunningApp.read(home);
                 out.println(command + ": clean-up of the ended application of " + (r == null || r.session == null ? RunningApp.UNKNOWN : r.session));
                 try {
-                    cleanUp.run(r, out);
+                    cleanUp.run(home, r, out);
                 } catch (Exception e) {
                     out.println(command + ": clean-up failed: " + (e instanceof IOException ? Main.reason((IOException) e) : String.valueOf(e.getMessage())));
                 }

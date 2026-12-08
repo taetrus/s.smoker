@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 import smoker.core.io.ConfigFile;
 import smoker.core.io.Json;
@@ -88,9 +89,21 @@ final class AgentCall {
      * The caller has deleted the old file before the call.
      */
     static Answer await(Path ackFile, long limitMs) throws IOException {
+        return await(ackFile, limitMs, null);
+    }
+
+    /**
+     * As {@link #await(Path, long)}. {@code ended} tells that the process of the application ended; the file is read one more time,
+     * then the wait stops with {@code the application ended before the agent answered}.
+     */
+    static Answer await(Path ackFile, long limitMs, BooleanSupplier ended) throws IOException {
         long end = System.nanoTime() + limitMs * 1000000L;
         while (true) {
             Answer r = read(ackFile);
+            if (r == null && ended != null && ended.getAsBoolean()) {
+                r = read(ackFile);
+                if (r == null) throw new Failed("the application ended before the agent answered");
+            }
             if (r != null) {
                 if (!r.ok) throw new Failed(r.error == null ? "the agent refused the call" : r.error);
                 return r;

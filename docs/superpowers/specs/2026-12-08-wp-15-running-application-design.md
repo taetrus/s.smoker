@@ -308,7 +308,7 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 1. Take the machine lock. A job in progress holds it, so the command gives exit code 3.
 2. `kind` `connected` gives exit code 2: `app: the application is connected. Use app disconnect.`
 3. If `app.lock` is held: call the agent with `mode=stop`. The agent stops the application with the three stages
-   of `AppStopper`. Wait until the lock is free, `3 x stopTimeoutMs` and 10 s at most. Then stop by force: the
+   of `AppStopper`. Wait until the lock is free, `3 x stopTimeoutMs` and 30 s at most (decision of the owner, 2026-12-08). Then stop by force: the
    process tree of `launcher`, when the process with that id has the start time of the record, and the process
    `pid`, when it lives and its start time is not after `since`.
 4. If `app.lock` is still held after the force: exit code 2 and `app: the application did not end`. The record

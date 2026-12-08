@@ -50,9 +50,9 @@ final class RunningApp {
 
     enum State { NONE, RUNNING, ENDED }
 
-    /** The clean-up of an ended application. The record is null when {@code app.json} is damaged. */
+    /** The clean-up of an ended application. The record is null when {@code app.json} is damaged. {@code home} is the home folder of the tool. */
     interface CleanUp {
-        void run(Record r, PrintStream log);
+        void run(Path home, Record r, PrintStream log);
     }
 
     static Path dir(Path home) {

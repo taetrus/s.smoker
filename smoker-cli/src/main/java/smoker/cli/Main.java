@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | close --agent smoker-agent.jar [--home h] | list
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -60,6 +62,11 @@ public final class Main {
     public static void main(String[] argv) throws Exception {
         if (argv.length == 0) usage(1);
         if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
+        if ("app".equals(argv[0])) {
+            if (argv.length < 2) usage(1);
+            Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
+            System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+        }
         if ("check-release".equals(argv[0])) {
             System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
         }
@@ -263,7 +270,7 @@ public final class Main {
         info.since = System.currentTimeMillis();
         Closeable machine;
         try {
-            machine = MachineLock.take(home, waitS, info, System.err, MachineLock.Use.FRESH, session.folder, MachineLock.DELETE_ONLY, "run");
+            machine = MachineLock.take(home, waitS, info, System.err, MachineLock.Use.FRESH, session.folder, AppCommand.CLEAN_UP, "run");
         } catch (MachineLock.Busy e) {
             System.err.println("run: " + e.getMessage());
             return EXIT_BUSY;
@@ -795,6 +802,15 @@ public final class Main {
     /** Starts the application with the agent option. Its output goes to {@code outputLog}. */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog)
             throws IOException {
+        return start(appCmd, agentJar, configFile, workDir, outputLog, false);
+    }
+
+    /**
+     * As above. With {@code noInput} the input of the application is the null device ({@code NUL} on Windows, {@code /dev/null} else):
+     * an application that stays up (WP-15) has no console of the tool.
+     */
+    static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog, boolean noInput)
+            throws IOException {
         String javaagent = "-javaagent:" + agentJar + "=config=" + configFile.toAbsolutePath();
         List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
         int at = cmd.indexOf("{agent}");
@@ -805,6 +821,7 @@ public final class Main {
         if (workDir != null) pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
         pb.redirectOutput(outputLog.toFile());
+        if (noInput) pb.redirectInput(new File(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows") ? "NUL" : "/dev/null"));
         return pb.start();
     }
 
@@ -900,6 +917,10 @@ public final class Main {
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"
                 + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/?token=<token>)\n"
+                + "  app     start --session <session folder> --agent smoker-agent.jar [--build <folder>] [--home <folder>]\n"
+                + "  app     close --agent smoker-agent.jar [--home <folder>]\n"
+                + "  app     list  [--home <folder>]\n"
+                + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
         System.exit(code);
     }
