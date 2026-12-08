@@ -132,6 +132,15 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         });
     }
 
+    /** Sends {@code phase} with the text {@code error} when it is not null (WP-15: {@code failed}). Any thread. */
+    void phase(String phase, String error) {
+        JsonObject e = new JsonObject();
+        e.addProperty("t", "phase");
+        e.addProperty("phase", phase);
+        if (error != null) e.addProperty("error", error);
+        out.send(e);
+    }
+
     /** Sends {@code phase} {@code stopping}. Any thread. */
     void stopping() {
         stopped = true;

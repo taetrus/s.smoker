@@ -1,7 +1,15 @@
 package smoker.agent;
 
+import com.google.gson.JsonObject;
+import smoker.core.io.ScenarioFiles;
+import smoker.core.model.Scenario;
+import smoker.core.model.Snapshot;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -11,12 +19,18 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class StayJob {
 
-    /** The seam of {@link AgentState}: a play job. Task 4 adds the recording. */
+    /** The seam of {@link AgentState}: a play job or a recording. */
     static final AgentState.JobStarter STARTER = new AgentState.JobStarter() {
         @Override
         public void start(AgentConfig cfg) {
             if (cfg.mode == AgentConfig.Mode.PLAY) startPlay(cfg);
-            else throw new IllegalStateException("a recording in the running application is not available");
+            else try {
+                startRecord(cfg);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
         }
     };
 
@@ -81,6 +95,179 @@ final class StayJob {
         SmokerAgent.log("job started in the running application, scenario=" + cfg.scenarios.get(0));
     }
 
+    private static final long EDT_PING_MS = 2000;
+
+    /**
+     * Starts a recording in the running application (spec 7.2, 8.3): the job thread waits for the main window, runs
+     * the reset step, then gives the recorder to the control. The stop file ends the recording, not the JVM. A failed
+     * reset ends it with {@code phase failed}.
+     */
+    static void startRecord(final AgentConfig cfg) throws Exception {
+        Path file = cfg.scenarios.get(0);
+        final Scenario sc;
+        LinkedHashMap<String, Snapshot> g = new LinkedHashMap<String, Snapshot>();
+        if (Files.exists(file)) {
+            sc = ScenarioFiles.readScenario(file);
+            g = ScenarioFiles.readGolden(file);
+        } else {
+            sc = new Scenario();
+            sc.name = SmokerAgent.stripExt(file.getFileName().toString());
+        }
+        final LinkedHashMap<String, Snapshot> golden = g;
+        final RecordJob job = new RecordJob();
+        final Object token = AgentState.beginJobWithToken(job.abortAction());
+        if (token == null) throw new IllegalStateException(AgentState.ERR_JOB);
+        Observations obs = null;
+        EdtWatchdog watchdog = null;
+        try {
+            obs = new Observations(cfg);
+            watchdog = new EdtWatchdog(cfg.edtHangMs);
+            final Observations o = obs;
+            final EdtWatchdog w = watchdog;
+            final Thread previous = lastThread;
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    job.run(cfg, sc, golden, o, w, token, previous);
+                }
+            }, "smoker-main");
+            t.setDaemon(true);
+            lastThread = t;
+            t.start();
+        } catch (Throwable e) {
+            if (obs != null && watchdog != null) remove(obs, watchdog, null);
+            AgentState.endJob(token);
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
+            if (e instanceof Error) throw (Error) e;
+            throw new IllegalStateException(e);
+        }
+        SmokerAgent.log("recording started in the running application, scenario=" + file);
+    }
+
+    /** One recording job. */
+    private static final class RecordJob {
+        private final CountDownLatch ended = new CountDownLatch(1);
+        private final AtomicReference<Player> player = new AtomicReference<Player>();
+        private volatile boolean interrupted;
+        private volatile RecorderControl control;
+
+        Runnable abortAction() {
+            return new Runnable() {
+                @Override
+                public void run() {
+                    interrupted = true;
+                    Player p = player.get();
+                    if (p != null) p.abort();
+                    RecorderControl c = control;
+                    if (c != null) c.stopping();
+                    ended.countDown();
+                }
+            };
+        }
+
+        void run(final AgentConfig cfg, Scenario sc, Map<String, Snapshot> golden, Observations obs,
+                EdtWatchdog watchdog, Object token, Thread previous) {
+            ControlEvents out = null;
+            Recorder rec = null;
+            try {
+                joinPrevious(previous);
+                SmokerAgent.OBS = obs;
+                obs.install(cfg);
+                if (interrupted) return;
+                watchdog.start();
+                out = new ControlEvents(cfg.controlDir.resolve("events.jsonl"));
+                JsonObject hello = new JsonObject();
+                hello.addProperty("t", "hello");
+                hello.addProperty("protocol", 1);
+                out.send(hello);
+                final RecorderControl c = new RecorderControl(cfg.controlDir, out);
+                control = c;
+                c.phase("resetting", null);
+                c.startReader(cfg.stopFile, new Runnable() {
+                    @Override
+                    public void run() {
+                        interrupted = true;
+                        SmokerAgent.log("stop request; the recording ends");
+                        c.stopping();
+                        ended.countDown();
+                    }
+                });
+                String error = setup(cfg, sc, obs, watchdog);
+                if (error != null) {
+                    c.phase("failed", error);
+                } else if (!interrupted) {
+                    rec = new Recorder(cfg, sc, golden);
+                    c.ready(rec);
+                    ended.await();
+                }
+            } catch (Throwable e) { // the JVM stays
+                System.err.println("[smoker] fatal: " + e);
+                e.printStackTrace();
+                RecorderControl c = control;
+                if (c != null) c.phase("failed", String.valueOf(e));
+            } finally {
+                finishRecord(cfg, obs, watchdog, control, rec, out, token);
+            }
+        }
+
+        /** @return null when the recorder can start (or a call ended the job), else the text of the error */
+        private String setup(final AgentConfig cfg, Scenario sc, Observations obs, EdtWatchdog watchdog) {
+            boolean shown = Player.waitForMainWindow(sc.startupTimeoutMs, new java.util.function.BooleanSupplier() {
+                @Override
+                public boolean getAsBoolean() {
+                    return interrupted || Player.stopRequested(cfg);
+                }
+            });
+            if (!shown) return interrupted || Player.stopRequested(cfg) ? null : Session.NO_WINDOW;
+            Conditions.applyWindowSizeForJob(cfg);
+            Scenario reset = null;
+            if (cfg.resetScenario != null) {
+                try {
+                    reset = ScenarioFiles.readScenario(cfg.resetScenario);
+                } catch (Exception e) {
+                    return "reset: reset scenario " + cfg.resetScenario + ": " + e;
+                }
+            }
+            String error = Player.runResetOnly(cfg, reset, obs, watchdog, player);
+            Locators.useWindowKeys(new WindowKeys(sc.windowKeys));
+            AutoNames.enable(sc.autoNames);
+            return error;
+        }
+    }
+
+    /** The removal of a recording (spec 7.4). It never waits for the EDT longer than {@link #EDT_PING_MS}. */
+    private static void finishRecord(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, RecorderControl control,
+            Recorder rec, ControlEvents out, Object token) {
+        if (control != null) {
+            try {
+                control.close(); // the reader thread ends; the parts that need the EDT are posted to it
+            } catch (Throwable e) {
+                report("control", e);
+            }
+        }
+        if (rec != null) {
+            try {
+                rec.close();
+            } catch (Throwable e) {
+                report("recorder", e);
+            }
+        }
+        remove(obs, watchdog, null);
+        if (out != null) {
+            try {
+                out.close(); // writes the last events
+            } catch (Throwable e) {
+                report("events", e);
+            }
+        }
+        try {
+            Quiescence.edtResponds(EDT_PING_MS); // the posted steps ran, or the EDT is busy: go on
+        } catch (Throwable e) {
+            report("EDT ping", e);
+        }
+        markEnd(cfg, token);
+    }
+
     /** The thread of the last job. A new job waits for it, so two jobs never install and remove at once. */
     private static volatile Thread lastThread;
 
@@ -101,6 +288,11 @@ final class StayJob {
      */
     static void finish(AgentConfig cfg, Observations obs, EdtWatchdog watchdog, Session session, Object token) {
         remove(obs, watchdog, session);
+        markEnd(cfg, token);
+    }
+
+    /** The state {@code IDLE} for the job of {@code token}, then {@code endFile}. */
+    private static void markEnd(AgentConfig cfg, Object token) {
         AgentState.endJob(token); // before endFile: a caller that sees the file finds the agent idle
         if (cfg.endFile == null) return;
         try {
@@ -130,7 +322,7 @@ final class StayJob {
             report("observations", e);
         }
         try {
-            session.removeHook();
+            if (session != null) session.removeHook();
         } catch (Throwable e) {
             report("shutdown hook", e);
         }

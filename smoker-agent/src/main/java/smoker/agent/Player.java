@@ -52,6 +52,8 @@ final class Player {
     final ReentrantLock resultLock = new ReentrantLock();
     /** The stop file ended this scenario (WP-11). Read by the session after {@link #play}. */
     private volatile boolean stopped;
+    /** True for the reset step of a recording (WP-15): no progress file. */
+    private boolean noResultFile;
     /** The player wrote its final result. Guarded by {@link #resultLock}. */
     private boolean finished;
     /** The shutdown hook took the result. Guarded by {@link #resultLock}. */
@@ -140,6 +142,45 @@ final class Player {
         return result.status;
     }
 
+    /**
+     * Runs the reset step only, for a recording in a running application (WP-15, spec 7.2). Writes no result file.
+     * A log hit does not make it fail.
+     *
+     * @param holder gets the player, so that a call can abort it
+     * @return null, or the error text of a failed command or of a reset step with ERROR or HANG; it starts with
+     *         {@code reset: }
+     */
+    static String runResetOnly(AgentConfig cfg, Scenario resetScenario, Observations obs, EdtWatchdog watchdog,
+            java.util.concurrent.atomic.AtomicReference<Player> holder) {
+        Scenario sc = resetScenario != null ? resetScenario : new Scenario();
+        Player p = new Player(cfg, null, sc, new java.util.HashMap<String, Snapshot>(), obs, watchdog, cfg.controlDir, true);
+        p.noResultFile = true;
+        p.resetScenario = resetScenario;
+        holder.set(p);
+        try {
+            p.reset();
+        } catch (Throwable t) {
+            return "reset: " + t;
+        }
+        p.resultLock.lock();
+        try {
+            for (RunResult.StepResult sr : p.result.steps) {
+                if (sr.status != RunResult.Status.ERROR && sr.status != RunResult.Status.HANG) continue;
+                String e = sr.error != null ? sr.error : String.valueOf(sr.status);
+                return e.startsWith("reset: ") ? e : "reset: " + e;
+            }
+        } finally {
+            p.resultLock.unlock();
+        }
+        return null;
+    }
+
+    /** As above, without a holder. */
+    static String runResetOnly(AgentConfig cfg, Scenario resetScenario, Observations obs, EdtWatchdog watchdog) {
+        return runResetOnly(cfg, resetScenario, obs, watchdog,
+                new java.util.concurrent.atomic.AtomicReference<Player>());
+    }
+
     /** Ends the scenario as the stop file does, with the error {@link #ABORTED_ERROR}. */
     void abort() {
         aborted = true;
@@ -223,7 +264,7 @@ final class Player {
         Exception failed = null;
         resultLock.lock();
         try {
-            if (exiting || finished) return;
+            if (exiting || finished || noResultFile) return;
             result.currentStep = stepId;
             Json.writeAtomic(resultFile(), result);
         } catch (Exception e) {
