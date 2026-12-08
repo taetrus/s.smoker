@@ -118,6 +118,12 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-77 | M | A job shall get the result files of its run in a folder of its own, and the exit code shall tell "busy" apart from "failed". | After `run --session --copy-to <folder>`, `<folder>/junit.xml` and `<folder>/report.html` exist. Exit code 3 means that no application started. |
 | R-78 | M | A scenario shall have a rule that skips named attributes of the components whose path matches a regex, and compares each other attribute of them. A component that is gone is still reported. The editor shall show and edit the rule. | `SelfTestIT`: a rule for the changed text of a component gives PASS, and the scenario without the rule gives FAIL with that `CHANGED` line. |
 | R-79 | S | The step page of a run shall add this rule with one click from a `CHANGED` difference, and the user shall be able to take it back. | `POST .../runs/{runId}/scenarios/{key}/ignore` gives 200 and writes the rule; the undo puts back the bytes of the file. |
+| R-80 | M | The tool shall load the agent into an application that already runs, without a restart of the application and without an agent option in its command. | The demo application starts without the agent. After `app connect`, a run in it gives its results, and the application lives. |
+| R-81 | M | The tool shall start an application that stays up between jobs, and shall close it on a request of the user, with the `before` and `after` commands of the suite around its life. | After `app start`, two runs give `applicationStarts` 0 each and the application holds its own lock the whole time. After `app close` the lock is free and the `after` marker exists. |
+| R-82 | M | A run and a recording shall be able to use the running application. The job shall start with the reset step. At its end the agent shall go idle, and the application shall stay: after a normal end, a stop, a FAIL and a HANG. | Two runs in sequence in one JVM give the same statuses, and a log hit shows one time in the second run. After each run the JVM has no hook of the agent (the comparison of R-85). A stopped run leaves the application up. |
+| R-83 | M | While a running application lives, each command that needs the machine and is not a job for that application shall see a busy machine. | With a running application of session A: `run --session A` without `--running`, and `run --session B`, give exit code 3. With `--wait` they run after the close. |
+| R-84 | S | The UI shall show the running application and its controls (`Start`, `Connect…`, `Close`, `Disconnect`). The result of a job shall record that the job ran in a running application. | A visible page of a session shows the state within 5 s of a change, also of a change from a command line. `job-result.json` has the field `application`. |
+| R-85 | M | After `Disconnect`, the application shall have none of the hooks, threads, listeners and windows of the agent, and the application lock shall be free. | A unit test compares `System.out`, `System.err`, the default exception handler, the AWT listeners, the JUL handlers and the threads named `smoker-*` before the connection and after the disconnect. |
 
 ## 4. Development plan
 
@@ -167,7 +173,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-13 | Web UI, part 4: record from the UI | R-63 to R-66 | not estimated | Record from the UI with control files in a record folder. The agent gets no socket. Design: `docs/superpowers/specs/2026-12-03-wp-13-record-from-ui-design.md`. |
 | WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
 | WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent for WP-14 (the fix wave of the final review corrected a defect of WP-13 in `Recorder`). Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
-| WP-15 | Web UI, part 6: connect to a running application | not designed | not estimated | Connect with `agentmain`. It uses the control files of WP-13. |
+| WP-15 | Web UI, part 6: the running application | R-80 to R-85 | not estimated | A running application for a run and for a recording: the tool starts it, or connects to one that the user started (`agentmain`). A running application holds the machine. Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md` (decision 14). |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
 
@@ -442,6 +448,28 @@ WP-14 is code complete when items 1 to 12 are done. It is complete when item 13 
 
 State (2026-12-07): items 1 to 13 are done. Item 12 made WP-14 code complete. `mvn -B verify` and `-Plocale-tr` on macOS (head b0e4dc5) and the Windows CI (run 47693440742) pass. Item 13 is done (2026-12-07). WP-14 is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07).
 
+**WP-15 Web UI, part 6: the running application (not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`. Plan: `docs/superpowers/plans/2026-12-08-wp-15-running-application.md`.
+
+0. DONE: The plan documents
+1. Agent: the removal of what a job installs (R-85)
+2. Agent: the modes `idle`, `leave`, `stop`, the answer file and the state (R-80)
+3. Agent: a play job with `stay` (R-82)
+4. Agent: a recording with `stay` (R-82)
+5. CLI: the attach wrapper and the call of the agent (R-80)
+6. CLI: the record of the running application and the machine rule (R-83)
+7. CLI: `app start`, `app close`, `app list` (R-81)
+8. CLI: `app connect`, `app disconnect`, `app restart` (R-80)
+9. CLI: `run --session --running` (R-82, R-84)
+10. CLI: `record --session --running` (R-82)
+11. Server: the application requests, the state, the reason `application` (R-84)
+12. Pages: the application line and `Connect…` (R-84)
+13. Pages: run, record and runs with a running application (R-84)
+14. `SelfTestIT`, documents, audit, Windows procedure, completion
+
+State (2026-12-08): the design and the plan are written. Task 0 is done. No product code is changed.
+
 **F-35 One attribute of one component (R-78, R-79)**
 
 Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
@@ -543,3 +571,8 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
 13. DECIDED 2026-12-06: WP-14 is not a central page that collects results. The team shares one Windows machine; the CI runner is on it; the scenarios of a product live in one session folder on its disk; at most one application operates at a time on the machine.
     Effects: WP-14 becomes "one shared machine for people and pipelines" (R-73 to R-77). The rule "one application at a time" moves from the server to a lock file in the home folder (`machine.lock`), so it holds for the UI and for each command line. A job that finds the machine busy waits, up to a limit, or ends with exit code 3.
     Access to the UI from another PC is open and has no work package.
+14. DECIDED 2026-12-08: WP-15 gives the tool a running application, for a run and for a recording, because the
+    start of the application takes long. Two ways lead to it: the tool starts it, or the tool connects to one that
+    the user started (`agentmain`). A running application holds the machine. A job in it starts with the reset step
+    and has no retry in a new JVM. `Restart` ends a running application of each kind and starts it again. The functions
+    need a JDK (17 or later) as the Java of the tool; the applications under test are on JRE 8.

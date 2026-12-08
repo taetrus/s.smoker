@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-35, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 (one shared machine for people and pipelines) is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07), the check on the Windows PC passed on 2026-12-07 (`docs/wp-14-windows-report.md`), see the state of 2026-12-06 (WP-14); WP-15 is not designed; WP-16, the redesign of the web UI, is complete: merged in PR #49, the check of the owner passed on 2026-12-06, see the state of 2026-12-06 and decision 11). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-35, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 (one shared machine for people and pipelines) is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07), the check on the Windows PC passed on 2026-12-07 (`docs/wp-14-windows-report.md`), see the state of 2026-12-06 (WP-14); WP-15 (the running application, R-80 to R-85) is designed and planned, not built; WP-16, the redesign of the web UI, is complete: merged in PR #49, the check of the owner passed on 2026-12-06, see the state of 2026-12-06 and decision 11). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -29,6 +29,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md` — F-35 design (the rule `ignore.fields`, the editor field, the button `Ignore this attribute`; section 14 lists the change during the build). Plan: `docs/superpowers/plans/2026-12-07-f-35-field-ignore-rule.md`.
    `docs/f-35-windows-check.md` — F-35 check procedure for the owner (Windows, `p2.product`; done 2026-12-07).
    `docs/f-35-windows-report.md` — F-35 test report (Windows, pilot application).
+   `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md` — WP-15 design (running application: `app` commands, `agentmain` connection, `--running`, server, pages). Plan: `docs/superpowers/plans/2026-12-08-wp-15-running-application.md` (15 tasks, Task 0 done).
    `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` — WP-14 design (machine lock, wait, build, origin, `--copy-to`; approved by the owner on 2026-12-06). Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
    `docs/wp-14-windows-check.md` — WP-14 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-14-windows-report.md` — WP-14 test report (Windows, pilot application).
