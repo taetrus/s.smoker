@@ -1353,6 +1353,7 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
 
 1. **The Java of the tool.** The command `app` needs a JDK as the Java of the tool, version 17 or later (module `jdk.attach`).
    On a JRE each sub-command gives exit code 2 and `app: this function needs a JDK as the Java of the tool, not a JRE (module jdk.attach)`. The application needs no change.
+   A Java 21 application prints a warning at the first connection (`app connect`); `-XX:+EnableDynamicAgentLoading` in its command hides it, and a later Java version can need that option (not tested).
 2. **The folder `<home>/app/`.** `app.lock` (the lock, no content; the agent in the application holds it), `app.json` (the record), `app-output.log` (the output of the application, new at each `app start`),
    `agent.cfg` and `ack.json` (the configuration and the answer file of the last call), and `before-<n>.log` and `after-<n>.log` of the commands of the suite.
 3. **`app start --session <folder> --agent <jar> [--build <path>] [--home <folder>]`.**
@@ -1396,7 +1397,19 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
 6. **The clean-up of an ended application.** It runs when `app.json` is there and the lock is free: in `app close`, and in each command that takes the machine lock (`run --session`, `record --session`, `app start`, `app connect`, `app close`).
    For `kind` `started` it runs the `after` commands of the suite of the record with the build of the record, and it stops each background process of the record whose start time matches.
    For `kind` `connected` it only deletes `app.json`. Each step is best effort: an error is printed and does not stop the command.
-7. **Not tested.** Tested on macOS with a fake application (also one that takes the agent through a fake attach call) in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
+7. **A job in the running application, and the machine.** `run --session --running` and `record --session --running` start no application. The job starts with the reset step, has no retry in a new JVM, reads the log from the start of the job, and leaves the application as it is (see "Run in the running application" and "Record in the running application").
+   So a session that uses a running application needs a reset scenario that brings the application to its base state. State that the reset does not undo goes into the next job.
+   A running application holds the machine (see "Shared machine", item 6). A fresh job of each session waits or gives exit code 3. Close or disconnect before a pipeline needs the machine.
+8. **Known limits.**
+   - The start of a started application has no log check and no `startup` step.
+   - A new agent jar does not replace the agent of a running application. Close or disconnect and start or connect again.
+   - A running application that the user forgets blocks each pipeline job and each other session.
+   - After `Disconnect` the agent classes stay in the JVM. They do nothing.
+   - A HANG leaves the application as it is. Use `Restart`.
+   - `Restart` of a connected application starts it as the suite says, not as the user started it.
+   - The process list shows the name that the JVM gives. Two copies of one product differ only in the process id.
+   - The application of `app start` is a child of a command that ends. A terminal or a service that ends its whole process tree ends the application too (seen with Rex: a command of Rex ends its process tree, so use `ui` and `app start` in an open window).
+9. **Not tested.** Tested on macOS with a fake application (also one that takes the agent through a fake attach call) in `AppCommandTest` and `ProcessIdsTest` (the agent is not loaded; the answer file is written by the fake). Not tested: a real Swing application, `p2.product`, Windows,
    a native launcher that starts the JVM as a child (the force stop of the tree is from the design, not run), a Java 21 application (it prints a warning at the first connection), a tool on Java 8 (the `app` commands are refused there).
    On a Java 8 test JVM (`-Djvm=<JRE 8>`) the tests that need `ProcessHandle` are skipped.
 

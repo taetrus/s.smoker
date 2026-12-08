@@ -453,22 +453,22 @@ State (2026-12-07): items 1 to 13 are done. Item 12 made WP-14 code complete. `m
 Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`. Plan: `docs/superpowers/plans/2026-12-08-wp-15-running-application.md`.
 
 0. DONE: The plan documents
-1. Agent: the removal of what a job installs (R-85)
-2. Agent: the modes `idle`, `leave`, `stop`, the answer file and the state (R-80)
-3. Agent: a play job with `stay` (R-82)
-4. Agent: a recording with `stay` (R-82)
-5. CLI: the attach wrapper and the call of the agent (R-80)
-6. CLI: the record of the running application and the machine rule (R-83)
-7. CLI: `app start`, `app close`, `app list` (R-81)
-8. CLI: `app connect`, `app disconnect`, `app restart` (R-80)
-9. CLI: `run --session --running` (R-82, R-84)
-10. CLI: `record --session --running` (R-82)
-11. Server: the application requests, the state, the reason `application` (R-84)
-12. Pages: the application line and `Connect…` (R-84)
-13. Pages: run, record and runs with a running application (R-84)
-14. `SelfTestIT`, documents, audit, Windows procedure, completion
+1. DONE: Agent: the removal of what a job installs (R-85)
+2. DONE: Agent: the modes `idle`, `leave`, `stop`, the answer file and the state (R-80)
+3. DONE: Agent: a play job with `stay` (R-82)
+4. DONE: Agent: a recording with `stay` (R-82)
+5. DONE: CLI: the attach wrapper and the call of the agent (R-80)
+6. DONE: CLI: the record of the running application and the machine rule (R-83)
+7. DONE: CLI: `app start`, `app close`, `app list` (R-81)
+8. DONE: CLI: `app connect`, `app disconnect`, `app restart` (R-80)
+9. DONE: CLI: `run --session --running` (R-82, R-84)
+10. DONE: CLI: `record --session --running` (R-82)
+11. DONE: Server: the application requests, the state, the reason `application` (R-84)
+12. DONE: Pages: the application line and `Connect…` (R-84)
+13. DONE: Pages: run, record and runs with a running application (R-84)
+14. PARTLY DONE: `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` (done, commit f21dc35) and the documents (done). Open: the audit, the Windows CI and the check on `p2.product` (`docs/wp-15-windows-check.md`, not yet run).
 
-State (2026-12-08): the design and the plan are written. Task 0 is done. No product code is changed.
+State (2026-12-08): items 0 to 13 are done. Item 14 is open in part. WP-15 is code complete when the audit and the Windows CI pass. It is complete when the check on `p2.product` passes. R-80 to R-85: code and tests done on macOS (unit tests, Vitest and the integration test, which passed alone four times: twice on a JDK and twice with a JRE 8 as `-Djvm`); not tested on Windows or with a real application. The wait of `app close` and `app restart` for the free lock after the stop call is at most 3 x `stopTimeoutMs` and at most 30 s (decision of the owner, 2026-12-08).
 
 **F-35 One attribute of one component (R-78, R-79)**
 
