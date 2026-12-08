@@ -272,6 +272,22 @@ public class RecordSessionTest {
         assertFalse(Files.exists(marker()));
     }
 
+    @Test
+    public void recordSessionGivesExit3WhileAnApplicationRuns() throws Exception {
+        defaultSession();
+        Path home = root().resolve("home");
+        RunningApp.write(home, RunningAppTest.record(session().toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            assertEquals(3, RecordSession.run(options("scenario", "greet", "home", home.toString())));
+        } finally {
+            RunningAppTest.free(p);
+        }
+        assertTrue(err(), err().contains("record: the machine is busy: an application is running ("));
+        assertFalse(Files.exists(record().resolve(RecordSession.LOCK)));
+        assertFalse(Files.exists(marker()));
+    }
+
     /** Final review I-4 and M-2: a home text that is not a path gives 2 and a text, not a stack trace; a home that cannot be made says why. */
     @Test
     public void aHomeThatIsNotAPathGives2() throws Exception {

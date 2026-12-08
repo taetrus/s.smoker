@@ -38,13 +38,36 @@ final class MachineLock {
     }
 
     /** The lock is still held after the window, or after the wait. */
-    static final class Busy extends IOException {
+    static class Busy extends IOException {
         private static final long serialVersionUID = 1L;
 
         Busy(String message) {
             super(message);
         }
     }
+
+    /** A running application of another owner holds the machine (WP-15, R-83). The command adds its prefix to the message. */
+    static final class AppBusy extends Busy {
+        private static final long serialVersionUID = 1L;
+        final String session;
+
+        AppBusy(String session) {
+            super("the machine is busy: an application is running (" + session + ")");
+            this.session = session;
+        }
+    }
+
+    /** The job needs the running application of its session, and there is none (WP-15). */
+    static final class NoRunningApp extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        NoRunningApp() {
+            super("no running application of this session");
+        }
+    }
+
+    /** Who takes the machine (spec 5.7). CONTROL: app close, app disconnect, app restart. */
+    enum Use { FRESH, RUNNING, CONTROL }
 
     /** The content of {@code wait-<token>.json}. A null field is not in the file. */
     static final class Waiter {
@@ -64,26 +87,99 @@ final class MachineLock {
     /**
      * Takes the machine lock: tries for {@link #WINDOW_MS}; then, when {@code waitS} is more than the window, waits and shows the wait
      * in {@code <home>/wait/}. The limit counts from the call. Makes the home folder. {@code info} and {@code log} can be null when
-     * {@code waitS} is 0.
+     * {@code waitS} is 0. A fresh job with no application of its own.
      *
      * @throws Busy when the lock is still held after the window or the wait
      */
     static Closeable take(Path home, long waitS, Waiter info, PrintStream log) throws IOException {
+        return take(home, waitS, info, log, Use.FRESH, null, DELETE_ONLY, "run");
+    }
+
+    /** The clean-up that only deletes the record (the real one comes with the {@code app} commands). */
+    static final RunningApp.CleanUp DELETE_ONLY = new RunningApp.CleanUp() {
+        @Override
+        public void run(RunningApp.Record r, PrintStream log) {
+            // nothing: the caller deletes app.json
+        }
+    };
+
+    /**
+     * Takes the machine lock as {@link #take(Path, long, Waiter, PrintStream)}, then applies the rule of the running application (spec 5.7).
+     * An ended application is cleaned up first (for each use). A fresh job is busy while an application runs: it waits when it has wait
+     * time left, else {@link AppBusy}. A job in the running application needs {@code sessionFolder} to own it, else {@link NoRunningApp}.
+     *
+     * @param command the name of the command for the texts ({@code run}, {@code record})
+     * @throws Busy when the machine is held after the window or the wait, or an application of another owner runs (a fresh job)
+     * @throws NoRunningApp when the use is RUNNING and no application of the session runs
+     */
+    static Closeable take(Path home, long waitS, Waiter info, PrintStream log, Use use, Path sessionFolder,
+            RunningApp.CleanUp cleanUp, String command) throws IOException {
         long start = System.nanoTime();
+        PrintStream out = log != null ? log : System.err;
         Files.createDirectories(home);
         Closeable lock;
         try {
             lock = SessionRuns.lock(home, FILE, WINDOW_MS);
         } catch (SessionRuns.InUse e) {
             if (waitS * 1000 <= WINDOW_MS) throw new Busy("the machine is busy");
-            lock = waitFor(home, waitS, info, log, start);
+            return waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, null);
         }
-        sweep(home);
-        return lock;
+        if (accepted(home, lock, use, sessionFolder, cleanUp, command, out)) {
+            sweep(home);
+            return lock;
+        }
+        String session = sessionText(home);
+        if (waitS * 1000 <= WINDOW_MS) throw new AppBusy(session);
+        return waitFor(home, waitS, info, out, start, use, sessionFolder, cleanUp, command, session);
     }
 
-    private static Closeable waitFor(Path home, long waitS, Waiter info, PrintStream log, long start) throws IOException {
-        log.println("run: the machine is busy; waiting at most " + waitS + " s");
+    /** The session of the running application for a text. */
+    private static String sessionText(Path home) {
+        RunningApp.Record r = RunningApp.read(home);
+        return r == null || r.session == null ? RunningApp.UNKNOWN : r.session;
+    }
+
+    /**
+     * The rule of the running application, with the lock held. True: keep the lock. False: a fresh job meets a running application; the
+     * lock is released. Throws {@link NoRunningApp} (lock released) or the error of the release.
+     */
+    private static boolean accepted(Path home, Closeable lock, Use use, Path sessionFolder, RunningApp.CleanUp cleanUp,
+            String command, PrintStream out) throws IOException {
+        try {
+            RunningApp.State state = RunningApp.state(home);
+            if (state == RunningApp.State.ENDED) {
+                RunningApp.Record r = RunningApp.read(home);
+                out.println(command + ": clean-up of the ended application of " + (r == null || r.session == null ? RunningApp.UNKNOWN : r.session));
+                try {
+                    cleanUp.run(r, out);
+                } catch (Exception e) {
+                    out.println(command + ": clean-up failed: " + (e instanceof IOException ? Main.reason((IOException) e) : String.valueOf(e.getMessage())));
+                }
+                RunningApp.delete(home);
+                state = RunningApp.State.NONE;
+            }
+            if (use == Use.FRESH && state == RunningApp.State.RUNNING) {
+                lock.close();
+                return false;
+            }
+            if (use == Use.RUNNING && !(state == RunningApp.State.RUNNING && RunningApp.owns(RunningApp.read(home), sessionFolder))) {
+                lock.close();
+                throw new NoRunningApp();
+            }
+            return true;
+        } catch (IOException | RuntimeException | Error e) {
+            try {
+                lock.close();
+            } catch (IOException | RuntimeException x) {
+                // the first error counts
+            }
+            throw e;
+        }
+    }
+
+    private static Closeable waitFor(Path home, long waitS, Waiter info, PrintStream log, long start, Use use, Path sessionFolder,
+            RunningApp.CleanUp cleanUp, String command, String appSession) throws IOException {
+        log.println(command + ": the machine is busy; waiting at most " + waitS + " s");
         Path folder = home.resolve(WAIT);
         Files.createDirectories(folder);
         String token = String.format(Locale.ROOT, "%08x", ThreadLocalRandom.current().nextInt());
@@ -95,13 +191,24 @@ final class MachineLock {
             info.limitS = waitS;
             Json.writeAtomic(json, info);
             long end = start + waitS * 1000000000L;
+            String app = appSession;
             while (true) {
+                Closeable lock = null;
                 try {
-                    Closeable lock = SessionRuns.lock(home, FILE, 0);
-                    log.println("run: the machine is free after " + (System.nanoTime() - start) / 1000000000L + " s");
-                    return lock;
+                    lock = SessionRuns.lock(home, FILE, 0);
                 } catch (SessionRuns.InUse e) {
-                    if (System.nanoTime() - end >= 0) throw new Busy("the machine is busy");
+                    app = null;
+                }
+                if (lock != null) {
+                    if (accepted(home, lock, use, sessionFolder, cleanUp, command, log)) {
+                        log.println(command + ": the machine is free after " + (System.nanoTime() - start) / 1000000000L + " s");
+                        return lock;
+                    }
+                    app = sessionText(home);
+                }
+                if (System.nanoTime() - end >= 0) {
+                    if (app != null) throw new AppBusy(app);
+                    throw new Busy("the machine is busy");
                 }
                 try {
                     Thread.sleep(POLL_MS);

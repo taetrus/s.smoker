@@ -1251,7 +1251,12 @@ This section gives the use and the limits.
 4. **The exit codes.** 0: each scenario passed. 1: a scenario failed, or a person stopped the run. 2: a wrong argument or file, a failed command of the suite, or a failed copy. 3: the machine was busy and the job did not start.
    Exit code 3 is "busy", not "failed": no application and no `before` command started, no run folder was made, and the golden files did not change. Let the pipeline treat it as a retry, not as a failed test.
 5. **`keepRuns`.** The runs of jobs and the runs of people share one list in the session. Set `keepRuns` to the number of runs that the team needs: a run of a job can delete an older run of a person.
-6. **The limits.**
+6. **A running application (WP-15, R-83).** A running application holds the machine. The agent in it holds an exclusive lock on `<home>/app/app.lock`, and `<home>/app/app.json` is its record.
+   A fresh `run --session` or `record --session` takes `machine.lock` as before, then tests the application. If an application runs, the command gives up the lock.
+   With `--wait` it keeps waiting (its wait files stay in `<home>/wait/`); else it gives exit code 3 and `run: the machine is busy: an application is running (<session folder>)` (`record:` for a recording), and it makes no run folder.
+   A damaged `app.json` with a held lock shows `(unknown session)`. If `app.json` is there and the lock is free, the application ended: the command prints `<command>: clean-up of the ended application of <session folder>`, runs the clean-up, deletes `app.json` and goes on.
+   An error of the clean-up is printed and does not stop the command. At present the clean-up only deletes `app.json`. Tested with fake records and a lock held by a child process in `RunningAppTest`, `MachineLockTest`, `MainTest` and `RecordSessionTest`; not tested with a real application or on Windows.
+7. **The limits.**
    - One application at a time for all products on the machine, not for one session. A job for product B waits while a person records product A.
    - The waiters have no order: the first one that tries after the release gets the machine. A `Run` in the UI can get it before a job that waits.
    - A recording that nobody ends holds the machine, and each job waits until its limit. The UI has no cancel for a waiting job.

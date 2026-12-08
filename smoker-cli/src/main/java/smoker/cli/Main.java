@@ -263,9 +263,9 @@ public final class Main {
         info.since = System.currentTimeMillis();
         Closeable machine;
         try {
-            machine = MachineLock.take(home, waitS, info, System.err);
+            machine = MachineLock.take(home, waitS, info, System.err, MachineLock.Use.FRESH, session.folder, MachineLock.DELETE_ONLY, "run");
         } catch (MachineLock.Busy e) {
-            System.err.println("run: the machine is busy");
+            System.err.println("run: " + e.getMessage());
             return EXIT_BUSY;
         } catch (java.io.InterruptedIOException e) {
             throw e;

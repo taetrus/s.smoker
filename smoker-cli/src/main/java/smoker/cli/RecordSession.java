@@ -172,9 +172,9 @@ final class RecordSession {
         }
         Closeable machine;
         try {
-            machine = MachineLock.take(home, 0, null, null);
+            machine = MachineLock.take(home, 0, null, System.err, MachineLock.Use.FRESH, session.folder, MachineLock.DELETE_ONLY, "record");
         } catch (MachineLock.Busy e) {
-            System.err.println("record: the machine is busy");
+            System.err.println("record: " + e.getMessage());
             return Main.EXIT_BUSY;
         } catch (java.io.InterruptedIOException e) {
             throw e;

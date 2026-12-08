@@ -1307,6 +1307,22 @@ public class MainTest {
     }
 
     @Test
+    public void aFreshSessionRunGivesExit3WhileAnApplicationRuns() throws Exception {
+        Path s = validSession("s-app", "a");
+        Path home = homeFolder("h-app");
+        RunningApp.write(home, RunningAppTest.record(s.toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            RunningAppTest.free(p);
+        }
+        assertTrue(err(), err().contains("run: the machine is busy: an application is running (" + s + ")"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
     public void aWrongRunIdGives2AlsoWhenTheMachineIsBusy() throws Exception {
         Path s = validSession("s-busy-badid", "a");
         Path home = homeFolder("h-busy-badid");

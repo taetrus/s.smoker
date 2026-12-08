@@ -326,6 +326,222 @@ public class MachineLockTest {
         }
     }
 
+    // ---- the running application (WP-15, R-83) ----------------------------------------------
+
+    private static final class Cleaner implements RunningApp.CleanUp {
+        final List<RunningApp.Record> seen = new ArrayList<RunningApp.Record>();
+        RuntimeException fail;
+
+        @Override
+        public void run(RunningApp.Record r, PrintStream log) {
+            seen.add(r);
+            if (fail != null) throw fail;
+        }
+    }
+
+    private static PrintStream sink(ByteArrayOutputStream b) throws Exception {
+        return new PrintStream(b, true, "UTF-8");
+    }
+
+    @Test
+    public void aFreshJobIsBusyWhileAnApplicationRuns() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Path session = tmp.newFolder("s").toPath();
+        RunningApp.write(home, RunningAppTest.record(session.toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.FRESH, tmp.newFolder("o").toPath(), new Cleaner(), "run");
+                fail("busy");
+            } catch (MachineLock.AppBusy e) {
+                assertEquals("the machine is busy: an application is running (" + session + ")", e.getMessage());
+            }
+            assertFalse(MachineLock.isHeld(home));
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aDamagedRecordShowsAnUnknownSession() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Files.createDirectories(RunningApp.dir(home));
+        Files.write(RunningApp.dir(home).resolve(RunningApp.FILE), "{x".getBytes(StandardCharsets.UTF_8));
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.FRESH, null, new Cleaner(), "run");
+                fail("busy");
+            } catch (MachineLock.AppBusy e) {
+                assertEquals("the machine is busy: an application is running ((unknown session))", e.getMessage());
+            }
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aFreshJobWithWaitRunsAfterTheLockIsFree() throws Exception {
+        final Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("x"));
+        final Process p = RunningAppTest.hold(home);
+        final Cleaner cleaner = new Cleaner();
+        final AtomicBoolean seenWait = new AtomicBoolean();
+        Thread helper = new Thread() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(3000);
+                    seenWait.set(MachineLock.waiting(home).size() == 1);
+                    p.destroyForcibly();
+                } catch (Exception e) {
+                    // the test fails on the flag
+                }
+            }
+        };
+        long t0 = System.nanoTime();
+        helper.start();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        Closeable c = MachineLock.take(home, 30, info("s", "o"), sink(b), MachineLock.Use.FRESH, null, cleaner, "run");
+        try {
+            long ms = (System.nanoTime() - t0) / 1000000L;
+            assertTrue("took " + ms, ms >= 3000);
+            assertTrue(MachineLock.isHeld(home));
+        } finally {
+            c.close();
+            RunningAppTest.free(p);
+        }
+        helper.join();
+        assertTrue(seenWait.get());
+        assertEquals(1, cleaner.seen.size());
+        assertEquals(RunningApp.State.NONE, RunningApp.state(home));
+        assertEquals(0, MachineLock.waiting(home).size());
+    }
+
+    @Test
+    public void aRunningJobOfTheOwnerPasses() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Path session = tmp.newFolder("s").toPath();
+        RunningApp.write(home, RunningAppTest.record(session.toRealPath().toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            Closeable c = MachineLock.take(home, 0, null, null, MachineLock.Use.RUNNING, session, new Cleaner(), "run");
+            assertTrue(MachineLock.isHeld(home));
+            c.close();
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aRunningJobOfAnotherSessionGetsNoRunningApp() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Path session = tmp.newFolder("s").toPath();
+        RunningApp.write(home, RunningAppTest.record(session.toRealPath().toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.RUNNING, tmp.newFolder("other").toPath(), new Cleaner(), "run");
+                fail("no app");
+            } catch (MachineLock.NoRunningApp e) {
+                assertEquals("no running application of this session", e.getMessage());
+            }
+            assertFalse(MachineLock.isHeld(home));
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aRunningJobWithNoApplicationGetsNoRunningApp() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        try {
+            MachineLock.take(home, 0, null, null, MachineLock.Use.RUNNING, tmp.getRoot().toPath(), new Cleaner(), "run");
+            fail("no app");
+        } catch (MachineLock.NoRunningApp e) {
+            // expected
+        }
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void anEndedApplicationIsCleanedUpFirst() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("S1"));
+        Cleaner cleaner = new Cleaner();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        Closeable c = MachineLock.take(home, 0, null, sink(b), MachineLock.Use.FRESH, null, cleaner, "record");
+        assertEquals(1, cleaner.seen.size());
+        assertEquals("S1", cleaner.seen.get(0).session);
+        assertTrue(b.toString("UTF-8"), b.toString("UTF-8").contains("record: clean-up of the ended application of S1"));
+        assertFalse(Files.exists(RunningApp.dir(home).resolve(RunningApp.FILE)));
+        assertTrue(MachineLock.isHeld(home));
+        c.close();
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void anEndedApplicationIsCleanedUpAlsoForARunningJob() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("S1"));
+        Cleaner cleaner = new Cleaner();
+        try {
+            MachineLock.take(home, 0, null, sink(new ByteArrayOutputStream()), MachineLock.Use.RUNNING, tmp.getRoot().toPath(), cleaner, "run");
+            fail("no app");
+        } catch (MachineLock.NoRunningApp e) {
+            // expected
+        }
+        assertEquals(1, cleaner.seen.size());
+        assertFalse(Files.exists(RunningApp.dir(home).resolve(RunningApp.FILE)));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void anErrorOfTheCleanUpDoesNotStopTheCommand() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("S1"));
+        Cleaner cleaner = new Cleaner();
+        cleaner.fail = new IllegalStateException("boom");
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        Closeable c = MachineLock.take(home, 0, null, sink(b), MachineLock.Use.FRESH, null, cleaner, "run");
+        assertTrue(b.toString("UTF-8"), b.toString("UTF-8").contains("boom"));
+        assertFalse(Files.exists(RunningApp.dir(home).resolve(RunningApp.FILE)));
+        c.close();
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
+    public void controlPassesWhileAnApplicationRuns() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("x"));
+        Process p = RunningAppTest.hold(home);
+        try {
+            Closeable c = MachineLock.take(home, 0, null, null, MachineLock.Use.CONTROL, null, new Cleaner(), "app");
+            assertTrue(MachineLock.isHeld(home));
+            c.close();
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aHomeWithABlankAndANonAsciiCharacterHoldsARunningApp() throws Exception {
+        Path home = tmp.getRoot().toPath().resolve("Çağrı Ö");
+        RunningApp.write(home, RunningAppTest.record("x"));
+        Process p = RunningAppTest.hold(home);
+        try {
+            assertEquals(RunningApp.State.RUNNING, RunningApp.state(home));
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.FRESH, null, new Cleaner(), "run");
+                fail("busy");
+            } catch (MachineLock.AppBusy e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("(x)"));
+            }
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
     private static Process child(String... args) throws Exception {
         List<String> cmd = new ArrayList<String>();
         cmd.add(System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java");
