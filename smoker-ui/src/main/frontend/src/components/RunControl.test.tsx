@@ -353,7 +353,8 @@ it('the reason machine shows its text', async () => {
 })
 
 // WP-15, R-84 (spec 10.3): the run control with a running application.
-const SINCE = new Date(2026, 11, 8, 13, 2).toISOString()
+// Today at 13:02 local time: a fixed date shows as "yesterday" after midnight and breaks the expected text.
+const SINCE = (() => { const d = new Date(); d.setHours(13, 2, 0, 0); return d.toISOString() })()
 const ownApp = (extra: Record<string, unknown> = {}) => ({
   available: true, state: 'running' as const, kind: 'started' as const, own: true, session: { id: 's', name: 'p2.product' }, since: SINCE, build: 'second', ...extra,
 })

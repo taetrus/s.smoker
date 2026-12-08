@@ -7,7 +7,8 @@ import { detail, json, mockApi, open, stubEventSource } from '../test-utils.tsx'
 
 const SESSION = '/api/v1/sessions/s'
 const NO_PID = 4_000_000_000_000
-const SINCE = new Date(2026, 11, 8, 13, 2).toISOString()
+// Today at 13:02 local time: a fixed date shows as "yesterday" after midnight and breaks the expected text.
+const SINCE = (() => { const d = new Date(); d.setHours(13, 2, 0, 0); return d.toISOString() })()
 
 const app = (extra: Partial<AppState> = {}): AppState => ({ available: true, state: 'none', own: false, ...extra })
 const started = (extra: Partial<AppState> = {}) =>
