@@ -506,15 +506,32 @@ final class AppCommand {
 
     private static int restart(Path home, Path agentGiven, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
         int[] code = new int[1];
-        Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
+        // the lock rule cleans up an ended application before the command looks: keep its record (spec 5.5, final review M-3)
+        final RunningApp.Record[] ended = new RunningApp.Record[1];
+        RunningApp.CleanUp keep = new RunningApp.CleanUp() {
+            @Override
+            public void run(Path h, RunningApp.Record r, PrintStream log) {
+                ended[0] = r;
+                CLEAN_UP.run(h, r, log);
+            }
+        };
+        Closeable machine = take(home, keep, MachineLock.Use.CONTROL, null, err, code);
         if (machine == null) return code[0];
         try {
+            boolean hadEnded = false;
+            RunningApp.Record r;
             if (RunningApp.state(home) == RunningApp.State.NONE) {
-                err.println("app: no running application to restart");
-                return 2;
+                r = ended[0];
+                if (r == null) {
+                    err.println("app: no running application to restart");
+                    return 2;
+                }
+                hadEnded = true;
+                out.println("app: restart: the application had ended");
+            } else {
+                r = recordToEnd(home, out, err);
+                if (r == null) return 2;
             }
-            RunningApp.Record r = recordToEnd(home, out, err);
-            if (r == null) return 2;
             Path agent = agentOf(agentGiven, r, err);
             if (agent == null) return 2;
             if (r.session == null) {
@@ -524,9 +541,11 @@ final class AppCommand {
             // read the session before the stop: a session that cannot start the application must not end it
             Prepared p = prepare(Paths.get(r.session), r.build, err);
             if (p == null) return 2;
-            int stopped = stop(home, r, agent, attacher, err);
-            if (stopped != 0) return stopped;
-            cleanUpAndDelete(home, r, out);
+            if (!hadEnded) {
+                int stopped = stop(home, r, agent, attacher, err);
+                if (stopped != 0) return stopped;
+                cleanUpAndDelete(home, r, out);
+            }
             return startWithTheMachine(p.session, p.suite, p.build, home, agent, attacher, out, err);
         } finally {
             machine.close();

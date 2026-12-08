@@ -962,6 +962,26 @@ public class AppCommandTest {
     }
 
     @Test
+    public void restartOfAnEndedApplicationCleansUpAndStartsIt() throws Exception {
+        needProcessIds();
+        defaultSession();
+        RunningApp.Record old = record("started", NO_PID, null, Instant.now().toString());
+        old.agentJar = agentJar().toString();
+        RunningApp.write(home(), old); // no lock holder: the application has ended
+        Fake fake = new Fake();
+        assertEquals(errText(), 0, run("restart", homeOnly(), fake));
+        assertTrue(errText() + outText(), (errText() + outText()).contains("app: restart: the application had ended"));
+        assertEquals("the clean-up ran the after commands", 1, lines("after.marker"));
+        assertEquals(1, lines("before.marker"));
+        assertTrue("no stop call", fake.loads.isEmpty());
+        RunningApp.Record r = RunningApp.read(home());
+        assertNotNull(r);
+        assertEquals("started", r.kind);
+        assertTrue(r.pid != NO_PID);
+        assertEquals(RunningApp.State.RUNNING, RunningApp.state(home()));
+    }
+
+    @Test
     public void restartWithTheLockStillHeldGives2() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
