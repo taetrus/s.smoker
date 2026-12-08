@@ -31,6 +31,11 @@ final class MachineLock {
     static final long POLL_MS = 500;
     static final int MAX_WAITING = 20;
 
+    /** Time between the first look that finds an ended application and the second look before the clean-up (final review M-1). */
+    static long confirmMs = 250;
+    /** Test seam: runs after the first look found an ended application. Null in production. */
+    static volatile Runnable afterEndedSeen;
+
     private static final Pattern JSON_NAME = Pattern.compile("wait-([0-9a-f]{8})\\.json");
     private static final Pattern LOCK_NAME = Pattern.compile("wait-([0-9a-f]{8})\\.lock");
 
@@ -152,6 +157,18 @@ final class MachineLock {
         try {
             RunningApp.State state = RunningApp.state(home);
             if (state == RunningApp.State.ENDED) {
+                // a second look before the clean-up: a short failure of the first look must not end a live application (final review M-1)
+                Runnable seam = afterEndedSeen;
+                if (seam != null) seam.run();
+                try {
+                    Thread.sleep(confirmMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("interrupted while waiting for the machine");
+                }
+                state = RunningApp.state(home);
+            }
+            if (state == RunningApp.State.ENDED) {
                 RunningApp.Record r = RunningApp.read(home);
                 out.println(command + ": clean-up of the ended application of " + (r == null || r.session == null ? RunningApp.UNKNOWN : r.session));
                 try {
@@ -198,10 +215,15 @@ final class MachineLock {
             String app = appSession;
             while (true) {
                 Closeable lock = null;
-                try {
-                    lock = SessionRuns.lock(home, FILE, 0);
-                } catch (SessionRuns.InUse e) {
-                    app = null;
+                if (use == Use.FRESH && RunningApp.state(home) == RunningApp.State.RUNNING) {
+                    // do not take machine.lock only to give it back: a click of a person would meet it (final review M-5)
+                    app = sessionText(home);
+                } else {
+                    try {
+                        lock = SessionRuns.lock(home, FILE, 0);
+                    } catch (SessionRuns.InUse e) {
+                        app = null;
+                    }
                 }
                 if (lock != null) {
                     if (accepted(home, lock, use, sessionFolder, cleanUp, command, log)) {

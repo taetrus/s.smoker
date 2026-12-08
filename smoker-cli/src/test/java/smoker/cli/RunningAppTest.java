@@ -164,4 +164,21 @@ public class RunningAppTest {
         Path upper = a.getParent().resolve("A");
         if (Files.exists(upper)) assertTrue(RunningApp.owns(r, upper));
     }
+
+    @Test
+    public void aLockFileThatCannotBeReadCountsAsHeld() throws Exception {
+        org.junit.Assume.assumeTrue(Files.getFileStore(tmp.getRoot().toPath()).supportsFileAttributeView("posix"));
+        org.junit.Assume.assumeFalse("root reads each file", "root".equals(System.getProperty("user.name")));
+        Path home = tmp.getRoot().toPath();
+        Files.createDirectories(RunningApp.dir(home));
+        Path lock = RunningApp.dir(home).resolve(RunningApp.LOCK);
+        Files.write(lock, new byte[0]);
+        Files.setPosixFilePermissions(lock, java.util.Collections.<java.nio.file.attribute.PosixFilePermission>emptySet());
+        try {
+            assertTrue("a read error is not an end", RunningApp.alive(home));
+        } finally {
+            Files.setPosixFilePermissions(lock, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        }
+        assertFalse(RunningApp.alive(home));
+    }
 }

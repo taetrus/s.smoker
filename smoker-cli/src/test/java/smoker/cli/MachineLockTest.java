@@ -586,6 +586,76 @@ public class MachineLockTest {
         }
     }
 
+    @Test
+    public void anApplicationThatHoldsItsLockAgainAfterTheFirstLookIsNotCleanedUp() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("S1"));
+        final Closeable[] held = new Closeable[1];
+        MachineLock.afterEndedSeen = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    held[0] = SessionRuns.lock(RunningApp.dir(home), RunningApp.LOCK, 0);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        Cleaner cleaner = new Cleaner();
+        try {
+            MachineLock.take(home, 0, null, sink(new ByteArrayOutputStream()), MachineLock.Use.FRESH, null, cleaner, "run");
+            fail("busy");
+        } catch (MachineLock.AppBusy e) {
+            // a lock that was free for one look and held again: the application lives
+        } finally {
+            MachineLock.afterEndedSeen = null;
+            if (held[0] != null) held[0].close();
+        }
+        assertEquals("no clean-up", 0, cleaner.seen.size());
+        assertTrue("the record stays", Files.exists(RunningApp.dir(home).resolve(RunningApp.FILE)));
+    }
+
+    @Test
+    public void aFreshJobThatWaitsDoesNotTakeTheMachineLockWhileAnApplicationRuns() throws Exception {
+        final Path home = tmp.getRoot().toPath();
+        RunningApp.write(home, RunningAppTest.record("S1"));
+        Process p = RunningAppTest.hold(home);
+        final AtomicReference<Closeable> got = new AtomicReference<Closeable>();
+        Thread waiter = new Thread() {
+            @Override
+            public void run() {
+                try {
+                    got.set(MachineLock.take(home, 20, info("w", "o"), sink(new ByteArrayOutputStream()), MachineLock.Use.FRESH, null,
+                            new Cleaner(), "run"));
+                } catch (Exception e) {
+                    // the test fails on its asserts
+                }
+            }
+        };
+        try {
+            waiter.start();
+            Thread.sleep(300); // the wait has begun
+            int tries = 0;
+            int busy = 0;
+            long end = System.nanoTime() + 2_200_000_000L; // four polls of the waiter
+            while (System.nanoTime() < end) {
+                tries++;
+                try {
+                    SessionRuns.lock(home, MachineLock.FILE, 0).close();
+                } catch (SessionRuns.InUse e) {
+                    busy++;
+                }
+            }
+            assertTrue(tries > 100);
+            assertEquals("the waiter never holds machine.lock while the application runs", 0, busy);
+        } finally {
+            RunningAppTest.free(p);
+            waiter.join(30000);
+            if (got.get() != null) got.get().close();
+        }
+        assertTrue("the waiter got the machine after the application ended", got.get() != null);
+    }
+
     private static Process child(String... args) throws Exception {
         List<String> cmd = new ArrayList<String>();
         cmd.add(System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java");

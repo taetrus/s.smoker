@@ -98,9 +98,12 @@ final class RunningApp {
         }
     }
 
-    /** True when the lock of {@code app.lock} is held. */
+    /**
+     * True when the lock of {@code app.lock} is held. A file that cannot be opened or tested counts as held: a read error is not an
+     * end, and a wrong end would start the clean-up of a live application (final review M-1).
+     */
     static boolean alive(Path home) {
-        return SessionRuns.isLocked(dir(home), LOCK);
+        return SessionRuns.isLocked(dir(home), LOCK, true);
     }
 
     /** True when the session folder is the owner of the application. Compares real paths; a missing folder is not equal. */
