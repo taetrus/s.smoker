@@ -533,6 +533,31 @@ public class AppCommandTest {
     }
 
     @Test
+    public void theCleanUpWaitsForABackgroundProcessThatEndsByItself() throws Exception {
+        needProcessIds();
+        defaultSession();
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java");
+        cmd.add("-cp");
+        cmd.add(System.getProperty("java.class.path"));
+        cmd.add(FakeCommand.class.getName());
+        cmd.add("sleeptouch");
+        cmd.add("1500");
+        cmd.add(marker("bg.marker").toString());
+        Process bg = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        others.add(bg);
+        RunningApp.Record r = record("started", NO_PID, null, Instant.now().toString());
+        r.suite = null; // no after command: the background list only
+        r.background = new ArrayList<RunningApp.Proc>();
+        RunningApp.Proc b = new RunningApp.Proc();
+        b.pid = ProcessIds.pid(bg);
+        b.started = ProcessIds.started(b.pid);
+        r.background.add(b);
+        AppCommand.CLEAN_UP.run(home(), r, err);
+        assertTrue("the process ended by itself: no hard stop", Files.exists(marker("bg.marker")));
+    }
+
+    @Test
     public void closeOfAnEndedApplicationOnlyCleansUp() throws Exception {
         defaultSession();
         RunningApp.write(home(), record("started", NO_PID, null, Instant.now().toString()));

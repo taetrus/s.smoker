@@ -82,6 +82,7 @@ final class AppCommand {
             if (r.background != null) {
                 for (RunningApp.Proc b : r.background) {
                     try {
+                        waitForEnd(b, backgroundWaitMs);
                         ProcessIds.stopTreeIfSame(b.pid, b.started);
                     } catch (RuntimeException e) {
                         log.println("app: clean-up: cannot stop the process " + b.pid + ": " + text(e));
@@ -90,6 +91,20 @@ final class AppCommand {
             }
         }
     };
+
+    /** Time that the clean-up gives a background process to end by itself, as {@code SuiteCommands.stopBackground} does (final review M-7). */
+    static long backgroundWaitMs = 5_000;
+
+    /** Waits until the process of the record ends (or is another process), at most {@code limitMs}. */
+    private static void waitForEnd(RunningApp.Proc b, long limitMs) {
+        if (b.started == null) return;
+        long end = System.nanoTime() + limitMs * 1000000L;
+        try {
+            while (b.started.equals(ProcessIds.started(b.pid)) && System.nanoTime() - end < 0) Thread.sleep(100);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** The Java processes that {@code app connect} can take: the list without this process and without the tool. */
     static List<Attach.Vm> connectable(Attach.Attacher a) throws IOException {
