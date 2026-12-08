@@ -171,7 +171,9 @@ after every change to `smoker-agent` or `smoker-core`.
 - Owner decision (2026-12-08): the wait of `app close` and `app restart` for the free lock after the stop call is at most 3 x `stopTimeoutMs` and at most 30 s. Then the force stop.
 - Incident (2026-12-08): a test record used pid 1, and the force stop stopped the tree of pid 1. Every process of the user on the Mac ended, two times. The owner added the guard in `ProcessIds` (pid 1 or lower, own process, ancestors) and the `NO_PID` records (`Long.MAX_VALUE`) in `AppCommandTest`. Do not weaken the guard.
   Open: the guard covers pid 1 or lower only (a system process such as pid 4 on Windows is not named); `ProcessIdsTest` runs the real stop against pid 1 and the parent and is safe only while the guard exists.
-- Tests: <filled by the controller>
+- Tests (macOS, Maven on JDK 27): `mvn -B verify` and `mvn -B verify -Plocale-tr` on head d88ae70 pass: `smoker-core` 191, `smoker-agent` 580 (7 skipped), `smoker-cli` 1186 (6 skipped), `smoker-ui` 877 (Vitest, 61 files), IT 27. `mvn -B verify "-Djvm=<JRE 8>"` on head 2df6fc4 passes: `smoker-core` 191 (1 skipped), `smoker-agent` 580 (7 skipped), `smoker-ui` 877, `smoker-cli` 1186 (35 skipped: the attach tests need a JDK), IT 27.
+  The first JRE 8 build (after midnight) failed in 3 tests of `ApplicationLine.test.tsx`: their fixture time was fixed to 2026-12-08 and showed as `yesterday`. The fixture is now today at 13:02 (2df6fc4).
+  `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` alone passed 2 of 2 runs on the Maven JDK (40 s) and 2 of 2 with the demo on JRE 8 (48 to 50 s).
 - Audit: <filled after the audit>
 - Windows CI: not run (not tested).
 - Tested on macOS: the unit tests with fake applications, a fake attach call and a real attach call in `AttachTest` (a child JVM); Vitest; `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` alone: 2 runs with the JDK of Maven and 2 runs with a JRE 8 as `-Djvm`, all passed (40 to 50 s). The application line and `Connect…`: a look in Chromium on macOS with the demo application (Task 12, 5 views). The run, record and runs pages of Task 13: Vitest only (not seen in a browser).
