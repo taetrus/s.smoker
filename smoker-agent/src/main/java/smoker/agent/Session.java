@@ -17,6 +17,11 @@ import java.util.Map;
  */
 final class Session implements Runnable {
 
+    /** The log text when the alive file is old (final review M-12): with {@code stay} the application stays. */
+    static String cliStoppedText(boolean stay) {
+        return stay ? "the CLI stopped; the job ends" : "the CLI stopped; stopping the application";
+    }
+
     /** The CLI touches the alive file at least each 2 s (Task 7); a file older than this means the CLI stopped. */
     static final long ALIVE_MAX_AGE_MS = 10_000;
 
@@ -93,7 +98,7 @@ final class Session implements Runnable {
                     break;
                 }
                 if (i > 0 && !cliAlive(cfg.aliveFile, System.currentTimeMillis())) {
-                    SmokerAgent.log("the CLI stopped; stopping the application");
+                    SmokerAgent.log(cliStoppedText(cfg.stay));
                     break;
                 }
                 Path file = cfg.scenarios.get(i);
