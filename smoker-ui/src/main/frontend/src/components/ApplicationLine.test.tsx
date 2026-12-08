@@ -248,3 +248,17 @@ it('Restart of a connected application without a pid leaves the pid out of the q
   expect(q).toHaveTextContent('The tool ends the process, by force when it does not answer.')
   expect(q).not.toHaveTextContent('process ,')
 })
+
+// Audit WP-15: Cancel of a question puts the focus back on the button that opened it (it went to the body).
+it.each([
+  ['Close', started()],
+  ['Disconnect', connected()],
+  ['Restart', started()],
+])('Cancel of the question of %s returns the focus to its button', async (name, before) => {
+  const user = userEvent.setup()
+  show(before)
+  open('/sessions/s')
+  await user.click(await inLine(name))
+  await user.click(within(await screen.findByRole('group', { name: /^(Close the application|Disconnect\?|Restart the application|End this application)/ })).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Application' })).getByRole('button', { name })).toHaveFocus())
+})

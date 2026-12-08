@@ -16,6 +16,9 @@ const messageOf = (error: unknown, fallback: string) => (error instanceof Error 
 
 type Question = 'close' | 'disconnect' | 'restart'
 
+/** The button that opens each question (the key of its ref). */
+const OPENER: Record<Question, string> = { close: 'Close', disconnect: 'Disconnect', restart: 'Restart' }
+
 const BUSY_TEXT: Record<NonNullable<AppState['busy']>, string> = {
   start: 'Starting…',
   connect: 'Connecting…',
@@ -147,7 +150,7 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
   }
 
   const ask = (q: Question) => {
-    focusBack.current = q
+    focusBack.current = OPENER[q]
     setFailure(null)
     setAsking(q)
   }
