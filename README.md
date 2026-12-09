@@ -180,6 +180,12 @@ spaces and `=`. The old form `mode=play;scenario=...` stops the application with
 `[smoker] fatal: use config=<file> (see README)`. A hand-made `-javaagent` option needs `config=<file>`.
 The CLI writes this file for you.
 
+The agent also takes `configEncoded=<encoded path>` (F-36). The encoded path is the path in UTF-8 bytes. A byte
+that is not a plain ASCII character, and `%`, become `%` and two upper-case hex digits. For example,
+`C:\Users\Çağrı\.smoker` becomes `C:\Users\%C3%87a%C4%9Fr%C4%B1\.smoker`. A path without such a character
+stays as it is. This form passes each code page of a command line. A wrong form stops the application with exit code 2 and the
+line `[smoker] fatal: configEncoded: not in the encoded form: <text>`. `config=<file>` is not decoded: a `%` in it stays a `%`.
+
 Format rules:
 
 - One `key=value` per line. UTF-8. A BOM at the start is allowed.

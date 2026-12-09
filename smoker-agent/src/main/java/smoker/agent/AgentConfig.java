@@ -1,5 +1,6 @@
 package smoker.agent;
 
+import smoker.core.io.ArgCode;
 import smoker.core.io.ConfigFile;
 import smoker.core.model.ConditionValues;
 
@@ -22,7 +23,8 @@ import java.util.regex.Pattern;
 
 /**
  * The configuration of the agent. {@code -javaagent:smoker-agent.jar=config=<file>} names a file of
- * {@code key=value} lines (see {@link ConfigFile}). Keys:
+ * {@code key=value} lines (see {@link ConfigFile}). {@code configEncoded=<path in the form of ArgCode>} names the
+ * same file in an ASCII form (F-36). Keys:
  * <pre>
  *   mode=play|record|idle|leave|stop (default play; idle, leave and stop: WP-15, a call to a running application)
  *   scenario.1=path/to/x.json  (required for play and record; scenario.2, scenario.3 ... without a gap)
@@ -111,12 +113,24 @@ public final class AgentConfig {
     /** With {@code stay}: the file that the agent makes when it is idle again. Null when absent. */
     public Path endFile;
 
-    /** @param args the agent argument: {@code config=<path>}; everything after {@code config=} is the path */
+    /**
+     * @param args the agent argument: {@code config=<path>} (everything after {@code config=} is the path), or
+     *             {@code configEncoded=<text>} (F-36: the path in the ASCII form of {@link ArgCode})
+     */
     public static AgentConfig fromArgs(String args) {
-        if (args == null || !args.startsWith("config=") || args.length() == "config=".length()) {
-            throw new IllegalArgumentException("use config=<file> (see README)");
+        if (args != null && args.startsWith("config=") && args.length() > "config=".length()) {
+            return fromFile(Paths.get(args.substring("config=".length())));
         }
-        return fromFile(Paths.get(args.substring("config=".length())));
+        if (args != null && args.startsWith("configEncoded=") && args.length() > "configEncoded=".length()) {
+            String path;
+            try {
+                path = ArgCode.decode(args.substring("configEncoded=".length()));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("configEncoded: " + e.getMessage());
+            }
+            return fromFile(Paths.get(path));
+        }
+        throw new IllegalArgumentException("use config=<file> (see README)");
     }
 
     public static AgentConfig fromFile(Path file) {
