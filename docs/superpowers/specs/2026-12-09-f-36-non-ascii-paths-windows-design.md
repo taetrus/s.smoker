@@ -63,7 +63,7 @@ So the tool does not lose the text. The child loses it.
 
 | JDK of the child | How the launcher reads its command line | Result for a character outside the code page |
 |---|---|---|
-| OpenJDK 8u (master, `main.c:109`) | `GetCommandLine()`, the ANSI function (C) | Windows uses a "best fit": `ğ` becomes `g`, `ı` becomes `i` (V). This fits `NoSuchFileException` on JRE 8 (S). |
+| OpenJDK 8u (master, `main.c:109`) | `GetCommandLine()`, the ANSI function (C) | Windows uses a "best fit": `ğ` becomes `g`, `ı` becomes `i` (S, spike S-2). This fits `NoSuchFileException` on JRE 8 (S). |
 | OpenJDK 17u and 21u (master of each) | `GetCommandLineW()`, then `WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS …)` (C) | `?`. This fits `Illegal char <?>` on JDK 21 (S). The update release that got this code: V. |
 | JDK 25 | Not read. `jdk21u` and master have the same code (C). | `?` (V) |
 
@@ -85,11 +85,11 @@ What changes it:
 
 The whole word `-javaagent:<jar>=<options>` goes through the launcher (4.2). Then the JVM gives the bytes to the library `instrument`:
 
-- The jar path: the library opens it as platform bytes (C: `InvocationAdapter.c`, `readAttributes`). The JVM makes its class path entry with the platform decode (C: `jvmtiEnv.cpp`). So a jar path works when the code page carries each character (V).
+- The jar path: the library opens it as platform bytes (C: `InvocationAdapter.c`, `readAttributes`). The JVM makes its class path entry with the platform decode (C: `jvmtiEnv.cpp`). So a jar path works when the code page carries each character (S, spike S-7).
 - The options: the library makes the Java text with `NewStringUTF` (C: `JPLISAgent.c`, line 581 in `jdk8u`, line 619 in master). The bytes are ANSI, not UTF-8.
   The decoder of HotSpot takes a byte that is wrong in UTF-8 as its own value (C: `utf8.cpp`, `UTF8::next`).
   - Code page 1252, bytes 0xA0 to 0xFF (`Ç`, `Ö`, `é`): right by accident. This fits the run (S).
-  - Code page 1252, bytes 0x80 to 0x9F (`Š`, `Ž`, `œ`, `€`): wrong (V).
+  - Code page 1252, bytes 0x80 to 0x9F (`Š`, `Ž`, `œ`, `€`): wrong (S, spike S-5: `Š` comes out as U+008A and the last character of the option is lost).
   - Code page 1254 (Turkish): `ğ`, `ı`, `ş`, `İ`, `Ş` and `Ğ` are in the code page, but they come out as `ð`, `ý`, `þ`, `Ý`, `Þ` and `Ð` (V).
 
 So the agent option is wrong for some characters on **each** code page, also on a Turkish PC. This is a second defect, apart from the launcher.
@@ -193,7 +193,7 @@ On a JRE 8 as the Java of the tool, the best fit gives another letter (`Çagri`)
 ### 7.2 The agent jar path
 
 The JVM opens the jar from the bytes of the option. The path cannot be encoded.
-Rule: the code page of the PC must carry each character of the absolute path of the agent jar (V: S-7 of the spike; if S-7 fails, the rule becomes "ASCII only").
+Rule: the code page of the PC must carry each character of the absolute path of the agent jar (S, spike S-7: a folder `Ç Ö` and a folder `Š` work, a folder `ğ` or `ı` does not).
 Check: the commands `run`, `record` and `app` and the three start requests of the server test the path before they start a process. Text T-1.
 
 The tool does not copy the jar to another folder. Reasons: the temporary folder is below the user folder; a shared folder lets another user of the PC replace the jar that the application loads; the copies need a clean-up.
@@ -324,3 +324,27 @@ Branch `hosted-check/f-36-spike`, from the present head. It holds one test class
 | S-9 | A child with `-Dx=Ç Ö` and with `-cp` in a folder `Ç Ö` | whole | 4.6 |
 | S-10 | The short name of `…\Çağrı Ö` from `cmd /c for %I in ("<path>") do @echo %~sI` | an ASCII name, or the long name | option d (for the record) |
 | S-11 | The three tests with `Çağrı Ö` again | they fail as in run 48216489684 | the failing run of 9.3 |
+
+## 14. Results of the spike
+
+Run 48255251391 (commit 0ff5830 of the branch `hosted-check/f-36-spike`, deleted after the run; jobs `default` and `locale-tr-jre8`, Windows Server 2025, GitHub-hosted).
+The first run, 48253779063 (commit before 0ff5830), gave the same lines for S-1 to S-8 and S-10. Its S-9 used a folder with `ğ` and `ı` only, so it tested nothing for `Ç Ö`. S-9 was changed for run 48255251391.
+The full lines are in `.superpowers/sdd/2026-12-09-f-36-non-ascii-paths-windows/task-1-report.md` (not in Git).
+In the lines below, JDK 21 and JRE 8 are the Java of the child. Each character outside ASCII is written as `\uXXXX` in the test output.
+
+| ID | Result | Against the expectation |
+|---|---|---|
+| S-1 | `sun.jnu.encoding=Cp1252`, `native.encoding=Cp1252` (JDK 21), `file.encoding=UTF-8` (JDK 21) or `Cp1252` (JRE 8), `chcp` gives `437` (the OEM code page, not the ANSI one). JDK 21.0.13.1 and 8.0.514. | as expected (a new fact: `chcp` is 437) |
+| S-2 | JDK 21: `\u00C7a?r? \u00D6 \u0160`. JRE 8: `\u00C7agri \u00D6 \u0160`. | as expected |
+| S-3 | `--encoded-args` form: whole text after decode, on both JDKs | as expected |
+| S-4 | Environment variable `Çağrı Ö`: whole, on both JDKs | as expected |
+| S-5 | Plain option, JDK 21 child: `\u00C7a?r? \u00D6 \u008A` and the last character `g` of `a.cfg` is lost (`a.cf`). JRE 8 child: `\u00C7agri \u00D6 \u008A`, also `a.cf`. Encoded option: whole, on both. | as expected, with one new fact: the character after `Š` is lost too |
+| S-6 | Attach, JDK 21 to JDK 21: plain `?` for `ğ` and `ı`, `Š` as U+008A, last character lost; encoded whole. JDK 21 to JRE 8: the same text in `agentmain`, but the call ends with `NoAnswerCode: Failed to load agent library: 0` (the code that the tool accepts as an answer). Encoded whole. | as expected |
+| S-7 | Jar in a folder `Ç Ö`: `premain` runs (JDK 21 and JRE 8) and the attach call passes. Folder `Š`: the same. Folder `ğ` or `ı`: `premain` does not run, the JVM ends with exit code 1 and `Error opening zip file or JAR manifest missing : ...\jar ?\a.jar` (JRE 8 shows `jar g\a.jar` or `jar i\a.jar`); the attach call gives `IOException: Agent JAR not found or no Agent-Class attribute` (JDK 21) or `Failed to load agent library: 100` (JRE 8). | as expected |
+| S-8 | A child with the work folder `Çağrı Ö`: `user.dir` whole and the relative file is read, on both JDKs | as expected |
+| S-9 | `-cp` in a folder `Ç Ö`: runs. `-cp` in a folder `Çağrı Ö`: `Could not find or load main class` (both JDKs). `-Dx=Çağrı Ö`: `\u00C7a?r? \u00D6` (JDK 21), `\u00C7agri \u00D6` (JRE 8). | different from the table: the property loses the character, as the argument does (4.2); the class path works as 4.6 says for characters of the code page |
+| S-10 | `cmd /c for %I in (.) do @echo %~sfI` in `...\Çağrı Ö` gives the long path with `g` for `ğ` and no 8.3 name | different: no ASCII short name exists on the runner (option d is not an option there) |
+| S-11 | Both runs: `MachineLockTest.aHomeWithABlankAndANonAsciiCharacterHoldsARunningApp` fails (`InvalidPathException: Illegal char <?>` on JDK 21, `NoSuchFileException ...\?agri ?\app\app.lock` on JRE 8). `AttachTest.anAgentLoadReachesAnotherJvm` fails on JDK 21 (`...\u00C7a[?r?] ...` was expected whole). In run 48255251391, with `-Dmaven.test.failure.ignore=true`, `SelfTestIT.aRunningApplicationServesJobsAndHoldsTheMachine` fails in both jobs (`ui: --home is not a valid path: Illegal char <?>`). `AttachTest` does not run on JRE 8 (no attach). | as expected |
+
+Not tested by the spike: JDK 25, code page 1254, the Windows UTF-8 setting, a launcher that is not `java.exe`. These keep the mark V.
+The rule of the agent jar (7.2) is: the code page of the PC must carry each character of the absolute path. S-2 and S-5 are as expected, so the design text of sections 6 and 7 does not change.
