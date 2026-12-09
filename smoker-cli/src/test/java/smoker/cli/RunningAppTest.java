@@ -77,8 +77,28 @@ public class RunningAppTest {
         RunningApp.write(home, record("s"));
         Process p = hold(home);
         free(p);
-        assertEquals(RunningApp.State.ENDED, RunningApp.state(home));
+        awaitState(home, RunningApp.State.ENDED);
         assertFalse(RunningApp.alive(home));
+    }
+
+    /**
+     * The state is the expected one soon after the holder is dead. On Windows the system can release the lock of a killed process a moment after
+     * {@code waitFor} returns, and a test of the lock in that moment gives an error, which counts as held (final review M-1). So the test
+     * waits; a lock that never goes shows the error of the probe.
+     */
+    static void awaitState(Path home, RunningApp.State expected) throws Exception {
+        long end = System.nanoTime() + 10_000_000_000L;
+        while (RunningApp.state(home) != expected && System.nanoTime() < end) Thread.sleep(50);
+        if (RunningApp.state(home) == expected) return;
+        String probe;
+        try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(RunningApp.dir(home).resolve(RunningApp.LOCK), java.nio.file.StandardOpenOption.READ)) {
+            java.nio.channels.FileLock l = ch.tryLock(0L, Long.MAX_VALUE, true);
+            probe = l == null ? "tryLock gave null" : "tryLock gave a lock";
+            if (l != null) l.release();
+        } catch (Exception e) {
+            probe = e.toString();
+        }
+        assertEquals("the state 10 s after the end of the holder (probe: " + probe + ")", expected, RunningApp.state(home));
     }
 
     @Test
@@ -195,6 +215,6 @@ public class RunningAppTest {
         } finally {
             free(p);
         }
-        assertEquals(RunningApp.State.NONE, RunningApp.state(home));
+        awaitState(home, RunningApp.State.NONE);
     }
 }

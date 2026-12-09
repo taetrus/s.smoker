@@ -142,7 +142,7 @@ public class AttachTest {
         } finally {
             o.close();
         }
-        String arg = "config=" + tmp.getRoot().toPath().resolve("\u00C7a\u011Fr\u0131 \u00D6 x").resolve("a.cfg");
+        String arg = "config=" + tmp.getRoot().toPath().resolve(TestNames.blankAndNonAscii() + " x").resolve("a.cfg");
         try {
             Attach.jdk().load(pid, jar, arg);
         } catch (Attach.NoAnswerCode e) {
