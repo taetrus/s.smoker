@@ -6,7 +6,7 @@ Then you write the test report `docs/wp-15-windows-report.md`.
 
 This check is the last point of the completion criterion of the design (`docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`, sections 14.4 and 14.5).
 Do it after the jobs `default` and `locale-tr-jre8` of the Windows workflow pass on the pull request of WP-15, and after the audit.
-Status of this procedure: not yet run. Nobody ran it on Windows. The commands are not tested on Windows.
+Status of this procedure: a scripted round ran on 2026-12-09 (`docs/wp-15-windows-report.md`). The click round did not run. Findings 1 and 2 of the report name two expected results that do not fit (step 8.3, step 12.8); they are not corrected here.
 
 ## What the check proves
 
