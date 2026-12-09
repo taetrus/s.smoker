@@ -468,7 +468,7 @@ Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`.
 13. DONE: Pages: run, record and runs with a running application (R-84)
 14. PARTLY DONE: `SelfTestIT#aRunningApplicationServesJobsAndHoldsTheMachine` (done, commit f21dc35) and the documents (done). DONE 2026-12-09: the audit (17 of 20, no P0, no P1) and the final review (Fable, "with fixes") with its fix wave (commits 70a03f9..60c90e9 and the documents). Open: a green Windows CI and the check on `p2.product` (`docs/wp-15-windows-check.md`, not yet run).
 
-State (2026-12-09): items 0 to 14 are done. WP-15 is code complete: the audit, the final review, its fix waves and a green Windows CI (run 48221648032, head e789002) are done. The check on `p2.product` passed on 2026-12-09 in a scripted round and a click round (`docs/wp-15-windows-report.md`). Open for the decision of the owner: A-6, A-11 and A-13 have only the scripted round, and the state `Ended` was not seen on `p2.product`.
+State (2026-12-09): items 0 to 14 are done. WP-15 is complete (the owner accepted the check on 2026-12-09): the audit, the final review, its fix waves and a green Windows CI (run 48221648032, head e789002) are done. The check on `p2.product` passed on 2026-12-09 in a scripted round and a click round (`docs/wp-15-windows-report.md`). Accepted by the owner: A-6, A-11 and A-13 have only the scripted round, and the state `Ended` was not seen on `p2.product`.
 
 **F-35 One attribute of one component (R-78, R-79)**
 
