@@ -7,6 +7,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import smoker.core.io.ArgCode;
 import smoker.core.io.Json;
 import smoker.core.io.JsonLines;
 import smoker.core.model.Action;
@@ -54,7 +55,7 @@ public class UiRecordTest {
     @Before
     public void setUp() throws Exception {
         root = tmp.getRoot().toPath().toAbsolutePath().normalize();
-        folder = session("s 1 ä", "S1", "[\"scenarios\"]");
+        folder = session("s 1", "S1", "[\"scenarios\"]");
         agent = root.resolve("agent.jar");
         Files.write(agent, new byte[0]);
         list = new SessionList(root.resolve("home"));
@@ -754,7 +755,8 @@ public class UiRecordTest {
         record = new UiRecord(list, agent, starter, runs);
         runs.recordCheck(record);
         record.start(entry("s1"), "a", null);
-        List<String> c = starter.commands.get(0);
+        List<String> w = starter.commands.get(0);
+        List<String> c = Arrays.asList(ArgCode.decodeArgs(w.subList(w.indexOf("smoker.cli.Main") + 1, w.size()).toArray(new String[0])));
         assertEquals(home.toString(), c.get(c.indexOf("--home") + 1));
         assertFalse(c.contains("--origin"));
         assertFalse(c.contains("--build"));
@@ -842,6 +844,20 @@ public class UiRecordTest {
             }
         });
         assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void eachArgumentOfTheRecordChildIsPlain() throws Exception {
+        Path f = session("Çağrı Ö/s 1", "S2", "[\"scenarios\"]");
+        list.add(f, "S2");
+        record.start(entry("s2"), "a", null);
+        List<String> c = starter.commands.get(starter.count() - 1);
+        int main = c.indexOf("smoker.cli.Main");
+        assertEquals(ArgCode.MARK, c.get(main + 1));
+        for (String w : c.subList(main + 1, c.size())) assertTrue(w, ArgCode.plain(w));
+        List<String> back = Arrays.asList(ArgCode.decodeArgs(c.subList(main + 1, c.size()).toArray(new String[0])));
+        assertEquals("record", back.get(0));
+        assertEquals(f.toString(), back.get(back.indexOf("--session") + 1));
     }
 
     @Test

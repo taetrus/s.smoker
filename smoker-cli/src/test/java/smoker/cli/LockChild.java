@@ -1,5 +1,7 @@
 package smoker.cli;
 
+import smoker.core.io.ArgCode;
+
 import java.io.BufferedReader;
 import java.io.Closeable;
 import java.io.InputStreamReader;
@@ -14,6 +16,7 @@ public final class LockChild {
     private LockChild() {}
 
     public static void main(String[] args) throws Exception {
+        args = ArgCode.decodeArgs(args);
         if ("hold".equals(args[0])) {
             Closeable lock = SessionRuns.lock(Paths.get(args[1]), 2000);
             System.out.println("locked");

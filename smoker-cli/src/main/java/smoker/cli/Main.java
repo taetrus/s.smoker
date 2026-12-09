@@ -1,6 +1,7 @@
 package smoker.cli;
 
 import smoker.core.diff.SnapshotDiff;
+import smoker.core.io.ArgCode;
 import smoker.core.io.ConfigFile;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
@@ -52,6 +53,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar report  --merge out-jre8/ out-jre21/ --out merged/ [--history h.json] [--run-id id] [--ref ref]   (one page for the job-result.json files)
  * java -jar smoker-cli.jar check-release product/ [more paths]   (exit code 1: the product has the agent option in an .ini file)
  * java -jar smoker-cli.jar ui      [--port 8765] [--no-open] [--home ~/.smoker] [--session session/] [--agent smoker-agent.jar]   (web UI on 127.0.0.1 until Ctrl+C)
+ * java -jar smoker-cli.jar --encoded-args &lt;command and arguments, each in the encoded form of ArgCode&gt;   (ASCII form of any command above; the server gives it to its children)
  * </pre>
  * {@code --app} is the full command line; the token {@code {agent}} marks where the -javaagent option goes.
  * Without the token it is inserted right after the first argument (the java executable).
@@ -60,6 +62,12 @@ import java.util.concurrent.TimeUnit;
 public final class Main {
 
     public static void main(String[] argv) throws Exception {
+        try {
+            argv = ArgCode.decodeArgs(argv);
+        } catch (IllegalArgumentException e) {
+            System.err.println(ArgCode.MARK + ": " + e.getMessage());
+            System.exit(2);
+        }
         if (argv.length == 0) usage(1);
         if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
         if ("app".equals(argv[0])) {
@@ -984,6 +992,8 @@ public final class Main {
                 + "  app     restart [--agent smoker-agent.jar] [--home <folder>]\n"
                 + "  app     list    [--home <folder>]\n"
                 + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"
+                + "  --encoded-args <command and arguments, each argument in the encoded form (%XX for each byte outside U+0020 to U+007E and for %)>\n"
+                + "          (the ASCII form of any command above; the ui server gives it to its children)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
     }
 }

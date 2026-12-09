@@ -585,7 +585,10 @@ Not tested: Ctrl+C on the command, the command with the real agent and an applic
 
 ```
 java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--session <folder>] [--agent <agent jar>]
+java -jar smoker-cli.jar --encoded-args <command> <argument> ...
 ```
+
+`--encoded-args` as the first argument means: each other argument is in the ASCII form (F-36, R-86). A byte of the UTF-8 text outside U+0020 to U+007E, and `%`, becomes `%XX` (two hex digits). The CLI decodes the arguments before it reads the command. A wrong argument gives exit code 2 and `--encoded-args: not in the encoded form: <word>`. The server of `ui` gives this form to each child, so a folder name with a character outside the code page of Windows reaches the child. A command line with only plain arguments has no mark.
 
 | option | meaning | default |
 |---|---|---|
@@ -687,7 +690,7 @@ Protection (the server reads and writes files; a request for a run or a recordin
 
 #### Run from the UI
 
-The server starts and stops a run of a listed session (WP-11, R-54, R-56).
+The server starts and stops a run of a listed session (WP-11, R-54, R-56). The child command is `run --session ...`. When one argument has a character outside U+0020 to U+007E, the child gets `--encoded-args` first and all arguments in the ASCII form (see "Web UI"). Tested in unit tests (`UiRunsTest`) and with a real child (`EncodedArgsChildTest`, macOS). Not tested: Windows.
 With a running application (WP-15, R-84) the page changes in three places. When the application of this session lives, the build select does not show: the run control shows `In the running application` and the build name of the application when it has one, and `Run` sends no build. When the application of another session lives, `Run` is off with the reason `An application of the session "<name>" is running.` The question of `Stop run` of a run in the running application has the sentence `The application stays open.` Tested in Vitest (`RunControl.test.tsx`). Not tested: a browser, Windows.
 
 | Method and path | Answer |
@@ -734,7 +737,7 @@ With a running application (WP-15, R-84) the page changes in three places. When 
 
 #### Running application from the UI
 
-The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no record and deletes nothing. It makes the folder `app/` and the log of its child (`cli-output.log`). It never stops an application by a process id: a close is the child `app close`.
+The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no record and deletes nothing. It makes the folder `app/` and the log of its child (`cli-output.log`). It never stops an application by a process id: a close is the child `app close`. The `app` children get `--encoded-args` and the ASCII form of their arguments when one has a character outside U+0020 to U+007E (see "Web UI"; tested in `UiAppTest`, not tested on Windows).
 
 | Method and path | Answer |
 |---|---|
@@ -756,7 +759,7 @@ The server shows the running application and starts the `app` commands on a requ
 
 #### Record from the UI
 
-The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
+The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder"). It gets `--encoded-args` and the ASCII form of its arguments when one has a character outside U+0020 to U+007E (see "Web UI"). Tested in `UiRecordTest`. Not tested: Windows.
 With a running application (WP-15, R-84): `Record a scenario` and `Record more steps` show `In the running application` in place of the build select and send no build; for the application of another session they show the reason `An application of the session "<name>" is running.` The record page shows `In the running application` in its state line, `The application resets…` for the phase `resetting`, and the ended state for the phase `failed`. The question of `End recording` reads `End the recording?` with the sentence `The application stays open.` Tested in Vitest (`ScenarioPanels.test.tsx`, `Record.test.tsx`). Not tested: a browser, Windows.
 All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `POST` needs the own `Origin` and `Content-Type: application/json`.
 

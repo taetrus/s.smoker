@@ -6,6 +6,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import smoker.core.io.ArgCode;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -392,6 +393,27 @@ public class UiAppTest {
         List<String> l = new ArrayList<String>(Arrays.asList(head));
         l.addAll(Arrays.asList(tail));
         return l;
+    }
+
+    @Test
+    public void eachArgumentOfAnAppChildIsPlain() throws Exception {
+        Path f = Files.createDirectories(root.resolve("Çağrı Ö"));
+        app.start(f, null);
+        List<String> c = starter.commands.get(0);
+        int main = c.indexOf("smoker.cli.Main");
+        assertEquals(ArgCode.MARK, c.get(main + 1));
+        for (String w : c.subList(main + 1, c.size())) assertTrue(w, ArgCode.plain(w));
+        List<String> back = Arrays.asList(ArgCode.decodeArgs(c.subList(main + 1, c.size()).toArray(new String[0])));
+        assertEquals("app", back.get(0));
+        assertEquals("start", back.get(1));
+        assertEquals(f.toString(), back.get(back.indexOf("--session") + 1));
+        starter.last().end(0);
+        waitUntilIdle();
+        app.connect(f, LISTED, null);
+        c = starter.commands.get(1);
+        back = Arrays.asList(ArgCode.decodeArgs(c.subList(c.indexOf("smoker.cli.Main") + 1, c.size()).toArray(new String[0])));
+        assertEquals("connect", back.get(1));
+        assertEquals(Long.toString(LISTED), back.get(back.indexOf("--pid") + 1));
     }
 
     @Test

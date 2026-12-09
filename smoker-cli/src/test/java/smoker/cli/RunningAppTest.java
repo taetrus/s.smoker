@@ -4,10 +4,13 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import smoker.core.io.ArgCode;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -39,9 +42,7 @@ public class RunningAppTest {
         cmd.add("-cp");
         cmd.add(System.getProperty("java.class.path"));
         cmd.add(LockChild.class.getName());
-        cmd.add("holdFile");
-        cmd.add(RunningApp.dir(home).toString());
-        cmd.add(RunningApp.LOCK);
+        cmd.addAll(ArgCode.encodeArgs(Arrays.asList("holdFile", RunningApp.dir(home).toString(), RunningApp.LOCK)));
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         String line = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8")).readLine();
         assertEquals("locked", line);
