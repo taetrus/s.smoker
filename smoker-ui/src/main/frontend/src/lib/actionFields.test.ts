@@ -20,7 +20,7 @@ test('fieldsOfEachType', () => {
   expect(ACTION_TYPES).toEqual(['CLICK', 'SET_TEXT', 'SELECT', 'KEY', 'WAIT', 'CLOSE_WINDOW', 'WAIT_FOR', 'SET_CELL'])
   expect(fieldsOf('CLICK')).toEqual({ must: ['locator'], more: ['count', 'button', 'row', 'column', 'path'] })
   expect(fieldsOf('SET_TEXT')).toEqual({ must: ['locator', 'value'], more: [] })
-  expect(fieldsOf('SELECT')).toEqual({ must: ['locator', 'value', 'values', 'path'], more: [] })
+  expect(fieldsOf('SELECT')).toEqual({ must: ['locator', 'value', 'values', 'path', 'paths'], more: [] })
   expect(fieldsOf('KEY')).toEqual({ must: ['value'], more: ['modifiers', 'locator'] })
   expect(fieldsOf('WAIT')).toEqual({ must: ['value'], more: [] })
   expect(fieldsOf('CLOSE_WINDOW')).toEqual({ must: ['locator'], more: [] })

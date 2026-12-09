@@ -279,11 +279,13 @@ public final class ScenarioCheck {
                 break;
             case SELECT:
                 boolean hasPath = a.has("path") && !a.get("path").isJsonNull();
+                boolean hasPaths = a.has("paths") && !a.get("paths").isJsonNull();
                 boolean hasValues = a.has("values") && !a.get("values").isJsonNull();
                 String v = text(a.get("value"));
                 if (hasPath) checkPath(c);
+                else if (hasPaths) checkPaths(c);
                 else if (hasValues) checkValues(c);
-                else if (v == null || v.isEmpty()) c.add("value", "SELECT needs \"value\", \"values\" or \"path\"");
+                else if (v == null || v.isEmpty()) c.add("value", "SELECT needs \"value\", \"values\", \"path\" or \"paths\"");
                 break;
             case KEY:
                 String k = text(a.get("value"));
@@ -370,6 +372,24 @@ public final class ScenarioCheck {
             }
         }
         if (!ok) c.add("values", "values needs one or more items");
+    }
+
+    private static void checkPaths(Ctx c) {
+        JsonElement p = c.a.get("paths");
+        boolean ok = p.isJsonArray() && p.getAsJsonArray().size() > 0;
+        if (ok) {
+            for (JsonElement one : p.getAsJsonArray()) {
+                if (!one.isJsonArray() || one.getAsJsonArray().size() == 0) {
+                    ok = false;
+                    continue;
+                }
+                for (JsonElement e : one.getAsJsonArray()) {
+                    String t = text(e);
+                    if (t == null || t.isEmpty()) ok = false;
+                }
+            }
+        }
+        if (!ok) c.add("paths", "paths needs one or more paths, each with one or more labels");
     }
 
     private static void checkPath(Ctx c) {

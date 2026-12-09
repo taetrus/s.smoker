@@ -352,16 +352,66 @@ public class ActionExecutorPlaceTest {
     }
 
     @Test
-    public void severalValuesOnATableFail() throws Exception {
+    public void severalValuesOnATreeFail() throws Exception {
         name();
-        Action a = on(Action.Type.SELECT, "t.table");
+        Action a = on(Action.Type.SELECT, "t.tree");
         a.values = Arrays.asList("0", "1");
         try {
             run(a);
             org.junit.Assert.fail("no error");
         } catch (IllegalStateException e) {
-            assertEquals("SELECT with values needs a JList, not JTable", e.getMessage());
+            assertEquals("SELECT with values needs a JList or a JTable, not JTree", e.getMessage());
         }
+    }
+
+    @Test
+    public void tableSelectOfSeveralRowsSetsTheRowsAndTheLead() throws Exception {
+        name();
+        onEdt(new Callable<Object>() {
+            public Object call() {
+                ((DefaultTableModel) table.getModel()).addRow(new Object[] {"c", "3"});
+                return null;
+            }
+        });
+        Action a = on(Action.Type.SELECT, "t.table");
+        a.values = Arrays.asList("0", "2", "1");
+        run(a);
+        onEdt(new Callable<Object>() {
+            public Object call() {
+                assertEquals("[0, 1, 2]", Arrays.toString(table.getSelectedRows()));
+                assertEquals(1, table.getSelectionModel().getLeadSelectionIndex());
+                return null;
+            }
+        });
+    }
+
+    @Test
+    public void tableSelectOfARowOutsideTheTableFails() throws Exception {
+        name();
+        Action a = on(Action.Type.SELECT, "t.table");
+        a.values = Arrays.asList("0", "5");
+        try {
+            run(a);
+            org.junit.Assert.fail("no error");
+        } catch (IllegalStateException e) {
+            assertEquals("row not found in table: 5", e.getMessage());
+        }
+    }
+
+    @Test
+    public void treeSelectOfSeveralPathsSetsThePathsAndTheLead() throws Exception {
+        name();
+        Action a = on(Action.Type.SELECT, "t.tree");
+        a.paths = Arrays.asList(path("Root", "docs", "readme.md"), path("Root", "src", "Main.java"));
+        run(a);
+        onEdt(new Callable<Object>() {
+            public Object call() {
+                assertEquals(2, tree.getSelectionCount());
+                assertEquals(path("Root", "src", "Main.java"), Places.labels(tree, tree.getLeadSelectionPath()));
+                assertTrue(tree.isPathSelected(Places.findPath(tree, path("Root", "docs", "readme.md"))));
+                return null;
+            }
+        });
     }
 
     @Test

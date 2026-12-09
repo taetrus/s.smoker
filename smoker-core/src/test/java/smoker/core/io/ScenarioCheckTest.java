@@ -79,6 +79,15 @@ public class ScenarioCheckTest {
     }
 
     @Test
+    public void selectTakesSeveralPaths() {
+        ok("{\"type\":\"SELECT\"," + LOC + ",\"paths\":[[\"a\",\"b\"],[\"a\"]]}");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"paths\":[]}", "paths");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"paths\":[[]]}", "paths");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"paths\":[[\"a\",\"\"]]}", "paths");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"paths\":[\"a\"]}", "paths");
+    }
+
+    @Test
     public void keyNeedsAKeyNameOfKeyEvent() {
         ok("{\"type\":\"KEY\",\"value\":\"ENTER\"}");
         ok("{\"type\":\"KEY\",\"value\":\"F5\",\"modifiers\":2," + LOC + "}");

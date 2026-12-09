@@ -205,17 +205,23 @@ final class ActionExecutor {
 
     private static void select(Component c, Action a) {
         String value = a.value;
+        if (a.values != null) {
+            if (c instanceof JList) selectAll((JList<?>) c, a.values);
+            else if (c instanceof JTable) selectRows((JTable) c, a.values);
+            else throw new IllegalStateException("SELECT with values needs a JList or a JTable, not " + c.getClass().getSimpleName());
+            return;
+        }
+        if (c instanceof JTree && a.path == null && a.paths != null) {
+            selectPaths((JTree) c, a.paths);
+            return;
+        }
+        if (a.paths != null) throw new IllegalStateException("SELECT with paths needs a JTree, not " + c.getClass().getSimpleName());
         if (c instanceof JTree) {
             if (a.path == null) throw new IllegalStateException("JTree SELECT needs a path");
             JTree t = (JTree) c;
             TreePath p = Places.findPath(t, a.path);
             t.setSelectionPath(p);
             t.scrollPathToVisible(p);
-            return;
-        }
-        if (a.values != null) {
-            if (!(c instanceof JList)) throw new IllegalStateException("SELECT with values needs a JList, not " + c.getClass().getSimpleName());
-            selectAll((JList<?>) c, a.values);
             return;
         }
         Integer idx = asInt(value);
@@ -272,6 +278,46 @@ final class ActionExecutor {
         if (!java.util.Arrays.equals(distinct(sorted), l.getSelectedIndices())) {
             throw new IllegalStateException("the list did not take the selection " + values);
         }
+    }
+
+    /** F-37: selects the rows of {@code values} (view indices) in their order, so the last one is the lead. */
+    private static void selectRows(JTable t, java.util.List<String> values) {
+        javax.swing.ListSelectionModel sm = t.getSelectionModel();
+        if (values.size() > 1 && sm.getSelectionMode() == javax.swing.ListSelectionModel.SINGLE_SELECTION) {
+            throw new IllegalStateException("the table allows one selected row");
+        }
+        int[] rows = new int[values.size()];
+        for (int k = 0; k < rows.length; k++) {
+            Integer r = asInt(values.get(k));
+            if (r == null || r < 0 || r >= t.getRowCount()) throw new IllegalStateException("row not found in table: " + values.get(k));
+            rows[k] = r;
+        }
+        sm.setValueIsAdjusting(true);
+        try {
+            sm.clearSelection();
+            for (int r : rows) sm.addSelectionInterval(r, r);
+        } finally {
+            sm.setValueIsAdjusting(false);
+        }
+        int[] sorted = rows.clone();
+        java.util.Arrays.sort(sorted);
+        if (!java.util.Arrays.equals(distinct(sorted), t.getSelectedRows())) {
+            throw new IllegalStateException("the table did not take the selection " + values);
+        }
+    }
+
+    /** F-37: selects the nodes of {@code paths} in their order, so the last one is the lead. */
+    private static void selectPaths(JTree t, java.util.List<java.util.List<String>> paths) {
+        if (paths.size() > 1 && t.getSelectionModel().getSelectionMode() == javax.swing.tree.TreeSelectionModel.SINGLE_TREE_SELECTION) {
+            throw new IllegalStateException("the tree allows one selected node");
+        }
+        TreePath[] found = new TreePath[paths.size()];
+        for (int k = 0; k < found.length; k++) found[k] = Places.findPath(t, paths.get(k));
+        t.setSelectionPaths(found);
+        for (TreePath p : found) {
+            if (!t.isPathSelected(p)) throw new IllegalStateException("the tree did not take the selection " + paths);
+        }
+        t.scrollPathToVisible(found[found.length - 1]);
     }
 
     /** An index of the list (a whole number below the size), else the first item whose text equals {@code value}. */

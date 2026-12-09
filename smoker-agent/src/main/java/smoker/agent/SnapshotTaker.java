@@ -300,6 +300,19 @@ final class SnapshotTaker {
         return rows;
     }
 
+
+    /**
+     * F-37: the selected indices or rows in ascending order, only when two or more are selected, so a snapshot with one
+     * selected item does not change. Null else.
+     */
+    static java.util.List<Integer> severalIndices(int[] sel) {
+        if (sel == null || sel.length < 2) return null;
+        int[] sorted = sel.clone();
+        java.util.Arrays.sort(sorted);
+        java.util.List<Integer> out = new java.util.ArrayList<Integer>();
+        for (int i : sorted) out.add(i);
+        return out;
+    }
     private static <E> List<String> listItems(JList<E> l, int maxRows) {
         List<String> items = new ArrayList<String>();
         int n = Math.min(maxRows, l.getModel().getSize());
@@ -384,17 +397,13 @@ final class SnapshotTaker {
             JList<?> l = (JList<?>) c;
             n.itemCount = l.getModel().getSize();
             n.selectedIndex = l.getSelectedIndex();
-            int[] sel = l.getSelectedIndices();
-            if (sel.length > 1) {
-                // F-37: only for two or more items, so a snapshot with one selected item does not change.
-                n.selectedIndices = new java.util.ArrayList<Integer>();
-                for (int i : sel) n.selectedIndices.add(i);
-            }
+            n.selectedIndices = severalIndices(l.getSelectedIndices());
             n.items = listItems(l, maxRows);
         } else if (c instanceof JTable) {
             JTable t = (JTable) c;
             n.rowCount = t.getRowCount();
             n.selectedIndex = t.getSelectedRow();
+            n.selectedIndices = severalIndices(t.getSelectedRows());
             n.cells = tableCells(t, maxRows);
         } else if (c instanceof JTabbedPane) {
             JTabbedPane tp = (JTabbedPane) c;
@@ -405,6 +414,7 @@ final class SnapshotTaker {
             n.rowCount = ((JTree) c).getRowCount();
             int sel = ((JTree) c).getMinSelectionRow();
             n.selectedIndex = sel >= 0 ? Integer.valueOf(sel) : null;
+            n.selectedIndices = severalIndices(((JTree) c).getSelectionRows());
             n.items = treeRows((JTree) c, maxRows);
         }
         return n;
