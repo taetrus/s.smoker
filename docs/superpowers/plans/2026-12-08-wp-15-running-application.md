@@ -70,6 +70,7 @@
 | a lock is held and there is no record (busy text of each fresh job) | CLI | 3 | `<command>: the machine is busy: an application is running (no record of its session)` |
 | `app start` or `app connect`, a lock without a record (second line) | CLI | 3 | `app: an application holds the application lock and has no record. End that application, or leave it with: app disconnect --pid <pid> --agent <agent jar>` |
 | `app close`, `app restart`, `app disconnect` without `--pid`, a lock without a record | CLI | 2 | the same line |
+| `app disconnect --pid`, the lock is still held 2 s after the answer | CLI | 2 | `app: the process <n> does not hold the application lock; the lock is still held` |
 | `app disconnect --pid` with a record | CLI | 2 | `app: --pid is only for an application that has no record` |
 | `app connect`, the record cannot be written | CLI | 2 | `app: cannot write the record of the application: <reason>; the agent left the application` or `...; the agent did not answer to leave; it keeps the lock until that process ends` |
 | server, a request `app` while a lock is held without a record | server | 409 | `app: an application holds the application lock and has no record` |

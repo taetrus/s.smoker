@@ -86,18 +86,18 @@ public class ProcessIdsTest {
     @Test
     public void refusalNamesPidOneAndLower() {
         Assume.assumeTrue(ProcessIds.available());
-        assertNotNull(ProcessIds.refusal(1));
-        assertNotNull(ProcessIds.refusal(0));
-        assertNotNull(ProcessIds.refusal(-1));
+        assertTrue(ProcessIds.refusal(1).contains("system process"));
+        assertTrue(ProcessIds.refusal(0).contains("system process"));
+        assertTrue(ProcessIds.refusal(-1).contains("system process"));
     }
 
     @Test
     public void refusalNamesThisJvmAndItsParent() {
         Assume.assumeTrue(ProcessIds.available());
-        assertNotNull(ProcessIds.refusal(ProcessIds.ownPid()));
+        assertTrue(ProcessIds.refusal(ProcessIds.ownPid()).contains("ancestor"));
         long parent = parentPid();
         Assume.assumeTrue(parent > 1);
-        assertNotNull(ProcessIds.refusal(parent));
+        assertTrue(ProcessIds.refusal(parent).contains("ancestor"));
     }
 
     @Test

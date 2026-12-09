@@ -616,6 +616,29 @@ public class MachineLockTest {
     }
 
     @Test
+    public void aLockHeldWithoutARecordThatGoesAfterTheFirstLookDoesNotBlockTheJob() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        final Process p = RunningAppTest.hold(home);
+        MachineLock.afterEndedSeen = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    RunningAppTest.free(p);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+        try {
+            Closeable c = MachineLock.take(home, 0, null, sink(new ByteArrayOutputStream()), MachineLock.Use.FRESH, null, new Cleaner(), "run");
+            c.close();
+        } finally {
+            MachineLock.afterEndedSeen = null;
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
     public void aFreshJobThatWaitsDoesNotTakeTheMachineLockWhileAnApplicationRuns() throws Exception {
         final Path home = tmp.getRoot().toPath();
         RunningApp.write(home, RunningAppTest.record("S1"));

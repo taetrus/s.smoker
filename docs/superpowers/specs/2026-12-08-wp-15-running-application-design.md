@@ -331,8 +331,9 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 
 `app disconnect --pid <n> --agent <jar>` (a lock without a record; section 21): the command is for the state in which a process
 holds `app.lock` and there is no `app.json`. With another state it gives exit code 2 and `app: --pid is only for an application that has
-no record`. The process `<n>` must be in the list of `app connect`. The command calls its agent with `mode=leave` and gives exit code 0
-and `app: disconnected` when the agent answers. It stops no process. Without `--pid`, `app disconnect`, `app close` and `app restart` give exit code 2
+no record`. The process `<n>` must be in the list of `app connect`. The command calls its agent with `mode=leave`, then waits 2 s for the free lock. When the lock goes, the exit code is 0 and the text
+`app: disconnected`. When the lock is still held (the agent answers `ok` also in a process that holds no lock), the exit code is 2 and
+`app: the process <n> does not hold the application lock; the lock is still held`. It stops no process and runs no `after` command. Without `--pid`, `app disconnect`, `app close` and `app restart` give exit code 2
 and the text of 5.7 in this state.
 
 `app restart` (each kind; decision 6 of the owner):
@@ -984,3 +985,4 @@ WP-15 is complete when:
   The causes that make the state: `app disconnect` without an answer, a record that is deleted by hand, a start that did not finish. `app connect` sends `leave` to the agent when the record cannot be written, or when the agent answers for another pid (text `the agent left the application`, or `the agent did not answer to leave; it keeps the lock until that process ends`).
 - Fix wave D, N-3: `app start` refuses an answer of a process that is not the launcher or its descendant, and sends `leave` to that process; the second part of the text says the result (`...which is not the application that was started; the agent of the process <n> left the application`).
 - Fix wave D, I-2: `ProcessIds.refusal(pid)` is the pure test of the guard (pid 1 and lower, this JVM and its ancestors, another user). The destroy has a seam. `ProcessIds.stopTree(long, String)` is removed.
+- Fix wave E (2026-12-09): N-7 (the wait for the free lock after `app disconnect --pid`, above), N-8 (a lock without a record is tested twice, 250 ms apart, as for `ENDED`), N-9 (a refused `app start` sends `leave` only to a process of the list).

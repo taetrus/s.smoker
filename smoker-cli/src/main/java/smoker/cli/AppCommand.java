@@ -36,6 +36,8 @@ final class AppCommand {
     static long forceWaitMs = 5_000;
 
     static long callLimitMs = 10_000;
+    /** Time that {@code app disconnect --pid} waits for the free lock after the answer of the agent (final review N-7). */
+    static long leaveWaitMs = 2_000;
     static final long DEFAULT_STOP_TIMEOUT_MS = 10_000;
     /** Decision of the owner (2026-12-08): the wait after the stop call is at most 30 s, then the force stop. */
     static final long MAX_WAIT_MS = 30_000;
@@ -306,7 +308,13 @@ final class AppCommand {
         if (launcherPid > 0 && !ProcessIds.selfOrDescendant(launcherPid, answer.pid)) {
             // an answer of another process must not put a foreign pid in the record (final review I-1)
             // the process that answered holds the lock and has no record: tell its agent to leave (final review N-3)
-            boolean left = leave(attacher, answer.pid, agent, dir);
+            // only a process of the list gets the call: the pid is the content of a file (final review N-9)
+            boolean left = false;
+            try {
+                for (Attach.Vm v : connectable(attacher)) if (v.pid == answer.pid) left = leave(attacher, answer.pid, agent, dir);
+            } catch (IOException | RuntimeException e) {
+                // no list: no call
+            }
             cmds.fail("the agent answered for the process " + answer.pid + ", which is not the application that was started; "
                     + leaveText(left, "the agent of the process " + answer.pid));
             return failed(cmds, err, app);
@@ -539,6 +547,11 @@ final class AppCommand {
             }
         } catch (IOException | RuntimeException e) {
             err.println("app: " + reasonOf(e));
+            return 2;
+        }
+        // The agent answers ok also when it holds no lock (a JVM that never had the agent): the lock must go (final review N-7).
+        if (!waitForFreeLock(home, leaveWaitMs)) {
+            err.println("app: the process " + pid + " does not hold the application lock; the lock is still held");
             return 2;
         }
         out.println("app: disconnected");

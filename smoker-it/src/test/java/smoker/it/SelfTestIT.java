@@ -1758,7 +1758,7 @@ public class SelfTestIT {
         Path aRuns = a.resolve("runs");
         Path bRuns = b.resolve("runs");
         Path record = a.resolve("record");
-        Path home = Files.createDirectories(work.resolve("home " + carriedName()));
+        Path home = Files.createDirectories(work.resolve(("home " + carriedName()).trim()));
         Path appDir = home.resolve("app");
         String base = "/api/v1/sessions/demo";
         String[] homeOpt = {"--home", home.toString()};
@@ -3062,6 +3062,6 @@ public class SelfTestIT {
         CharsetEncoder e = (enc == null ? Charset.defaultCharset() : Charset.forName(enc)).newEncoder();
         StringBuilder sb = new StringBuilder();
         for (char c : "\u00C7a\u011Fr\u0131 \u00D6".toCharArray()) if (e.canEncode(c)) sb.append(c);
-        return sb.toString();
+        return sb.toString().trim(); // Windows removes a blank at the end of a folder name
     }
 }

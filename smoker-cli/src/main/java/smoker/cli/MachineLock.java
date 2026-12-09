@@ -157,8 +157,9 @@ final class MachineLock {
             String command, PrintStream out) throws IOException {
         try {
             RunningApp.State state = RunningApp.state(home);
-            if (state == RunningApp.State.ENDED) {
-                // a second look before the clean-up: a short failure of the first look must not end a live application (final review M-1)
+            if (state == RunningApp.State.ENDED || state == RunningApp.State.HELD_NO_RECORD) {
+                // a second look before the clean-up: a short failure of the first look must not end a live application (final review M-1);
+                // the same for a lock without a record: a late release or a short error must not block the job (N-8)
                 Runnable seam = afterEndedSeen;
                 if (seam != null) seam.run();
                 try {

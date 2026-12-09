@@ -53,6 +53,7 @@ public class AppCommandTest {
     private long oldForceWait;
     private long oldCallLimit;
     private long oldBackgroundWait;
+    private long oldLeaveWait;
 
     private interface Load {
         void run(long pid, String argument) throws IOException;
@@ -87,6 +88,7 @@ public class AppCommandTest {
         oldForceWait = AppCommand.forceWaitMs;
         oldCallLimit = AppCommand.callLimitMs;
         oldBackgroundWait = AppCommand.backgroundWaitMs;
+        oldLeaveWait = AppCommand.leaveWaitMs;
         AppCommand.backgroundWaitMs = 300; // the tests do not wait 5 s for a simulator that stays
     }
 
@@ -97,6 +99,7 @@ public class AppCommandTest {
         AppCommand.forceWaitMs = oldForceWait;
         AppCommand.callLimitMs = oldCallLimit;
         AppCommand.backgroundWaitMs = oldBackgroundWait;
+        AppCommand.leaveWaitMs = oldLeaveWait;
         if (ProcessIds.available()) {
             RunningApp.Record r = RunningApp.read(home());
             if (r != null) {
@@ -1425,11 +1428,44 @@ public class AppCommandTest {
         needProcessIds();
         session("--answer-pid=" + (Long.MAX_VALUE - 3), null, "{}");
         Fake fake = new Fake();
+        fake.vms.add(new Attach.Vm(Long.MAX_VALUE - 3, "x"));
         AppCommand.callLimitMs = 300;
         assertEquals(2, run("start", startOptions(), fake));
         assertTrue(errText(), errText().contains("which is not the application that was started"));
         assertEquals("leave to the answering process", 1, fake.loads.size());
         assertEquals("leave", ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg")).get("mode"));
         assertTrue(errText(), errText().contains("the agent of the process " + (Long.MAX_VALUE - 3) + " did not answer to leave"));
+    }
+
+    @Test
+    public void startSendsNoLeaveToAnAnsweringProcessThatIsNotInTheList() throws Exception {
+        needProcessIds();
+        session("--answer-pid=" + (Long.MAX_VALUE - 3), null, "{}");
+        Fake fake = new Fake();
+        assertEquals(2, run("start", startOptions(), fake));
+        assertTrue(errText(), errText().contains("which is not the application that was started"));
+        assertTrue("no agent jar is loaded into a process that the list does not show", fake.loads.isEmpty());
+        assertTrue(errText(), errText().contains("the agent of the process " + (Long.MAX_VALUE - 3) + " did not answer to leave"));
+    }
+
+    @Test
+    public void disconnectWithAPidOfAProcessThatDoesNotHoldTheLockGives2() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        long other = Long.MAX_VALUE - 9;
+        Fake fake = new Fake();
+        fake.vms.add(new Attach.Vm(other, "an.ide.Main"));
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                writeAck(argument, other); // the agent of a JVM that holds no lock answers ok
+            }
+        };
+        AppCommand.leaveWaitMs = 300;
+        Map<String, String> o = closeOptions();
+        o.put("pid", Long.toString(other));
+        assertEquals(2, run("disconnect", o, fake));
+        assertFalse(outText(), outText().contains("app: disconnected"));
+        assertTrue(errText(), errText().contains("app: the process " + other + " does not hold the application lock; the lock is still held"));
+        assertEquals(1, fake.loads.size());
     }
 }
