@@ -90,20 +90,6 @@ final class ProcessIds {
         }
     }
 
-    /**
-     * Stops the process and its descendants only when its start time is not after {@code notAfter}. A process without a known start
-     * time is not stopped. The commands do not use this rule any more (it is weak: a long-lived process of any user passes it); they use
-     * {@link #stopTreeIfSame}.
-     *
-     * @return true when the stop was sent
-     */
-    static boolean stopTree(long pid, String notAfter) {
-        Instant limit = instant(notAfter);
-        Instant s = instant(started(pid));
-        if (limit == null || s == null || s.isAfter(limit)) return false;
-        return kill(pid);
-    }
-
     /** Stops the process and its descendants only when its start time equals {@code started}. True when the stop was sent. */
     static boolean stopTreeIfSame(long pid, String started) {
         Instant expected = instant(started);
@@ -111,6 +97,19 @@ final class ProcessIds {
         if (expected == null || s == null || !s.equals(expected)) return false;
         return kill(pid);
     }
+
+    /** The destroy of a process tree. The seam of the tests: no test destroys a process that it did not start. */
+    interface Destroyer {
+        /** Destroys the process and its descendants. True when the destroy was sent. */
+        boolean destroy(long pid);
+    }
+
+    /** The real destroy by default. A test replaces it with a recording seam. */
+    static volatile Destroyer destroyer = new Destroyer() {
+        public boolean destroy(long pid) {
+            return destroyTree(pid);
+        }
+    };
 
     private static Instant instant(String text) {
         if (text == null) return null;
@@ -129,14 +128,27 @@ final class ProcessIds {
     }
 
     /**
-     * Stops the process and all its descendants. Refuses pid 1 and lower, this JVM and each ancestor of this JVM: the descendants of
-     * pid 1 ({@code launchd}, {@code init}) are all the processes of the user, and an ancestor has this JVM as a descendant.
+     * Why a stop of the process is not allowed, or null when it is allowed: pid 1 and lower, this JVM and each ancestor of this JVM,
+     * and a process of another user. The descendants of pid 1 ({@code launchd}, {@code init}) are all the processes of the user, and an
+     * ancestor has this JVM as a descendant. A pure test: it stops nothing.
      */
+    static String refusal(long pid) {
+        if (pid <= 1) return "pid " + pid + " is a system process";
+        if (selfOrAncestor(pid)) return "pid " + pid + " is this JVM or an ancestor of it";
+        if (ownedByAnotherUser(pid)) return "pid " + pid + " belongs to another user";
+        return null;
+    }
+
+    /** Stops the process and all its descendants through the seam, after {@link #refusal} gave null. */
     private static boolean kill(long pid) {
-        if (pid <= 1 || selfOrAncestor(pid)) return false;
+        if (refusal(pid) != null) return false;
+        return destroyer.destroy(pid);
+    }
+
+    private static boolean destroyTree(long pid) {
         try {
             Object handle = handle(pid);
-            if (handle == null || ownedByAnotherUser(handle)) return false;
+            if (handle == null) return false;
             Class<?> h = Class.forName(HANDLE);
             Method destroy = h.getMethod("destroyForcibly");
             Object stream = h.getMethod("descendants").invoke(handle);

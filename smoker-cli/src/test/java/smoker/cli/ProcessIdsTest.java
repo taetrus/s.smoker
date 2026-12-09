@@ -72,45 +72,87 @@ public class ProcessIdsTest {
         }
     }
 
+    /** The seam records each pid that a stop would destroy. No test of a refusal calls the real destroy (final review I-2). */
+    private static final class Recording implements ProcessIds.Destroyer {
+        final List<Long> pids = new ArrayList<Long>();
+
+        public boolean destroy(long pid) {
+            pids.add(pid);
+            return true;
+        }
+    }
+
+    /** pid 1 is the ancestor of all processes: a stop of its tree stops each process of the user (2026-12-08, two test runs did so). */
     @Test
-    public void stopTreeStopsOnlyAProcessThatStartedNotAfterTheLimit() throws Exception {
+    public void refusalNamesPidOneAndLower() {
+        Assume.assumeTrue(ProcessIds.available());
+        assertNotNull(ProcessIds.refusal(1));
+        assertNotNull(ProcessIds.refusal(0));
+        assertNotNull(ProcessIds.refusal(-1));
+    }
+
+    @Test
+    public void refusalNamesThisJvmAndItsParent() {
+        Assume.assumeTrue(ProcessIds.available());
+        assertNotNull(ProcessIds.refusal(ProcessIds.ownPid()));
+        long parent = parentPid();
+        Assume.assumeTrue(parent > 1);
+        assertNotNull(ProcessIds.refusal(parent));
+    }
+
+    @Test
+    public void refusalIsNullForAChildAndForAnUnknownPid() throws Exception {
         Assume.assumeTrue(ProcessIds.available());
         Process p = sleeper();
         try {
-            long pid = ProcessIds.pid(p);
-            assertFalse(ProcessIds.stopTree(pid, Instant.now().minusSeconds(3600).toString()));
-            assertFalse(ProcessIds.stopTree(pid, null));
-            assertTrue(p.isAlive());
-            assertTrue(ProcessIds.stopTree(pid, Instant.now().plusSeconds(60).toString()));
-            assertTrue(p.waitFor(30, TimeUnit.SECONDS));
+            assertNull(ProcessIds.refusal(ProcessIds.pid(p)));
+            assertNull(ProcessIds.refusal(Long.MAX_VALUE - 1));
         } finally {
             p.destroyForcibly();
             p.waitFor(30, TimeUnit.SECONDS);
         }
     }
 
-    /** pid 1 is the ancestor of all processes: a stop of its tree stops each process of the user (2026-12-08, two test runs did so). */
     @Test
-    public void stopTreeRefusesPidOneAndLower() {
+    public void aStopOfAGuardedPidNeverReachesTheDestroySeam() {
         Assume.assumeTrue(ProcessIds.available());
-        String future = Instant.now().plusSeconds(60).toString();
-        assertFalse(ProcessIds.stopTree(1, future));
-        assertFalse(ProcessIds.stopTree(0, future));
-        assertFalse(ProcessIds.stopTree(-1, future));
-        assertFalse(ProcessIds.stopTreeIfSame(1, ProcessIds.started(1)));
+        Recording seam = new Recording();
+        ProcessIds.Destroyer old = ProcessIds.destroyer;
+        ProcessIds.destroyer = seam;
+        try {
+            long own = ProcessIds.ownPid();
+            assertFalse(ProcessIds.stopTreeIfSame(1, ProcessIds.started(1)));
+            assertFalse(ProcessIds.stopTreeIfSame(0, Instant.now().toString()));
+            assertFalse(ProcessIds.stopTreeIfSame(-1, Instant.now().toString()));
+            assertFalse(ProcessIds.stopTreeIfSame(own, ProcessIds.started(own)));
+            long parent = parentPid();
+            if (parent > 1) assertFalse(ProcessIds.stopTreeIfSame(parent, ProcessIds.started(parent)));
+            assertTrue("no pid reached the destroy seam: " + seam.pids, seam.pids.isEmpty());
+        } finally {
+            ProcessIds.destroyer = old;
+        }
     }
 
     @Test
-    public void stopTreeRefusesThisJvmAndItsAncestors() {
+    public void aStopOfAChildWithTheExactStartTimeReachesTheSeamOnce() throws Exception {
         Assume.assumeTrue(ProcessIds.available());
-        String future = Instant.now().plusSeconds(60).toString();
-        long own = ProcessIds.ownPid();
-        assertTrue(ProcessIds.selfOrAncestor(own));
-        assertFalse(ProcessIds.stopTree(own, future));
-        long parent = parentPid();
-        Assume.assumeTrue(parent > 1);
-        assertTrue(ProcessIds.selfOrAncestor(parent));
-        assertFalse(ProcessIds.stopTreeIfSame(parent, ProcessIds.started(parent)));
+        Process p = sleeper();
+        Recording seam = new Recording();
+        ProcessIds.Destroyer old = ProcessIds.destroyer;
+        ProcessIds.destroyer = seam;
+        try {
+            long pid = ProcessIds.pid(p);
+            assertFalse(ProcessIds.stopTreeIfSame(pid, Instant.now().minusSeconds(3600).toString()));
+            assertTrue(seam.pids.isEmpty());
+            assertTrue(ProcessIds.stopTreeIfSame(pid, ProcessIds.started(pid)));
+            assertEquals(1, seam.pids.size());
+            assertEquals(pid, seam.pids.get(0).longValue());
+            assertTrue("the seam did not stop the child", p.isAlive());
+        } finally {
+            ProcessIds.destroyer = old;
+            p.destroyForcibly();
+            p.waitFor(30, TimeUnit.SECONDS);
+        }
     }
 
     /** The pid of the parent of this JVM, or -1. Reflective: the tests compile with {@code --release 8}. */
