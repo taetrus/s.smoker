@@ -6,7 +6,7 @@ Then you write the test report `docs/wp-15-windows-report.md`.
 
 This check is the last point of the completion criterion of the design (`docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md`, sections 14.4 and 14.5).
 Do it after the jobs `default` and `locale-tr-jre8` of the Windows workflow pass on the pull request of WP-15, and after the audit.
-Status of this procedure: a scripted round ran on 2026-12-09 (`docs/wp-15-windows-report.md`). The click round did not run. Findings 1 and 2 of the report name two expected results that do not fit (step 8.3, step 12.8); they are not corrected here.
+Status of this procedure: a scripted round and a click round ran on 2026-12-09 (`docs/wp-15-windows-report.md`). Steps 8.3 and 12.8 are corrected after that check.
 
 ## What the check proves
 
@@ -129,9 +129,9 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
    2. Click `Run` again. Expected: the same statuses as the first run (PASS after the approve). The product stays open and shows the base state of its reset scenario.
    3. In window B:
       ```powershell
-      Get-ChildItem $Session\runs | Sort-Object Name | Select-Object -Last 2 | ForEach-Object { Get-Content "$($_.FullName)\job-result.json" | Select-String 'application','applicationStarts','origin' }
+      Get-ChildItem $Session\runs | Sort-Object Name | Select-Object -Last 2 | ForEach-Object { Get-Content "$($_.FullName)\job-result.json" | Select-String 'application','origin'; Get-Content "$($_.FullName)\suite-result.json" | Select-String 'applicationStarts' }
       ```
-      Expected: `"application": "connected"` and `"applicationStarts": 0` in both runs.
+      Expected: `"application": "connected"` in `job-result.json` and `"applicationStarts": 0` in `suite-result.json`, in both runs. `job-result.json` has no field `applicationStarts`.
    4. Open `Run details` of the last run. Expected: the row `Application` shows `Running, connected`. A failed scenario would show the note `ran in a running application`.
 9. A recording in the connected application (A-5).
    1. In the browser, click `Scenarios`, then `Record a scenario`. Type `wp15-check` and click `Start recording`.
@@ -197,6 +197,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
        ```
        Expected: the product process lives (a console event on Windows can reach each process of the console: write it if the product ended). Start `ui` again as in step 5. Expected: the line shows `Running · started here <time>` (or `Ended` when the product ended). If the product ended, the line `Ended` is the correct state; click `Clean up` and `Start` again.
     8. Close the product with its own close button. Expected within a few seconds: the line shows `Ended · started here <time>` with the button `Clean up` (no question). Click `Clean up`. Expected: the line shows `Not running`, and `Test-Path $HomeUi\app\app.json` gives `False`. Then click `Start` again, so that step 13 has a running application.
+       Note for `p2.product` (seen on 2026-12-09): the product keeps its JVM after all its windows close (also the window `OSGi Clock`). Then the line stays `Running · started here <time>`, which is correct, because the process lives and holds `app.lock`. `Ended` does not show. Click `Close` to end the application, then `Start`.
 13. A job that waits, and `Close` (A-9).
     1. In window C, start a job that waits. The command keeps the window busy:
        ```powershell
