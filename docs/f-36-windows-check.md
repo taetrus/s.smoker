@@ -146,7 +146,11 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       java -jar C:\tools\smoker-cli.jar run --session $SesA --agent "$Bad\smoker-agent.jar" --home .
       $LASTEXITCODE
       ```
-      Expected: the exit code `2`. The text is from the option check, not T-1: the path has `?` (JDK 21) or `g` (JRE 8) in place of `ğ`. Record the exact text. No process starts.
+      Expected: the exit code `2` and this text on one line (T-3, the tool runs on JDK 25 or another JDK 17 or later, so the launcher gives `?` for `ğ`):
+      ```
+      C:\smoke\f36\jar ?\smoker-agent.jar is not a path. Windows put "?" in the place of a character that the code page Cp1252 cannot carry. Go to the folder and give a relative path, or use --encoded-args.
+      ```
+      The code page name can differ on your PC (step 4). The text is not T-1: the tool cannot see `ğ` here. The text is not a stack trace. The run folder that the command makes is removed again, so `(Get-ChildItem $SesA\runs).Count` does not change. Write the text that you see. (On a JRE 8 as the Java of the tool the launcher gives `g`, and the text differs: not the case on this PC.)
    2. `--encoded-args` carries `ğ` (`%C4%9F`) to the tool, so the tool can test the jar path:
       ```powershell
       java -jar C:\tools\smoker-cli.jar --encoded-args run --session C:\smoke\f36\ascii-session --agent "C:\smoke\f36\jar %C4%9F\smoker-agent.jar" --home .
