@@ -10,6 +10,7 @@ type Action = Record<string, unknown>
 const LABELS: Record<FieldName, string> = {
   locator: 'Component',
   value: 'Value',
+  values: 'Items',
   path: 'Path',
   count: 'Click',
   button: 'Mouse button',
@@ -36,6 +37,8 @@ const LOCATOR_TEXTS: [string, string][] = [
 const MODIFIER_BITS = 960
 
 const text = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+/** The texts of a list field, one on each line. */
+const linesOf = (v: unknown) => (Array.isArray(v) ? v.filter((l) => typeof l === 'string').join('\n') : '')
 /** A whole number as a number; any other text stays text, so the check of the server can say what is wrong. */
 const numberOf = (v: string): number | string => (/^[0-9]+$/.test(v) ? Number(v) : v)
 
@@ -112,7 +115,9 @@ export function StepForm({
   const [group, setGroup] = useState(step?.group ?? '')
   const [action, setAction] = useState<Action>(() => (step ? step.action : { type: 'CLICK' }))
   /** The path as typed: a trailing line break must stay while the user types the next label. */
-  const [pathText, setPathText] = useState(() => (Array.isArray(step?.action?.path) ? step.action.path.filter((l) => typeof l === 'string').join('\n') : ''))
+  const [pathText, setPathText] = useState(() => linesOf(step?.action?.path))
+  /** The items of a list selection as typed (F-37), one on each line, as the path. */
+  const [valuesText, setValuesText] = useState(() => linesOf(step?.action?.values))
   const [foldUser, setFoldUser] = useState(false)
   /** A locator without a name shows its other fields as text. The form decides this when it opens. */
   const [bareLocator] = useState(() => {
@@ -167,6 +172,7 @@ export function StepForm({
     if (next === 'WAIT' && changed.value === undefined) changed.value = '500'
     if (next === 'WAIT_FOR' && changed.attribute === undefined) changed.attribute = 'text'
     if (changed.path === undefined) setPathText('')
+    if (changed.values === undefined) setValuesText('')
     setAction(changed)
   }
 
@@ -243,7 +249,7 @@ export function StepForm({
           ) : type === 'WAIT' ? (
             'A whole number of milliseconds.'
           ) : type === 'SELECT' ? (
-            'The item to select. Or give a path.'
+            'One item to select. For several items of a list, use Items. For a tree, use Path.'
           ) : password ? (
             'Do not put a real password in a scenario file.'
           ) : undefined
@@ -253,6 +259,24 @@ export function StepForm({
           </Field>
         )
       }
+      case 'values':
+        return (
+          <Field id={fid('values')} label={LABELS.values} error={errorOf('values')} hint="Two or more items of a list, one on each line. The last one is the item that was clicked last.">
+            {(p) => (
+              <textarea
+                {...p}
+                className="mono"
+                rows={3}
+                value={valuesText}
+                onChange={(e) => {
+                  setValuesText(e.target.value)
+                  const items = e.target.value.split(/\r?\n/).filter((l) => l.trim() !== '')
+                  setField('values', items.length > 0 ? items : undefined)
+                }}
+              />
+            )}
+          </Field>
+        )
       case 'path':
         return (
           <Field id={fid('path')} label="Path" error={errorOf('path')} hint="One label on each line.">

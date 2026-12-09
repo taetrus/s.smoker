@@ -60,6 +60,33 @@ public class SnapshotDiffTest {
     }
 
     @Test
+    public void selectedIndicesAreCompared() {
+        Snapshot e = demo("x");
+        Snapshot a = demo("x");
+        e.nodes.get(2).selectedIndices = Arrays.asList(0, 2);
+        a.nodes.get(2).selectedIndices = Arrays.asList(0, 3);
+        assertEquals(Arrays.asList("CHANGED [Demo]/#demo.result .selectedIndices: expected=[0, 2] actual=[0, 3]"),
+                SnapshotDiff.diff(e, a, new IgnoreRules()));
+        e.nodes.get(2).selectedIndices = null;
+        a.nodes.get(2).selectedIndices = null;
+        assertEquals(new ArrayList<String>(), SnapshotDiff.diff(e, a, new IgnoreRules()));
+    }
+
+    @Test
+    public void aFieldRuleIgnoresSelectedIndices() {
+        Snapshot e = demo("x");
+        Snapshot a = demo("x");
+        e.nodes.get(2).selectedIndices = Arrays.asList(0, 2);
+        IgnoreRules r = new IgnoreRules();
+        FieldRule f = new FieldRule();
+        f.path = "#demo\\.result$";
+        f.attributes = Arrays.asList("selectedIndices");
+        r.fields.add(f);
+        assertEquals(new ArrayList<String>(), SnapshotDiff.diff(e, a, r));
+        assertTrue(IgnoreRules.KNOWN_ATTRIBUTES.contains("selectedIndices"));
+    }
+
+    @Test
     public void missingAndUnexpectedNodesAreReported() {
         Snapshot e = snapshot(node("[Demo]", null), node("[Demo]/#old", "a"));
         Snapshot a = snapshot(node("[Demo]", null), node("[Demo]/#new", "a"));

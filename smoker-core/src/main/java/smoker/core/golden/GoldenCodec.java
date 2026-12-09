@@ -23,7 +23,7 @@ public final class GoldenCodec {
     /** The attributes of a component: all fields of {@link NodeSnapshot} but {@code path}. */
     private static final String[] ATTRIBUTES = {
         "type", "name", "text", "title", "visible", "enabled", "selected",
-        "rowCount", "itemCount", "selectedIndex", "items", "cells",
+        "rowCount", "itemCount", "selectedIndex", "selectedIndices", "items", "cells",
     };
     private static final Field[] FIELDS = new Field[ATTRIBUTES.length];
 
@@ -188,6 +188,7 @@ public final class GoldenCodec {
         c.rowCount = n.rowCount;
         c.itemCount = n.itemCount;
         c.selectedIndex = n.selectedIndex;
+        if (n.selectedIndices != null) c.selectedIndices = new ArrayList<Integer>(n.selectedIndices);
         if (n.items != null) c.items = new ArrayList<String>(n.items);
         if (n.cells != null) {
             c.cells = new ArrayList<List<String>>();

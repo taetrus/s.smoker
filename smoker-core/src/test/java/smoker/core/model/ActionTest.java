@@ -62,6 +62,15 @@ public class ActionTest {
     }
 
     @Test
+    public void toStringShowsSeveralValues() {
+        Action a = new Action();
+        a.type = Action.Type.SELECT;
+        a.locator = named("names");
+        a.values = Arrays.asList("0", "3", "2");
+        assertEquals("SELECT #names = [\"0\", \"3\", \"2\"]", a.toString());
+    }
+
+    @Test
     public void toStringShowsThePlace() {
         Action a = Action.click(named("orders.table"));
         a.row = 2;

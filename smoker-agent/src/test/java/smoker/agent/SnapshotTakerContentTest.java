@@ -119,6 +119,32 @@ public class SnapshotTakerContentTest {
     }
 
     @Test
+    public void listGivesNoSelectedIndicesForOneItem() throws Exception {
+        NodeSnapshot one = take(20, "l1", new Callable<java.awt.Component>() {
+            public java.awt.Component call() {
+                JList<String> l = new JList<String>(new String[] {"a", "b", "c"});
+                l.setSelectedIndex(1);
+                return l;
+            }
+        });
+        assertEquals(Integer.valueOf(1), one.selectedIndex);
+        assertNull(one.selectedIndices);
+    }
+
+    @Test
+    public void listGivesSelectedIndicesForTwoItems() throws Exception {
+        NodeSnapshot two = take(20, "l2", new Callable<java.awt.Component>() {
+            public java.awt.Component call() {
+                JList<String> l = new JList<String>(new String[] {"a", "b", "c"});
+                l.setSelectedIndices(new int[] {2, 0});
+                return l;
+            }
+        });
+        assertEquals(Integer.valueOf(0), two.selectedIndex);
+        assertEquals(Arrays.asList(0, 2), two.selectedIndices);
+    }
+
+    @Test
     public void onlyMaxRowsItemsOfAListAreTaken() throws Exception {
         NodeSnapshot n = take(2, "l", new Callable<java.awt.Component>() {
             public java.awt.Component call() {

@@ -217,6 +217,85 @@ public class RecorderPlaceTest {
     }
 
     @Test
+    public void shiftClickRecordsTheRangeWithTheLeadLast() throws Exception {
+        clickAt(list, cell(2), 1, 1);
+        clickWith(list, cell(0), InputEvent.SHIFT_DOWN_MASK);
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 1, steps.size());
+        assertEquals(Action.Type.SELECT, steps.get(0).action.type);
+        assertNull(steps.get(0).action.value);
+        assertEquals(Arrays.asList("1", "2", "0"), steps.get(0).action.values);
+    }
+
+    @Test
+    public void menuShortcutClicksBuildOneStep() throws Exception {
+        clickAt(list, cell(0), 1, 1);
+        clickWith(list, cell(2), menuShortcutDownMask());
+        clickWith(list, cell(1), menuShortcutDownMask());
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 1, steps.size());
+        assertEquals(Arrays.asList("0", "2", "1"), steps.get(0).action.values);
+        awaitSnapshot(steps.get(0), 5000);
+        clickWith(list, cell(2), menuShortcutDownMask());
+        steps = steps();
+        assertEquals(describe(steps), 1, steps.size());
+        assertEquals("the item that was taken away is gone; the lead is not selected", Arrays.asList("0", "1"),
+                steps.get(0).action.values);
+        assertFalse("the changed step waits for a new snapshot", recorder.hasSnapshot(steps.get(0)));
+    }
+
+    /**
+     * BasicListUI moves a single selection on a drag; an application list can select the range instead. The listener
+     * of the test does that. The recorder reads the end state at the release.
+     */
+    @Test
+    public void aDragRecordsTheRange() throws Exception {
+        onEdt(new Runnable() {
+            public void run() {
+                java.awt.event.MouseAdapter range = new java.awt.event.MouseAdapter() {
+                    int from = -1;
+
+                    @Override
+                    public void mousePressed(MouseEvent e) {
+                        from = list.locationToIndex(e.getPoint());
+                    }
+
+                    @Override
+                    public void mouseDragged(MouseEvent e) {
+                        int to = list.locationToIndex(e.getPoint());
+                        if (from >= 0 && to >= 0) list.setSelectionInterval(from, to);
+                    }
+                };
+                list.addMouseListener(range);
+                list.addMouseMotionListener(range);
+            }
+        });
+        Point from = cell(0);
+        Point to = cell(2);
+        dispatch(mouse(list, MouseEvent.MOUSE_PRESSED, from, 1, 1));
+        dispatch(new MouseEvent(list, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), InputEvent.BUTTON1_DOWN_MASK,
+                cell(1).x, cell(1).y, 0, false, MouseEvent.NOBUTTON));
+        dispatch(new MouseEvent(list, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), InputEvent.BUTTON1_DOWN_MASK,
+                to.x, to.y, 0, false, MouseEvent.NOBUTTON));
+        dispatch(mouse(list, MouseEvent.MOUSE_RELEASED, to, 1, 1));
+        flush();
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 1, steps.size());
+        assertEquals(Arrays.asList("0", "1", "2"), steps.get(0).action.values);
+    }
+
+    @Test
+    public void aPlainClickAfterAListSelectionIsANewStep() throws Exception {
+        clickAt(list, cell(0), 1, 1);
+        clickAt(list, cell(2), 1, 1);
+        List<Step> steps = steps();
+        assertEquals(describe(steps), 2, steps.size());
+        assertEquals("0", steps.get(0).action.value);
+        assertEquals("2", steps.get(1).action.value);
+        assertNull(steps.get(1).action.values);
+    }
+
+    @Test
     public void doubleClickOnAPlainPanel() throws Exception {
         Point p = new Point(10, 10);
         clickAt(panel, p, 1, 1);
@@ -363,6 +442,31 @@ public class RecorderPlaceTest {
         dispatch(mouse(c, MouseEvent.MOUSE_RELEASED, p, button, count));
         dispatch(mouse(c, MouseEvent.MOUSE_CLICKED, p, button, count));
         flush();
+    }
+
+    /** Press, release and clicked of button 1 with a key mask held, as a user who holds Shift or the menu key. */
+    private static void clickWith(Component c, Point p, int keys) throws Exception {
+        int[] ids = {MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED};
+        for (int id : ids) {
+            int mods = keys | (id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0);
+            dispatch(new MouseEvent(c, id, System.currentTimeMillis(), mods, p.x, p.y, 1, false, MouseEvent.BUTTON1));
+        }
+        flush();
+    }
+
+    /** The key that adds an item to a list selection: Command on macOS, Ctrl else. */
+    @SuppressWarnings("deprecation")
+    private static int menuShortcutDownMask() {
+        return java.awt.Toolkit.getDefaultToolkit().getMenuShortcutKeyMask() == InputEvent.META_MASK
+                ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
+    }
+
+    private Point cell(final int i) throws Exception {
+        return center(onEdt(new Callable<Rectangle>() {
+            public Rectangle call() {
+                return list.getCellBounds(i, i);
+            }
+        }));
     }
 
     private static MouseEvent mouse(Component c, int id, Point p, int button, int count) {

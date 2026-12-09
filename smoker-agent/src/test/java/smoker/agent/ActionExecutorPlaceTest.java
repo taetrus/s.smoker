@@ -304,6 +304,67 @@ public class ActionExecutorPlaceTest {
     }
 
     @Test
+    public void listSelectOfSeveralValuesSetsTheSelectionAndTheLead() throws Exception {
+        name();
+        Action a = on(Action.Type.SELECT, "t.list");
+        a.values = Arrays.asList("0", "2", "y");
+        run(a);
+        onEdt(new Callable<Object>() {
+            public Object call() {
+                assertEquals("[0, 1, 2]", Arrays.toString(list.getSelectedIndices()));
+                assertEquals(1, list.getLeadSelectionIndex());
+                assertTrue(!list.getValueIsAdjusting());
+                return null;
+            }
+        });
+    }
+
+    @Test
+    public void listSelectOfSeveralValuesFailsOnASingleSelectionList() throws Exception {
+        name();
+        onEdt(new Callable<Object>() {
+            public Object call() {
+                list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+                return null;
+            }
+        });
+        Action a = on(Action.Type.SELECT, "t.list");
+        a.values = Arrays.asList("0", "2");
+        try {
+            run(a);
+            org.junit.Assert.fail("no error");
+        } catch (IllegalStateException e) {
+            assertEquals("the list allows one selected item", e.getMessage());
+        }
+    }
+
+    @Test
+    public void listSelectOfAnUnknownValueFails() throws Exception {
+        name();
+        Action a = on(Action.Type.SELECT, "t.list");
+        a.values = Arrays.asList("0", "q");
+        try {
+            run(a);
+            org.junit.Assert.fail("no error");
+        } catch (IllegalStateException e) {
+            assertEquals("item not found in list: q", e.getMessage());
+        }
+    }
+
+    @Test
+    public void severalValuesOnATableFail() throws Exception {
+        name();
+        Action a = on(Action.Type.SELECT, "t.table");
+        a.values = Arrays.asList("0", "1");
+        try {
+            run(a);
+            org.junit.Assert.fail("no error");
+        } catch (IllegalStateException e) {
+            assertEquals("SELECT with values needs a JList, not JTable", e.getMessage());
+        }
+    }
+
+    @Test
     public void listRowClick() throws Exception {
         name();
         Action a = on(Action.Type.CLICK, "t.list");

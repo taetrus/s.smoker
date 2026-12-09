@@ -40,6 +40,7 @@ public final class SnapshotDiff {
             compareAttr(out, path, "rowCount", e.getValue().rowCount, a.rowCount, rules);
             compareAttr(out, path, "itemCount", e.getValue().itemCount, a.itemCount, rules);
             compareAttr(out, path, "selectedIndex", e.getValue().selectedIndex, a.selectedIndex, rules);
+            compareAttr(out, path, "selectedIndices", e.getValue().selectedIndices, a.selectedIndices, rules);
             compareItems(out, path, e.getValue().items, a.items, rules);
             compareCells(out, path, e.getValue().cells, a.cells, rules);
         }
