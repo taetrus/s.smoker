@@ -1928,12 +1928,27 @@ public class MainTest {
         }
     }
 
+    private Path homeSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("home-session");
+        SessionFile.write(s, "app", null, 1, null);
+        return s;
+    }
+
     @Test
     public void anOptionThatIsNotAPathGivesTheTextAndExitCode2() throws Exception {
         org.junit.Assume.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
-        assertEquals(2, Main.run(options("session", "x", "agent", "a.jar", "home", "C:\\a\u0000b?")));
-        String text = out.toString("UTF-8");
-        assertTrue(text, text.contains("Go to the folder and give a relative path"));
-        assertFalse(text, text.contains("Exception"));
+        assertEquals(2, Main.run(options("session", homeSession().toString(), "agent", "a.jar", "home", "C:\\a?b")));
+        assertTrue(err(), err().contains("run: --home is not a path: C:\\a?b"));
+        assertTrue(err(), err().contains("Go to the folder and give a relative path"));
+        assertFalse(err(), err().contains("Exception"));
+    }
+
+    @Test
+    public void anOptionThatIsNotAPathHasNoHintOffWindows() throws Exception {
+        org.junit.Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        assertEquals(2, Main.run(options("session", homeSession().toString(), "agent", "a.jar", "home", "a\u0000b?")));
+        assertTrue(err(), err().contains("run: --home is not a path: "));
+        assertFalse(err(), err().contains("Go to the folder"));
+        assertFalse(err(), err().contains("Exception"));
     }
 }
