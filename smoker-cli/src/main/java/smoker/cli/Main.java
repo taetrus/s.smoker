@@ -845,6 +845,19 @@ public final class Main {
         return sc;
     }
 
+    /**
+     * The words of the application command with the agent option at {@code {agent}}, else after the first word.
+     * The text after the jar is ASCII (R-86, see {@link AgentCall#argument}).
+     */
+    static List<String> appCommand(String appCmd, Path agentJar, Path configFile) {
+        String javaagent = "-javaagent:" + agentJar + "=" + AgentCall.argument(configFile);
+        List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
+        int at = cmd.indexOf("{agent}");
+        if (at >= 0) cmd.set(at, javaagent);
+        else cmd.add(1, javaagent);
+        return cmd;
+    }
+
     /** Starts the application with the agent option. Its output goes to {@code outputLog}. */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog)
             throws IOException {
@@ -857,11 +870,7 @@ public final class Main {
      */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog, boolean noInput)
             throws IOException {
-        String javaagent = "-javaagent:" + agentJar + "=config=" + configFile.toAbsolutePath();
-        List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
-        int at = cmd.indexOf("{agent}");
-        if (at >= 0) cmd.set(at, javaagent);
-        else cmd.add(1, javaagent);
+        List<String> cmd = appCommand(appCmd, agentJar, configFile);
         System.out.println("   $ " + join(cmd));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         if (workDir != null) pb.directory(workDir.toFile());

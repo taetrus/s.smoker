@@ -161,11 +161,27 @@ public class AgentCallTest {
         Map<String, String> cfg = new LinkedHashMap<String, String>();
         cfg.put("mode", "idle");
         AgentCall.call(f, Long.MAX_VALUE - 5, jar(), cfgFile, cfg, ack, 2000);
-        assertEquals("config=" + cfgFile.toAbsolutePath(), f.argument);
+        assertTrue(f.argument, f.argument.startsWith("configEncoded="));
+        assertTrue(smoker.core.io.ArgCode.plain(f.argument));
+        assertEquals(cfgFile.toAbsolutePath().toString(),
+                smoker.core.io.ArgCode.decode(f.argument.substring("configEncoded=".length())));
         assertTrue(cfg.containsKey("ack"));
         assertTrue(cfg.containsKey("agentId"));
         assertEquals(64, cfg.get("agentId").length());
         assertTrue(Files.exists(cfgFile));
+    }
+
+    @Test
+    public void aPlainFolderKeepsTheArgument() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plain dir");
+        Files.createDirectories(dir);
+        Path ack = dir.resolve("ack.json");
+        Path cfgFile = dir.resolve("agent.cfg");
+        Fake f = new Fake(ack, (a, arg) -> write(a, "{\"ok\":true,\"state\":\"idle\"}"));
+        Map<String, String> cfg = new LinkedHashMap<String, String>();
+        cfg.put("mode", "idle");
+        AgentCall.call(f, Long.MAX_VALUE - 5, jar(), cfgFile, cfg, ack, 2000);
+        assertEquals("config=" + cfgFile.toAbsolutePath(), f.argument);
     }
 
     @Test
