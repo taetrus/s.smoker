@@ -146,6 +146,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("run", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path out = Paths.get(o.containsKey("out") ? o.get("out") : "smoker-out").toAbsolutePath();
         Long timeoutS = o.containsKey("timeout") ? Long.valueOf(o.get("timeout")) : null;
         SuiteFile suite;
@@ -500,6 +505,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("run", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path out = Paths.get(o.containsKey("out") ? o.get("out") : "smoker-out").toAbsolutePath();
         List<Path> scenarios = scenarios(req(o, "scenarios"));
         boolean strict = o.containsKey("strict");
@@ -655,6 +665,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("record", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path scenario = Paths.get(req(o, "scenario")).toAbsolutePath();
         // The agent continues an existing scenario. Check it here: the agent can only log a wrong file.
         if (Files.exists(scenario)) {

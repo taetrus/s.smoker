@@ -132,6 +132,8 @@ final class RecordSession {
         for (String k : new String[] {"agent", "scenario"}) {
             if (!o.containsKey(k)) return error("missing --" + k);
         }
+        String jarProblem = CodePage.agentJarProblem("record", Paths.get(o.get("agent")));
+        if (jarProblem != null) return error(jarProblem);
         if (running && o.containsKey("build")) return error("record: --build cannot be used with --running");
         if (running && attacher == null) return error(AppCommand.NO_JDK);
         String key = o.get("scenario");

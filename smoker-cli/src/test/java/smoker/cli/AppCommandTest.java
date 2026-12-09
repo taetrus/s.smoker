@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import com.google.gson.JsonPrimitive;
 import org.junit.After;
 import org.junit.Assume;
@@ -1468,5 +1469,23 @@ public class AppCommandTest {
         assertFalse(outText(), outText().contains("app: disconnected"));
         assertTrue(errText(), errText().contains("app: the process " + other + " does not hold the application lock; the lock is still held"));
         assertEquals(1, fake.loads.size());
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGivesT1() throws Exception {
+        Path jar = Files.createDirectories(root().resolve("a\u011F")).resolve("smoker-agent.jar");
+        write(jar, "bytes");
+        Map<String, String> o = homeOnly();
+        o.put("agent", jar.toString());
+        Fake f = new Fake();
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            assertEquals(2, run("close", o, f));
+        } finally {
+            CodePage.testCharset = null;
+        }
+        assertTrue(errText(), errText().contains("app: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: " + jar.toAbsolutePath() + ". Put smoker-agent.jar in a folder with an ASCII path."));
+        assertTrue(f.loads.isEmpty());
+        assertNull(RunningApp.read(home()));
     }
 }

@@ -174,6 +174,11 @@ final class AppCommand {
                 err.println("app: --agent is not a file: " + agent);
                 return 2;
             }
+            String jarProblem = CodePage.agentJarProblem("app", agent);
+            if (jarProblem != null) {
+                err.println(jarProblem);
+                return 2;
+            }
         }
         if ("start".equals(sub)) return start(o, home, agent, attacher, out, err);
         if ("connect".equals(sub)) return connect(o, home, agent, attacher, out, err);

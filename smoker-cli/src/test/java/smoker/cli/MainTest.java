@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -1889,5 +1890,25 @@ public class MainTest {
             assertTrue(sub, u.contains("  app     " + sub));
         }
         assertTrue(u, u.contains("close   [--agent smoker-agent.jar]"));
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGivesT1() throws Exception {
+        Path jar = Files.createDirectories(tmp.getRoot().toPath().resolve("a\u011F")).resolve("smoker-agent.jar");
+        Files.write(jar, new byte[0]);
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        PrintStream old = System.err;
+        System.setErr(new PrintStream(err, true, "UTF-8"));
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            assertEquals(2, Main.run(options("agent", jar.toString(), "app", "x", "scenarios", "s")));
+            assertEquals(2, Main.run(options("agent", jar.toString(), "suite", "none.json")));
+        } finally {
+            CodePage.testCharset = null;
+            System.setErr(old);
+        }
+        String text = new String(err.toByteArray(), StandardCharsets.UTF_8);
+        assertTrue(text, text.contains("run: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: "
+                + jar.toAbsolutePath() + ". Put smoker-agent.jar in a folder with an ASCII path."));
     }
 }

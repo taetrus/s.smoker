@@ -1852,6 +1852,21 @@ Do not put a real password in a scenario file.
   comes where the edit ends. While the editor of one table stays open, the recorder does not record an edit in a
   second table.
 
+### Paths with characters outside ASCII (F-36, R-86, R-87)
+
+The Java option `-javaagent:<jar>` has no encoded form. The JVM opens the jar from the bytes that the code page of the PC gives.
+So the code page of the PC must carry each character of the absolute path of the agent jar.
+The tool tests this before it starts a process. The commands `run`, `record` and `app`, and the start requests of `ui`, give this text and exit code 2 (the server gives 409):
+
+```
+run: the code page <cp> of this PC cannot carry the character U+<hex> in the path of the agent jar: <path>. Put smoker-agent.jar in a folder with an ASCII path.
+```
+
+`ui` prints the same text with the first word `ui: warning:` at its start and continues.
+`<cp>` is the value of `sun.jnu.encoding`. When Java gives an unknown name, the tool gives no text.
+An agent call in a running application has a limit: `<jar>=<argument>` must not be longer than 1000 bytes in the code page. A longer call gives `the call of the agent has <n> bytes and the limit is 1000: use a shorter folder path (<configuration file>)`.
+Tested: unit tests with the code page `windows-1252` on macOS. Not tested: Windows.
+
 ### Remote desktop
 
 Through a remote desktop, for example Chrome Remote Desktop, the windows of the application can show no content.

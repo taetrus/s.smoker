@@ -189,6 +189,8 @@ final class UiRecord {
         if ("application".equals(part.reason)) throw new UiRuns.Refused(runs.applicationText("record"));
         if ("machine".equals(part.reason)) throw new UiRuns.Refused("record: the machine is in use");
         if ("noAgent".equals(part.reason)) throw new UiRuns.Refused("record: the server knows no agent jar; start ui with --agent");
+        String jarProblem = CodePage.agentJarProblem("record", agentJar);
+        if (jarProblem != null) throw new UiRuns.Refused(jarProblem);
         if (isNew && RecordSession.newScenarioFolder(s) == null) {
             throw new UiRuns.Refused("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
         }

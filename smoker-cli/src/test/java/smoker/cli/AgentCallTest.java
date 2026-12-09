@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -16,6 +17,7 @@ import java.util.Properties;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -192,5 +194,27 @@ public class AgentCallTest {
         assertTrue(a, a.matches("[0-9a-f]{64}"));
         write(j, "two");
         assertFalse(a.equals(AgentCall.agentId(j)));
+    }
+
+    @Test
+    public void aCallThatIsTooLongIsRefusedBeforeTheLoad() throws Exception {
+        Path ack = tmp.getRoot().toPath().resolve("ack.json");
+        Fake f = new Fake(ack, (a, arg) -> write(a, "{\"ok\":true}"));
+        StringBuilder dir = new StringBuilder();
+        for (int i = 0; i < 200; i++) dir.append('x');
+        Path cfg = tmp.getRoot().toPath();
+        for (int i = 0; i < 5; i++) cfg = cfg.resolve(dir.toString());
+        cfg = cfg.resolve("a.cfg");
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            AgentCall.call(f, Long.MAX_VALUE - 5, jar(), cfg, new LinkedHashMap<String, String>(), ack, 2000);
+            fail("Failed expected");
+        } catch (AgentCall.Failed e) {
+            assertTrue(e.getMessage(), e.getMessage().startsWith("the call of the agent has "));
+            assertTrue(e.getMessage(), e.getMessage().endsWith(" bytes and the limit is 1000: use a shorter folder path (" + cfg + ")"));
+        } finally {
+            CodePage.testCharset = null;
+        }
+        assertNull(f.argument);
     }
 }

@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -483,5 +484,22 @@ public class UiAppTest {
         } catch (UiRuns.Refused e) {
             assertEquals("app: the server knows no agent jar; start ui with --agent", e.getMessage());
         }
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGives409WithT1() throws Exception {
+        Path jar = Files.createDirectories(root.resolve("a\u011F")).resolve("smoker-agent.jar");
+        Files.write(jar, new byte[0]);
+        UiApp other = new UiApp(home, jar, starter, new FakeAttacher(), list);
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            other.start(folder, null);
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("app: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: " + jar + ". Put smoker-agent.jar in a folder with an ASCII path.", e.getMessage());
+        } finally {
+            CodePage.testCharset = null;
+        }
+        assertTrue(starter.commands.isEmpty());
     }
 }

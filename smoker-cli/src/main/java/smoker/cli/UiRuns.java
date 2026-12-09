@@ -196,6 +196,8 @@ final class UiRuns implements SessionRuns.Running {
         SessionData.SessionSummary summary = SessionData.summary(e, this);
         RunPart part = runPart(summary);
         if (!part.canRun) throw new Refused(refusalText(part, summary));
+        String jarProblem = CodePage.agentJarProblem("run", agentJar);
+        if (jarProblem != null) throw new Refused(jarProblem);
         Path folder = Paths.get(e.path).toAbsolutePath().normalize();
         Path runs = SessionFile.runs(folder);
         String id = null;

@@ -71,6 +71,8 @@ final class AgentCall {
      */
     static Answer call(Attach.Attacher a, long pid, Path agentJar, Path cfgFile, Map<String, String> cfg,
                        Path ackFile, long limitMs) throws IOException {
+        String tooLong = CodePage.callTooLong(agentJar, argument(cfgFile), cfgFile, CodePage.ofThisPc());
+        if (tooLong != null) throw new Failed(tooLong);
         cfg.put("ack", ackFile.toAbsolutePath().toString());
         cfg.put("agentId", agentId(agentJar));
         Path parent = cfgFile.toAbsolutePath().getParent();

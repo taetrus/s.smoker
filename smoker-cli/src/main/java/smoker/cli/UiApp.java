@@ -213,6 +213,8 @@ final class UiApp {
 
     private void agent(List<String> a) throws UiRuns.Refused {
         if (agentJar == null) throw new UiRuns.Refused("app: the server knows no agent jar; start ui with --agent");
+        String jarProblem = CodePage.agentJarProblem("app", agentJar);
+        if (jarProblem != null) throw new UiRuns.Refused(jarProblem);
         a.add("--agent");
         a.add(agentJar.toString());
     }

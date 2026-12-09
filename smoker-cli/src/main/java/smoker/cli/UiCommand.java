@@ -99,6 +99,10 @@ final class UiCommand {
             Path beside = cliJar.resolveSibling("smoker-agent.jar");
             if (Files.isRegularFile(beside)) agent = beside;
         }
+        if (agent != null) {
+            String jarProblem = CodePage.agentJarProblem("ui", agent);
+            if (jarProblem != null) System.err.println("ui: warning: " + jarProblem.substring(jarProblem.indexOf(' ') + 1));
+        }
         SessionList list;
         try {
             list = new SessionList(home);
