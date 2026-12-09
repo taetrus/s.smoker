@@ -11,7 +11,7 @@ Decision Q-6 of the owner: a folder `C:\...\Çağrı Ö` is enough. You do not n
 
 | Check | What | Where |
 |---|---|---|
-| N-1 | The code page, the JDK of the tool and the JRE of the application are known. | step 3 |
+| N-1 | The code page, the JDK of the tool and the JRE of the application are known. | step 4 |
 | N-2 | An option with `ğ` on the command line gives exit code 2 and the text T-3. | step 5 |
 | N-3 | In a session in a folder `Çağrı Ö`, with `cd` and `--home .`, `Run` gives the same result as the ASCII session. The output has `configEncoded=`. | step 6 |
 | N-4 | A recording with `Save` in that session works, and a run of it passes. | step 7 |
@@ -28,7 +28,7 @@ You use two PowerShell windows (Windows PowerShell 5.1). A variable of one windo
 | Window | Use | Steps |
 |---|---|---|
 | A | build, then `ui` (the command keeps the window busy until Ctrl+C) | 1 to 3, 6 to 10 |
-| B | commands while `ui` runs | 4 to 12 |
+| B | commands while `ui` runs | 3 to 12 |
 
 Put the browser (Chrome) on the second monitor. The application runs on the first monitor.
 
@@ -76,16 +76,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
    $Name; $Work; $SesF
    ```
    Expected: the three lines show the names with `Ç`, `ğ`, `ı` and `Ö` (if the console shows `?`, that is the console font, not the tool). `$Work` is the home folder of `ui`. `$SesF` and `$SesA` (an ASCII folder) are copies of your session.
-3. Write the facts of this PC (N-1). In window B:
-   ```powershell
-   Get-WinSystemLocale
-   [Text.Encoding]::Default.CodePage
-   java -XshowSettings:properties -version 2>&1 | Select-String 'java.version|sun.jnu.encoding|file.encoding|java.home'
-   Get-Content $Session\suite.json
-   ```
-   Expected: the output shows the code page (1252 is the code page of the PC of the earlier checks), and the JDK 17 or later of the tool. Write the values.
-   Write the `app` command of the suite, and the JRE of the application (the JRE 8 of the product). Write whether the user folder, the clone and `C:\tools` have a character outside ASCII.
-4. Set the variables of window B:
+3. Set the variables of window B:
    ```powershell
    $Repo = 'D:\dev\s.smoker'
    $Session = "$Repo\local\p2-product"
@@ -95,6 +86,15 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
    $Bad = "C:\smoke\f36\jar $([char]0x11F)"
    $SesA = 'C:\smoke\f36\ascii-session'
    ```
+4. Write the facts of this PC (N-1). In window B:
+   ```powershell
+   Get-WinSystemLocale
+   [Text.Encoding]::Default.CodePage
+   java -XshowSettings:properties -version 2>&1 | Select-String 'java.version|sun.jnu.encoding|file.encoding|java.home'
+   Get-Content $Session\suite.json
+   ```
+   Expected: the output shows the code page (1252 is the code page of the PC of the earlier checks), and the JDK 17 or later of the tool. Write the values.
+   Write the `app` command of the suite, and the JRE of the application (the JRE 8 of the product). Write whether the user folder, the clone and `C:\tools` have a character outside ASCII.
 5. An option with a character outside the code page (N-2). In window B:
    ```powershell
    $Out = "C:\smoke\f36\ev-$([char]0x11F)"
@@ -146,7 +146,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       java -jar C:\tools\smoker-cli.jar run --session $SesA --agent "$Bad\smoker-agent.jar" --home .
       $LASTEXITCODE
       ```
-      Expected: the exit code `2` and a text about the agent jar that has `?` or `g` in its path. Write the text. No process starts.
+      Expected: the exit code `2`. The text is from the option check, not T-1: the path has `?` (JDK 21) or `g` (JRE 8) in place of `ğ`. Record the exact text. No process starts.
    2. `--encoded-args` carries `ğ` (`%C4%9F`) to the tool, so the tool can test the jar path:
       ```powershell
       java -jar C:\tools\smoker-cli.jar --encoded-args run --session C:\smoke\f36\ascii-session --agent "C:\smoke\f36\jar %C4%9F\smoker-agent.jar" --home .
@@ -183,16 +183,16 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
 12. The ASCII session (N-9). In window B:
     ```powershell
     Set-Location C:\smoke\f36
-    java -jar C:\tools\smoker-cli.jar run --session $SesA --agent C:\tools\smoker-agent.jar --home C:\smoke\f36\ascii-home
+    java -jar C:\tools\smoker-cli.jar run --session $SesA --agent C:\tools\smoker-agent.jar --home C:\smoke\f36\ascii-home 2>&1 | Tee-Object C:\smoke\f36\ascii-run.txt
     $LASTEXITCODE
-    $Run = Get-ChildItem $SesA\runs | Sort-Object Name | Select-Object -Last 1
-    Select-String -Path "$($Run.FullName)\cli-output.log","$($Run.FullName)\app-output*.log" -Pattern 'config=|configEncoded=' -ErrorAction SilentlyContinue | Select-Object -First 3
+    Select-String -Path C:\smoke\f36\ascii-run.txt -Pattern 'config=|configEncoded=' | Select-Object -First 3
     ```
     Expected: the exit code and the statuses equal those of your session before F-36. The line has `config=` and no `configEncoded=` (the same text as before the change). Write the lines.
+    A direct command of the CLI writes no `cli-output.log` (only the server writes it into the run folder, as in step 6.4), so the check reads the console output in `ascii-run.txt`.
     If the output does not show the agent option, use `Get-CimInstance Win32_Process` during the run, as in the earlier checks, and look for `smoker-agent.jar=config=`.
 13. Write `docs/f-36-windows-report.md`. Use the structure of `docs/wp-15-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
-    - The environment: Windows version, PowerShell, Maven, the JDK of the build and of the tool, the JRE 8 path and version, the browser, the code page (step 3).
+    - The environment: Windows version, PowerShell, Maven, the JDK of the build and of the tool, the JRE 8 path and version, the browser, the code page (step 4).
     - A table with the checks N-1 to N-9. Give the expected result, the actual result, and "Pass" or "Fail".
     - For each failed check: the first lines of the output and the paths `$SesF\runs`, `$Work\app` and `C:\smoke\f36`.
     - "Not tested": code page 1254, a Windows user with a name outside ASCII, a path with a surrogate pair, a jar in a folder with `ğ` through the UI, a launcher that is not `java.exe`, the Windows setting "Use Unicode UTF-8".
