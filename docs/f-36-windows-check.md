@@ -3,7 +3,7 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-36 (paths with characters outside ASCII, R-86 and R-87) on the pilot application `p2.product`.
 Then you write the test report `docs/f-36-windows-report.md`.
 
-Status of this procedure: not done. It runs after the jobs `default` and `locale-tr-jre8` of the Windows workflow pass on the pull request of F-36.
+Status of this procedure: done on 2026-12-09 as a scripted round through Rex (`docs/f-36-windows-report.md`); the owner accepted it. Steps 6.3 and 9.2 are corrected after that check.
 Design: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md` (sections 7, 8 and 9.5). README section "Paths with characters outside ASCII".
 Decision Q-6 of the owner: a folder `C:\...\Çağrı Ö` is enough. You do not need a Windows user with such a name.
 
@@ -116,7 +116,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       ```
       In the browser, click `New session`, the tab `Add a present folder`, paste the path (Ctrl+V), and click the button. Expected: the session shows in the list with the name of your session and the folder `...\oturum Çağrı Ö`.
    3. Open the session. Click `Run` and wait for the result.
-      Expected: the run ends with the same statuses as a run of `$Session` before (PASS, or NO_GOLDEN when the copy has no golden: then use `Approve` and run again). The application starts, and no text has `?` in a path.
+      Expected: the run ends with the same statuses as a run of `$Session` before (PASS, or NO_GOLDEN when the copy has no golden: then use `Approve` and run again). The application starts. A console line (for example `Report: ...`) can show `?` for `ğ` and `ı`, because the console uses the code page; the files and the page show the right letters.
    4. In window B:
       ```powershell
       $Run = Get-ChildItem $SesF\runs | Sort-Object Name | Select-Object -Last 1
@@ -157,7 +157,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       $LASTEXITCODE
       (Get-ChildItem $SesA\runs -ErrorAction SilentlyContinue).Count
       ```
-      Expected: the exit code `2` and the text `run: the code page Cp1252 of this PC cannot carry the character U+11F in the path of the agent jar: C:\smoke\f36\jar ğ\smoker-agent.jar. Put smoker-agent.jar in a folder with an ASCII path.` (T-1). The run folder count did not change: no process started.
+      Expected: the exit code `2` and the text `run: the code page Cp1252 of this PC cannot carry the character U+11F in the path of the agent jar: C:\smoke\f36\jar ğ\smoker-agent.jar. Put smoker-agent.jar in a folder with an ASCII path.` (T-1). In the console, `ğ` in the path can show as `?`: the tool writes the text in the code page of the console. The run folder count did not change: no process started.
    3. The same case through the UI (`409` with the same text) needs a `ui` that has the agent jar of `$Bad`, and a command line cannot give it. The unit tests `UiRunsTest` and `UiAppTest` cover it. Write "not tested on this PC".
 10. A build folder with `ğ` and `{build}` in `app` (N-7).
     1. Make a second copy of the session and a build folder:
