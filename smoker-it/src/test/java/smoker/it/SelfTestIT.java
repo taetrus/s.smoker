@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import smoker.core.io.ArgCode;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
 import smoker.core.model.Action;
@@ -24,8 +25,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
-import java.nio.charset.Charset;
-import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -992,6 +991,66 @@ public class SelfTestIT {
     }
 
     /**
+     * F-36 (R-86): a session folder and a home folder with letters outside ASCII (and outside most code pages).
+     * The test starts the CLI as a pipeline does: {@code cli} gives the arguments through {@link ArgCode#encodeArgs}.
+     * The agent option and the CLI children of the server carry the path in the encoded form ({@code configEncoded=}).
+     */
+    @Test
+    public void aSessionInAFolderOutsideAsciiRunsFromTheCommandLineAndFromTheUi() throws Exception {
+        Path session = Files.createDirectories(work.resolve("oturum \u00C7a\u011Fr\u0131 \u00D6 \u0160"));
+        Path scenario = Files.createDirectories(session.resolve("scenarios")).resolve("short.json");
+        Files.copy(demoDir.resolve("suite/short.json"), scenario);
+        // No word of the app command holds the folder (spec 7.3): the demo log is relative to the work folder.
+        String app = quote(java) + " " + localeArgs() + " -Ddemo.log=demo.log -jar " + quote(demoJar.toString());
+        Map<String, Object> suite = suiteBase(session, app, "screenshots", "off");
+        suite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(session.resolve("suite.json"), suite);
+        writeSession(session, 20);
+        Path runs = session.resolve("runs");
+        Path home = Files.createDirectories(work.resolve("ev \u00C7a\u011Fr\u0131 \u00D6"));
+
+        Cli run1 = runSession(session, home);
+        assertEquals(run1.output, 0, run1.exit);
+        Path first = newRunFolder(runs, new HashSet<String>());
+        assertEquals(run1.output, "NO_GOLDEN", Json.readTree(first.resolve("short").resolve("run-result.json"))
+                .getAsJsonObject().get("status").getAsString());
+        Cli approve = cli("approve", "--run", first.resolve("short").toString(), "--scenario", scenario.toString());
+        assertEquals(approve.output, 0, approve.exit);
+
+        Set<String> afterFirst = folderNames(runs);
+        Cli run2 = runSession(session, home);
+        assertEquals(run2.output, 0, run2.exit);
+        Path second = newRunFolder(runs, afterFirst);
+        assertEquals(run2.output, "PASS", Json.readTree(second.resolve("short").resolve("run-result.json"))
+                .getAsJsonObject().get("status").getAsString());
+        assertFalse("no code page warning: " + run1.output, run1.output.contains("warning: app:"));
+        assertFalse("no code page warning: " + run2.output, run2.output.contains("warning: app:"));
+        assertTrue("the agent option has configEncoded=: " + run2.output, run2.output.contains("configEncoded="));
+        assertFalse("the agent option has no config=: " + run2.output, run2.output.contains("config="));
+
+        int[] port = new int[1];
+        String[] token = new String[1];
+        Process ui = startUi(home, session, port, token, "--agent", agentJar.toString());
+        try {
+            Path folder = uiRun(port[0], token[0], runs, "run from the ui");
+            assertEquals("PASS", Json.readTree(folder.resolve("short").resolve("run-result.json"))
+                    .getAsJsonObject().get("status").getAsString());
+            Path log = home.resolve("cli-output.log");
+            if (!Files.isRegularFile(log)) log = folder.resolve("cli-output.log");
+            assertTrue("cli-output.log of the run: " + folder, Files.isRegularFile(log));
+            String text = read(log);
+            assertTrue(text, text.contains("configEncoded="));
+            assertFalse(text, text.contains("config="));
+        } finally {
+            ui.destroy();
+            if (!ui.waitFor(30, TimeUnit.SECONDS)) {
+                ui.destroyForcibly();
+                ui.waitFor(30, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    /**
      * WP-11 (R-54 to R-57): the ui command starts a run, shows it live and stops it; a run of the command line shows live too.
      * The test ends each run before it ends ui: the end of ui alone does not stop a run.
      * The demo application holds an exclusive lock on {@code app.lock} while its JVM lives ({@code demo.holdLock}).
@@ -1758,7 +1817,7 @@ public class SelfTestIT {
         Path aRuns = a.resolve("runs");
         Path bRuns = b.resolve("runs");
         Path record = a.resolve("record");
-        Path home = Files.createDirectories(work.resolve(("home " + carriedName()).trim()));
+        Path home = Files.createDirectories(work.resolve("home \u00C7a\u011Fr\u0131 \u00D6"));
         Path appDir = home.resolve("app");
         String base = "/api/v1/sessions/demo";
         String[] homeOpt = {"--home", home.toString()};
@@ -2573,7 +2632,7 @@ public class SelfTestIT {
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
         cmd.add("-jar");
         cmd.add(cliJar.toString());
-        for (String a : args) cmd.add(windowsArg(a));
+        for (String a : ArgCode.encodeArgs(Arrays.asList(args))) cmd.add(windowsArg(a));
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(outFile.toFile());
         pb.environment().remove("JAVA_TOOL_OPTIONS");
         pb.environment().put("SMOKER_JAVA", javaBin);
@@ -2695,9 +2754,11 @@ public class SelfTestIT {
         List<String> cmd = new ArrayList<String>();
         cmd.add(javaBin);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
-        cmd.addAll(Arrays.asList("-jar", cliJar.toString(), "ui", "--port", "0", "--no-open",
+        List<String> uiArgs = new ArrayList<String>(Arrays.asList("ui", "--port", "0", "--no-open",
                 "--home", home.toString(), "--session", session.toString()));
-        cmd.addAll(Arrays.asList(extra));
+        uiArgs.addAll(Arrays.asList(extra));
+        cmd.addAll(Arrays.asList("-jar", cliJar.toString()));
+        for (String a : ArgCode.encodeArgs(uiArgs)) cmd.add(windowsArg(a));
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         pb.environment().remove("JAVA_TOOL_OPTIONS");
         final Process p = pb.start();
@@ -2939,7 +3000,7 @@ public class SelfTestIT {
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
         cmd.add("-jar");
         cmd.add(cliJar.toString());
-        for (String a : args) cmd.add(windowsArg(a));
+        for (String a : ArgCode.encodeArgs(Arrays.asList(args))) cmd.add(windowsArg(a));
         File outFile = Files.createTempFile(work, "cli-", ".log").toFile();
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(outFile);
         pb.environment().remove("JAVA_TOOL_OPTIONS");
@@ -3057,14 +3118,5 @@ public class SelfTestIT {
         } finally {
             s.close();
         }
-    }
-
-    /** {@code Çağrı Ö} without the characters that the encoding of child arguments ({@code sun.jnu.encoding}) cannot carry (Windows code page). */
-    private static String carriedName() {
-        String enc = System.getProperty("sun.jnu.encoding");
-        CharsetEncoder e = (enc == null ? Charset.defaultCharset() : Charset.forName(enc)).newEncoder();
-        StringBuilder sb = new StringBuilder();
-        for (char c : "\u00C7a\u011Fr\u0131 \u00D6".toCharArray()) if (e.canEncode(c)) sb.append(c);
-        return sb.toString().trim(); // Windows removes a blank at the end of a folder name
     }
 }

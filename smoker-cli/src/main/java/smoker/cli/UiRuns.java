@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import smoker.core.io.ArgCode;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
@@ -195,6 +196,8 @@ final class UiRuns implements SessionRuns.Running {
         SessionData.SessionSummary summary = SessionData.summary(e, this);
         RunPart part = runPart(summary);
         if (!part.canRun) throw new Refused(refusalText(part, summary));
+        String jarProblem = CodePage.agentJarProblem("run", agentJar);
+        if (jarProblem != null) throw new Refused(jarProblem);
         Path folder = Paths.get(e.path).toAbsolutePath().normalize();
         Path runs = SessionFile.runs(folder);
         String id = null;
@@ -216,10 +219,6 @@ final class UiRuns implements SessionRuns.Running {
         if (id == null) throw new StartFailed("run: no free run id in " + runs, null);
         Path output = runFolder.resolve(SessionRuns.CLI_OUTPUT);
         List<String> command = new ArrayList<String>();
-        command.add(javaCommand());
-        command.add("-cp");
-        command.add(System.getProperty("java.class.path"));
-        command.add("smoker.cli.Main");
         command.add("run");
         command.add("--session");
         command.add(folder.toString());
@@ -237,6 +236,7 @@ final class UiRuns implements SessionRuns.Running {
             command.add("--build");
             command.add(build.toString());
         }
+        command = childCommand(command);
         Process p;
         try {
             p = starter.start(command, output);
@@ -471,6 +471,17 @@ final class UiRuns implements SessionRuns.Running {
             String name = SessionFile.nameOfInvalid(folder);
             return name != null ? name : id;
         }
+    }
+
+    /** The command line of a CLI child: the Java, the class path, the main class and the tool arguments in the ASCII form (R-86). */
+    static List<String> childCommand(List<String> toolArgs) {
+        List<String> command = new ArrayList<String>();
+        command.add(javaCommand());
+        command.add("-cp");
+        command.add(System.getProperty("java.class.path"));
+        command.add("smoker.cli.Main");
+        command.addAll(ArgCode.encodeArgs(toolArgs));
+        return command;
     }
 
     static String javaCommand() {

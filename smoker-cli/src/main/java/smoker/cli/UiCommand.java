@@ -91,13 +91,18 @@ final class UiCommand {
             bad = "session";
             if (o.containsKey("session")) folder = Paths.get(o.get("session"));
         } catch (InvalidPathException e) {
-            return refuse("ui: --" + bad + " is not a valid path: " + e.getMessage().replace('\0', '?'));
+            return refuse("ui: --" + bad + " is not a valid path: " + e.getMessage().replace('\0', '?')
+                + CodePage.questionMarkHint(o.get(bad)));
         }
         if (agent != null) {
             if (!Files.isRegularFile(agent)) return refuse("ui: --agent is not a file: " + o.get("agent"));
         } else if (Files.isRegularFile(cliJar)) {
             Path beside = cliJar.resolveSibling("smoker-agent.jar");
             if (Files.isRegularFile(beside)) agent = beside;
+        }
+        if (agent != null) {
+            String jarProblem = CodePage.agentJarProblem("ui", agent);
+            if (jarProblem != null) System.err.println("ui: warning: " + jarProblem.substring(jarProblem.indexOf(' ') + 1));
         }
         SessionList list;
         try {

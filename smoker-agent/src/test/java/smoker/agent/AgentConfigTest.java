@@ -122,6 +122,45 @@ public class AgentConfigTest {
     }
 
     @Test
+    public void configEncodedReadsAFileInAFolderOutsideAscii() throws Exception {
+        Path dir = tmp.newFolder("\u00C7a\u011Fr\u0131 \u00D6 \u0160").toPath();
+        Path f = dir.resolve("agent.cfg");
+        Files.write(f, Arrays.asList("scenario.1=x.json", "out=o"), StandardCharsets.UTF_8);
+        AgentConfig c = AgentConfig.fromArgs("configEncoded=" + smoker.core.io.ArgCode.encode(f.toString()));
+        assertEquals(Paths.get("x.json"), c.scenarios.get(0));
+        assertEquals(Paths.get("o"), c.out);
+    }
+
+    @Test
+    public void configEncodedWithABadFormIsRefused() {
+        try {
+            AgentConfig.fromArgs("configEncoded=%zz");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("configEncoded: not in the encoded form: %zz", e.getMessage());
+        }
+    }
+
+    @Test
+    public void configEncodedWithoutAValueGivesThePresentText() {
+        try {
+            AgentConfig.fromArgs("configEncoded=");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("use config=<file> (see README)", e.getMessage());
+        }
+    }
+
+    @Test
+    public void aPlainConfigWithAPercentSignIsNotDecoded() throws Exception {
+        Path dir = tmp.newFolder("50%41").toPath();
+        Path f = dir.resolve("agent.cfg");
+        Files.write(f, Arrays.asList("scenario.1=x.json"), StandardCharsets.UTF_8);
+        AgentConfig c = AgentConfig.fromArgs("config=" + f);
+        assertEquals(Paths.get("x.json"), c.scenarios.get(0));
+    }
+
+    @Test
     public void unknownKeyIsRefused() {
         assertEquals("unknown key 'scenaro.1' in test", message("scenaro.1", "a.json"));
     }

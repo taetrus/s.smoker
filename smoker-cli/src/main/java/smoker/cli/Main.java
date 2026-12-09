@@ -1,6 +1,7 @@
 package smoker.cli;
 
 import smoker.core.diff.SnapshotDiff;
+import smoker.core.io.ArgCode;
 import smoker.core.io.ConfigFile;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
@@ -22,6 +23,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -52,6 +54,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar report  --merge out-jre8/ out-jre21/ --out merged/ [--history h.json] [--run-id id] [--ref ref]   (one page for the job-result.json files)
  * java -jar smoker-cli.jar check-release product/ [more paths]   (exit code 1: the product has the agent option in an .ini file)
  * java -jar smoker-cli.jar ui      [--port 8765] [--no-open] [--home ~/.smoker] [--session session/] [--agent smoker-agent.jar]   (web UI on 127.0.0.1 until Ctrl+C)
+ * java -jar smoker-cli.jar --encoded-args &lt;command and arguments, each in the encoded form of ArgCode&gt;   (ASCII form of any command above; the server gives it to its children)
  * </pre>
  * {@code --app} is the full command line; the token {@code {agent}} marks where the -javaagent option goes.
  * Without the token it is inserted right after the first argument (the java executable).
@@ -60,26 +63,37 @@ import java.util.concurrent.TimeUnit;
 public final class Main {
 
     public static void main(String[] argv) throws Exception {
-        if (argv.length == 0) usage(1);
-        if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
-        if ("app".equals(argv[0])) {
-            if (argv.length < 2) usage(1);
-            Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
-            System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+        try {
+            argv = ArgCode.decodeArgs(argv);
+        } catch (IllegalArgumentException e) {
+            System.err.println(ArgCode.MARK + ": " + e.getMessage());
+            System.exit(2);
         }
-        if ("check-release".equals(argv[0])) {
-            System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
+        try {
+            if (argv.length == 0) usage(1);
+            if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
+            if ("app".equals(argv[0])) {
+                if (argv.length < 2) usage(1);
+                Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
+                System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+            }
+            if ("check-release".equals(argv[0])) {
+                System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
+            }
+            Map<String, String> o = parse(Arrays.copyOfRange(argv, 1, argv.length));
+            String cmd = argv[0];
+            if ("ui".equals(cmd)) System.exit(UiCommand.run(o));
+            int code;
+            if ("run".equals(cmd)) code = run(o);
+            else if ("record".equals(cmd)) code = record(o);
+            else if ("approve".equals(cmd)) code = approve(o);
+            else if ("lint".equals(cmd)) code = lint(o);
+            else { usage(1); return; }
+            System.exit(code);
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println(e.getInput().replace('\0', '?') + " is not a path." + CodePage.questionMarkHint(e.getInput()));
+            System.exit(2);
         }
-        Map<String, String> o = parse(Arrays.copyOfRange(argv, 1, argv.length));
-        String cmd = argv[0];
-        if ("ui".equals(cmd)) System.exit(UiCommand.run(o));
-        int code;
-        if ("run".equals(cmd)) code = run(o);
-        else if ("record".equals(cmd)) code = record(o);
-        else if ("approve".equals(cmd)) code = approve(o);
-        else if ("lint".equals(cmd)) code = lint(o);
-        else { usage(1); return; }
-        System.exit(code);
     }
 
     // ---- run -----------------------------------------------------------------------------------
@@ -138,6 +152,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("run", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path out = Paths.get(o.containsKey("out") ? o.get("out") : "smoker-out").toAbsolutePath();
         Long timeoutS = o.containsKey("timeout") ? Long.valueOf(o.get("timeout")) : null;
         SuiteFile suite;
@@ -223,6 +242,9 @@ public final class Main {
         SessionFile session;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println("run: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
+            return 2;
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             return 2;
@@ -231,7 +253,7 @@ public final class Main {
         try {
             home = MachineLock.home(o.get("home"));
         } catch (java.nio.file.InvalidPathException e) {
-            System.err.println("run: --home is not a path: " + o.get("home"));
+            System.err.println("run: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
             return 2;
         }
         Path copyTo = null;
@@ -239,7 +261,7 @@ public final class Main {
             try {
                 copyTo = Paths.get(o.get("copy-to")).toAbsolutePath().normalize();
             } catch (java.nio.file.InvalidPathException e) {
-                System.err.println("run: --copy-to is not a path: " + o.get("copy-to"));
+                System.err.println("run: --copy-to is not a path: " + o.get("copy-to") + CodePage.questionMarkHint(o.get("copy-to")));
                 return 2;
             }
             String copyError = checkCopyTo(copyTo, session.folder.toAbsolutePath().normalize());
@@ -492,6 +514,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("run", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path out = Paths.get(o.containsKey("out") ? o.get("out") : "smoker-out").toAbsolutePath();
         List<Path> scenarios = scenarios(req(o, "scenarios"));
         boolean strict = o.containsKey("strict");
@@ -647,6 +674,11 @@ public final class Main {
             return 2;
         }
         Path agent = Paths.get(req(o, "agent")).toAbsolutePath();
+        String jarProblem = CodePage.agentJarProblem("record", agent);
+        if (jarProblem != null) {
+            System.err.println(jarProblem);
+            return 2;
+        }
         Path scenario = Paths.get(req(o, "scenario")).toAbsolutePath();
         // The agent continues an existing scenario. Check it here: the agent can only log a wrong file.
         if (Files.exists(scenario)) {
@@ -744,6 +776,9 @@ public final class Main {
             }
             try {
                 session = SessionFile.read(Paths.get(o.get("session")));
+            } catch (java.nio.file.InvalidPathException e) {
+                System.err.println("lint: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
+                return 2;
             } catch (IllegalArgumentException e) {
                 System.err.println(e.getMessage());
                 return 2;
@@ -845,6 +880,28 @@ public final class Main {
         return sc;
     }
 
+    /**
+     * The words of the application command with the agent option at {@code {agent}}, else after the first word.
+     * The text after the jar is ASCII (R-86, see {@link AgentCall#argument}).
+     */
+    static List<String> appCommand(String appCmd, Path agentJar, Path configFile) {
+        String javaagent = "-javaagent:" + agentJar + "=" + AgentCall.argument(configFile);
+        List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
+        int at = cmd.indexOf("{agent}");
+        if (at >= 0) cmd.set(at, javaagent);
+        else cmd.add(1, javaagent);
+        return cmd;
+    }
+
+    /** The T-2 lines for the words of the user, then the line {@code    $ <command>} (R-87). The agent word is never tested here. */
+    static List<String> startLines(String appCmd, Path agentJar, Path configFile, Charset cp) {
+        List<String> words = new ArrayList<String>();
+        for (String w : Processes.split(appCmd)) if (!"{agent}".equals(w)) words.add(w);
+        List<String> lines = new ArrayList<String>(cp == null ? new ArrayList<String>() : CodePage.commandWarnings("app", words, cp, CodePage.pcName(cp)));
+        lines.add("   $ " + join(appCommand(appCmd, agentJar, configFile)));
+        return lines;
+    }
+
     /** Starts the application with the agent option. Its output goes to {@code outputLog}. */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog)
             throws IOException {
@@ -857,12 +914,8 @@ public final class Main {
      */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog, boolean noInput)
             throws IOException {
-        String javaagent = "-javaagent:" + agentJar + "=config=" + configFile.toAbsolutePath();
-        List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
-        int at = cmd.indexOf("{agent}");
-        if (at >= 0) cmd.set(at, javaagent);
-        else cmd.add(1, javaagent);
-        System.out.println("   $ " + join(cmd));
+        for (String line : startLines(appCmd, agentJar, configFile, CodePage.ofThisPc())) System.out.println(line);
+        List<String> cmd = appCommand(appCmd, agentJar, configFile);
         ProcessBuilder pb = new ProcessBuilder(cmd);
         if (workDir != null) pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
@@ -975,6 +1028,8 @@ public final class Main {
                 + "  app     restart [--agent smoker-agent.jar] [--home <folder>]\n"
                 + "  app     list    [--home <folder>]\n"
                 + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"
+                + "  --encoded-args <command and arguments, each argument in the encoded form (%XX for each byte outside U+0020 to U+007E and for %)>\n"
+                + "          (the ASCII form of any command above; the ui server gives it to its children)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
     }
 }

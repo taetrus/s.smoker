@@ -200,14 +200,10 @@ final class UiApp {
         if (heldWithoutRecord()) throw new UiRuns.Refused("app: an application holds the application lock and has no record");
     }
 
-    /** The start of the command line: the refusals, then the words up to {@code --home}. */
+    /** The start of the command line: the refusals, then the tool arguments up to {@code --home}. */
     private List<String> begin(String sub) throws UiRuns.Refused {
         checkFree();
         List<String> a = new ArrayList<String>();
-        a.add(UiRuns.javaCommand());
-        a.add("-cp");
-        a.add(System.getProperty("java.class.path"));
-        a.add("smoker.cli.Main");
         a.add("app");
         a.add(sub);
         a.add("--home");
@@ -217,6 +213,8 @@ final class UiApp {
 
     private void agent(List<String> a) throws UiRuns.Refused {
         if (agentJar == null) throw new UiRuns.Refused("app: the server knows no agent jar; start ui with --agent");
+        String jarProblem = CodePage.agentJarProblem("app", agentJar);
+        if (jarProblem != null) throw new UiRuns.Refused(jarProblem);
         a.add("--agent");
         a.add(agentJar.toString());
     }
@@ -235,7 +233,7 @@ final class UiApp {
         try {
             Files.createDirectories(dir);
             offset = Files.isRegularFile(log) ? Files.size(log) : 0;
-            p = starter.start(command, log);
+            p = starter.start(UiRuns.childCommand(command), log);
         } catch (IOException | RuntimeException e) {
             throw new UiRuns.Refused("app: the child process did not start: " + e);
         }

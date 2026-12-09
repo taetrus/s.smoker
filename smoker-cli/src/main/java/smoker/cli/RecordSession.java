@@ -132,6 +132,8 @@ final class RecordSession {
         for (String k : new String[] {"agent", "scenario"}) {
             if (!o.containsKey(k)) return error("missing --" + k);
         }
+        String jarProblem = CodePage.agentJarProblem("record", Paths.get(o.get("agent")));
+        if (jarProblem != null) return error(jarProblem);
         if (running && o.containsKey("build")) return error("record: --build cannot be used with --running");
         if (running && attacher == null) return error(AppCommand.NO_JDK);
         String key = o.get("scenario");
@@ -145,6 +147,8 @@ final class RecordSession {
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
             suite = SuiteFile.read(session.suite, isNew);
+        } catch (java.nio.file.InvalidPathException e) {
+            return error("record: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }
@@ -183,7 +187,7 @@ final class RecordSession {
         try {
             home = MachineLock.home(o.get("home"));
         } catch (java.nio.file.InvalidPathException e) {
-            return error("record: --home is not a path: " + o.get("home"));
+            return error("record: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
         }
         Closeable machine;
         try {

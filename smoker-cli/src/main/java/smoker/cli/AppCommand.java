@@ -158,7 +158,7 @@ final class AppCommand {
         try {
             home = MachineLock.home(o.get("home"));
         } catch (InvalidPathException e) {
-            err.println("app: --home is not a path: " + o.get("home"));
+            err.println("app: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
             return 2;
         }
         if ("list".equals(sub)) return list(attacher, out, err);
@@ -167,11 +167,16 @@ final class AppCommand {
             try {
                 agent = Paths.get(o.get("agent")).toAbsolutePath();
             } catch (InvalidPathException e) {
-                err.println("app: --agent is not a path: " + o.get("agent"));
+                err.println("app: --agent is not a path: " + o.get("agent") + CodePage.questionMarkHint(o.get("agent")));
                 return 2;
             }
             if (!Files.isRegularFile(agent)) {
                 err.println("app: --agent is not a file: " + agent);
+                return 2;
+            }
+            String jarProblem = CodePage.agentJarProblem("app", agent);
+            if (jarProblem != null) {
+                err.println(jarProblem);
                 return 2;
             }
         }

@@ -1,5 +1,6 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -1889,5 +1890,75 @@ public class MainTest {
             assertTrue(sub, u.contains("  app     " + sub));
         }
         assertTrue(u, u.contains("close   [--agent smoker-agent.jar]"));
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGivesT1() throws Exception {
+        Path jar = Files.createDirectories(tmp.getRoot().toPath().resolve("a\u011F")).resolve("smoker-agent.jar");
+        Files.write(jar, new byte[0]);
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        PrintStream old = System.err;
+        System.setErr(new PrintStream(err, true, "UTF-8"));
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            assertEquals(2, Main.run(options("agent", jar.toString(), "app", "x", "scenarios", "s")));
+            assertEquals(2, Main.run(options("agent", jar.toString(), "suite", "none.json")));
+        } finally {
+            CodePage.testCharset = null;
+            System.setErr(old);
+        }
+        String text = new String(err.toByteArray(), StandardCharsets.UTF_8);
+        assertTrue(text, text.contains("run: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: "
+                + jar.toAbsolutePath() + ". Put smoker-agent.jar in a folder with an ASCII path."));
+    }
+
+    @Test
+    public void theAppCommandWarningComesBeforeTheCommandLine() throws Exception {
+        Charset old = CodePage.testCharset;
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            List<String> lines = Main.startLines("java -jar C:\\\u00c7a\u011fr\u0131\\app.jar {agent}", Paths.get("a.jar"),
+                    Paths.get("c.cfg"), CodePage.testCharset);
+            assertTrue(lines.get(0), lines.get(0).startsWith("warning: app: the code page windows-1252 "));
+            assertTrue(lines.get(lines.size() - 1).startsWith("   $ "));
+            assertEquals(2, lines.size());
+            for (String l : lines) assertFalse(l, l.contains("-javaagent") && l.startsWith("warning"));
+        } finally {
+            CodePage.testCharset = old;
+        }
+    }
+
+    private Path homeSession() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("home-session");
+        SessionFile.write(s, "app", null, 1, null);
+        return s;
+    }
+
+    @Test
+    public void anOptionThatIsNotAPathGivesTheTextAndExitCode2() throws Exception {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        assertEquals(2, Main.run(options("session", homeSession().toString(), "agent", "a.jar", "home", "C:\\a?b")));
+        assertTrue(err(), err().contains("run: --home is not a path: C:\\a?b"));
+        assertTrue(err(), err().contains("Go to the folder and give a relative path"));
+        assertFalse(err(), err().contains("Exception"));
+    }
+
+    @Test
+    public void anOptionThatIsNotAPathHasNoHintOffWindows() throws Exception {
+        org.junit.Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        assertEquals(2, Main.run(options("session", homeSession().toString(), "agent", "a.jar", "home", "a\u0000b?")));
+        assertTrue(err(), err().contains("run: --home is not a path: "));
+        assertFalse(err(), err().contains("Go to the folder"));
+        assertFalse(err(), err().contains("Exception"));
+    }
+
+    @Test
+    public void aSessionThatIsNotAPathGivesTheTextOfT3ForRunAndLint() throws Exception {
+        assertEquals(2, Main.runSession(options("session", "a\u0000b", "agent", "a.jar")));
+        assertTrue(err(), err().contains("run: --session is not a path: a?b"));
+        err.reset();
+        assertEquals(2, Main.lint(options("session", "a\u0000b")));
+        assertTrue(err(), err().contains("lint: --session is not a path: a?b"));
+        assertFalse(err(), err().contains("Nul character"));
     }
 }

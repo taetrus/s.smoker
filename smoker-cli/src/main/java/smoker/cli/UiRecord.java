@@ -189,6 +189,8 @@ final class UiRecord {
         if ("application".equals(part.reason)) throw new UiRuns.Refused(runs.applicationText("record"));
         if ("machine".equals(part.reason)) throw new UiRuns.Refused("record: the machine is in use");
         if ("noAgent".equals(part.reason)) throw new UiRuns.Refused("record: the server knows no agent jar; start ui with --agent");
+        String jarProblem = CodePage.agentJarProblem("record", agentJar);
+        if (jarProblem != null) throw new UiRuns.Refused(jarProblem);
         if (isNew && RecordSession.newScenarioFolder(s) == null) {
             throw new UiRuns.Refused("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
         }
@@ -201,10 +203,6 @@ final class UiRecord {
             throw new UiRuns.StartFailed("record: the record folder cannot be made ready: " + ex, ex);
         }
         List<String> command = new ArrayList<String>();
-        command.add(UiRuns.javaCommand());
-        command.add("-cp");
-        command.add(System.getProperty("java.class.path"));
-        command.add("smoker.cli.Main");
         command.add("record");
         command.add("--session");
         command.add(folder.toString());
@@ -221,6 +219,7 @@ final class UiRecord {
             command.add("--build");
             command.add(build.toString());
         }
+        command = UiRuns.childCommand(command);
         Process p;
         try {
             p = starter.start(command, record.resolve(RecordSession.CLI_OUTPUT));

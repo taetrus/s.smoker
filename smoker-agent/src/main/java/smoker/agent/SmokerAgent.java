@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Entry point: {@code -javaagent:smoker-agent.jar=config=<file>} (R-04).
+ * Entry point: {@code -javaagent:smoker-agent.jar=config=<file>} (R-04), or {@code configEncoded=<file in the ASCII form>} (F-36).
  * No bytecode instrumentation is performed; the agent only needs to be in the JVM early to install hooks.
  * Works unchanged inside an Equinox/Felix launch because Swing lives on the bootstrap classpath.
  */

@@ -142,13 +142,18 @@ public class AttachTest {
         } finally {
             o.close();
         }
-        String arg = "config=" + tmp.getRoot().toPath().resolve(TestNames.blankAndNonAscii() + " x").resolve("a.cfg");
+        Path cfg = tmp.getRoot().toPath().resolve("\u00c7a\u011fr\u0131 \u00d6 x").resolve("a.cfg");
+        String arg = AgentCall.argument(cfg);
         try {
             Attach.jdk().load(pid, jar, arg);
         } catch (Attach.NoAnswerCode e) {
             // allowed
         }
         assertTrue(Files.exists(out));
-        assertEquals(arg, new String(Files.readAllBytes(out), StandardCharsets.UTF_8));
+        String got = new String(Files.readAllBytes(out), StandardCharsets.UTF_8);
+        assertEquals(arg, got);
+        assertTrue(got, got.startsWith("configEncoded="));
+        assertEquals(cfg.toAbsolutePath().toString(),
+                smoker.core.io.ArgCode.decode(got.substring("configEncoded=".length())));
     }
 }

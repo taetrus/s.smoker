@@ -180,6 +180,12 @@ spaces and `=`. The old form `mode=play;scenario=...` stops the application with
 `[smoker] fatal: use config=<file> (see README)`. A hand-made `-javaagent` option needs `config=<file>`.
 The CLI writes this file for you.
 
+The agent also takes `configEncoded=<encoded path>` (F-36). The encoded path is the path in UTF-8 bytes. A byte
+that is not a plain ASCII character, and `%`, become `%` and two upper-case hex digits. For example,
+`C:\Users\Çağrı\.smoker` becomes `C:\Users\%C3%87a%C4%9Fr%C4%B1\.smoker`. A path without such a character
+stays as it is. This form passes each code page of a command line. A wrong form stops the application with exit code 2 and the
+line `[smoker] fatal: configEncoded: not in the encoded form: <text>`. `config=<file>` is not decoded: a `%` in it stays a `%`.
+
 Format rules:
 
 - One `key=value` per line. UTF-8. A BOM at the start is allowed.
@@ -579,7 +585,10 @@ Not tested: Ctrl+C on the command, the command with the real agent and an applic
 
 ```
 java -jar smoker-cli.jar ui [--port <n>] [--no-open] [--home <folder>] [--session <folder>] [--agent <agent jar>]
+java -jar smoker-cli.jar --encoded-args <command> <argument> ...
 ```
+
+`--encoded-args` as the first argument means: each other argument is in the ASCII form (F-36, R-86). A byte of the UTF-8 text outside U+0020 to U+007E, and `%`, becomes `%XX` (two hex digits). The CLI decodes the arguments before it reads the command. A wrong argument gives exit code 2 and `--encoded-args: not in the encoded form: <word>`. The server of `ui` gives this form to each child, so a folder name with a character outside the code page of Windows reaches the child. A command line with only plain arguments has no mark.
 
 | option | meaning | default |
 |---|---|---|
@@ -681,7 +690,7 @@ Protection (the server reads and writes files; a request for a run or a recordin
 
 #### Run from the UI
 
-The server starts and stops a run of a listed session (WP-11, R-54, R-56).
+The server starts and stops a run of a listed session (WP-11, R-54, R-56). The child command is `run --session ...`. When one argument has a character outside U+0020 to U+007E, the child gets `--encoded-args` first and all arguments in the ASCII form (see "Web UI"). Tested in unit tests (`UiRunsTest`) and with a real child (`EncodedArgsChildTest`, macOS). Not tested: Windows.
 With a running application (WP-15, R-84) the page changes in three places. When the application of this session lives, the build select does not show: the run control shows `In the running application` and the build name of the application when it has one, and `Run` sends no build. When the application of another session lives, `Run` is off with the reason `An application of the session "<name>" is running.` The question of `Stop run` of a run in the running application has the sentence `The application stays open.` Tested in Vitest (`RunControl.test.tsx`). Not tested: a browser, Windows.
 
 | Method and path | Answer |
@@ -728,7 +737,7 @@ With a running application (WP-15, R-84) the page changes in three places. When 
 
 #### Running application from the UI
 
-The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no record and deletes nothing. It makes the folder `app/` and the log of its child (`cli-output.log`). It never stops an application by a process id: a close is the child `app close`.
+The server shows the running application and starts the `app` commands on a request of the user (WP-15, R-84). The state is in the files of `<home>/app/` (see "Running application"). The server opens `app.json` only for the time of one read. It writes no record and deletes nothing. It makes the folder `app/` and the log of its child (`cli-output.log`). It never stops an application by a process id: a close is the child `app close`. The `app` children get `--encoded-args` and the ASCII form of their arguments when one has a character outside U+0020 to U+007E (see "Web UI"; tested in `UiAppTest`, not tested on Windows).
 
 | Method and path | Answer |
 |---|---|
@@ -750,7 +759,7 @@ The server shows the running application and starts the `app` commands on a requ
 
 #### Record from the UI
 
-The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder").
+The server starts and stops a recording of a listed session (WP-13, R-63, R-66). The child process is `record --session` (see "Record folder"). It gets `--encoded-args` and the ASCII form of its arguments when one has a character outside U+0020 to U+007E (see "Web UI"). Tested in `UiRecordTest`. Not tested: Windows.
 With a running application (WP-15, R-84): `Record a scenario` and `Record more steps` show `In the running application` in place of the build select and send no build; for the application of another session they show the reason `An application of the session "<name>" is running.` The record page shows `In the running application` in its state line, `The application resets…` for the phase `resetting`, and the ended state for the phase `failed`. The question of `End recording` reads `End the recording?` with the sentence `The application stays open.` Tested in Vitest (`ScenarioPanels.test.tsx`, `Record.test.tsx`). Not tested: a browser, Windows.
 All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `POST` needs the own `Origin` and `Content-Type: application/json`.
 
@@ -1321,6 +1330,7 @@ This section gives the use and the limits.
          junit: smoke-result/junit.xml
    ```
 
+   A job on a PC with a code page that cannot carry a character of the path can start with `--encoded-args` (see "Paths with characters outside ASCII"). The agent jar path must be carried by the code page.
    `--wait 900` makes the job wait up to 900 s for the machine. `--origin` shows in the run list of the UI. `--copy-to` puts the result files in the folder of the job, so that the pipeline can keep them. `--copy-to` needs a folder that does not exist yet or is empty.
    Add `--build <folder>` to test a build other than `build.default`.
 4. **The exit codes.** 0: each scenario passed. 1: a scenario failed, or a person stopped the run. 2: a wrong argument or file, a failed command of the suite, or a failed copy. 3: the machine was busy and the job did not start.
@@ -1419,7 +1429,7 @@ A pipeline uses fresh jobs (`run --session` as before). This section describes `
    - **Session 0.** `app list` and `app connect` from Session 0 (a Windows service, for example a CI runner that operates as a service) do not see a Java process of the desktop session of the user: `app list` prints no line (seen on Windows 11 on 2026-12-09, same user). So a runner that operates as a service cannot connect to an application on the desktop. It can still use `app start`, and a fresh job (`run --session`) works from Session 0.
    - A new agent jar does not replace the agent of a running application, also not of a connected one: the agent keeps the identity of the first jar (`agentId`), and a new connection with a new jar gets `the application has another version of the agent`. End the application too (close it, or disconnect and end it yourself), then start or connect again.
    - A record without `pidStarted` (a record of a build before the final review of WP-15) gets no force stop of `pid`. If the application hangs and the process of `launcher` is gone, `app close` and `app restart` give exit code 2 and `app: the application did not end`. End the process yourself: the next command cleans up. Or run `app disconnect` and `app connect` (a connected record only): they write a new record with the field.
-   - **Folder names on Windows.** Java on Windows gives the arguments of a child process and of an attach call in the ANSI code page of the system (`sun.jnu.encoding`, for example Cp1252; from the JDK documentation, not tested here). Seen in the Windows CI (run 48216489684, GitHub-hosted, Cp1252, folder `Çağrı Ö`): a Java 8 child process got a folder name that did not match (`NoSuchFileException`); on JDK 21 a child process that was started with the same name gave `InvalidPathException: Illegal char <?>`; and the path of `agent.cfg` in an attach call came back with other characters than the call gave. Not tested: the other places (`--home` of the server, the session and build folders) and other code pages. Use folder names that the code page can carry (`Ç` and `Ö` are in Cp1252 and Cp1254), or ASCII names. The tool does not move the files to another folder. The tests use only characters that the platform encoding carries.
+   - **Folder names on Windows.** The tool sends each path to a child process and to the agent in an ASCII form (F-36). Limits that stay: the agent jar and the class path need a code page that carries their characters. See "Paths with characters outside ASCII".
    - A lock without a record blocks each fresh job like a running application. How to leave it: item 5b. Tested with fake applications and a child process that holds the lock; not tested: a real application, Windows.
    - An `app.lock` that cannot be opened counts as held, not as the end of the application, so a read error never starts a clean-up.
    - The agent refuses `idle` when the lock file of the call is not the lock file that it holds (`the application lock is held for another lock file: <path>`), for example a connection from a second home. It tries to take the lock three times, 100 ms apart.
@@ -1842,6 +1852,75 @@ Do not put a real password in a scenario file.
 - A cell edit that stays open while you act outside the table is part of the goldens of these actions. Its `SET_CELL`
   comes where the edit ends. While the editor of one table stays open, the recorder does not record an edit in a
   second table.
+
+### Paths with characters outside ASCII (F-36, R-86, R-87)
+
+On Windows, Java gives the arguments of a process in the ANSI code page of the PC (`sun.jnu.encoding`, for example Cp1252). A character outside that code page is lost before the program runs: `?` on JDK 17 and later, another letter (`Çagri`) on JRE 8. A Windows user such as `Çağrı` has the default home folder `C:\Users\Çağrı\.smoker`, so this limit is real.
+
+**The rule.** Each text that the tool builds and gives to a child process, to the agent option or to an attach call is plain ASCII (U+0020 to U+007E). The tool encodes each other character. A text that is plain does not change, so a PC with ASCII paths sees no change.
+The encoded form is the UTF-8 bytes of the text. A byte of U+0020 to U+007E stays, except `%`. Each other byte, and `%`, becomes `%` and two upper-case hex digits. For example, `C:\Users\Çağrı\.smoker` becomes `C:\Users\%C3%87a%C4%9Fr%C4%B1\.smoker`.
+The form is used in three places:
+
+| Place | Form | Who gives it |
+|---|---|---|
+| A CLI child of the server (`run --session`, `record --session`, `app ...`) | `--encoded-args` first, then each argument encoded | the server |
+| The agent option of the application and the argument of an attach call | `configEncoded=<encoded file>` in place of `config=<file>` | the CLI |
+| A command line of a pipeline | `--encoded-args` (see "Web UI") | you |
+
+A hand-made `-javaagent` option (`eclipse.ini`) can use `configEncoded=` too (see "Agent configuration file"). The CLI jar and the agent jar must come from one build: an old agent jar ends with `use config=<file>` for an encoded path.
+
+**What the tool cannot encode.** The Java option `-javaagent:<jar>` has no encoded form. The JVM opens the jar from the bytes that the code page of the PC gives.
+So the code page of the PC must carry each character of the absolute path of the agent jar.
+The tool tests this before it starts a process. The commands `run`, `record` and `app`, and the start requests of `ui`, give this text and exit code 2 (the server gives 409):
+
+```
+run: the code page <cp> of this PC cannot carry the character U+<hex> in the path of the agent jar: <path>. Put smoker-agent.jar in a folder with an ASCII path.
+```
+
+`ui` prints the same text with the first word `ui: warning:` at its start and continues.
+`<cp>` is the value of `sun.jnu.encoding`. When Java gives an unknown name, the tool gives no text.
+An agent call in a running application has a limit: `<jar>=<argument>` must not be longer than 1000 bytes in the code page. A longer call gives `the call of the agent has <n> bytes and the limit is 1000: use a shorter folder path (<configuration file>)`.
+**A word of a user command.** The tool cannot know which program a command starts. Before it starts `app` or a `before`, `reset` or `after` command, it tests each word of the user against the code page. The agent option is not tested here. A word that the code page cannot carry gives a warning. The command still starts and the exit code does not change:
+
+```
+warning: <field>: the code page <cp> of this PC cannot carry the character U+<hex> in "<word>". A Java program gets another character in its place. Use workDir and a relative path.
+```
+
+`<field>` is `app`, `before[<n>]`, `reset-<k>[<n>]` or `after[<n>]`. A native program can read the word whole, so this is a warning and not an error.
+
+**An option of the tool with a character outside the code page.** The launcher of Java loses the character before the tool runs. The tool cannot repair it. On Windows, on JDK 17 or later, the lost character is `?`, and `?` is never in a Windows path. When an option value that is a path has `?` (`--home`, `--copy-to`, `--agent`, `--session` of `run`, `record` and `lint`, `--build`, `check-release` and `report --merge`, and any other path that `Main.main` reads), the text `... is not a path: <text>` (or `<text> is not a path.`) has this addition. The exit code is 2 for each command except `check-release` and `report --merge`, which keep their own exit codes. The hint comes on Windows only:
+
+```
+ Windows put "?" in the place of a character that the code page <cp> cannot carry. Go to the folder and give a relative path, or use --encoded-args.
+```
+
+Three ways out:
+
+1. Go to the folder (`cd`) and give a relative path. Java reads the current folder as UTF-16.
+2. Give no `--home`. The default is `<user.home>/.smoker`, and Java reads `user.home` as UTF-16. In the UI, the session folder comes in a request, not on a command line.
+3. Use `--encoded-args` (see "Web UI").
+
+For a command of the user, set `workDir` (it has no loss) and write relative paths in the command.
+On a JRE 8 as the Java of the tool, the launcher gives another letter (`Çagri`) and the tool cannot see it: the text is the present "not found" text with the changed name (from the design, not tested).
+
+The texts of this section: T-1 (the agent jar path), T-2 (the warning for a word of a user command), T-3 (the hint for `?` in an option), T-4 (`--encoded-args: not in the encoded form: <word>`, exit code 2), T-5 (`[smoker] fatal: configEncoded: not in the encoded form: <text>`, from the agent) and T-6 (the limit of the attach argument).
+
+**Limits that stay.**
+
+- The class path of a child has the same limit as the agent jar: the code page must carry each character. In the spike, a `-cp` folder `Ç Ö` ran, and a `-cp` folder `Çağrı Ö` gave `Could not find or load main class` (Windows CI, Cp1252). So install `smoker-cli.jar`, `smoker-agent.jar` and the JDK in a folder that the code page carries, or an ASCII folder.
+- A `-D` option of a child loses the character like an argument does (spike S-9). The tool adds no `-D` option.
+- The console texts and the logs (`cli-output.log`, `app-output.log`) are in the console charset. A path in a log line can show `?`. The JSON files and the pages show the right path.
+- A path with a character outside the Unicode BMP (a surrogate pair): the encoded form carries it (tested on macOS in `ArgCodeTest`). Not tested: Windows.
+- An 8.3 short name is not a way out: the spike runner had no short name for the folder `Çağrı Ö`.
+- The Windows setting "Use Unicode UTF-8 for worldwide language support" (code page 65001) is not tested. The tool does not need it and does not ask for it.
+
+**Evidence.**
+
+- Windows CI run 48216489684 (GitHub-hosted, Cp1252, folder `Çağrı Ö`, before the fix): JDK 21 gave `InvalidPathException: Illegal char <?>`, JRE 8 gave `NoSuchFileException`, and `AttachTest` got other characters than the call gave.
+- The spike on the Windows CI (runs 48253779063 and 48255251391, a branch that is deleted): a child gets `Ça?r? Ö Š` (JDK 21) and `Çagri Ö Š` (JRE 8) for a plain argument, and the whole text through the encoded form. A plain agent option loses `ğ` and `ı`, gives `Š` as U+008A and loses the character after it. The encoded option arrives whole, also in an attach call from JDK 21 to JRE 8. An agent jar in a folder `Ç Ö` or `Š` works and in a folder `ğ` or `ı` does not. The work folder of a child (`workDir`) arrives whole. See the design, section 14.
+- macOS, Maven on JDK 27 (head c857e73): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass. The tests that cover this section: `ArgCodeTest`, `AgentConfigTest`, `AgentOptionTest`, `AgentCallTest`, `AttachTest`, `EncodedArgsChildTest` (a real child process), `UiRunsTest`, `UiRecordTest` and `UiAppTest` (`eachArgumentOfTheChildIsPlain`), `CodePageTest`, `MainTest`, `SuiteCommandsTest` and `SelfTestIT#aSessionInAFolderOutsideAsciiRunsFromTheCommandLineAndFromTheUi`. Not run: these tests against the old code, and the child test on a JRE 8 with `-Dsun.jnu.encoding=US-ASCII` (`EncodedArgsChildTest`; it is skipped on the JDK 27 of the Mac, and no JRE 8 build ran on the Mac).
+- Windows CI run 48282328195 (head 4faaa3a): both jobs failed in three tests of `smoker-cli` (test defects: the code page name in the text, a test stream in the default charset); `smoker-it` did not run. Fixed in the fix wave of the final review. Windows CI run 48286068626 (head 36a5a43): `default` and `locale-tr-jre8` pass: `smoker-core` 200 (1 skipped on JRE 8), `smoker-agent` 587, `smoker-ui` 883, `smoker-cli` 1259 (23 skipped; 67 on JRE 8), IT 28 with `aSessionInAFolderOutsideAsciiRunsFromTheCommandLineAndFromTheUi` and the running-application IT in `home Çağrı Ö`.
+- Not tested: code page 1254 (from the JDK source, the Turkish letters in a plain agent option come out as other letters; no run showed it), JDK 25, a JRE 8 as the Java of the tool, a launcher that is not `java.exe` (`p2.exe`), `p2.product`. The check on the PC is `docs/f-36-windows-check.md`.
 
 ### Remote desktop
 

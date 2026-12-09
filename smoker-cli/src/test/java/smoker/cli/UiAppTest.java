@@ -1,11 +1,13 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import smoker.core.io.ArgCode;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -395,6 +397,27 @@ public class UiAppTest {
     }
 
     @Test
+    public void eachArgumentOfAnAppChildIsPlain() throws Exception {
+        Path f = Files.createDirectories(root.resolve("Çağrı Ö"));
+        app.start(f, null);
+        List<String> c = starter.commands.get(0);
+        int main = c.indexOf("smoker.cli.Main");
+        assertEquals(ArgCode.MARK, c.get(main + 1));
+        for (String w : c.subList(main + 1, c.size())) assertTrue(w, ArgCode.plain(w));
+        List<String> back = Arrays.asList(ArgCode.decodeArgs(c.subList(main + 1, c.size()).toArray(new String[0])));
+        assertEquals("app", back.get(0));
+        assertEquals("start", back.get(1));
+        assertEquals(f.toString(), back.get(back.indexOf("--session") + 1));
+        starter.last().end(0);
+        waitUntilIdle();
+        app.connect(f, LISTED, null);
+        c = starter.commands.get(1);
+        back = Arrays.asList(ArgCode.decodeArgs(c.subList(c.indexOf("smoker.cli.Main") + 1, c.size()).toArray(new String[0])));
+        assertEquals("connect", back.get(1));
+        assertEquals(Long.toString(LISTED), back.get(back.indexOf("--pid") + 1));
+    }
+
+    @Test
     public void connectWithAPidThatIsNotInTheListIs400() throws Exception {
         try {
             app.connect(folder, 99999, null);
@@ -461,5 +484,22 @@ public class UiAppTest {
         } catch (UiRuns.Refused e) {
             assertEquals("app: the server knows no agent jar; start ui with --agent", e.getMessage());
         }
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGives409WithT1() throws Exception {
+        Path jar = Files.createDirectories(root.resolve("a\u011F")).resolve("smoker-agent.jar");
+        Files.write(jar, new byte[0]);
+        UiApp other = new UiApp(home, jar, starter, new FakeAttacher(), list);
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            other.start(folder, null);
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("app: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: " + jar + ". Put smoker-agent.jar in a folder with an ASCII path.", e.getMessage());
+        } finally {
+            CodePage.testCharset = null;
+        }
+        assertTrue(starter.commands.isEmpty());
     }
 }

@@ -71,7 +71,7 @@ final class Report {
                 if (dir.equals(outDir)) return fail("report: --out must not be a job folder: " + m);
                 r = Json.read(dir.resolve(JobResult.FILE), JobResult.class);
             } catch (IOException | RuntimeException e) {
-                return fail("report: cannot read " + JobResult.FILE + " in " + m + ": " + e.getMessage());
+                return fail("report: cannot read " + JobResult.FILE + " in " + m + ": " + e.getMessage() + CodePage.questionMarkHint(m));
             }
             if (r == null) return fail("report: cannot read " + JobResult.FILE + " in " + m + ": the file is empty");
             if (!isJobResult(r)) return fail("report: " + dir.resolve(JobResult.FILE) + " is not a job result");
@@ -119,7 +119,7 @@ final class Report {
         try {
             return Paths.get(value).toAbsolutePath().normalize();
         } catch (InvalidPathException e) {
-            System.err.println("report: " + option + " " + value + " is not a path: " + e.getMessage());
+            System.err.println("report: " + option + " " + value + " is not a path: " + e.getMessage() + CodePage.questionMarkHint(value));
             return null;
         }
     }

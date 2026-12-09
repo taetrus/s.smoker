@@ -570,7 +570,7 @@ public class MachineLockTest {
 
     @Test
     public void aHomeWithABlankAndANonAsciiCharacterHoldsARunningApp() throws Exception {
-        Path home = tmp.getRoot().toPath().resolve(TestNames.blankAndNonAscii());
+        Path home = tmp.getRoot().toPath().resolve("Çağrı Ö");
         RunningApp.write(home, RunningAppTest.record("x"));
         Process p = RunningAppTest.hold(home);
         try {

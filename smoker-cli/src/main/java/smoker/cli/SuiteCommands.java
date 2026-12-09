@@ -33,6 +33,12 @@ final class SuiteCommands {
         this.lock = lock;
     }
 
+    /** Prints the T-2 lines for the command (a warning only, the command starts) and the line {@code $ <command>}. */
+    private static void dollar(String field, SuiteFile.Command c) {
+        for (String line : CodePage.commandWarnings(field, c.command)) System.out.println(line);
+        System.out.println("   $ " + c.command);
+    }
+
     /** The background processes that {@link #before} started. */
     List<Process> background() {
         return background;
@@ -55,7 +61,7 @@ final class SuiteCommands {
             n++;
             String where = "before[" + n + "]";
             Path log = logDir.resolve("before-" + n + ".log");
-            System.out.println("   $ " + c.command);
+            dollar(where, c);
             if (!c.background) {
                 if (stopping.getAsBoolean()) return fail(where + ": not started: the CLI was stopped");
                 if (!runOne(c, log, where)) return false;
@@ -86,7 +92,7 @@ final class SuiteCommands {
             if (stopRequested.getAsBoolean()) return true;
             n++;
             if (stopping.getAsBoolean()) return fail(logPrefix + "[" + n + "]: not started: the CLI was stopped");
-            System.out.println("   $ " + c.command);
+            dollar(logPrefix + "[" + n + "]", c);
             if (!runOne(c, logDir.resolve(logPrefix + "-" + n + ".log"), logPrefix + "[" + n + "]")) return false;
         }
         return true;
@@ -97,7 +103,7 @@ final class SuiteCommands {
         int n = 0;
         for (SuiteFile.Command c : suite.after) {
             n++;
-            System.out.println("   $ " + c.command);
+            dollar("after[" + n + "]", c);
             try {
                 runOne(c, logDir.resolve("after-" + n + ".log"), "after[" + n + "]");
             } catch (Exception e) {

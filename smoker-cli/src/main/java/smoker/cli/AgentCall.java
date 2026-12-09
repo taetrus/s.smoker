@@ -11,6 +11,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
+import smoker.core.io.ArgCode;
 import smoker.core.io.ConfigFile;
 import smoker.core.io.Json;
 
@@ -40,6 +41,14 @@ final class AgentCall {
         }
     }
 
+    /**
+     * The agent argument: {@code config=<path>} for a plain (ASCII) absolute path, else {@code configEncoded=<encoded path>} (R-86).
+     */
+    static String argument(Path cfgFile) {
+        String path = cfgFile.toAbsolutePath().toString();
+        return ArgCode.plain(path) ? "config=" + path : "configEncoded=" + ArgCode.encode(path);
+    }
+
     /** SHA-256 of the bytes of the agent jar, 64 lower-case hex characters. */
     static String agentId(Path agentJar) throws IOException {
         try {
@@ -62,6 +71,8 @@ final class AgentCall {
      */
     static Answer call(Attach.Attacher a, long pid, Path agentJar, Path cfgFile, Map<String, String> cfg,
                        Path ackFile, long limitMs) throws IOException {
+        String tooLong = CodePage.callTooLong(agentJar, argument(cfgFile), cfgFile, CodePage.ofThisPc());
+        if (tooLong != null) throw new Failed(tooLong);
         cfg.put("ack", ackFile.toAbsolutePath().toString());
         cfg.put("agentId", agentId(agentJar));
         Path parent = cfgFile.toAbsolutePath().getParent();
@@ -70,7 +81,7 @@ final class AgentCall {
         Files.deleteIfExists(ackFile);
         IOException loadError = null;
         try {
-            a.load(pid, agentJar, "config=" + cfgFile.toAbsolutePath());
+            a.load(pid, agentJar, argument(cfgFile));
         } catch (Attach.NoAnswerCode e) {
             // the agent may have answered: the file decides
         } catch (IOException e) {

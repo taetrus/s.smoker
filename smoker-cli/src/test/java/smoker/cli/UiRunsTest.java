@@ -1,10 +1,12 @@
 package smoker.cli;
 
+import java.nio.charset.Charset;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import smoker.core.io.ArgCode;
 import smoker.core.io.Json;
 import smoker.core.model.Action;
 import smoker.core.model.Locator;
@@ -141,7 +143,7 @@ public class UiRunsTest {
     @Before
     public void setUp() throws Exception {
         root = tmp.getRoot().toPath().toAbsolutePath().normalize();
-        folder = session("s 1 ä", "S1");
+        folder = session("s 1", "S1");
         agent = root.resolve("agent.jar");
         Files.write(agent, new byte[0]);
         list = new SessionList(root.resolve("home"));
@@ -238,7 +240,8 @@ public class UiRunsTest {
         Path home = root.resolve("h ö me");
         runs = new UiRuns(list, agent, starter, home);
         runs.start(entry("s1"));
-        List<String> c = starter.commands.get(0);
+        List<String> w = starter.commands.get(0);
+        List<String> c = Arrays.asList(ArgCode.decodeArgs(w.subList(w.indexOf("smoker.cli.Main") + 1, w.size()).toArray(new String[0])));
         assertEquals(home.toString(), c.get(c.indexOf("--home") + 1));
         assertEquals("ui", c.get(c.indexOf("--origin") + 1));
         assertEquals(c.size() - 1, c.indexOf("ui"));
@@ -299,11 +302,27 @@ public class UiRunsTest {
     }
 
     @Test
-    public void aSessionPathWithABlankAndANonAsciiCharacterIsOneArgument() throws Exception {
+    public void eachArgumentOfTheChildIsPlain() throws Exception {
+        Path home = root.resolve("Çağrı Ö").resolve("home");
+        Path f = session("Çağrı Ö/s 1", "S2");
+        list.add(f, "S2");
+        UiRuns r = new UiRuns(list, agent, starter, home);
+        r.start(entry("s2"));
+        List<String> c = starter.commands.get(starter.count() - 1);
+        int main = c.indexOf("smoker.cli.Main");
+        assertEquals(ArgCode.MARK, c.get(main + 1));
+        for (String w : c.subList(main + 1, c.size())) assertTrue(w, ArgCode.plain(w));
+        List<String> back = Arrays.asList(ArgCode.decodeArgs(c.subList(main + 1, c.size()).toArray(new String[0])));
+        assertEquals("run", back.get(0));
+        assertEquals(f.toString(), back.get(back.indexOf("--session") + 1));
+        assertEquals(home.toString(), back.get(back.indexOf("--home") + 1));
+    }
+
+    @Test
+    public void asciiFoldersKeepThePresentCommand() throws Exception {
+        org.junit.Assume.assumeTrue(smoker.core.io.ArgCode.plain(root.toAbsolutePath().toString()));
         runs.start(entry("s1"));
-        List<String> c = starter.commands.get(0);
-        assertEquals(folder.toString(), c.get(c.indexOf("--session") + 1));
-        assertTrue(folder.toString().contains(" ") && folder.toString().contains("ä"));
+        assertFalse(starter.commands.get(0).contains(ArgCode.MARK));
     }
 
     @Test
@@ -872,5 +891,22 @@ public class UiRunsTest {
             runs.start(entry("s1"));
             assertFalse(starter.commands.get(0).contains("--build"));
         }
+    }
+
+    @Test
+    public void anAgentJarThatTheCodePageCannotCarryGives409WithT1() throws Exception {
+        Path jar = Files.createDirectories(root.resolve("a\u011F")).resolve("smoker-agent.jar");
+        Files.write(jar, new byte[0]);
+        UiRuns r = new UiRuns(list, jar, starter, root.resolve("home"));
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            r.start(entry("s1"));
+            fail("Refused expected");
+        } catch (UiRuns.Refused e) {
+            assertEquals("run: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: " + jar + ". Put smoker-agent.jar in a folder with an ASCII path.", e.getMessage());
+        } finally {
+            CodePage.testCharset = null;
+        }
+        assertEquals(0, starter.count());
     }
 }

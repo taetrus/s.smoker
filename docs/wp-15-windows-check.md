@@ -266,7 +266,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
 18. Write `docs/wp-15-windows-report.md`. Use the structure of `docs/wp-14-windows-report.md`. It has these parts:
     - Date, and the commit (`git rev-parse --short HEAD`).
     - The environment: Windows version, PowerShell, Maven, the JDK of the build and of the tool, the JRE 8 path and version, the browser and its version, the two monitors.
-    - The code page for non-Unicode programs (`Get-WinSystemLocale` and `[Text.Encoding]::Default.CodePage`), and whether `$HomeUi`, `$Session` or the user folder has a letter outside ASCII. Java passes to a child process only the letters of this code page (README "Folder names on Windows"). With code page 1254 (Turkish), `ğ` and `ı` probably pass; this is not tested.
+    - The code page for non-Unicode programs (`Get-WinSystemLocale` and `[Text.Encoding]::Default.CodePage`), and whether `$HomeUi`, `$Session` or the user folder has a letter outside ASCII. Since F-36 the tool sends each path to a child process and to the agent in an ASCII form, but the agent jar path still needs a code page that carries it (README "Paths with characters outside ASCII"; the check is `docs/f-36-windows-check.md`).
     - A table with the checks A-1 to A-13. Give the expected result, the actual result, and "Pass" or "Fail".
     - The times of step 12.1, step 13.3 and step 15.
     - For each failed check: the first lines of the output, and the paths `$Session\runs`, `$HomeUi\app` and `C:\smoke\wp15`.
