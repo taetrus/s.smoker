@@ -2015,7 +2015,10 @@ public class SelfTestIT {
         List<String> cmd = new ArrayList<String>();
         cmd.add(java);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
-        for (String o : demoOptions) cmd.add(windowsArg(o).replace("\"", ""));
+        // The options are written for a suite file (a value in quotes). Here each one is one argument of ProcessBuilder: drop the quotes
+        // and do not escape for Windows (an escape before the drop left a backslash before and after the path, and the demo could not
+        // open it; Windows CI run 48219326702).
+        for (String o : demoOptions) cmd.add(o.replace("\"", ""));
         cmd.add("-Ddemo.pidFile=" + pidFile);
         cmd.add("-Ddemo.log=" + workDir.resolve("demo.log"));
         cmd.add("-jar");
