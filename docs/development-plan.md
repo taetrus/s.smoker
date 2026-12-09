@@ -62,7 +62,7 @@ The audit found 18 defects or gaps. Severity A stops the use on a real applicati
 | F-33 | C | The recorder did not record the close of a window, for example a dialog that the user closed with the X. The replay then had the dialog open in all later steps. Found on 2026-12-01 on `p2.product`. | Record `CLOSE_WINDOW` (the action exists) for a dialog, and for a frame while another frame shows. A close by application code gives no step. Tests: `RecorderComboAndCloseTest`. Windows check with the X of a dialog: passed. | none (field finding) |
 | F-34 | B | The replay acts on a component in code, so it acts also on a window that a modal dialog blocks. No user can do that. Found on 2026-12-01 on `p2.product`: `Settings` (modal) stayed open, and the replay pressed buttons of the window behind it. | `ModalGuard`: such a step gives ERROR `blocked by the dialog "<title>"`, and ERROR stops the scenario. Tests: `ModalGuardTest`. Windows check on `p2.product`: passed. A `FAIL` step stops the scenario only with `stopOnFail` (R-58). | none (field finding) |
 | F-35 | C | An ignore rule can skip a whole component (`ignore.paths`) or an attribute on every component (`ignore.attributes`), but not one attribute of one component. A field with user data (the model of `@SettingsDialog.modelField` on `p2.product`) then needs a path rule, and the tool no longer checks that the field exists, shows or is enabled. Found on 2026-12-07 in the WP-14 check (`docs/wp-14-windows-report.md`). | FIXED in the tool on 2026-12-07 (R-78, R-79): the rule `ignore.fields`, its check, the editor field and the button `Ignore this attribute` on the step page of a run. Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. The Windows check on `p2.product` passed on 2026-12-07 (`docs/f-35-windows-report.md`). | R-78, R-79 |
-| F-36 | B | On Windows, a path with a character outside the ANSI code page of the PC (`sun.jnu.encoding`) arrives wrong in a Java process that the tool starts, and in the agent option (`-javaagent`, attach call): the character becomes `?` (JDK 21) or another letter (JRE 8). A home folder below a user folder such as `C:\Users\Çağrı` then fails. From the JDK source, the agent option is wrong also for some characters that the code page carries (not tested). Found on 2026-12-09 in the Windows CI (run 48216489684, code page 1252, folder `Çağrı Ö`). Today a limit in the README ("Running application", item 8); the tests avoid such characters. | OPEN (2026-12-09). Design approved by the owner on 2026-12-09, not built: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md`. Plan: `docs/superpowers/plans/2026-12-09-f-36-non-ascii-paths-windows.md`. Proposal: the tool sends each text that it builds for a child process or for the agent in an ASCII form (`--encoded-args`, `configEncoded=`), and gives a clear text for each path that it cannot carry (the agent jar, the commands of the user). | R-86, R-87 |
+| F-36 | B | On Windows, a path with a character outside the ANSI code page of the PC (`sun.jnu.encoding`) arrives wrong in a Java process that the tool starts, and in the agent option (`-javaagent`, attach call): the character becomes `?` (JDK 21) or another letter (JRE 8). A home folder below a user folder such as `C:\Users\Çağrı` then fails. From the JDK source, the agent option is wrong also for some characters that the code page carries (not tested). Found on 2026-12-09 in the Windows CI (run 48216489684, code page 1252, folder `Çağrı Ö`). Today a limit in the README ("Running application", item 8); the tests avoid such characters. | FIXED in the tool (2026-12-09), the Windows CI and the check on `p2.product` are open. Design: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md`. Plan: `docs/superpowers/plans/2026-12-09-f-36-non-ascii-paths-windows.md`. The tool sends each text that it builds for a child process or for the agent in an ASCII form (`--encoded-args`, `configEncoded=`), and gives a clear text for each path that it cannot carry (the agent jar, the commands of the user). Tests: `ArgCodeTest`, `AgentConfigTest`, `AgentOptionTest`, `AgentCallTest`, `AttachTest`, `EncodedArgsChildTest`, `UiRunsTest`, `UiRecordTest`, `UiAppTest`, `CodePageTest`, `MainTest`, `SuiteCommandsTest`, `SelfTestIT#aSessionInAFolderOutsideAsciiRunsFromTheCommandLineAndFromTheUi`. Check procedure: `docs/f-36-windows-check.md`. | R-86, R-87 |
 
 One more risk has no technical correction: a locator without a name uses the visible text. The locator fails when the language of the user interface changes. The rule must be: each interactive component gets a name.
 
@@ -493,19 +493,19 @@ State on 2026-12-07: items 1 to 8 are done; F-35 is complete, merged in PR #58. 
 Design: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md`. Plan: `docs/superpowers/plans/2026-12-09-f-36-non-ascii-paths-windows.md`.
 
 1. DONE: The plan documents.
-2. The spike on the Windows CI runner.
-3. Core: the codec `ArgCode` (R-86).
-4. Agent: the option `configEncoded=` (R-86).
-5. CLI: the agent option and the attach argument in ASCII (R-86).
-6. CLI: `--encoded-args` and the commands of the server children (R-86).
-7. CLI: the check of the agent jar path and the limit of the attach argument (R-87).
-8. CLI: the warning for a user command and the text for `?` in an option (R-87).
-9. `SelfTestIT` with folders outside ASCII (R-86).
-10. Documents and the Windows procedure.
+2. DONE: The spike on the Windows CI runner (runs 48253779063 and 48255251391; design section 14).
+3. DONE: Core: the codec `ArgCode` (R-86).
+4. DONE: Agent: the option `configEncoded=` (R-86).
+5. DONE: CLI: the agent option and the attach argument in ASCII (R-86).
+6. DONE: CLI: `--encoded-args` and the commands of the server children (R-86).
+7. DONE: CLI: the check of the agent jar path and the limit of the attach argument (R-87).
+8. DONE: CLI: the warning for a user command and the text for `?` in an option (R-87).
+9. DONE: `SelfTestIT` with folders outside ASCII (R-86).
+10. DONE: Documents and the Windows procedure (`docs/f-36-windows-check.md`).
 11. Windows CI and the pull request.
 12. The check on `p2.product` and the completion.
 
-State on 2026-12-09: the design is approved by the owner; item 1 (Task 0) is done; F-36 is designed and not built.
+State on 2026-12-09: items 1 to 10 are done; F-36 is code complete and waits for the Windows CI (item 11) and the check on `p2.product` (item 12). Test counts: see `CLAUDE.md`.
 
 **WP-08 Extensions (10 pd)**
 
