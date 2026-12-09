@@ -1000,7 +1000,9 @@ public class SelfTestIT {
         Path session = Files.createDirectories(work.resolve("oturum \u00C7a\u011Fr\u0131 \u00D6 \u0160"));
         Path scenario = Files.createDirectories(session.resolve("scenarios")).resolve("short.json");
         Files.copy(demoDir.resolve("suite/short.json"), scenario);
-        Map<String, Object> suite = suiteBase(session, suiteApp(session), "screenshots", "off");
+        // No word of the app command holds the folder (spec 7.3): the demo log is relative to the work folder.
+        String app = quote(java) + " " + localeArgs() + " -Ddemo.log=demo.log -jar " + quote(demoJar.toString());
+        Map<String, Object> suite = suiteBase(session, app, "screenshots", "off");
         suite.put("scenarios", Arrays.asList("scenarios"));
         writeSuite(session.resolve("suite.json"), suite);
         writeSession(session, 20);
@@ -1021,6 +1023,8 @@ public class SelfTestIT {
         Path second = newRunFolder(runs, afterFirst);
         assertEquals(run2.output, "PASS", Json.readTree(second.resolve("short").resolve("run-result.json"))
                 .getAsJsonObject().get("status").getAsString());
+        assertFalse("no code page warning: " + run1.output, run1.output.contains("warning: app:"));
+        assertFalse("no code page warning: " + run2.output, run2.output.contains("warning: app:"));
         assertTrue("the agent option has configEncoded=: " + run2.output, run2.output.contains("configEncoded="));
         assertFalse("the agent option has no config=: " + run2.output, run2.output.contains("config="));
 

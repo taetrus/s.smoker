@@ -60,7 +60,7 @@ final class ReleaseCheck {
             } catch (IOException | RuntimeException e) {
                 // RuntimeException: a path character that the platform refuses (Windows: * ? "), a zip entry
                 // name that is not UTF-8 on JRE 8. Exit code 1 is for an agent option only.
-                err.println("check-release: cannot read " + p + ": " + e.getMessage());
+                err.println("check-release: cannot read " + p + ": " + e.getMessage() + CodePage.questionMarkHint(p));
                 failed = true;
                 continue;
             }

@@ -1951,4 +1951,14 @@ public class MainTest {
         assertFalse(err(), err().contains("Go to the folder"));
         assertFalse(err(), err().contains("Exception"));
     }
+
+    @Test
+    public void aSessionThatIsNotAPathGivesTheTextOfT3ForRunAndLint() throws Exception {
+        assertEquals(2, Main.runSession(options("session", "a\u0000b", "agent", "a.jar")));
+        assertTrue(err(), err().contains("run: --session is not a path: a?b"));
+        err.reset();
+        assertEquals(2, Main.lint(options("session", "a\u0000b")));
+        assertTrue(err(), err().contains("lint: --session is not a path: a?b"));
+        assertFalse(err(), err().contains("Nul character"));
+    }
 }

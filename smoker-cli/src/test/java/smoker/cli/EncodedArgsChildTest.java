@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -96,5 +97,13 @@ public class EncodedArgsChildTest {
         Result r = child(new ArrayList<String>(), Arrays.asList(ArgCode.MARK, "check-release", "%zz"));
         assertEquals(r.output, 2, r.code);
         assertTrue(r.output, r.output.contains("--encoded-args: not in the encoded form: %zz"));
+    }
+
+    @Test
+    public void theCatchOfMainGivesExitCode2ForAPathThatIsNotAPath() throws Exception {
+        Result r = child(new ArrayList<String>(), Arrays.asList(ArgCode.MARK, "approve", "--run", "a%00b", "--scenario", "x"));
+        assertEquals(r.output, 2, r.code);
+        assertTrue(r.output, r.output.contains("a?b is not a path."));
+        assertFalse(r.output, r.output.contains("Exception"));
     }
 }

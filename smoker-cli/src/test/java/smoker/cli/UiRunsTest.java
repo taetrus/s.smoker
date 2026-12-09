@@ -320,6 +320,7 @@ public class UiRunsTest {
 
     @Test
     public void asciiFoldersKeepThePresentCommand() throws Exception {
+        org.junit.Assume.assumeTrue(smoker.core.io.ArgCode.plain(root.toAbsolutePath().toString()));
         runs.start(entry("s1"));
         assertFalse(starter.commands.get(0).contains(ArgCode.MARK));
     }

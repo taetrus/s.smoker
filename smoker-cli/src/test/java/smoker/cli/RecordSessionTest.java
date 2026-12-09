@@ -980,4 +980,14 @@ public class RecordSessionTest {
             CodePage.testCharset = null;
         }
     }
+
+    @Test
+    public void aSessionThatIsNotAPathGivesTheTextOfT3() throws Exception {
+        Map<String, String> o = new LinkedHashMap<String, String>();
+        o.put("session", "a\u0000b");
+        o.put("agent", "a.jar");
+        o.put("scenario", "x");
+        assertEquals(2, RecordSession.run(o));
+        assertTrue(err.toString("UTF-8"), err.toString("UTF-8").contains("record: --session is not a path: a?b"));
+    }
 }

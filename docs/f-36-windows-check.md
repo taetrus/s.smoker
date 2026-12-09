@@ -163,15 +163,15 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
     1. Make a second copy of the session and a build folder:
        ```powershell
        $SesB = "$Work\build-session"
-       $BuildF = "C:\smoke\f36\build $([char]0x11F)"
+       $BuildF = "C:\smoke\f36\build-$([char]0x11F)"
        New-Item -ItemType Directory -Force $BuildF | Out-Null
        Copy-Item -Recurse $Session $SesB
        Get-Content $SesB\suite.json
        ```
-    2. In `$SesB\suite.json`, add `-Df36.build={build}` to the `app` command after `-vmargs` and before `{agent}`. Example: `"app": "\"D:\\apps\\p2\\p2.exe\" -vmargs -Df36.build={build} {agent}"`. Keep the other words of your command.
+    2. In `$SesB\suite.json`, add `-Df36.build={build}` to the `app` command after `-vmargs` and before `{agent}`. Example: `"app": "\"D:\\apps\\p2\\p2.exe\" -vmargs -Df36.build={build} {agent}"`. Keep the other words of your command. The build folder name has no blank, so the word stays one word.
        Write the old and the new `app` text.
     3. Add the session in the UI as in step 6.2 (the path is `$SesB`). Open `Settings` of the session, write `$BuildF` in `Default build folder` and save. Click `Run`.
-       Expected: the run starts. The output (`cli-output.log` of the run, or the console of `ui`) has the warning `warning: app: the code page Cp1252 of this PC cannot carry the character U+11F in "-Df36.build=C:\smoke\f36\build ğ". A Java program gets another character in its place. Use workDir and a relative path.` (T-2).
+       Expected: the run starts. The output (`cli-output.log` of the run, or the console of `ui`) has the warning `warning: app: the code page Cp1252 of this PC cannot carry the character U+11F in "-Df36.build=C:\smoke\f36\build-ğ". A Java program gets another character in its place. Use workDir and a relative path.` (T-2).
        Write what `p2.product` does: it starts or it fails. Write the value of the property if the product shows it (the Java gets `g` or `?` for `ğ`).
        ```powershell
        Get-ChildItem $SesB\runs | Sort-Object Name | Select-Object -Last 1 | ForEach-Object { Select-String -Path "$($_.FullName)\cli-output.log" -Pattern 'warning:' }

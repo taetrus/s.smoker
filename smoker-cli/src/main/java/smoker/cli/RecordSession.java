@@ -147,6 +147,8 @@ final class RecordSession {
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
             suite = SuiteFile.read(session.suite, isNew);
+        } catch (java.nio.file.InvalidPathException e) {
+            return error("record: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }

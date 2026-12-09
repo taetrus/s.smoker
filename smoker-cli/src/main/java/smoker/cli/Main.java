@@ -242,6 +242,9 @@ public final class Main {
         SessionFile session;
         try {
             session = SessionFile.read(Paths.get(o.get("session")));
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println("run: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
+            return 2;
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             return 2;
@@ -773,6 +776,9 @@ public final class Main {
             }
             try {
                 session = SessionFile.read(Paths.get(o.get("session")));
+            } catch (java.nio.file.InvalidPathException e) {
+                System.err.println("lint: --session is not a path: " + e.getInput().replace('\0', '?') + CodePage.questionMarkHint(e.getInput()));
+                return 2;
             } catch (IllegalArgumentException e) {
                 System.err.println(e.getMessage());
                 return 2;
@@ -891,7 +897,7 @@ public final class Main {
     static List<String> startLines(String appCmd, Path agentJar, Path configFile, Charset cp) {
         List<String> words = new ArrayList<String>();
         for (String w : Processes.split(appCmd)) if (!"{agent}".equals(w)) words.add(w);
-        List<String> lines = new ArrayList<String>(CodePage.commandWarnings("app", words, cp));
+        List<String> lines = new ArrayList<String>(cp == null ? new ArrayList<String>() : CodePage.commandWarnings("app", words, cp, CodePage.pcName(cp)));
         lines.add("   $ " + join(appCommand(appCmd, agentJar, configFile)));
         return lines;
     }

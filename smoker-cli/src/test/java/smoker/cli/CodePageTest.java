@@ -26,7 +26,7 @@ public class CodePageTest {
     @Test
     public void anUnknownCharsetCarriesEachText() {
         assertEquals(-1, CodePage.firstNotCarried("ğ", null));
-        assertNull(CodePage.agentJarProblem("run", Paths.get("/a/ğ/x.jar"), null));
+        assertNull(CodePage.agentJarProblem("run", Paths.get("/a/ğ/x.jar"), null, "x"));
     }
 
     @Test
@@ -34,7 +34,7 @@ public class CodePageTest {
         Path jar = Paths.get("/tmp/Çağrı/smoker-agent.jar").toAbsolutePath();
         assertEquals("run: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: "
                 + jar + ". Put smoker-agent.jar in a folder with an ASCII path.",
-                CodePage.agentJarProblem("run", jar, CP1252));
+                CodePage.agentJarProblem("run", jar, CP1252, "windows-1252"));
     }
 
     @Test
@@ -52,7 +52,7 @@ public class CodePageTest {
     @Test
     public void aWordOutsideTheCodePageGivesOneWarning() {
         java.util.List<String> w = CodePage.commandWarnings("app",
-                java.util.Arrays.asList("C:\\\u00c7a\u011fr\u0131\\app.jar", "\u00d6"), CP1252);
+                java.util.Arrays.asList("C:\\\u00c7a\u011fr\u0131\\app.jar", "\u00d6"), CP1252, "windows-1252");
         assertEquals(java.util.Collections.singletonList("warning: app: the code page windows-1252 of this PC cannot carry the character U+11F in \"C:\\\u00c7a\u011fr\u0131\\app.jar\". "
                 + "A Java program gets another character in its place. Use workDir and a relative path."), w);
     }

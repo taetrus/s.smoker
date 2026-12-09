@@ -175,6 +175,7 @@ public class AgentCallTest {
 
     @Test
     public void aPlainFolderKeepsTheArgument() throws Exception {
+        org.junit.Assume.assumeTrue(smoker.core.io.ArgCode.plain(tmp.getRoot().getAbsolutePath()));
         Path dir = tmp.getRoot().toPath().resolve("plain dir");
         Files.createDirectories(dir);
         Path ack = dir.resolve("ack.json");

@@ -42,23 +42,26 @@ final class CodePage {
         return -1;
     }
 
-    private static String name(Charset cp) {
-        return testCharset == null && cp.equals(ofThisPc()) ? System.getProperty("sun.jnu.encoding") : cp.name();
+    /** The name of this PC code page for the texts: {@code sun.jnu.encoding} as the system gives it (a test charset gives its own name). */
+    static String pcName(Charset cp) {
+        String name = testCharset == null ? System.getProperty("sun.jnu.encoding") : null;
+        return name != null ? name : cp.name();
     }
 
     /** Text T-1, or null when {@code cp} carries each character of the absolute path of the agent jar. */
-    static String agentJarProblem(String command, Path agentJar, Charset cp) {
+    static String agentJarProblem(String command, Path agentJar, Charset cp, String cpName) {
         String path = agentJar.toAbsolutePath().toString();
         int c = firstNotCarried(path, cp);
         if (c < 0) return null;
-        return command + ": the code page " + name(cp) + " of this PC cannot carry the character U+"
+        return command + ": the code page " + cpName + " of this PC cannot carry the character U+"
                 + Integer.toHexString(c).toUpperCase(Locale.ROOT) + " in the path of the agent jar: " + path
                 + ". Put smoker-agent.jar in a folder with an ASCII path.";
     }
 
-    /** {@link #agentJarProblem(String, Path, Charset)} for this PC. */
+    /** {@link #agentJarProblem(String, Path, Charset, String)} for this PC. */
     static String agentJarProblem(String command, Path agentJar) {
-        return agentJarProblem(command, agentJar, ofThisPc());
+        Charset cp = ofThisPc();
+        return cp == null ? null : agentJarProblem(command, agentJar, cp, pcName(cp));
     }
 
     /** Text T-6, or null when {@code <jar>=<argument>} has at most {@value #CALL_LIMIT} bytes in {@code cp}. */
@@ -71,12 +74,12 @@ final class CodePage {
     }
 
     /** Text T-2 for each word that {@code cp} cannot carry. The caller gives the words of the user, never the agent option. */
-    static List<String> commandWarnings(String field, List<String> words, Charset cp) {
+    static List<String> commandWarnings(String field, List<String> words, Charset cp, String cpName) {
         List<String> lines = new ArrayList<String>();
         for (String w : words) {
             int c = firstNotCarried(w, cp);
             if (c < 0) continue;
-            lines.add("warning: " + field + ": the code page " + name(cp) + " of this PC cannot carry the character U+"
+            lines.add("warning: " + field + ": the code page " + cpName + " of this PC cannot carry the character U+"
                     + Integer.toHexString(c).toUpperCase(Locale.ROOT) + " in \"" + w + "\". "
                     + "A Java program gets another character in its place. Use workDir and a relative path.");
         }
@@ -87,7 +90,8 @@ final class CodePage {
     static List<String> commandWarnings(String field, String command) {
         List<String> words = new ArrayList<String>();
         for (String w : Processes.split(command)) if (!"{agent}".equals(w)) words.add(w);
-        return commandWarnings(field, words, ofThisPc());
+        Charset cp = ofThisPc();
+        return cp == null ? new ArrayList<String>() : commandWarnings(field, words, cp, pcName(cp));
     }
 
     /** The two sentences of T-3 with a blank first, or "" when the system is not Windows or {@code text} has no "?". */

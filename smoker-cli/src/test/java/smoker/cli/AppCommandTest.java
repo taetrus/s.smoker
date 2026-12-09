@@ -45,8 +45,16 @@ public class AppCommandTest {
 
     private final ByteArrayOutputStream outBytes = new ByteArrayOutputStream();
     private final ByteArrayOutputStream errBytes = new ByteArrayOutputStream();
-    private final PrintStream out = new PrintStream(outBytes, true);
-    private final PrintStream err = new PrintStream(errBytes, true);
+    private final PrintStream out = utf8(outBytes);
+    private final PrintStream err = utf8(errBytes);
+    private static PrintStream utf8(ByteArrayOutputStream b) {
+        try {
+            return new PrintStream(b, true, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private final List<Process> holders = new ArrayList<Process>();
     private final List<Process> others = new ArrayList<Process>();
     private long oldPremain;
