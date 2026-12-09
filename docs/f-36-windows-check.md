@@ -116,7 +116,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       ```
       In the browser, click `New session`, the tab `Add a present folder`, paste the path (Ctrl+V), and click the button. Expected: the session shows in the list with the name of your session and the folder `...\oturum Çağrı Ö`.
    3. Open the session. Click `Run` and wait for the result.
-      Expected: the run ends with the same statuses as a run of `$Session` before (PASS, or NO_GOLDEN when the copy has no golden: then use `Approve` and run again). The application starts, and no text has `?` in a path.
+      Expected: the run ends with the same statuses as a run of `$Session` before (PASS, or NO_GOLDEN when the copy has no golden: then use `Approve` and run again). The application starts. A console line (for example `Report: ...`) can show `?` for `ğ` and `ı`, because the console uses the code page; the files and the page show the right letters.
    4. In window B:
       ```powershell
       $Run = Get-ChildItem $SesF\runs | Sort-Object Name | Select-Object -Last 1
@@ -157,7 +157,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
       $LASTEXITCODE
       (Get-ChildItem $SesA\runs -ErrorAction SilentlyContinue).Count
       ```
-      Expected: the exit code `2` and the text `run: the code page Cp1252 of this PC cannot carry the character U+11F in the path of the agent jar: C:\smoke\f36\jar ğ\smoker-agent.jar. Put smoker-agent.jar in a folder with an ASCII path.` (T-1). The run folder count did not change: no process started.
+      Expected: the exit code `2` and the text `run: the code page Cp1252 of this PC cannot carry the character U+11F in the path of the agent jar: C:\smoke\f36\jar ğ\smoker-agent.jar. Put smoker-agent.jar in a folder with an ASCII path.` (T-1). In the console, `ğ` in the path can show as `?`: the tool writes the text in the code page of the console. The run folder count did not change: no process started.
    3. The same case through the UI (`409` with the same text) needs a `ui` that has the agent jar of `$Bad`, and a command line cannot give it. The unit tests `UiRunsTest` and `UiAppTest` cover it. Write "not tested on this PC".
 10. A build folder with `ğ` and `{build}` in `app` (N-7).
     1. Make a second copy of the session and a build folder:
