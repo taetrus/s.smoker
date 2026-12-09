@@ -3,7 +3,7 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-36 (paths with characters outside ASCII, R-86 and R-87) on the pilot application `p2.product`.
 Then you write the test report `docs/f-36-windows-report.md`.
 
-Status of this procedure: not done. It runs after the jobs `default` and `locale-tr-jre8` of the Windows workflow pass on the pull request of F-36.
+Status of this procedure: done on 2026-12-09 as a scripted round through Rex (`docs/f-36-windows-report.md`); the owner accepted it. Steps 6.3 and 9.2 are corrected after that check.
 Design: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md` (sections 7, 8 and 9.5). README section "Paths with characters outside ASCII".
 Decision Q-6 of the owner: a folder `C:\...\Çağrı Ö` is enough. You do not need a Windows user with such a name.
 
