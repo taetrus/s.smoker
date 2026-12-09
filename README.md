@@ -1043,7 +1043,7 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
   A table, a list or a tree has only its first `maxRows` rows (default 20). A window that was not open at that step is not in the list: type the name.
   The editor cannot open the reset scenario of a suite when its file is not in a folder of `scenarios` (from the design; not tested). A scenario file of 1 MB or more cannot be saved: the body limit gives 413 (not tested).
 - `SELECT` with `value` and `path`: from the code of the agent (not tested), the replay uses `path` for a `JTree` and `value` for each other component. The form and the check accept both fields.
-- `SELECT` has the field `Items` (`values`, F-37): two or more items of a list, one on each line. The check needs at least one entry, and each entry must be a text. When a step has `values`, the replay uses it and not `value`; when it has `path`, the check reads `path` first.
+- `SELECT` has the fields `Items` (`values`, F-37): two or more items of a list or rows of a table, one on each line; and `Paths` (`paths`): two or more nodes of a tree, one label on each line and an empty line between two paths. The check needs at least one entry, and each entry must be a text (a path: one or more labels). When a step has `values`, the replay uses it and not `value`; on a tree it uses `path` before `paths`. The check reads `path`, then `paths`, then `values`, then `value`.
 - A damaged golden file gives the mark `no golden` on each step of the page `Scenario`. The editor page shows the text of the file reader.
 - Group rule: a step with the field `group` starts a group. The next steps belong to it until the next step with `group`. A move keeps the field `group` on its step. So a move can change the group of a step.
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
@@ -1709,18 +1709,22 @@ Optional action fields (all are absent in an old scenario):
 | `row` | integer | `CLICK`, `SET_CELL` | View row index of a `JTable` or a `JList`. |
 | `column` | string | `CLICK`, `SET_CELL` | Column of a `JTable`. A `CLICK` with `column` and no `row` is a click on the table header. |
 | `path` | array of strings | `SELECT`, `CLICK` | Node of a `JTree`: the labels from the root to the node. |
-| `values` | array of strings | `SELECT` | Two or more items of a `JList` (F-37). Each entry is an index or an item text, as `value`. The last entry is the lead: the item that was clicked last. The recorder writes the other entries in ascending order. One selected item uses `value`. |
+| `values` | array of strings | `SELECT` | Two or more items of a `JList` or rows of a `JTable` (F-37). Each entry is an index (a list also takes an item text, as `value`; a table takes the view row index only). The last entry is the lead: the item that was clicked last. The recorder writes the other entries in ascending order. One selected item uses `value`. |
+| `paths` | array of arrays of strings | `SELECT` | Two or more nodes of a `JTree` (F-37). Each entry is a path, as `path`. The last entry is the lead. The recorder writes the other entries in the order of their rows. One selected node uses `path`. |
 
 `SET_CELL` sets one cell of a `JTable`. It has `locator`, `row`, `column` and `value`.
-`SET_TEXT` accepts a `JSpinner`. `SELECT` accepts a `JTree` with `path`, and a `JList` with `values`.
+`SET_TEXT` accepts a `JSpinner`. `SELECT` accepts a `JTree` with `path` or `paths`, and a `JList` or a `JTable` with `values`.
 The replay of `values` clears the selection, then selects the entries in their order, so the last entry becomes the lead.
 The selection model is adjusting meanwhile, so a `ListSelectionListener` gets one final change, as at the release of the mouse.
 A list in `SINGLE_SELECTION` mode gives the error `the list allows one selected item`. An index outside the list or an unknown text gives `item not found in list: <entry>`.
-`values` on another component gives `SELECT with values needs a JList, not <type>`. A list that does not take all entries (for example `SINGLE_INTERVAL_SELECTION` with a gap) gives `the list did not take the selection [...]`.
+A table in that mode gives `the table allows one selected row`; a row outside the table gives `row not found in table: <entry>`.
+`values` on another component gives `SELECT with values needs a JList or a JTable, not <type>`. A list or table that does not take all entries (for example `SINGLE_INTERVAL_SELECTION` with a gap) gives `the list did not take the selection [...]` or `the table did not take the selection [...]`.
+The replay of `paths` selects the nodes in their order (`JTree.setSelectionPaths`), so the last path becomes the lead. A tree in `SINGLE_TREE_SELECTION` mode gives `the tree allows one selected node`; a tree that does not take all paths gives `the tree did not take the selection [...]`; `paths` on another component gives `SELECT with paths needs a JTree, not <type>`.
 
 ```json
 { "type": "SELECT",   "locator": {"name": "files.tree"},   "path": ["Root", "src", "Main.java"] }
 { "type": "SELECT",   "locator": {"name": "orders.tags"},  "values": ["0", "3", "2"] }
+{ "type": "SELECT",   "locator": {"name": "files.tree"},   "paths": [["Root", "src", "Main.java"], ["Root", "docs"]] }
 { "type": "CLICK",    "locator": {"name": "orders.table"}, "row": 2, "column": "Status", "count": 2 }
 { "type": "CLICK",    "locator": {"name": "orders.table"}, "column": "Status" }
 { "type": "CLICK",    "locator": {"name": "files.tree"},   "path": ["Root", "src"], "button": 3 }
@@ -1788,8 +1792,8 @@ The first `pattern` (Java regex, matches the whole title) gives the `key`. The k
 
 Tables, lists and trees: the snapshot holds the text of the first `maxRows` rows (default 20). A table gives `cells`.
 A list or a tree gives `items`. A tree row has two spaces of indent per level. The diff reports `.items[i]` and `.cells[row][col]`.
-A list with two or more selected items also gives `selectedIndices`: all selected indices in ascending order (F-37).
-A list with one or no selected item has no `selectedIndices`, so an existing golden does not change. The diff reports `CHANGED ... .selectedIndices: expected=[0, 2] actual=[0, 3]`.
+A list, a table or a tree with two or more selected items (rows for a table and a tree) also gives `selectedIndices`: all selected indices in ascending order (F-37).
+A component with one or no selected item has no `selectedIndices`, so an existing golden does not change. The diff reports `CHANGED ... .selectedIndices: expected=[0, 2] actual=[0, 3]`.
 A tree also gives `selectedIndex`: the smallest selected row, only when a row is selected. A tree without a selected row
 does not change. An existing golden with a tree that has a selected row fails one time with `CHANGED ... .selectedIndex: expected=null`.
 Run `approve` to repair it.
@@ -1849,14 +1853,24 @@ Do not put a real password in a scenario file.
   recorded. Add a SET_CELL step by hand, or set the value outside the scenario.`
 - A spinner with a custom editor (not a `JSpinner.DefaultEditor`) gives no step for an arrow click or a typed value.
   The status line shows `spinner with a custom editor: the value is not recorded` once for each spinner.
-- A list (`JList`, not the list of a combo box) gives `SELECT` at the release of the mouse button, with the selection after the release (F-37).
-  One item gives `value`, two or more give `values` (the lead last). So a Shift-click, a Ctrl-click (Command on macOS) and a drag
-  give the selection that the list shows. A click, Shift-click or Ctrl-click that adds to the selection of the last step, when
-  that step is a `SELECT` of the same list, changes that step and does not add one: a series of Ctrl-clicks gives one step.
-  A plain click or a drag gives a new step. A selection equal to that of the last step gives no step (the second click of a
-  double-click gives its `CLICK`). An empty selection gives no step. The standard list of Swing moves a single selection on a
-  drag; a drag selects a range only when the list of the application does that.
-  A selection with the keyboard (Shift+arrow, Ctrl+A) gives no `SELECT`. A `JTable` records only the first selected row.
+- A list (`JList`, not the list of a combo box), a table (rows) and a tree give `SELECT` at the release of the mouse button,
+  with the selection after the release (F-37). One item gives `value` (a tree: `path`), two or more give `values` (a tree:
+  `paths`), the lead last. So a Shift-click, a Ctrl-click (Command on macOS) and a drag give the selection that the component
+  shows. A click, Shift-click or Ctrl-click that adds to the selection of the last step, when that step is a `SELECT` of the
+  same component, changes that step and does not add one: a series of Ctrl-clicks gives one step. A plain click or a drag
+  gives a new step. A release that leaves the selection as it was before the press gives no step (the expand handle of a
+  tree, a click below the rows, the second click of a double-click, which gives its `CLICK`). A single plain click on the
+  row that is already selected is the exception: it gives a new `SELECT` step, as before. An empty selection gives
+  no step. The standard list of Swing moves a single selection on a drag; a table selects the range. A list selects a range
+  on a drag only when the list of the application does that. A click on a check box cell starts a cell edit at the press;
+  the click then reads the selection.
+- On a list, a table or a tree, a key that moves the selection gives `SELECT` with the selection after the key, not a `KEY`
+  step (F-37): the arrows, Home, End, Page Up and Page Down (with or without Shift, Ctrl or Command), Space,
+  Ctrl+A or Command+A, and each other key without Ctrl, Alt or Command (for example a letter of the search of a list or a tree). The recorder reads the selection at the release of
+  the key. Keys that follow each other change the step of the earlier keys, so five presses of Down give one step.
+  A click before the keys keeps its own step (a click on item 1 and Down twice give two steps); a click also ends the series. A key that leaves the selection as it was gives no step. Enter, Tab, Esc, Delete and the F-keys
+  stay `KEY` steps. The expand and collapse of a tree node with Left or Right give no step (the snapshot shows the rows).
+  A selection of cells or columns of a table is not recorded: only the rows.
 - A pick with the mouse in a combo box list gives `SELECT` on the combo box with the text of the item. Typed text of an editable
   combo box gives `SET_TEXT` on the combo box, and the replay commits it. The arrow gives no step (F-32). A pick with the
   keyboard gives no `SELECT`. The replay sets the text without keys: an application that filters the list in a `KeyListener`

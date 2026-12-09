@@ -12,6 +12,7 @@ const LABELS: Record<FieldName, string> = {
   value: 'Value',
   values: 'Items',
   path: 'Path',
+  paths: 'Paths',
   count: 'Click',
   button: 'Mouse button',
   row: 'Row',
@@ -118,6 +119,8 @@ export function StepForm({
   const [pathText, setPathText] = useState(() => linesOf(step?.action?.path))
   /** The items of a list selection as typed (F-37), one on each line, as the path. */
   const [valuesText, setValuesText] = useState(() => linesOf(step?.action?.values))
+  /** The paths of a tree selection as typed (F-37): one label on each line, an empty line between two paths. */
+  const [pathsText, setPathsText] = useState(() => (Array.isArray(step?.action?.paths) ? step.action.paths.map(linesOf).join('\n\n') : ''))
   const [foldUser, setFoldUser] = useState(false)
   /** A locator without a name shows its other fields as text. The form decides this when it opens. */
   const [bareLocator] = useState(() => {
@@ -173,6 +176,7 @@ export function StepForm({
     if (next === 'WAIT_FOR' && changed.attribute === undefined) changed.attribute = 'text'
     if (changed.path === undefined) setPathText('')
     if (changed.values === undefined) setValuesText('')
+    if (changed.paths === undefined) setPathsText('')
     setAction(changed)
   }
 
@@ -249,7 +253,7 @@ export function StepForm({
           ) : type === 'WAIT' ? (
             'A whole number of milliseconds.'
           ) : type === 'SELECT' ? (
-            'One item to select. For several items of a list, use Items. For a tree, use Path.'
+            'One item or row to select. For several items or rows, use Items. For a tree, use Path or Paths.'
           ) : password ? (
             'Do not put a real password in a scenario file.'
           ) : undefined
@@ -261,7 +265,7 @@ export function StepForm({
       }
       case 'values':
         return (
-          <Field id={fid('values')} label={LABELS.values} error={errorOf('values')} hint="Two or more items of a list, one on each line. The last one is the item that was clicked last.">
+          <Field id={fid('values')} label={LABELS.values} error={errorOf('values')} hint="Two or more items of a list or rows of a table, one on each line. The last one is the item that was clicked last.">
             {(p) => (
               <textarea
                 {...p}
@@ -272,6 +276,27 @@ export function StepForm({
                   setValuesText(e.target.value)
                   const items = e.target.value.split(/\r?\n/).filter((l) => l.trim() !== '')
                   setField('values', items.length > 0 ? items : undefined)
+                }}
+              />
+            )}
+          </Field>
+        )
+      case 'paths':
+        return (
+          <Field id={fid('paths')} label={LABELS.paths} error={errorOf('paths')} hint="Two or more nodes of a tree. One label on each line, and an empty line between two paths. The last path is the node that was clicked last.">
+            {(p) => (
+              <textarea
+                {...p}
+                className="mono"
+                rows={5}
+                value={pathsText}
+                onChange={(e) => {
+                  setPathsText(e.target.value)
+                  const paths = e.target.value
+                    .split(/\r?\n\s*\r?\n/)
+                    .map((block) => block.split(/\r?\n/).filter((l) => l.trim() !== ''))
+                    .filter((labels) => labels.length > 0)
+                  setField('paths', paths.length > 0 ? paths : undefined)
                 }}
               />
             )}

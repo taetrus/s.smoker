@@ -343,11 +343,11 @@ sub-second attribution and MDC fields if needed.
 |---|---|
 | clicks button / menu / menu item | `CLICK #name` |
 | types in a text component, leaves it (or presses ENTER) | `SET_TEXT #name = "…"` (diffed on focus loss, or at a press on the toolbar, which takes no focus) |
-| picks a combo item, table row, tab | `SELECT #name = value/index` (read back after Swing processed the click). A combo item: at the release, because the popup closes and no `MOUSE_CLICKED` comes (F-32). The arrow gives no step |
-| selects list items (click, Shift-click, Ctrl-click, drag) | `SELECT #name` at the release: one item `value`, more `values` with the lead last; with Shift, Ctrl or Command it changes the last `SELECT` of the same list (F-37) |
+| picks a combo item, tab | `SELECT #name = value/index` (read back after Swing processed the click). A combo item: at the release, because the popup closes and no `MOUSE_CLICKED` comes (F-32). The arrow gives no step |
+| selects list items, table rows or tree nodes (click, Shift-click, Ctrl-click, drag) | `SELECT #name` at the release, when the selection differs from the one before the press or a single plain click is on a row: one item `value` (tree: `path`), more `values` (tree: `paths`) with the lead last; with Shift, Ctrl or Command it changes the last `SELECT` of the same component (F-37) |
+| moves the selection of a list, table or tree with a key (arrows, Home, End, Page Up/Down, Space, Ctrl+A, a letter) | `SELECT #name` at the release of the key, not a `KEY` step; keys that follow each other change the step of the earlier keys, and a click before them keeps its own step (F-37) |
 | types in an editable combo box, leaves it | `SET_TEXT` on the combo box, not on its inner field. The replay commits the text (F-32) |
 | closes a dialog, or a frame while another frame shows | `CLOSE_WINDOW` (F-33). A close by application code gives no step: `Recorder.sentByTheQueue` reads the call stack |
-| selects a node of a `JTree` | `SELECT #name` with `path` (labels from the root) |
 | double-click, or right-click, with a place (tree node, table cell, list row) | `CLICK #name` with `count` 2 or `button` 3 and `path`, or `row` and `column` |
 | clicks a table header | `CLICK #table` with `column` and no `row` |
 | ends a table cell edit with a new value | `SET_CELL #name` with `row`, `column` and `value` (`CellEditTracker`); no golden at record time; Enter or Tab that moves the selection adds `KEY` |

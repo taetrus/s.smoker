@@ -145,6 +145,36 @@ public class SnapshotTakerContentTest {
     }
 
     @Test
+    public void tableGivesSelectedIndicesForTwoRows() throws Exception {
+        NodeSnapshot n = take(20, "t", new Callable<java.awt.Component>() {
+            public java.awt.Component call() {
+                javax.swing.JTable t = new javax.swing.JTable(new Object[][] {{"a"}, {"b"}, {"c"}}, new Object[] {"x"});
+                t.setRowSelectionInterval(0, 0);
+                t.addRowSelectionInterval(2, 2);
+                return t;
+            }
+        });
+        assertEquals(Integer.valueOf(0), n.selectedIndex);
+        assertEquals(Arrays.asList(0, 2), n.selectedIndices);
+    }
+
+    @Test
+    public void treeGivesSelectedIndicesForTwoRows() throws Exception {
+        NodeSnapshot n = take(20, "tr2", new Callable<java.awt.Component>() {
+            public java.awt.Component call() {
+                javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("r");
+                root.add(new javax.swing.tree.DefaultMutableTreeNode("a"));
+                root.add(new javax.swing.tree.DefaultMutableTreeNode("b"));
+                javax.swing.JTree t = new javax.swing.JTree(root);
+                t.setSelectionRows(new int[] {2, 0});
+                return t;
+            }
+        });
+        assertEquals(Integer.valueOf(0), n.selectedIndex);
+        assertEquals(Arrays.asList(0, 2), n.selectedIndices);
+    }
+
+    @Test
     public void onlyMaxRowsItemsOfAListAreTaken() throws Exception {
         NodeSnapshot n = take(2, "l", new Callable<java.awt.Component>() {
             public java.awt.Component call() {

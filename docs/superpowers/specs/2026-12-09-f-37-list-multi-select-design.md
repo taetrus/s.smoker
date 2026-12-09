@@ -83,10 +83,22 @@ The owner restarts the session between the two parts. The rule stays the same: t
 - **Keyboard, part 2:**
   - The selection keys are the arrows, Home, End, Page Up and Page Down (with or without Shift or Ctrl), Ctrl+A and Ctrl+Space (Command on macOS).
   - A selection key on a list, table or tree that changes the selection gives a `SELECT` with the end state, not a `KEY` step.
-  - Consecutive key moves on the same component change the last `SELECT` of that component, so five presses of Down give one step.
+  - Consecutive key moves on the same component change the last `SELECT` of that component, so five presses of Down give one step. (Changed in the build: only a step that keys made; see "Built in part 2".)
   - Enter, Tab, Esc, Delete and the F-keys keep their `KEY` steps. The `EndKey` rule of a cell edit stays.
 - **Snapshot:** `selectedIndices` also for a table (rows) and a tree (rows), only for two or more.
 - **Replay:**
   - Table: clear the selection, then `addRowSelectionInterval` for each entry, in order.
   - Tree: `paths` in order, so the last path is the lead. Confirm the lead rule of `DefaultTreeSelectionModel.setSelectionPaths` in the JDK 8 source.
 - **Out of part 2:** cell or column selection of a table, the expand and collapse of a tree, and `WAIT_FOR` on `selectedIndices`.
+
+### Built in part 2 (branch `f-37-part-2-table-tree-keys`)
+
+- The recorder keeps the selection before the press of the mouse. A release that leaves the selection as it was gives no step.
+  This replaces the old rule of the tree (no step for a click outside a row, for example on the expand handle) for the three components.
+  A single plain click on a row that is already selected still gives a new `SELECT` step, as before part 2 (owner decision 2026-12-09: the application can act on that click).
+- A click on a check box cell starts a cell edit at the press, and the edit takes the release. The `MOUSE_CLICKED` then reads the selection (found by `RecorderCellEditTest.checkBoxCellRoundTrip`).
+- Keys change only a step that keys made (`keyStep`). A click before the keys keeps its own step (owner decision 2026-12-09): a click on item 1 and Down twice give two steps.
+- Keys: the recorder keeps the selection at the first key press of a move. The key release reads it again. The selection keys, and each key without Ctrl, Alt or Command that is not Enter, Tab, Esc, Delete or an F-key (for example a letter of the search of a list), give no `KEY` step. A mouse press ends the move.
+- The replay of `values` on a table uses the row selection model. The replay of `paths` uses `JTree.setSelectionPaths`: in the JDK source (`DefaultTreeSelectionModel.setSelectionPaths`) the last new path becomes the lead.
+- The snapshot gives `selectedIndices` for a table (`getSelectedRows`) and a tree (`getSelectionRows`, sorted), only for two or more.
+- The editor has the field `Paths`: one label on each line, and an empty line between two paths.

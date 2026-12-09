@@ -24,14 +24,14 @@ test('theFieldsChangeWithTheActionType', async () => {
   const table: Record<string, { must: string[]; more: string[] }> = {
     CLICK: { must: ['Component'], more: ['Click', 'Mouse button', 'Row', 'Column', 'Path'] },
     SET_TEXT: { must: ['Component', 'Value'], more: [] },
-    SELECT: { must: ['Component', 'Value', 'Items', 'Path'], more: [] },
+    SELECT: { must: ['Component', 'Value', 'Items', 'Path', 'Paths'], more: [] },
     KEY: { must: ['Key'], more: ['Modifiers', 'Component'] },
     WAIT: { must: ['Wait (ms)'], more: [] },
     CLOSE_WINDOW: { must: ['Window'], more: [] },
     WAIT_FOR: { must: ['Component', 'Attribute', 'Matches'], more: ['Time limit (ms)'] },
     SET_CELL: { must: ['Component', 'Row', 'Column', 'Value'], more: [] },
   }
-  const every = ['Component', 'Value', 'Items', 'Key', 'Wait (ms)', 'Window', 'Path', 'Click', 'Mouse button', 'Row', 'Column', 'Modifiers', 'Attribute', 'Matches', 'Time limit (ms)']
+  const every = ['Component', 'Value', 'Items', 'Key', 'Wait (ms)', 'Window', 'Path', 'Paths', 'Click', 'Mouse button', 'Row', 'Column', 'Modifiers', 'Attribute', 'Matches', 'Time limit (ms)']
   for (const [type, fields] of Object.entries(table)) {
     const { unmount } = render(
       <StepForm step={stepOf({ type })} components={comps([])} loading={false} problems={[]} onDone={() => {}} onCancel={() => {}} />,
@@ -194,7 +194,7 @@ test('aSelectOfSeveralItemsShowsThemOneOnEachLineAndKeepsThem', async () => {
   const list = entry('demo.list', 'JList', { items: ['a', 'b', 'c'] })
   const { onDone } = show(stepOf({ type: 'SELECT', locator: { name: 'demo.list' }, values: ['0', '2', '1'] }), comps([list]))
   expect(screen.getByLabelText('Items')).toHaveValue('0\n2\n1')
-  expect(screen.getByText('Two or more items of a list, one on each line. The last one is the item that was clicked last.')).toBeInTheDocument()
+  expect(screen.getByText('Two or more items of a list or rows of a table, one on each line. The last one is the item that was clicked last.')).toBeInTheDocument()
   await apply()
   expect(applied(onDone).action).toEqual({ type: 'SELECT', locator: { name: 'demo.list' }, values: ['0', '2', '1'] })
   await userEvent.clear(screen.getByLabelText('Items'))
@@ -205,6 +205,22 @@ test('aSelectOfSeveralItemsShowsThemOneOnEachLineAndKeepsThem', async () => {
   await userEvent.clear(screen.getByLabelText('Items'))
   await apply()
   expect(applied(onDone).action).not.toHaveProperty('values')
+})
+
+test('aSelectOfSeveralTreeNodesShowsThePathsAndKeepsThem', async () => {
+  const tree = entry('demo.tree', 'JTree', { items: ['src', 'Main.java'] })
+  const paths = [['Root', 'src', 'Main.java'], ['Root', 'src']]
+  const { onDone } = show(stepOf({ type: 'SELECT', locator: { name: 'demo.tree' }, paths }), comps([tree]))
+  expect(screen.getByLabelText('Paths')).toHaveValue('Root\nsrc\nMain.java\n\nRoot\nsrc')
+  await apply()
+  expect(applied(onDone).action).toEqual({ type: 'SELECT', locator: { name: 'demo.tree' }, paths })
+  await userEvent.clear(screen.getByLabelText('Paths'))
+  await userEvent.type(screen.getByLabelText('Paths'), 'Root{Enter}a{Enter}{Enter}{Enter}Root{Enter}b{Enter}')
+  await apply()
+  expect(applied(onDone).action.paths).toEqual([['Root', 'a'], ['Root', 'b']])
+  await userEvent.clear(screen.getByLabelText('Paths'))
+  await apply()
+  expect(applied(onDone).action).not.toHaveProperty('paths')
 })
 
 test('waitForShowsThePresentValueAndProposesARegex', async () => {

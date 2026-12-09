@@ -1,6 +1,6 @@
 # F-37 Windows check (procedure for the owner)
 
-This procedure is for you, the owner, on the Windows PC. It checks F-37 (several selected items of a list) on an application with a `JList` that allows several selected items.
+This procedure is for you, the owner, on the Windows PC. It checks F-37 (several selected items of a list, a table or a tree, with the mouse and with keys) on an application with such components.
 Use the application where you found the defect. Then write the test report `docs/f-37-windows-report.md`.
 
 Status of this procedure: not done.
@@ -16,6 +16,10 @@ Status of this procedure: not done.
 | L-5 | The replay gives PASS, and the list shows the recorded selection. | step 5 |
 | L-6 | A wrong entry in `values` gives FAIL with `selectedIndices` in the difference. | step 6 |
 | L-7 | The editor shows the field `Items` with one entry on each line, and keeps it at save. | step 7 |
+| L-8 | A drag over three rows of a table gives one `SELECT` with three `values`. A Ctrl-click on a fourth row changes that step. | step 8 |
+| L-9 | A Ctrl-click on a second node of a tree gives one `SELECT` with `paths`. | step 8 |
+| L-10 | A click, then Down pressed three times on a list or a table, gives the click step and one `SELECT` with the row after the moves, and no `KEY` step. Shift+Down extends the selection. Ctrl+A gives one `SELECT` with all items. | step 8 |
+| L-11 | The replay of the steps of step 8 gives PASS. | step 9 |
 
 ## Rules
 
@@ -52,7 +56,13 @@ Status of this procedure: not done.
    Expected: `Failed`, with a difference `CHANGED ... .selectedIndices: expected=[...] actual=[...]`. Undo the change (the undo line of the scenario page, or the old file).
 7. Open the scenario, click `Edit`, and select the step of 4.2.
    Expected: the field `Items` shows the entries, one on each line. Click `Apply` and `Save` with no change. The file keeps `values`.
+8. Record a second scenario `table-tree-keys`:
+   1. On a table: press on a row, drag down over two more rows, and release. Expected: one step `SELECT ... = ["...", "...", "..."]`. Then hold Ctrl and click a fourth row. Expected: the same step has four entries.
+   2. On a tree (if the application has one): click a node, then hold Ctrl and click a second node. Expected: one step `SELECT ... [path1, path2]`.
+   3. Click one row of a list or a table. Expected: one step for the click. Press Down three times. Expected: one more step with the row three below, and no `KEY` step. Press Shift+Down. Expected: that second step has two entries. Press Ctrl+A. Expected: that second step has all rows.
+   4. Click `Save`, then `End recording`.
+9. Run, approve and run again. Expected: `table-tree-keys` gives `Passed`, and the components show the recorded selection.
 
 ## Report
 
-Write `docs/f-37-windows-report.md` with the commit, the Java version of the application, the list component, and the result of L-1 to L-7.
+Write `docs/f-37-windows-report.md` with the commit, the Java version of the application, the list component, and the result of L-1 to L-11.

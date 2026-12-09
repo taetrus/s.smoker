@@ -31,6 +31,7 @@ import java.awt.Dialog;
 import java.awt.Frame;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
@@ -95,6 +96,12 @@ final class Recorder implements AWTEventListener {
     private String textAtFocusGain;
     /** The password warning was given since the last password field got the focus (F-19). */
     private boolean passwordWarned;
+    /** F-37: the selection of a list, table or tree before the press of the mouse on it. EDT only. */
+    private Selection pressSelection;
+    /** F-37: the selection of a list, table or tree before the first selection key of a key move on it. EDT only. */
+    private Selection keySelection;
+    /** F-37: the last step that a key move added or changed; the next key move changes only this step. EDT only. */
+    private Step keyStep;
     /** Table cell edits (spec 6.4). EDT only. */
     private final CellEditTracker cells = new CellEditTracker();
     /** The Enter or Tab key of the running edit, until its own check ran: an earlier check can find the end first (F-28). */
@@ -462,6 +469,7 @@ final class Recorder implements AWTEventListener {
             // Flush the typed text now, so that SET_TEXT comes before the click and has its own snapshot (F-21).
             flushText();
         }
+        if (id == MouseEvent.MOUSE_PRESSED) keySelection = null;   // F-37: a click ends a key move
         if (id == MouseEvent.MOUSE_PRESSED || id == KeyEvent.KEY_PRESSED || id == FocusEvent.FOCUS_GAINED) {
             // First input of the next step: the component has not processed it yet (F-21).
             takePendingSnapshots(id == FocusEvent.FOCUS_GAINED);
@@ -663,6 +671,10 @@ final class Recorder implements AWTEventListener {
     }
 
     private void onKey(KeyEvent e, Component src) {
+        if (e.getID() == KeyEvent.KEY_RELEASED) {
+            onSelectionKeyRelease(src);
+            return;
+        }
         if (e.getID() != KeyEvent.KEY_PRESSED) return;
         int code = e.getKeyCode();
         boolean modifier = (e.getModifiersEx() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0;
@@ -672,8 +684,15 @@ final class Recorder implements AWTEventListener {
         }
         boolean special = code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE || code == KeyEvent.VK_TAB
                 || code == KeyEvent.VK_DELETE || (code >= KeyEvent.VK_F1 && code <= KeyEvent.VK_F12);
+        boolean modifierKey = code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_META;
+        if (selects(src) && !modifierKey && (selectionKey(e) || !modifier && !special)) {
+            // F-37: a key that can move the selection (or a letter of the search of a list or tree) gives no KEY step.
+            // The release reads the selection; a changed one gives a SELECT.
+            if (keySelection == null || keySelection.component != src) keySelection = new Selection(src, selectionOf(src));
+            return;
+        }
         if (!modifier && !special) return;
-        if (code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_META) return;
+        if (modifierKey) return;
         if (src == editing) {
             flushText();               // text first, then the key (e.g. ENTER in a field)
             takePendingSnapshots(false);    // the field has not processed the key yet: this is the state after typing
@@ -685,6 +704,49 @@ final class Recorder implements AWTEventListener {
         Action a = Action.key(vk, e.getModifiersEx());
         a.locator = target;
         add(a);
+    }
+
+    /**
+     * F-37: a key of the selection of a list, table or tree: an arrow, Home, End, Page Up or Page Down (with or without
+     * Shift, Ctrl or Command), Space with a key, and Ctrl+A or Command+A.
+     */
+    static boolean selectionKey(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean menu = (e.getModifiersEx() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0;
+        switch (code) {
+            case KeyEvent.VK_UP: case KeyEvent.VK_DOWN: case KeyEvent.VK_LEFT: case KeyEvent.VK_RIGHT:
+            case KeyEvent.VK_KP_UP: case KeyEvent.VK_KP_DOWN: case KeyEvent.VK_KP_LEFT: case KeyEvent.VK_KP_RIGHT:
+            case KeyEvent.VK_HOME: case KeyEvent.VK_END: case KeyEvent.VK_PAGE_UP: case KeyEvent.VK_PAGE_DOWN:
+                return true;
+            case KeyEvent.VK_SPACE:
+                return e.getModifiersEx() != 0;
+            case KeyEvent.VK_A:
+                return menu;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * F-37: the end of a key on the component of a key move. A selection that differs from the one before the first key
+     * gives a SELECT. It changes the last step when that is a SELECT of the same component, so five presses of Down give
+     * one step.
+     */
+    private void onSelectionKeyRelease(Component src) {
+        final Selection keys = keySelection;
+        if (keys == null || keys.component != src) return;
+        keySelection = null;
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                if (!recording) return;
+                Action a = selectionOf(keys.component);
+                if (a == null || sameSelection(keys.before, a)) return;
+                // A click before the keys keeps its own step (the owner, 2026-12-09): merge only into a step of keys.
+                Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
+                keyStep = recordSelection(a, last != null && last == keyStep);
+            }
+        });
     }
 
     /** True for a key that changes the text of a field: a printable character, Backspace or Delete. */
@@ -749,10 +811,17 @@ final class Recorder implements AWTEventListener {
             if (firesActionOnRelease(e, target)) add(Action.click(Locators.resolve(target)));
             return;
         }
-        if (target instanceof JList) {
+        if (selects(target)) {
             // F-37: a drag gives no MOUSE_CLICKED, and Shift or the menu key change the selection at the press. The
             // release sees the end state of each. Only the second click of a double-click goes on (spec 6.2).
-            if (e.getID() == MouseEvent.MOUSE_RELEASED) onListRelease((JList<?>) target, e.isShiftDown() || e.isControlDown() || e.isMetaDown());
+            if (e.getID() == MouseEvent.MOUSE_PRESSED) pressSelection = new Selection(target, selectionOf(target));
+            boolean adds = e.isShiftDown() || e.isControlDown() || e.isMetaDown();
+            boolean onRow = e.getClickCount() == 1 && onRow(target, SwingUtilities.convertPoint(src, e.getPoint(), target));
+            if (e.getID() == MouseEvent.MOUSE_RELEASED) onSelectionRelease(target, adds, onRow);
+            // A cell edit that starts at the press (a check box cell) takes the release: the click reads the selection.
+            if (e.getID() == MouseEvent.MOUSE_CLICKED && pressSelection != null && pressSelection.component == target) {
+                onSelectionRelease(target, adds, onRow);
+            }
             if (e.getID() != MouseEvent.MOUSE_CLICKED || e.getClickCount() != 2) return;
         }
         if (e.getID() != MouseEvent.MOUSE_CLICKED) return;
@@ -785,19 +854,6 @@ final class Recorder implements AWTEventListener {
                 });
                 return;
             }
-            if (target instanceof JTree) {
-                // Spec 6.1: a click on a row records SELECT with the lead selection path, read after Swing processed the click.
-                final JTree tree = (JTree) target;
-                if (tree.getPathForLocation(p.x, p.y) == null) return;   // for example the expand handle
-                SwingUtilities.invokeLater(new Runnable() {
-                    @Override
-                    public void run() {
-                        TreePath lead = tree.getLeadSelectionPath();
-                        if (lead != null) add(Action.select(Locators.resolve(tree), Places.labels(tree, lead)));
-                    }
-                });
-                return;
-            }
         }
         // Selections: read the new state after Swing has processed the click.
         SwingUtilities.invokeLater(new Runnable() {
@@ -805,10 +861,7 @@ final class Recorder implements AWTEventListener {
             public void run() {
                 Action a = new Action();
                 a.type = Action.Type.SELECT;
-                if (target instanceof JTable) {
-                    a.locator = Locators.resolve(target);
-                    a.value = String.valueOf(((JTable) target).getSelectedRow());
-                } else if (target instanceof JTabbedPane) {
+                if (target instanceof JTabbedPane) {
                     a.locator = Locators.resolve(target);
                     a.value = String.valueOf(((JTabbedPane) target).getSelectedIndex());
                 } else {
@@ -819,50 +872,117 @@ final class Recorder implements AWTEventListener {
         });
     }
 
+    /** F-37: a component whose selection the recorder reads at the end of a gesture: a list, a table or a tree. */
+    static boolean selects(Component c) {
+        return c instanceof JList || c instanceof JTable || c instanceof JTree;
+    }
+
+    /** True when {@code p} is on a row of a list, table or tree (not on the expand handle of a tree or below the rows). */
+    private static boolean onRow(Component c, Point p) {
+        if (c instanceof JList) {
+            JList<?> l = (JList<?>) c;
+            int i = l.locationToIndex(p);
+            Rectangle r = i < 0 ? null : l.getCellBounds(i, i);
+            return r != null && r.contains(p);
+        }
+        if (c instanceof JTable) return ((JTable) c).rowAtPoint(p) >= 0;
+        return c instanceof JTree && ((JTree) c).getPathForLocation(p.x, p.y) != null;
+    }
+
+    /** The selection of a component before a gesture: null when it had no selected item. */
+    private static final class Selection {
+        final Component component;
+        final Action before;
+
+        Selection(Component component, Action before) {
+            this.component = component;
+            this.before = before;
+        }
+    }
+
     /**
-     * F-37: the selection of a list after a release, read after Swing processed it. A selection equal to that of the last
-     * step adds no step (the second click of a double-click). With Shift, Ctrl or Command held, the new selection replaces
-     * that of the last step when it is a SELECT of the same list, so a series of clicks that builds a selection gives one
-     * step. A plain click or a drag gives a new step. An empty selection gives no step.
+     * F-37: the selection after a release on a list, table or tree, read after Swing processed it. A selection that is
+     * the same as before the press gives no step (the expand handle of a tree, a click outside the rows, the second click
+     * of a double-click), except a single plain click on a row ({@code onRow}): it gives a new step, as a click on the
+     * selected row did before (the owner, 2026-12-09). With Shift, Ctrl or Command held, the new selection replaces that
+     * of the last step when it is a SELECT of the same component, so a series of clicks that builds a selection gives
+     * one step. A plain click or a drag gives a new step. An empty selection gives no step.
      */
-    private void onListRelease(final JList<?> list, final boolean adds) {
+    private void onSelectionRelease(final Component c, final boolean adds, final boolean onRow) {
+        final Selection press = pressSelection != null && pressSelection.component == c ? pressSelection : null;
+        pressSelection = null;
         SwingUtilities.invokeLater(new Runnable() {
             @Override
             public void run() {
                 if (!recording) return;
-                Action a = listSelection(list);
+                Action a = selectionOf(c);
                 if (a == null) return;
-                Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
-                boolean sameList = last != null && last.action != null && last.action.type == Action.Type.SELECT
-                        && last.action.path == null && sameLocator(last.action.locator, a.locator);
-                if (sameList && Locators.eq(last.action.value, a.value) && Locators.eq(last.action.values, a.values)) return;
-                if (sameList && adds) {
-                    String before = last.action.toString();
-                    last.action.value = a.value;
-                    last.action.values = a.values;
-                    changed(last, before);
+                if (press != null && sameSelection(press.before, a)) {
+                    if (onRow && !adds) add(a);
                     return;
                 }
-                add(a);
+                recordSelection(a, adds);
             }
         });
     }
 
     /**
-     * A SELECT with the selection of {@code l}: one item as {@code value}, more as {@code values} in ascending order with
-     * the lead (the item clicked last) at the end. Null for an empty selection.
+     * Adds {@code a}, or with {@code merge} changes the last step when it is a SELECT of the same component. A selection
+     * equal to that of the last step adds no step. Gives the step that holds the selection now.
      */
-    static Action listSelection(JList<?> l) {
-        int[] sel = l.getSelectedIndices();
-        if (sel.length == 0) return null;
+    private Step recordSelection(Action a, boolean merge) {
+        Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
+        boolean same = last != null && last.action != null && last.action.type == Action.Type.SELECT
+                && sameLocator(last.action.locator, a.locator);
+        if (same && sameSelection(last.action, a)) return last;
+        if (same && merge) {
+            String before = last.action.toString();
+            last.action.value = a.value;
+            last.action.values = a.values;
+            last.action.path = a.path;
+            last.action.paths = a.paths;
+            changed(last, before);
+            return last;
+        }
+        add(a);
+        return scenario.steps.get(scenario.steps.size() - 1);
+    }
+
+    static boolean sameSelection(Action a, Action b) {
+        if (a == null || b == null) return a == b;
+        return Locators.eq(a.value, b.value) && Locators.eq(a.values, b.values) && Locators.eq(a.path, b.path)
+                && Locators.eq(a.paths, b.paths);
+    }
+
+    /**
+     * A SELECT with the selection of a list, table (rows) or tree. One item as {@code value} (a tree: {@code path}), more
+     * as {@code values} (a tree: {@code paths}): the others in ascending order (a tree: by row), the lead at the end. A
+     * lead that is not selected is not in it. Null for an empty selection or another component.
+     */
+    static Action selectionOf(Component c) {
         Action a = new Action();
         a.type = Action.Type.SELECT;
-        a.locator = Locators.resolve(l);
+        if (c instanceof JList) {
+            JList<?> l = (JList<?>) c;
+            if (!indices(a, l.getSelectedIndices(), l.getLeadSelectionIndex())) return null;
+        } else if (c instanceof JTable) {
+            JTable t = (JTable) c;
+            if (!indices(a, t.getSelectedRows(), t.getSelectionModel().getLeadSelectionIndex())) return null;
+        } else if (c instanceof JTree) {
+            if (!paths(a, (JTree) c)) return null;
+        } else {
+            return null;
+        }
+        a.locator = Locators.resolve(c);
+        return a;
+    }
+
+    private static boolean indices(Action a, int[] sel, int lead) {
+        if (sel.length == 0) return false;
         if (sel.length == 1) {
             a.value = String.valueOf(sel[0]);
-            return a;
+            return true;
         }
-        int lead = l.getLeadSelectionIndex();
         List<String> values = new ArrayList<String>();
         boolean leadSelected = false;
         for (int i : sel) {
@@ -871,7 +991,35 @@ final class Recorder implements AWTEventListener {
         }
         if (leadSelected) values.add(String.valueOf(lead));
         a.values = values;
-        return a;
+        return true;
+    }
+
+    private static boolean paths(Action a, final JTree tree) {
+        TreePath[] sel = tree.getSelectionPaths();
+        if (sel == null || sel.length == 0) return false;
+        if (sel.length == 1) {
+            a.path = Places.labels(tree, sel[0]);
+            return true;
+        }
+        TreePath lead = tree.getLeadSelectionPath();
+        List<TreePath> others = new ArrayList<TreePath>();
+        boolean leadSelected = false;
+        for (TreePath p : sel) {
+            if (p.equals(lead)) leadSelected = true;
+            else others.add(p);
+        }
+        Collections.sort(others, new java.util.Comparator<TreePath>() {
+            @Override
+            public int compare(TreePath x, TreePath y) {
+                // A node below a collapsed parent has no row (-1): it comes last.
+                int rx = tree.getRowForPath(x), ry = tree.getRowForPath(y);
+                return Integer.compare(rx < 0 ? Integer.MAX_VALUE : rx, ry < 0 ? Integer.MAX_VALUE : ry);
+            }
+        });
+        if (leadSelected) others.add(lead);
+        a.paths = new ArrayList<List<String>>();
+        for (TreePath p : others) a.paths.add(Places.labels(tree, p));
+        return true;
     }
 
     /** The combo box whose arrow, body or popup the mouse is on, or null. The editor field is typing, not a click. */

@@ -71,6 +71,15 @@ public class ActionTest {
     }
 
     @Test
+    public void toStringShowsSeveralPaths() {
+        Action a = new Action();
+        a.type = Action.Type.SELECT;
+        a.locator = named("files.tree");
+        a.paths = Arrays.asList(Arrays.asList("Root", "src", "Main.java"), Arrays.asList("Root", "src"));
+        assertEquals("SELECT #files.tree [Root/src/Main.java, Root/src]", a.toString());
+    }
+
+    @Test
     public void toStringShowsThePlace() {
         Action a = Action.click(named("orders.table"));
         a.row = 2;

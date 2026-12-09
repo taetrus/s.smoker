@@ -8,7 +8,7 @@ public class Action {
         CLICK,
         /** Replace the text of a text component with {@link #value}. */
         SET_TEXT,
-        /** Select an item in JComboBox/JList/JTabbedPane/JTable by {@link #value} (text or index), or items of a JList by {@link #values}. */
+        /** Select an item in JComboBox/JList/JTabbedPane/JTable by {@link #value} (text or index), items of a JList or rows of a JTable by {@link #values}, or nodes of a JTree by {@link #paths}. */
         SELECT,
         /** Press a key on the focus owner; {@link #value} = KeyEvent VK name, e.g. {@code ENTER}, {@code F5}. */
         KEY,
@@ -50,12 +50,18 @@ public class Action {
      */
     public String column;
     /**
-     * SELECT on a JList: two or more items, each an index or an item text as for {@link #value} (F-37). The last entry is
-     * the lead (the item clicked last); the others are in ascending order. One item uses {@link #value}.
+     * SELECT on a JList or a JTable: two or more items or rows, each an index (a list also takes an item text) as for
+     * {@link #value} (F-37). The last entry is the lead (the item clicked last); the others are in ascending order. One
+     * item uses {@link #value}.
      */
     public java.util.List<String> values;
     /** SELECT, CLICK: labels from the root to a node of a JTree. */
     public java.util.List<String> path;
+    /**
+     * SELECT on a JTree: two or more nodes, each as {@link #path} (F-37). The last entry is the lead; the others are in
+     * the order of their rows. One node uses {@link #path}.
+     */
+    public java.util.List<java.util.List<String>> paths;
 
     public static Action click(Locator l) {
         Action a = new Action();
@@ -147,6 +153,14 @@ public class Action {
         } else if (path != null) {
             sb.append(" [");
             for (int i = 0; i < path.size(); i++) sb.append(i > 0 ? "/" : "").append(path.get(i));
+            sb.append(']');
+        } else if (paths != null) {
+            sb.append(" [");
+            for (int k = 0; k < paths.size(); k++) {
+                if (k > 0) sb.append(", ");
+                java.util.List<String> p = paths.get(k);
+                for (int i = 0; p != null && i < p.size(); i++) sb.append(i > 0 ? "/" : "").append(p.get(i));
+            }
             sb.append(']');
         }
         if (value != null) sb.append(" = \"").append(value).append('"');
