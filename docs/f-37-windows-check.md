@@ -3,7 +3,8 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-37 (several selected items of a list, a table or a tree, with the mouse and with keys) on an application with such components.
 Use the application where you found the defect. Then write the test report `docs/f-37-windows-report.md`.
 
-Status of this procedure: not done.
+Status of this procedure: done on 2026-12-09 on the demo application (`-Ddemo.recorderPanel=true`), see `docs/f-37-windows-report.md`. L-2 to L-5 were not done: the demo and `p2.product` have no `JList`.
+If the application has no list, table or tree, use the demo. Its table `demo.table` gets one row for each click on `Greet` with a name.
 
 ## What the check proves
 
