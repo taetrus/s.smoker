@@ -238,6 +238,23 @@ public class UiAppTest {
     }
 
     @Test
+    public void aHeldLockWithoutARecordIsHeld() throws Exception {
+        hold();
+        UiApp.AppState s = app.state(folder);
+        assertEquals("held", s.state);
+        assertNull(s.kind);
+        assertNull(s.session);
+        assertNull(s.pid);
+        assertEquals(Boolean.FALSE, s.own);
+        assertFalse(app.runningFor(folder));
+        assertFalse(app.runningForAnother(folder));
+        assertTrue(app.heldWithoutRecord());
+        release();
+        assertEquals("none", app.state(folder).state);
+        assertFalse(app.heldWithoutRecord());
+    }
+
+    @Test
     public void aDamagedRecordGivesNo500() throws Exception {
         Files.createDirectories(RunningApp.dir(home));
         Files.write(RunningApp.dir(home).resolve(RunningApp.FILE), "{ not json".getBytes(StandardCharsets.UTF_8));
@@ -288,6 +305,26 @@ public class UiAppTest {
         waitUntilIdle();
         app.close();
         assertEquals(2, starter.commands.size());
+    }
+
+    @Test
+    public void aHeldLockWithoutARecordRefusesEachRequestAndStartsNoChild() throws Exception {
+        hold();
+        UiRuns.Refused e = null;
+        try {
+            app.start(folder, null);
+        } catch (UiRuns.Refused x) {
+            e = x;
+        }
+        assertNotNull(e);
+        assertEquals("app: an application holds the application lock and has no record", e.getMessage());
+        try {
+            app.close();
+            fail("refused");
+        } catch (UiRuns.Refused x) {
+            assertEquals("app: an application holds the application lock and has no record", x.getMessage());
+        }
+        assertEquals(0, starter.commands.size());
     }
 
     @Test

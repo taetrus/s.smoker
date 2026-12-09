@@ -1270,4 +1270,166 @@ public class AppCommandTest {
         AppCommand.CLEAN_UP.run(home(), null, err);
         assertEquals("", errText());
     }
+
+    // ---- a held lock without a record (final review M-2, N-3, D-4) ------------------------------------
+
+    private static final String HELD_TEXT = "app: an application holds the application lock and has no record. End that application,"
+            + " or leave it with: app disconnect --pid <pid> --agent <agent jar>";
+
+    private Process holdWithoutARecord() throws Exception {
+        Process h = RunningAppTest.hold(home());
+        holders.add(h);
+        assertFalse(Files.exists(RunningApp.dir(home()).resolve(RunningApp.FILE)));
+        return h;
+    }
+
+    @Test
+    public void startWhileALockIsHeldWithoutARecordGives3AndSaysWhatToDo() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        assertEquals(3, run("start", startOptions(), new Fake()));
+        assertTrue(errText(), errText().contains("app: the machine is busy: an application is running (no record of its session)"));
+        assertTrue(errText(), errText().contains(HELD_TEXT));
+        assertFalse(Files.exists(marker("before.marker")));
+    }
+
+    @Test
+    public void connectWhileALockIsHeldWithoutARecordGives3AndSaysWhatToDo() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        Fake fake = attacherFor(NO_PID);
+        assertEquals(3, run("connect", connectOptions(NO_PID), fake));
+        assertTrue(errText(), errText().contains(HELD_TEXT));
+        assertTrue("no call", fake.loads.isEmpty());
+    }
+
+    @Test
+    public void closeAndRestartWhileALockIsHeldWithoutARecordGive2AndStopNothing() throws Exception {
+        defaultSession();
+        Process h = holdWithoutARecord();
+        Fake fake = new Fake();
+        assertEquals(2, run("close", closeOptions(), fake));
+        assertTrue(errText(), errText().contains(HELD_TEXT));
+        assertEquals(2, run("restart", closeOptions(), fake));
+        assertTrue(errText(), errText().contains(HELD_TEXT));
+        assertTrue(fake.loads.isEmpty());
+        assertTrue(h.isAlive());
+    }
+
+    @Test
+    public void disconnectWithoutAPidWhileALockIsHeldWithoutARecordGives2() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        Fake fake = new Fake();
+        assertEquals(2, run("disconnect", closeOptions(), fake));
+        assertTrue(errText(), errText().contains(HELD_TEXT));
+        assertTrue(fake.loads.isEmpty());
+    }
+
+    @Test
+    public void disconnectWithAPidLeavesTheApplicationThatHoldsTheLockWithoutARecord() throws Exception {
+        needProcessIds();
+        tokenSession();
+        Process app = attachableApp();
+        long pid = ProcessIds.pid(app);
+        Fake fake = attacherFor(pid);
+        // the state of M-2: the agent holds the lock, the record is gone
+        assertEquals(errText(), 0, run("connect", connectOptions(pid, "build", buildFolder().toString()), fake));
+        assertTrue(waitForTheLock(home(), true));
+        RunningApp.delete(home());
+        assertEquals(RunningApp.State.HELD_NO_RECORD, RunningApp.state(home()));
+        Map<String, String> o = closeOptions();
+        o.put("pid", Long.toString(pid));
+        assertEquals(errText(), 0, run("disconnect", o, fake));
+        assertTrue(outText(), outText().contains("app: disconnected"));
+        assertEquals("leave", ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg")).get("mode"));
+        assertTrue("the lock is free", waitForTheLock(home(), false));
+        assertTrue("the process lives", app.isAlive());
+    }
+
+    @Test
+    public void disconnectWithAPidThatIsNotInTheListGives2() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        Fake fake = new Fake();
+        Map<String, String> o = closeOptions();
+        o.put("pid", Long.toString(NO_PID));
+        assertEquals(2, run("disconnect", o, fake));
+        assertTrue(errText(), errText().contains("app: no Java process " + NO_PID + " of this user"));
+        assertTrue(fake.loads.isEmpty());
+    }
+
+    @Test
+    public void disconnectWithAPidAndNoAgentGives2() throws Exception {
+        defaultSession();
+        holdWithoutARecord();
+        Map<String, String> o = homeOnly();
+        o.put("pid", Long.toString(NO_PID));
+        assertEquals(2, run("disconnect", o, attacherFor(NO_PID)));
+        assertTrue(errText(), errText().contains("app: --agent is missing"));
+    }
+
+    @Test
+    public void disconnectWithAPidWhenARecordExistsGives2() throws Exception {
+        defaultSession();
+        holders.add(RunningAppTest.hold(home()));
+        RunningApp.Record r = record("connected", NO_PID, null, Instant.now().toString());
+        r.agentJar = agentJar().toString();
+        RunningApp.write(home(), r);
+        Fake fake = attacherFor(NO_PID);
+        Map<String, String> o = closeOptions();
+        o.put("pid", Long.toString(NO_PID));
+        assertEquals(2, run("disconnect", o, fake));
+        assertTrue(errText(), errText().contains("app: --pid is only for an application that has no record"));
+        assertTrue(fake.loads.isEmpty());
+        assertNotNull(RunningApp.read(home()));
+    }
+
+    @Test
+    public void connectLeavesWhenTheRecordCannotBeWritten() throws Exception {
+        needProcessIds();
+        tokenSession();
+        Process app = attachableApp();
+        long pid = ProcessIds.pid(app);
+        Fake fake = attacherFor(pid);
+        // a folder in the place of the record file: the write fails after the agent took the lock
+        Files.createDirectories(RunningApp.dir(home()).resolve(RunningApp.FILE));
+        assertEquals(2, run("connect", connectOptions(pid, "build", buildFolder().toString()), fake));
+        assertTrue(errText(), errText().contains("app: cannot write the record of the application:"));
+        assertTrue(errText(), errText().contains("the agent left the application"));
+        assertEquals(2, fake.loads.size());
+        assertEquals("leave", ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg")).get("mode"));
+        assertTrue("the lock is free", waitForTheLock(home(), false));
+        assertTrue("the process lives", app.isAlive());
+    }
+
+    @Test
+    public void connectLeavesWhenTheAnswerNamesAnotherPid() throws Exception {
+        defaultSession();
+        Fake fake = attacherFor(NO_PID);
+        fake.body = new Load() {
+            public void run(long p, String argument) throws IOException {
+                if (fake.loads.size() == 1) writeAck(argument, Long.MAX_VALUE - 2); // the leave call gets no answer
+            }
+        };
+        AppCommand.callLimitMs = 300;
+        assertEquals(2, run("connect", connectOptions(NO_PID), fake));
+        assertTrue(errText(), errText().contains("app: the agent answered for the process " + (Long.MAX_VALUE - 2) + ", not for the process " + NO_PID));
+        assertEquals("a second call: leave", 2, fake.loads.size());
+        assertEquals("leave", ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg")).get("mode"));
+        assertTrue(errText(), errText().contains("the agent of the process " + NO_PID + " did not answer to leave"));
+    }
+
+    @Test
+    public void startRefusesAForeignAnswerAndTellsThatAgentToLeave() throws Exception {
+        needProcessIds();
+        session("--answer-pid=" + (Long.MAX_VALUE - 3), null, "{}");
+        Fake fake = new Fake();
+        AppCommand.callLimitMs = 300;
+        assertEquals(2, run("start", startOptions(), fake));
+        assertTrue(errText(), errText().contains("which is not the application that was started"));
+        assertEquals("leave to the answering process", 1, fake.loads.size());
+        assertEquals("leave", ConfigFile.read(RunningApp.dir(home()).resolve("agent.cfg")).get("mode"));
+        assertTrue(errText(), errText().contains("the agent of the process " + (Long.MAX_VALUE - 3) + " did not answer to leave"));
+    }
 }

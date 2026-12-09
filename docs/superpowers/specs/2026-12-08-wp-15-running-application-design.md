@@ -240,7 +240,8 @@ The state of the machine comes from two facts:
 
 | `app.json` | lock on `app.lock` | State |
 |---|---|---|
-| no file | — | no running application |
+| no file | free | no running application |
+| no file | held | **a lock without a record** (state `HELD_NO_RECORD`; decision of the owner 2026-12-09, section 21): the machine is busy, no job can use the application |
 | file | held | a running application lives |
 | file | free | the application ended; a clean-up is necessary (section 5.6) |
 
@@ -325,8 +326,14 @@ starts with `smoker.cli.Main` (the children of the server) or that has `smoker-c
 1. Take the machine lock. `kind` `started` gives exit code 2: `app: the tool started the application. Use app close.`
 2. If `app.lock` is held: call the agent with `mode=leave`. The agent removes all (section 7) and releases the lock.
    Wait for the answer file, 10 s at most.
-3. Delete `app.json`. A missing answer does not stop this step: the command prints
+3. Delete `app.json`. (With `--pid <n>` the command is for a lock without a record, see below, and 3 does not apply.) A missing answer does not stop this step: the command prints
    `app: the agent did not answer; the application keeps the lock until it ends` and gives exit code 2.
+
+`app disconnect --pid <n> --agent <jar>` (a lock without a record; section 21): the command is for the state in which a process
+holds `app.lock` and there is no `app.json`. With another state it gives exit code 2 and `app: --pid is only for an application that has
+no record`. The process `<n>` must be in the list of `app connect`. The command calls its agent with `mode=leave` and gives exit code 0
+and `app: disconnected` when the agent answers. It stops no process. Without `--pid`, `app disconnect`, `app close` and `app restart` give exit code 2
+and the text of 5.7 in this state.
 
 `app restart` (each kind; decision 6 of the owner):
 
@@ -366,6 +373,11 @@ not stop the command; `app.json` is deleted in each case.
   `<command>: the machine is busy: an application is running (<session folder>)`. With `--wait`: the wait of WP-14
   continues, with its wait files.
 - `app.lock` is free and `app.json` exists: run the clean-up of 5.6, then go on.
+
+- `app.lock` is held and `app.json` does not exist (a lock without a record, decision of the owner 2026-12-09): the machine is busy as with a running
+  application. A fresh job gives exit code 3 and `<command>: the machine is busy: an application is running (no record of its session)`. `app start`
+  and `app connect` add the line `app: an application holds the application lock and has no record. End that application, or leave it with: app disconnect --pid <pid> --agent <agent jar>`.
+  `app close`, `app restart` and `app disconnect` without `--pid` give exit code 2 and that line. No clean-up runs (there is no record).
 
 A job for the running application (`--running`) takes `machine.lock` as each job, so two jobs never act in the
 application at the same time. Then it needs: `app.json` exists, `app.lock` is held, and `session` is its own session
@@ -610,8 +622,10 @@ Each request needs the token. Each `POST` obeys the `Origin` rule.
 ```
 
 - `available` false: the Java of the server has no module `jdk.attach`. The controls do not show; a hint does.
-- `state`: `none`, `running`, `ended` (the record exists and the lock is free) or `working` (a child `app` is in
-  progress; `busy` is `start`, `connect`, `close`, `disconnect` or `restart`).
+- `state`: `none`, `running`, `ended` (the record exists and the lock is free), `held` (the lock is held and there is no record;
+  no other member except `available` and `own`) or `working` (a child `app` is in progress; `busy` is `start`, `connect`, `close`,
+  `disconnect` or `restart`). In the state `held` the run part and the record part of a session have the reason `application`, and a request
+  `app` gives 409 `app: an application holds the application lock and has no record`.
 - `own` is in the object of a session detail only: the application belongs to this session.
 - `session` is null when the session folder of `app.json` is not in the list of the server. The object then has
   `folder`.
@@ -650,6 +664,7 @@ Application   ● Running · started here 13:02 · build default           [Rest
 Application   ● Running · connected 13:05 · pid 4321 · p2.product  [Restart] [Disconnect]
 Application   ● Running for the session "walk"                  (no control)
 Application   ○ Ended · started here 13:02                          [Clean up]
+Application   ▲ Held without a record · End that application, or run app disconnect --pid <pid> on the command line.   (no control)
 ```
 
 - `Start` uses the build choice of the session (`lib/buildChoice.ts`), as `Run` does.
@@ -965,3 +980,7 @@ WP-15 is complete when:
 - Final review M-3: `app restart` of an ended application keeps the record that the lock rule cleans up, prints `app: restart: the application had ended`, and starts the application (the clean-up already ran). Step 3 of `app restart` is done by the lock rule in this case.
 - Final review M-1 and M-5: a lock file of `app.lock` that cannot be opened counts as held, and the clean-up of an ended application looks a second time after 250 ms. A fresh job that waits does not take `machine.lock` while an application runs.
 - Final re-review: a record without `pidStarted` gets no force stop of `pid`; the user ends the process, or runs `app disconnect` and `app connect` for a connected record (README, item 8 of "Running application"). The text `the application is stopped by force` shows only when the record has a `launcher` or a `pidStarted`. `pidStarted` is written only when two reads of the start time agree. The clean-up waits with one common limit of 5 s for all background processes. The agent answers `idle` with a refusal for a second lock file (`the application lock is held for another lock file: <path>`) and tries the lock three times.
+- Fix wave D, M-2 (decision of the owner, 2026-12-09): a held `app.lock` without `app.json` is the state `HELD_NO_RECORD` and counts as busy for a fresh job (exit code 3, `no record of its session`). `--running` gives `run: no running application of this session`. The clean-up never runs for it. `app start` and `app connect` refuse (through the machine rule) with the added line of 5.7. `app disconnect --pid <n> --agent <jar>` is the way out that kills nothing; the user can also end the application. The server state is `held` and the pages show no button.
+  The causes that make the state: `app disconnect` without an answer, a record that is deleted by hand, a start that did not finish. `app connect` sends `leave` to the agent when the record cannot be written, or when the agent answers for another pid (text `the agent left the application`, or `the agent did not answer to leave; it keeps the lock until that process ends`).
+- Fix wave D, N-3: `app start` refuses an answer of a process that is not the launcher or its descendant, and sends `leave` to that process; the second part of the text says the result (`...which is not the application that was started; the agent of the process <n> left the application`).
+- Fix wave D, I-2: `ProcessIds.refusal(pid)` is the pure test of the guard (pid 1 and lower, this JVM and its ancestors, another user). The destroy has a seam. `ProcessIds.stopTree(long, String)` is removed.

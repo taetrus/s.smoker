@@ -20,6 +20,11 @@ final class RunningApp {
     static final String FILE = "app.json";
     /** Shown in a text when the record is damaged. */
     static final String UNKNOWN = "unknown session";
+    /** Shown in a text when a lock is held and there is no record. */
+    static final String NO_RECORD = "no record of its session";
+    /** What a user does in the state {@code HELD_NO_RECORD} (final review M-2, D-4). */
+    static final String HELD_TEXT = "app: an application holds the application lock and has no record. End that application,"
+            + " or leave it with: app disconnect --pid <pid> --agent <agent jar>";
 
     private RunningApp() {
     }
@@ -55,7 +60,19 @@ final class RunningApp {
         List<Proc> background;
     }
 
-    enum State { NONE, RUNNING, ENDED }
+    /**
+     * {@code HELD_NO_RECORD}: a process holds {@code app.lock} and there is no {@code app.json} (the user deleted it, a failed
+     * {@code app disconnect}, a start that did not finish). The machine is busy for a fresh job, no running application has a record to use,
+     * and the clean-up never runs (final review M-2).
+     */
+    enum State {
+        NONE, RUNNING, ENDED, HELD_NO_RECORD;
+
+        /** True when an application lives and the machine is busy for a fresh job: {@code RUNNING} or {@code HELD_NO_RECORD}. */
+        boolean holds() {
+            return this == RUNNING || this == HELD_NO_RECORD;
+        }
+    }
 
     /** The clean-up of an ended application. The record is null when {@code app.json} is damaged. {@code home} is the home folder of the tool. */
     interface CleanUp {
@@ -66,9 +83,12 @@ final class RunningApp {
         return home.resolve(DIR);
     }
 
-    /** No file: NONE. A file and a held lock: RUNNING. A file and a free lock: ENDED. A damaged file counts as a file. */
+    /**
+     * No file and a free lock: NONE. No file and a held lock: HELD_NO_RECORD. A file and a held lock: RUNNING. A file and a free lock:
+     * ENDED. A damaged file counts as a file.
+     */
     static State state(Path home) {
-        if (!Files.isRegularFile(dir(home).resolve(FILE), LinkOption.NOFOLLOW_LINKS)) return State.NONE;
+        if (!Files.isRegularFile(dir(home).resolve(FILE), LinkOption.NOFOLLOW_LINKS)) return alive(home) ? State.HELD_NO_RECORD : State.NONE;
         return alive(home) ? State.RUNNING : State.ENDED;
     }
 

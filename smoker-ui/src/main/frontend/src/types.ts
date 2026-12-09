@@ -35,7 +35,7 @@ export type SessionSummary = {
 /** The running application of the machine (WP-15, spec 9.2). The server omits null members. `own` is in a session detail only. */
 export interface AppState {
   available: boolean
-  state: 'none' | 'running' | 'ended' | 'working'
+  state: 'none' | 'running' | 'ended' | 'held' | 'working'
   kind?: 'started' | 'connected'
   own?: boolean
   session?: { id: string; name: string } | null

@@ -181,4 +181,20 @@ public class RunningAppTest {
         }
         assertFalse(RunningApp.alive(home));
     }
+
+    @Test
+    public void aHeldLockWithoutAFileIsHeldWithoutARecord() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Process p = hold(home);
+        try {
+            assertEquals(RunningApp.State.HELD_NO_RECORD, RunningApp.state(home));
+            assertTrue(RunningApp.State.HELD_NO_RECORD.holds());
+            assertTrue(RunningApp.State.RUNNING.holds());
+            assertFalse(RunningApp.State.ENDED.holds());
+            assertFalse(RunningApp.State.NONE.holds());
+        } finally {
+            free(p);
+        }
+        assertEquals(RunningApp.State.NONE, RunningApp.state(home));
+    }
 }

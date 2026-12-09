@@ -410,6 +410,19 @@ it('a foreign running application disables Run with the reason An application of
   expect(within(bar()).getByText(reason)).toBeInTheDocument()
 })
 
+it('a held lock without a record disables Run with its own reason', async () => {
+  mockApi({
+    [SESSION]: () => json(detail({ run: { canRun: false, reason: 'application' }, app: { available: true, state: 'held', own: false } })),
+    [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
+  })
+  open('/sessions/s')
+  const run = await inBar('button', { name: 'Run' })
+  expect(run).toBeDisabled()
+  const reason = 'An application holds the application lock and has no record.'
+  expect(run).toHaveAttribute('title', reason)
+  expect(within(bar()).getByText(reason)).toBeInTheDocument()
+})
+
 it('the stop question has The application stays open. only for a run with application', async () => {
   const user = userEvent.setup()
   const own = { [SESSION]: () => json(runningSession({ run: { canRun: false, reason: 'active', running: true, activeRun: { sessionId: 's', sessionName: 'p2.product', runId: RUN_ID } } })) }

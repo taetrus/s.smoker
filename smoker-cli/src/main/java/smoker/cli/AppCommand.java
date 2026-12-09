@@ -132,7 +132,8 @@ final class AppCommand {
         }
         List<String> allowed = "start".equals(sub) ? Arrays.asList("session", "agent", "build", "home")
                 : "connect".equals(sub) ? Arrays.asList("session", "agent", "pid", "build", "home")
-                : "list".equals(sub) ? Arrays.asList("home") : Arrays.asList("agent", "home");
+                : "list".equals(sub) ? Arrays.asList("home")
+                : "disconnect".equals(sub) ? Arrays.asList("agent", "home", "pid") : Arrays.asList("agent", "home");
         for (String k : o.keySet()) {
             if (!allowed.contains(k)) {
                 err.println("app: --" + k + " is not permitted with " + sub);
@@ -146,6 +147,10 @@ final class AppCommand {
                 err.println("app: --" + k + " is missing");
                 return 2;
             }
+        }
+        if ("disconnect".equals(sub) && o.containsKey("pid") && !o.containsKey("agent")) {
+            err.println("app: --agent is missing");
+            return 2;
         }
         Path home;
         try {
@@ -170,7 +175,7 @@ final class AppCommand {
         }
         if ("start".equals(sub)) return start(o, home, agent, attacher, out, err);
         if ("connect".equals(sub)) return connect(o, home, agent, attacher, out, err);
-        if ("disconnect".equals(sub)) return disconnect(home, agent, attacher, out, err);
+        if ("disconnect".equals(sub)) return disconnect(o, home, agent, attacher, out, err);
         if ("restart".equals(sub)) return restart(home, agent, attacher, out, err);
         return close(home, agent, attacher, out, err);
     }
@@ -191,6 +196,7 @@ final class AppCommand {
             return MachineLock.take(home, 0, null, err, use, session, cleanUp, "app");
         } catch (MachineLock.Busy e) {
             err.println("app: " + e.getMessage());
+            if (e instanceof MachineLock.AppBusy && RunningApp.NO_RECORD.equals(((MachineLock.AppBusy) e).session)) err.println(RunningApp.HELD_TEXT);
             code[0] = Main.EXIT_BUSY;
         } catch (InterruptedIOException e) {
             throw e;
@@ -299,7 +305,10 @@ final class AppCommand {
         long launcherPid = ProcessIds.pid(app);
         if (launcherPid > 0 && !ProcessIds.selfOrDescendant(launcherPid, answer.pid)) {
             // an answer of another process must not put a foreign pid in the record (final review I-1)
-            cmds.fail("the agent answered for the process " + answer.pid + ", which is not the application that was started");
+            // the process that answered holds the lock and has no record: tell its agent to leave (final review N-3)
+            boolean left = leave(attacher, answer.pid, agent, dir);
+            cmds.fail("the agent answered for the process " + answer.pid + ", which is not the application that was started; "
+                    + leaveText(left, "the agent of the process " + answer.pid));
             return failed(cmds, err, app);
         }
         RunningApp.Record r = new RunningApp.Record();
@@ -445,6 +454,7 @@ final class AppCommand {
         }
         if (answer.pid > 0 && answer.pid != pid) {
             err.println("app: the agent answered for the process " + answer.pid + ", not for the process " + pid);
+            err.println("app: " + leaveText(leave(attacher, pid, agent, dir), "the agent of the process " + pid));
             return 2;
         }
         RunningApp.Record r = new RunningApp.Record();
@@ -462,7 +472,8 @@ final class AppCommand {
         try {
             RunningApp.write(home, r);
         } catch (IOException e) {
-            err.println("app: cannot write the record of the application: " + Main.reason(e));
+            err.println("app: cannot write the record of the application: " + Main.reason(e) + "; "
+                    + leaveText(leave(attacher, pid, agent, dir), "the agent"));
             return 2;
         }
         out.println("app: connected, pid " + r.pid);
@@ -475,11 +486,79 @@ final class AppCommand {
 
     // ---- app disconnect -------------------------------------------------------------------------
 
-    private static int disconnect(Path home, Path agentGiven, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
+    /** The call {@code leave} to the agent in {@code pid}: true when the agent answered ok. Never throws (the callers are on an error path). */
+    private static boolean leave(Attach.Attacher attacher, long pid, Path agent, Path dir) {
+        LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+        cfg.put("mode", "leave");
+        try {
+            AgentCall.call(attacher, pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The result of a {@link #leave} for a text; {@code who} is for example {@code the agent of the process 12}. */
+    private static String leaveText(boolean left, String who) {
+        return left ? who + " left the application" : who + " did not answer to leave; it keeps the lock until that process ends";
+    }
+
+    /**
+     * {@code app disconnect --pid <n>} for the state {@code HELD_NO_RECORD}: the agent in the process leaves. The tool stops no process.
+     * The process must be in the list of {@code app connect}.
+     */
+    private static int disconnectHeld(Map<String, String> o, Path home, Path agent, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws IOException {
+        long pid;
+        try {
+            pid = Long.parseLong(o.get("pid"));
+        } catch (NumberFormatException e) {
+            err.println("app: --pid is not a number: " + o.get("pid"));
+            return 2;
+        }
+        boolean listed = false;
+        try {
+            for (Attach.Vm v : connectable(attacher)) if (v.pid == pid) listed = true;
+        } catch (IOException e) {
+            err.println("app: " + Main.reason(e));
+            return 2;
+        }
+        if (!listed) {
+            err.println("app: no Java process " + pid + " of this user");
+            return 2;
+        }
+        Path dir = RunningApp.dir(home);
+        Files.createDirectories(dir);
+        LinkedHashMap<String, String> cfg = new LinkedHashMap<String, String>();
+        cfg.put("mode", "leave");
+        try {
+            AgentCall.Answer answer = AgentCall.call(attacher, pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
+            if (answer.pid > 0 && answer.pid != pid) {
+                err.println("app: the agent answered for the process " + answer.pid + ", not for the process " + pid);
+                return 2;
+            }
+        } catch (IOException | RuntimeException e) {
+            err.println("app: " + reasonOf(e));
+            return 2;
+        }
+        out.println("app: disconnected");
+        return 0;
+    }
+
+    private static int disconnect(Map<String, String> o, Path home, Path agentGiven, Attach.Attacher attacher, PrintStream out, PrintStream err)
+            throws Exception {
         int[] code = new int[1];
         Closeable machine = take(home, CLEAN_UP, MachineLock.Use.CONTROL, null, err, code);
         if (machine == null) return code[0];
         try {
+            RunningApp.State state = RunningApp.state(home);
+            if (o.containsKey("pid")) {
+                if (state != RunningApp.State.HELD_NO_RECORD) {
+                    err.println("app: --pid is only for an application that has no record");
+                    return 2;
+                }
+                return disconnectHeld(o, home, agentGiven, attacher, out, err);
+            }
             RunningApp.Record r = recordToEnd(home, out, err);
             if (r == null) return RunningApp.state(home) == RunningApp.State.NONE ? 0 : 2;
             if ("started".equals(r.kind)) {
@@ -518,6 +597,10 @@ final class AppCommand {
     private static RunningApp.Record recordToEnd(Path home, PrintStream out, PrintStream err) {
         if (RunningApp.state(home) == RunningApp.State.NONE) {
             out.println("app: no running application");
+            return null;
+        }
+        if (RunningApp.state(home) == RunningApp.State.HELD_NO_RECORD) {
+            err.println(RunningApp.HELD_TEXT);
             return null;
         }
         RunningApp.Record r = RunningApp.read(home);

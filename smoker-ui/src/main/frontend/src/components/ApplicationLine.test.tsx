@@ -103,6 +103,16 @@ it('the application of another session shows a link and no button', async () => 
   expect(within(l).queryAllByRole('button')).toHaveLength(0)
 })
 
+it('a lock held without a record shows its text, how to leave it, and no button', async () => {
+  show(app({ state: 'held' }))
+  open('/sessions/s')
+  const l = await line()
+  expect(l).toHaveTextContent('Held without a record')
+  expect(l).toHaveTextContent('End that application, or run app disconnect --pid <pid> on the command line.')
+  expect(within(l).queryAllByRole('button')).toHaveLength(0)
+  expect(within(l).queryByText('Not running')).toBeNull()
+})
+
 it('ended shows Clean up, and the click sends close without a question', async () => {
   const user = userEvent.setup()
   const f = show(started({ state: 'ended' }))

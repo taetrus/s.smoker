@@ -145,6 +145,7 @@ final class MachineLock {
     /** The session of the running application for a text. */
     private static String sessionText(Path home) {
         RunningApp.Record r = RunningApp.read(home);
+        if (r == null && !Files.isRegularFile(RunningApp.dir(home).resolve(RunningApp.FILE), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return RunningApp.NO_RECORD;
         return r == null || r.session == null ? RunningApp.UNKNOWN : r.session;
     }
 
@@ -179,7 +180,7 @@ final class MachineLock {
                 RunningApp.delete(home);
                 state = RunningApp.State.NONE;
             }
-            if (use == Use.FRESH && state == RunningApp.State.RUNNING) {
+            if (use == Use.FRESH && state.holds()) {
                 lock.close();
                 return false;
             }
@@ -215,7 +216,7 @@ final class MachineLock {
             String app = appSession;
             while (true) {
                 Closeable lock = null;
-                if (use == Use.FRESH && RunningApp.state(home) == RunningApp.State.RUNNING) {
+                if (use == Use.FRESH && RunningApp.state(home).holds()) {
                     // do not take machine.lock only to give it back: a click of a person would meet it (final review M-5)
                     app = sessionText(home);
                 } else {

@@ -20,7 +20,9 @@ export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reas
 
 /** The reason `application` with the name of the session that owns the application (spec 10.3). A session that is not in the list has no name. */
 export const applicationReason = (app?: AppState) =>
-  app?.session?.name ? `An application of the session "${app.session.name}" is running.` : 'An application of another session is running.'
+  app?.state === 'held'
+    ? 'An application holds the application lock and has no record.'
+    : app?.session?.name ? `An application of the session "${app.session.name}" is running.` : 'An application of another session is running.'
 
 /** The text of a reason that a run or a recording cannot start. */
 export const reasonText = (reason: SessionDetail['run']['reason'], app?: AppState) => (reason === 'application' ? applicationReason(app) : reason ? REASON_TEXTS[reason] : undefined)

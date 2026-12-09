@@ -186,7 +186,7 @@ final class UiRecord {
         }
         if ("active".equals(part.reason)) throw new UiRuns.Refused("record: a recording is in progress");
         if ("activeRun".equals(part.reason)) throw new UiRuns.Refused("record: a run is in progress");
-        if ("application".equals(part.reason)) throw new UiRuns.Refused("record: an application of another session is running");
+        if ("application".equals(part.reason)) throw new UiRuns.Refused(runs.applicationText("record"));
         if ("machine".equals(part.reason)) throw new UiRuns.Refused("record: the machine is in use");
         if ("noAgent".equals(part.reason)) throw new UiRuns.Refused("record: the server knows no agent jar; start ui with --agent");
         if (isNew && RecordSession.newScenarioFolder(s) == null) {

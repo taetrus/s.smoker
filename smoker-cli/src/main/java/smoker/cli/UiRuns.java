@@ -369,11 +369,18 @@ final class UiRuns implements SessionRuns.Running {
         return r;
     }
 
-    /** True when a running application of another session lives (WP-15). A path that is not a path is false. */
+    /** True when a running application of another session lives, or a lock is held without a record (WP-15). A path that is not a path is false. */
     boolean anotherApp(String sessionPath) {
         UiApp a = app;
         Path f = folderOfPath(sessionPath);
-        return a != null && f != null && a.runningForAnother(f);
+        return a != null && f != null && (a.runningForAnother(f) || a.heldWithoutRecord());
+    }
+
+    /** The text of the reason {@code application} for a command prefix ({@code run} or {@code record}). */
+    String applicationText(String prefix) {
+        UiApp a = app;
+        return prefix + (a != null && a.heldWithoutRecord() ? ": an application holds the application lock and has no record"
+                : ": an application of another session is running");
     }
 
     /** True when a running application of this session lives (WP-15). */
@@ -434,10 +441,10 @@ final class UiRuns implements SessionRuns.Running {
         return out;
     }
 
-    private static String refusalText(RunPart part, SessionData.SessionSummary summary) {
+    private String refusalText(RunPart part, SessionData.SessionSummary summary) {
         if ("active".equals(part.reason)) return "run: a run is in progress";
         if ("activeRecord".equals(part.reason)) return "run: a recording is in progress";
-        if ("application".equals(part.reason)) return "run: an application of another session is running";
+        if ("application".equals(part.reason)) return applicationText("run");
         if ("machine".equals(part.reason)) return "run: the machine is in use";
         if ("invalid".equals(part.reason)) return invalidText(summary);
         return "run: the server knows no agent jar; start ui with --agent";

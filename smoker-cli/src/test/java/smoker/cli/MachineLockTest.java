@@ -669,4 +669,55 @@ public class MachineLockTest {
     private static String firstLine(Process p) throws Exception {
         return new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8")).readLine();
     }
+
+    @Test
+    public void aFreshJobIsBusyWhileALockIsHeldWithoutARecord() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.FRESH, tmp.newFolder("o").toPath(), new Cleaner(), "run");
+                fail("busy");
+            } catch (MachineLock.AppBusy e) {
+                assertEquals("the machine is busy: an application is running (no record of its session)", e.getMessage());
+            }
+            assertFalse(MachineLock.isHeld(home));
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aFreshJobThatWaitsStaysBusyWhileALockIsHeldWithoutARecord() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 3, info("/s/o", "t"), new PrintStream(new ByteArrayOutputStream(), true), MachineLock.Use.FRESH,
+                        tmp.newFolder("o").toPath(), new Cleaner(), "run");
+                fail("busy");
+            } catch (MachineLock.AppBusy e) {
+                assertEquals("the machine is busy: an application is running (no record of its session)", e.getMessage());
+            }
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
+
+    @Test
+    public void aRunningJobGetsNoRunningAppWhileALockIsHeldWithoutARecord() throws Exception {
+        Path home = tmp.getRoot().toPath();
+        Process p = RunningAppTest.hold(home);
+        try {
+            try {
+                MachineLock.take(home, 0, null, null, MachineLock.Use.RUNNING, tmp.newFolder("o").toPath(), new Cleaner(), "run");
+                fail("no app");
+            } catch (MachineLock.NoRunningApp e) {
+                assertEquals("no running application of this session", e.getMessage());
+            }
+            assertFalse(MachineLock.isHeld(home));
+        } finally {
+            RunningAppTest.free(p);
+        }
+    }
 }

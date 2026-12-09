@@ -67,9 +67,16 @@
 | `app disconnect` on a started application | CLI | 2 | `app: the tool started the application. Use app close.` |
 | no answer of the agent | CLI | 2 | `app: no answer of the agent in <n> s` |
 | `app disconnect`, no answer | CLI | 2 | `app: the agent did not answer; the application keeps the lock until it ends` |
+| a lock is held and there is no record (busy text of each fresh job) | CLI | 3 | `<command>: the machine is busy: an application is running (no record of its session)` |
+| `app start` or `app connect`, a lock without a record (second line) | CLI | 3 | `app: an application holds the application lock and has no record. End that application, or leave it with: app disconnect --pid <pid> --agent <agent jar>` |
+| `app close`, `app restart`, `app disconnect` without `--pid`, a lock without a record | CLI | 2 | the same line |
+| `app disconnect --pid` with a record | CLI | 2 | `app: --pid is only for an application that has no record` |
+| `app connect`, the record cannot be written | CLI | 2 | `app: cannot write the record of the application: <reason>; the agent left the application` or `...; the agent did not answer to leave; it keeps the lock until that process ends` |
+| server, a request `app` while a lock is held without a record | server | 409 | `app: an application holds the application lock and has no record` |
+| server, `run` or `record` while a lock is held without a record | server | 409 | `run: an application holds the application lock and has no record` (`record:`) |
 | `app close` or `app restart`, the lock is still held after the force | CLI | 2 | `app: the application did not end` |
 | `app connect`, the answer names another pid than `--pid` | CLI | 2 | `app: the agent answered for the process <a>, not for the process <n>` |
-| `app start`, the answer names a process that is not the launcher or its descendant | CLI | 2 | `app: the application did not start: the agent answered for the process <n>, which is not the application that was started` |
+| `app start`, the answer names a process that is not the launcher or its descendant | CLI | 2 | `app: the application did not start: the agent answered for the process <n>, which is not the application that was started; the agent of the process <n> left the application` (or `...did not answer to leave; it keeps the lock until that process ends`) |
 | `idle` for a second lock file | agent | ack `ok` false | `the application lock is held for another lock file: <path>` |
 | the `agentJar` of the record is no file | CLI | 2 | `app: the agent jar of the record is not a file: <path>: give --agent` |
 | clean-up | CLI | — | `<command>: clean-up of the ended application of <session folder>` |

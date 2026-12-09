@@ -47,6 +47,10 @@ const mono = (text: string | number) => <span className="mono">{text}</span>
 function words(app: AppState, id: string): { mark: StatusValue; parts: ReactNode[] } {
   if (app.state === 'working') return { mark: 'RUNNING', parts: [app.busy ? BUSY_TEXT[app.busy] : 'Working…'] }
   if (app.state === 'none') return { mark: 'NONE', parts: ['Not running'] }
+  if (app.state === 'held') {
+    // a process holds the lock and the record is gone (review M-2): no button, the user ends it or leaves it on the command line
+    return { mark: 'NO_GOLDEN', parts: ['Held without a record', 'End that application, or run app disconnect --pid <pid> on the command line.'] }
+  }
   const time = clock(app.since)
   const how = app.kind === 'connected' ? 'connected' : 'started here'
   const when = time ? `${how} ${time}` : how

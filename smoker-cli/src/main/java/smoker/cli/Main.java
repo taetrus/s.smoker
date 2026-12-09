@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir] [--running]   (no toolbar; the files go to session/record/)
- * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | connect ... --pid n | close [--agent smoker-agent.jar] [--home h] | disconnect | restart | list
+ * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | connect ... --pid n | close [--agent smoker-agent.jar] [--home h] | disconnect [--pid n] | restart | list
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -971,7 +971,7 @@ public final class Main {
                 + "  app     start   --session <session folder> --agent smoker-agent.jar [--build <folder>] [--home <folder>]\n"
                 + "  app     connect --session <session folder> --agent smoker-agent.jar --pid <n> [--build <folder>] [--home <folder>]\n"
                 + "  app     close   [--agent smoker-agent.jar] [--home <folder>]\n"
-                + "  app     disconnect [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     disconnect [--agent smoker-agent.jar] [--home <folder>] [--pid <n>]\n"
                 + "  app     restart [--agent smoker-agent.jar] [--home <folder>]\n"
                 + "  app     list    [--home <folder>]\n"
                 + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"

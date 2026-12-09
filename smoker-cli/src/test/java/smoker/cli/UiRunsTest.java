@@ -836,6 +836,22 @@ public class UiRunsTest {
     }
 
     @Test
+    public void theReasonIsApplicationForAHeldLockWithoutARecord() throws Exception {
+        java.nio.file.Files.createDirectories(RunningApp.dir(root.resolve("home")));
+        runs.appCheck(new UiApp(root.resolve("home"), agent, starter, null, list));
+        try (java.io.Closeable held = SessionRuns.lock(RunningApp.dir(root.resolve("home")), RunningApp.LOCK, 0)) {
+            assertEquals("application", part().reason);
+            assertFalse(part().canRun);
+            refused("run: an application holds the application lock and has no record", new Callable0() {
+                public void call() throws Exception {
+                    runs.start(entry("s1"));
+                }
+            });
+            assertEquals(0, starter.count());
+        }
+    }
+
+    @Test
     public void anOwnRunningApplicationAddsRunning() throws Exception {
         try (java.io.Closeable held = appRunning("connected", folder)) {
             assertTrue(part().canRun);

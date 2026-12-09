@@ -27,7 +27,7 @@ final class UiApp {
     /** The state of the running application (spec 9.2). A null field is not in the JSON. */
     static final class AppState {
         boolean available;
-        /** {@code none}, {@code running}, {@code ended} or {@code working}. */
+        /** {@code none}, {@code running}, {@code ended}, {@code held} (a lock without a record) or {@code working}. */
         String state;
         /** {@code started} or {@code connected}. */
         String kind;
@@ -82,11 +82,12 @@ final class UiApp {
         Child c = child;
         boolean working = c != null;
         RunningApp.State st = RunningApp.state(home);
-        s.state = working ? "working" : st == RunningApp.State.NONE ? "none" : st == RunningApp.State.RUNNING ? "running" : "ended";
+        s.state = working ? "working" : st == RunningApp.State.NONE ? "none" : st == RunningApp.State.RUNNING ? "running"
+                : st == RunningApp.State.HELD_NO_RECORD ? "held" : "ended";
         if (working) s.busy = c.verb;
         String err = lastError;
         if (!working && err != null) s.lastError = err;
-        RunningApp.Record r = st == RunningApp.State.NONE ? null : RunningApp.read(home);
+        RunningApp.Record r = st == RunningApp.State.NONE || st == RunningApp.State.HELD_NO_RECORD ? null : RunningApp.read(home);
         if (r != null) {
             s.kind = r.kind;
             s.pid = r.pid;
@@ -140,6 +141,11 @@ final class UiApp {
         return RunningApp.state(home) == RunningApp.State.RUNNING && !RunningApp.owns(RunningApp.read(home), sessionFolder);
     }
 
+    /** True when a process holds the application lock and there is no record (final review M-2): a fresh job is refused, no start or connect. */
+    boolean heldWithoutRecord() {
+        return RunningApp.state(home) == RunningApp.State.HELD_NO_RECORD;
+    }
+
     /** The Java processes that a connect can take: the list of {@code app list}. The server starts no child. */
     List<Attach.Vm> processes() throws IOException {
         if (attacher == null) throw new UiRuns.Refused(AppCommand.NO_JDK);
@@ -191,6 +197,7 @@ final class UiApp {
         if (attacher == null) throw new UiRuns.Refused(AppCommand.NO_JDK);
         Child c = child;
         if (c != null) throw new UiRuns.Refused("app: a request is in progress");
+        if (heldWithoutRecord()) throw new UiRuns.Refused("app: an application holds the application lock and has no record");
     }
 
     /** The start of the command line: the refusals, then the words up to {@code --home}. */
