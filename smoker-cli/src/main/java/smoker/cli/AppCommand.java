@@ -591,11 +591,18 @@ final class AppCommand {
                     answered = false;
                 }
             }
-            RunningApp.delete(home);
             if (!answered) {
+                // owner decision N-10: the lock is still held, so the record stays (state RUNNING); a released lock is ENDED and cleaned up
+                if (RunningApp.alive(home)) {
+                    err.println("app: the agent did not answer; the application keeps the lock and the record stays."
+                            + " End the application, or run app disconnect again.");
+                    return 2;
+                }
+                RunningApp.delete(home);
                 err.println("app: the agent did not answer; the application keeps the lock until it ends");
                 return 2;
             }
+            RunningApp.delete(home);
             out.println("app: disconnected");
             return 0;
         } finally {

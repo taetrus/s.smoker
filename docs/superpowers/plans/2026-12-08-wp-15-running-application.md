@@ -66,7 +66,8 @@
 | `app close` on a connected application | CLI | 2 | `app: the application is connected. Use app disconnect.` |
 | `app disconnect` on a started application | CLI | 2 | `app: the tool started the application. Use app close.` |
 | no answer of the agent | CLI | 2 | `app: no answer of the agent in <n> s` |
-| `app disconnect`, no answer | CLI | 2 | `app: the agent did not answer; the application keeps the lock until it ends` |
+| `app disconnect`, no answer, lock held (record stays) | CLI | 2 | `app: the agent did not answer; the application keeps the lock and the record stays. End the application, or run app disconnect again.` |
+| `app disconnect`, no answer, lock free (record deleted) | CLI | 2 | `app: the agent did not answer; the application keeps the lock until it ends` |
 | a lock is held and there is no record (busy text of each fresh job) | CLI | 3 | `<command>: the machine is busy: an application is running (no record of its session)` |
 | `app start` or `app connect`, a lock without a record (second line) | CLI | 3 | `app: an application holds the application lock and has no record. End that application, or leave it with: app disconnect --pid <pid> --agent <agent jar>` |
 | `app close`, `app restart`, `app disconnect` without `--pid`, a lock without a record | CLI | 2 | the same line |

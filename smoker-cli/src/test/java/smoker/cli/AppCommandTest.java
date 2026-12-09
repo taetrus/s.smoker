@@ -888,7 +888,7 @@ public class AppCommandTest {
     }
 
     @Test
-    public void disconnectWithoutAnAnswerDeletesTheRecordAndGives2() throws Exception {
+    public void disconnectWithoutAnAnswerKeepsTheRecordAndGives2() throws Exception {
         defaultSession();
         holders.add(RunningAppTest.hold(home()));
         RunningApp.Record r = record("connected", NO_PID, null, Instant.now().toString());
@@ -897,10 +897,11 @@ public class AppCommandTest {
         Fake fake = new Fake();
         AppCommand.callLimitMs = 300;
         assertEquals(2, run("disconnect", homeOnly(), fake));
-        assertTrue(errText(), errText().contains("app: the agent did not answer; the application keeps the lock until it ends"));
+        assertTrue(errText(), errText().contains("app: the agent did not answer; the application keeps the lock and the record stays."
+                + " End the application, or run app disconnect again."));
         assertEquals(1, fake.loads.size());
-        assertNull(RunningApp.read(home()));
-        assertFalse(Files.exists(RunningApp.dir(home()).resolve(RunningApp.FILE)));
+        assertNotNull(RunningApp.read(home()));
+        assertEquals(RunningApp.State.RUNNING, RunningApp.state(home()));
     }
 
     @Test
