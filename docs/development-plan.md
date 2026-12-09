@@ -126,7 +126,7 @@ Priority M = necessary for version 1.0. Priority S = necessary for version 1.1. 
 | R-84 | S | The UI shall show the running application and its controls (`Start`, `Connect…`, `Close`, `Disconnect`). The result of a job shall record that the job ran in a running application. | A visible page of a session shows the state within 5 s of a change, also of a change from a command line. `job-result.json` has the field `application`. |
 | R-85 | M | After `Disconnect`, the application shall have none of the hooks, threads, listeners and windows of the agent, and the application lock shall be free. | A unit test compares `System.out`, `System.err`, the default exception handler, the AWT listeners, the JUL handlers and the threads named `smoker-*` before the connection and after the disconnect. |
 | R-86 | M | Each path that the tool gives to its own child process, to the agent option and to an attach call shall arrive whole, for each character and each Windows code page. | On Windows with code page 1252, with a home folder and a session folder `Çağrı Ö Š`: a run from the UI, a recording, and a run in a running application give the same results as with ASCII folders. |
-| R-87 | S | For a path that the tool cannot carry, the tool shall give a text that names the path, the code page and the way out. It shall not give a stack trace or a path with `?` without a reason. | The cases of section 8 give their texts. |
+| R-87 | S | For a path that the tool cannot carry, the tool shall give a text that names the path, the code page and the way out. It shall not give a stack trace or a path with `?` without a reason. | The cases of section 8 of the F-36 design (T-1 to T-6) give their texts. |
 
 ## 4. Development plan
 
