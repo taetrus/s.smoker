@@ -505,7 +505,26 @@ Design: `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.m
 11. Windows CI and the pull request.
 12. DONE: The check on `p2.product` and the completion (2026-12-09, `docs/f-36-windows-report.md`).
 
-State on 2026-12-09: items 1 to 10 are done; items 1 to 11 are done: F-36 is complete; the Windows CI passes (run 48286068626, head 36a5a43; the earlier run 48282328195 failed in three test defects, fixed in the fix wave of the final review). The check on `p2.product` passed on 2026-12-09 (item 12; N-1 to N-9, scripted round). Test counts: see `CLAUDE.md`.
+State on 2026-12-09: items 1 to 12 are done: F-36 is complete; the Windows CI passes (run 48286068626, head 36a5a43; the earlier run 48282328195 failed in three test defects, fixed in the fix wave of the final review). The check on `p2.product` passed on 2026-12-09 (item 12; N-1 to N-9, scripted round). Test counts: see `CLAUDE.md`.
+
+Open minor points of F-36 (from the final review and the task reviews, 2026-12-09; not fixed; none stops a job that works or gives a wrong result):
+
+- M-1: a `reset` command that only the agent runs gets no T-2 warning.
+- M-2: the text `Run from a terminal` of the run page gives a plain command. It can hold a path that the code page cannot carry (a hop that the design does not name).
+- M-3: `run --session` tests the agent jar path (T-1) after it takes the machine lock (and after `--wait`). The run folder is removed again.
+- M-4: the T-3 hint also shows for a `?` in a path that came from a file, not from a launcher.
+- M-5: the Javadoc of `ArgCode.decode` is incomplete.
+- M-7: no test of the `ui` warning (T-1) at its start, of T-1 in the old `record` command, or of an unknown charset name.
+- M-8: the child helper of `EncodedArgsChildTest` reads the output before its 60 s limit.
+- M-9: code shape: the split of the app command and the removal of `{agent}` are in two places (`Main.appCommand`, `Main.startLines`); the import order is not tidy.
+- M-10: the clean-up (`finally`) of the new IT; no IT for a recording or a running application in a folder outside ASCII.
+- M-11: small document points.
+- M-12: in `UiRuns` and `UiRecord`, T-1 comes after the busy refusals, so a busy text wins.
+- The README list of T-3 names `--build`, `check-release` and `report --merge`; no test covers these three.
+- The one-sentence scope of R-86 is not in the requirement row.
+- `ArgCode.encode` writes `?` for a single surrogate (not a valid character) without an error.
+- `ArgCode.encodeArgs` does not mark a list of plain arguments whose first word is `--encoded-args` (the tool never builds such a list: its first word is a command).
+- T-6 refuses an attach argument of 1001 to 1023 bytes that a call accepts today (the limit has a margin).
 
 **WP-08 Extensions (10 pd)**
 
