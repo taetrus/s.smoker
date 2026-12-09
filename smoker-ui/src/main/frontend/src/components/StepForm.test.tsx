@@ -24,14 +24,14 @@ test('theFieldsChangeWithTheActionType', async () => {
   const table: Record<string, { must: string[]; more: string[] }> = {
     CLICK: { must: ['Component'], more: ['Click', 'Mouse button', 'Row', 'Column', 'Path'] },
     SET_TEXT: { must: ['Component', 'Value'], more: [] },
-    SELECT: { must: ['Component', 'Value', 'Path'], more: [] },
+    SELECT: { must: ['Component', 'Value', 'Items', 'Path'], more: [] },
     KEY: { must: ['Key'], more: ['Modifiers', 'Component'] },
     WAIT: { must: ['Wait (ms)'], more: [] },
     CLOSE_WINDOW: { must: ['Window'], more: [] },
     WAIT_FOR: { must: ['Component', 'Attribute', 'Matches'], more: ['Time limit (ms)'] },
     SET_CELL: { must: ['Component', 'Row', 'Column', 'Value'], more: [] },
   }
-  const every = ['Component', 'Value', 'Key', 'Wait (ms)', 'Window', 'Path', 'Click', 'Mouse button', 'Row', 'Column', 'Modifiers', 'Attribute', 'Matches', 'Time limit (ms)']
+  const every = ['Component', 'Value', 'Items', 'Key', 'Wait (ms)', 'Window', 'Path', 'Click', 'Mouse button', 'Row', 'Column', 'Modifiers', 'Attribute', 'Matches', 'Time limit (ms)']
   for (const [type, fields] of Object.entries(table)) {
     const { unmount } = render(
       <StepForm step={stepOf({ type })} components={comps([])} loading={false} problems={[]} onDone={() => {}} onCancel={() => {}} />,
@@ -188,6 +188,23 @@ test('aListShowsItsItemsWithoutTheTreeText', () => {
   show(stepOf({ type: 'SELECT', locator: { name: 'demo.lang' }, value: 'tr' }), comps([list]))
   expect(screen.getByRole('list', { name: 'Items of demo.lang' })).toBeInTheDocument()
   expect(screen.queryByText(/hides the root/)).not.toBeInTheDocument()
+})
+
+test('aSelectOfSeveralItemsShowsThemOneOnEachLineAndKeepsThem', async () => {
+  const list = entry('demo.list', 'JList', { items: ['a', 'b', 'c'] })
+  const { onDone } = show(stepOf({ type: 'SELECT', locator: { name: 'demo.list' }, values: ['0', '2', '1'] }), comps([list]))
+  expect(screen.getByLabelText('Items')).toHaveValue('0\n2\n1')
+  expect(screen.getByText('Two or more items of a list, one on each line. The last one is the item that was clicked last.')).toBeInTheDocument()
+  await apply()
+  expect(applied(onDone).action).toEqual({ type: 'SELECT', locator: { name: 'demo.list' }, values: ['0', '2', '1'] })
+  await userEvent.clear(screen.getByLabelText('Items'))
+  await userEvent.type(screen.getByLabelText('Items'), 'a{Enter}c{Enter}')
+  expect(screen.getByLabelText('Items')).toHaveValue('a\nc\n')
+  await apply()
+  expect(applied(onDone).action.values).toEqual(['a', 'c'])
+  await userEvent.clear(screen.getByLabelText('Items'))
+  await apply()
+  expect(applied(onDone).action).not.toHaveProperty('values')
 })
 
 test('waitForShowsThePresentValueAndProposesARegex', async () => {

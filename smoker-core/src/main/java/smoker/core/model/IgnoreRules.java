@@ -21,7 +21,7 @@ public class IgnoreRules {
     /** The attribute names that a snapshot node has and that a rule can name. */
     public static final List<String> KNOWN_ATTRIBUTES = Collections.unmodifiableList(Arrays.asList(
             "type", "text", "title", "visible", "enabled", "selected",
-            "rowCount", "itemCount", "selectedIndex", "items", "cells"));
+            "rowCount", "itemCount", "selectedIndex", "selectedIndices", "items", "cells"));
 
     private transient List<Pattern> pathPatterns;
     private transient List<Pattern> fieldPatterns;

@@ -749,6 +749,12 @@ final class Recorder implements AWTEventListener {
             if (firesActionOnRelease(e, target)) add(Action.click(Locators.resolve(target)));
             return;
         }
+        if (target instanceof JList) {
+            // F-37: a drag gives no MOUSE_CLICKED, and Shift or the menu key change the selection at the press. The
+            // release sees the end state of each. Only the second click of a double-click goes on (spec 6.2).
+            if (e.getID() == MouseEvent.MOUSE_RELEASED) onListRelease((JList<?>) target, e.isShiftDown() || e.isControlDown() || e.isMetaDown());
+            if (e.getID() != MouseEvent.MOUSE_CLICKED || e.getClickCount() != 2) return;
+        }
         if (e.getID() != MouseEvent.MOUSE_CLICKED) return;
         boolean second = e.getClickCount() == 2;
         if (target == null) {
@@ -799,10 +805,7 @@ final class Recorder implements AWTEventListener {
             public void run() {
                 Action a = new Action();
                 a.type = Action.Type.SELECT;
-                if (target instanceof JList) {
-                    a.locator = Locators.resolve(target);
-                    a.value = String.valueOf(((JList<?>) target).getSelectedIndex());
-                } else if (target instanceof JTable) {
+                if (target instanceof JTable) {
                     a.locator = Locators.resolve(target);
                     a.value = String.valueOf(((JTable) target).getSelectedRow());
                 } else if (target instanceof JTabbedPane) {
@@ -814,6 +817,61 @@ final class Recorder implements AWTEventListener {
                 if (a.value == null || !"-1".equals(a.value)) add(a);
             }
         });
+    }
+
+    /**
+     * F-37: the selection of a list after a release, read after Swing processed it. A selection equal to that of the last
+     * step adds no step (the second click of a double-click). With Shift, Ctrl or Command held, the new selection replaces
+     * that of the last step when it is a SELECT of the same list, so a series of clicks that builds a selection gives one
+     * step. A plain click or a drag gives a new step. An empty selection gives no step.
+     */
+    private void onListRelease(final JList<?> list, final boolean adds) {
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                if (!recording) return;
+                Action a = listSelection(list);
+                if (a == null) return;
+                Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
+                boolean sameList = last != null && last.action != null && last.action.type == Action.Type.SELECT
+                        && last.action.path == null && sameLocator(last.action.locator, a.locator);
+                if (sameList && Locators.eq(last.action.value, a.value) && Locators.eq(last.action.values, a.values)) return;
+                if (sameList && adds) {
+                    String before = last.action.toString();
+                    last.action.value = a.value;
+                    last.action.values = a.values;
+                    changed(last, before);
+                    return;
+                }
+                add(a);
+            }
+        });
+    }
+
+    /**
+     * A SELECT with the selection of {@code l}: one item as {@code value}, more as {@code values} in ascending order with
+     * the lead (the item clicked last) at the end. Null for an empty selection.
+     */
+    static Action listSelection(JList<?> l) {
+        int[] sel = l.getSelectedIndices();
+        if (sel.length == 0) return null;
+        Action a = new Action();
+        a.type = Action.Type.SELECT;
+        a.locator = Locators.resolve(l);
+        if (sel.length == 1) {
+            a.value = String.valueOf(sel[0]);
+            return a;
+        }
+        int lead = l.getLeadSelectionIndex();
+        List<String> values = new ArrayList<String>();
+        boolean leadSelected = false;
+        for (int i : sel) {
+            if (i == lead) leadSelected = true;
+            else values.add(String.valueOf(i));
+        }
+        if (leadSelected) values.add(String.valueOf(lead));
+        a.values = values;
+        return a;
     }
 
     /** The combo box whose arrow, body or popup the mouse is on, or null. The editor field is typing, not a click. */

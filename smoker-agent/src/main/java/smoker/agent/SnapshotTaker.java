@@ -384,6 +384,12 @@ final class SnapshotTaker {
             JList<?> l = (JList<?>) c;
             n.itemCount = l.getModel().getSize();
             n.selectedIndex = l.getSelectedIndex();
+            int[] sel = l.getSelectedIndices();
+            if (sel.length > 1) {
+                // F-37: only for two or more items, so a snapshot with one selected item does not change.
+                n.selectedIndices = new java.util.ArrayList<Integer>();
+                for (int i : sel) n.selectedIndices.add(i);
+            }
             n.items = listItems(l, maxRows);
         } else if (c instanceof JTable) {
             JTable t = (JTable) c;

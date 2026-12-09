@@ -279,9 +279,11 @@ public final class ScenarioCheck {
                 break;
             case SELECT:
                 boolean hasPath = a.has("path") && !a.get("path").isJsonNull();
+                boolean hasValues = a.has("values") && !a.get("values").isJsonNull();
                 String v = text(a.get("value"));
                 if (hasPath) checkPath(c);
-                else if (v == null || v.isEmpty()) c.add("value", "SELECT needs \"value\" or \"path\"");
+                else if (hasValues) checkValues(c);
+                else if (v == null || v.isEmpty()) c.add("value", "SELECT needs \"value\", \"values\" or \"path\"");
                 break;
             case KEY:
                 String k = text(a.get("value"));
@@ -356,6 +358,18 @@ public final class ScenarioCheck {
         if (r != null && (!isWhole(r) || r.getAsBigDecimal().signum() < 0)) {
             c.add("row", "row must be a whole number of 0 or more");
         }
+    }
+
+    private static void checkValues(Ctx c) {
+        JsonElement p = c.a.get("values");
+        boolean ok = p.isJsonArray() && p.getAsJsonArray().size() > 0;
+        if (ok) {
+            for (JsonElement e : p.getAsJsonArray()) {
+                String t = text(e);
+                if (t == null || t.isEmpty()) ok = false;
+            }
+        }
+        if (!ok) c.add("values", "values needs one or more items");
     }
 
     private static void checkPath(Ctx c) {

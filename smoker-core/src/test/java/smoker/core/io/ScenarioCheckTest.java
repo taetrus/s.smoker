@@ -71,6 +71,14 @@ public class ScenarioCheckTest {
     }
 
     @Test
+    public void selectTakesSeveralValues() {
+        ok("{\"type\":\"SELECT\"," + LOC + ",\"values\":[\"0\",\"2\"]}");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"values\":[]}", "values");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"values\":[\"0\",\"\"]}", "values");
+        bad("{\"type\":\"SELECT\"," + LOC + ",\"values\":\"0\"}", "values");
+    }
+
+    @Test
     public void keyNeedsAKeyNameOfKeyEvent() {
         ok("{\"type\":\"KEY\",\"value\":\"ENTER\"}");
         ok("{\"type\":\"KEY\",\"value\":\"F5\",\"modifiers\":2," + LOC + "}");

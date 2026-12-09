@@ -5,7 +5,7 @@ compares semantic component snapshots with golden snapshots, and reads the appli
 
 ## Read first
 
-1. `docs/development-plan.md` — audit findings F-01..F-35, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 (one shared machine for people and pipelines) is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07), the check on the Windows PC passed on 2026-12-07 (`docs/wp-14-windows-report.md`), see the state of 2026-12-06 (WP-14); WP-15 (the running application, R-80 to R-85) is complete: the check on `p2.product` (scripted round and click round) passed on 2026-12-09 (`docs/wp-15-windows-report.md`), and the owner accepted it on 2026-12-09; PR #62, see the state of 2026-12-08 (WP-15); WP-16, the redesign of the web UI, is complete: merged in PR #49, the check of the owner passed on 2026-12-06, see the state of 2026-12-06 and decision 11). **This is the backlog.**
+1. `docs/development-plan.md` — audit findings F-01..F-35, changed requirements, work packages WP-01..WP-15 (WP-11 is complete, see the state of 2026-12-01; WP-12 is complete, see the state of 2026-12-02; WP-13 is complete, see the state of 2026-12-03; WP-14 (one shared machine for people and pipelines) is complete: merged in PR #56 (commit 61c7e9d, 2026-12-07), the check on the Windows PC passed on 2026-12-07 (`docs/wp-14-windows-report.md`), see the state of 2026-12-06 (WP-14); WP-15 (the running application, R-80 to R-85) is complete: the check on `p2.product` (scripted round and click round) passed on 2026-12-09 (`docs/wp-15-windows-report.md`), and the owner accepted it on 2026-12-09; PR #62, see the state of 2026-12-08 (WP-15); WP-16, the redesign of the web UI, is complete: merged in PR #49, the check of the owner passed on 2026-12-06, see the state of 2026-12-06 and decision 11; F-37 (several selected items of a list) part 1 is code complete, see the state of 2026-12-09 (F-37)). **This is the backlog.**
 2. `docs/wp-01-handoff.md` — WP-01 state and the commands that operated on Windows.
 3. `docs/wp-01-pilot-report.md` — WP-01 test report (pilot on Windows). Reports stay in `docs/` (decision 6).
    `docs/wp-03-windows-report.md` — WP-03 test report (Windows).
@@ -35,6 +35,8 @@ compares semantic component snapshots with golden snapshots, and reads the appli
    `docs/superpowers/specs/2026-12-09-f-36-non-ascii-paths-windows-design.md` — F-36 design (paths with characters outside ASCII on Windows: `ArgCode`, `--encoded-args`, `configEncoded=`, the texts T-1 to T-6; section 14 has the spike results). Plan: `docs/superpowers/plans/2026-12-09-f-36-non-ascii-paths-windows.md`.
    `docs/f-36-windows-check.md` — F-36 check procedure for the owner (Windows, `p2.product`; done 2026-12-09, scripted round).
    `docs/f-36-windows-report.md` — F-36 test report (Windows, pilot application; scripted round through Rex in Session 0).
+   `docs/superpowers/specs/2026-12-09-f-37-list-multi-select-design.md` — F-37 design (several selected items of a list: `values`, `selectedIndices`, the release rule; section "Part 2" has the table, tree and keyboard part of the second pull request).
+   `docs/f-37-windows-check.md` — F-37 check procedure for the owner (Windows; not done).
    `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` — WP-14 design (machine lock, wait, build, origin, `--copy-to`; approved by the owner on 2026-12-06). Plan: `docs/superpowers/plans/2026-12-06-wp-14-shared-machine.md`.
    `docs/wp-14-windows-check.md` — WP-14 check procedure for the owner (Windows, `p2.product`).
    `docs/wp-14-windows-report.md` — WP-14 test report (Windows, pilot application).
@@ -166,6 +168,15 @@ It checks the F-36 criterion (R-86) with `aSessionInAFolderOutsideAsciiRunsFromT
 It checks the F-35 criterion (R-78) in the greet test: a copy of the changed scenario with the field rules `text` and `selectedIndex` of `#demo\\.lang$`, `text` of `#demo\\.result$` and `cells` of `#demo\\.table$` gives PASS (run exit code 0); the same copy without the rules gives FAIL with `CHANGED [#demo.frame]/#demo.lang` `.text`. The request `.../ignore` is tested in `UiApiTest`, not in the IT.
 Run `mvn -B verify` and `mvn -B verify -Plocale-tr`
 after every change to `smoker-agent` or `smoker-core`.
+
+## State on 2026-12-09 (F-37)
+
+- F-37 (several selected items of a `JList` recorded as one item; found by the owner on 2026-12-09) part 1 is code complete on branch `f-37-list-multi-select`. Design: `docs/superpowers/specs/2026-12-09-f-37-list-multi-select-design.md`.
+- Built: the recorder reads a list at `MOUSE_RELEASED` (one item `value`, more `values` with the lead last; Shift, Ctrl or Command merges into the last `SELECT` of the same list); `ActionExecutor` replays `values`; `NodeSnapshot.selectedIndices` (only for two or more items, so old goldens do not change) in `GoldenCodec`, `SnapshotDiff`, `IgnoreRules`; the `SELECT` rule of `ScenarioCheck`; the editor field `Items`. README sections "Scenario file", the snapshot of lists, "Recorder notes", "Scenario editor".
+- Found: the standard Swing list moves a single selection on a drag (`BasicListUI`); a drag selects a range only in a list that does that itself.
+- Tests (macOS, Maven on JDK 27): `mvn -B verify` and `mvn -B verify -Plocale-tr` pass: `smoker-core` 204, `smoker-agent` 597 (7 skipped), `smoker-ui` 884, `smoker-cli` 1259 (8 skipped), IT 28. New tests in `RecorderPlaceTest` (4; 3 failed on the old code, the fourth passed on it), `ActionExecutorPlaceTest` (4), `SnapshotTakerContentTest` (2), `SnapshotDiffTest` (2), `ScenarioCheckTest` (1), `ActionTest` (1), `StepForm.test.tsx` (1).
+- Not tested: Windows, a real drag with a list of an application, the Windows CI.
+- Part 2 (owner decision 2026-12-09, second pull request after a restart of the session): table rows and tree paths with the mouse, and the selection keys on a list, table or tree. Design section "Part 2". Not started. The owner (2026-12-09): the drag that selected several rows in the test was probably a table, so part 2 fixes the case of the owner; test a table drag first.
 
 ## State on 2026-12-09 (F-36)
 

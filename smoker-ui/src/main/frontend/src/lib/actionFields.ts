@@ -4,16 +4,17 @@ export const ACTION_TYPES = ['CLICK', 'SET_TEXT', 'SELECT', 'KEY', 'WAIT', 'CLOS
 /** The 8 attributes of a `WAIT_FOR` step (README, "Wait for a condition"). */
 export const WAIT_ATTRIBUTES = ['text', 'title', 'visible', 'enabled', 'selected', 'rowCount', 'itemCount', 'selectedIndex']
 
-export type FieldName = 'locator' | 'value' | 'path' | 'count' | 'button' | 'row' | 'column' | 'modifiers' | 'attribute' | 'matches' | 'timeoutMs'
+export type FieldName = 'locator' | 'value' | 'values' | 'path' | 'count' | 'button' | 'row' | 'column' | 'modifiers' | 'attribute' | 'matches' | 'timeoutMs'
 
 /**
  * The fields of an action: the table of the design (section 7.6), the same as the check of the server. `must` fields
- * show; `more` fields are in the fold. SELECT needs `value` or `path`, so it shows both.
+ * show; `more` fields are in the fold. SELECT needs `value`, `values` (several items of a list, F-37) or `path`, so it
+ * shows the three.
  */
 const TABLE: Record<string, { must: FieldName[]; more: FieldName[] }> = {
   CLICK: { must: ['locator'], more: ['count', 'button', 'row', 'column', 'path'] },
   SET_TEXT: { must: ['locator', 'value'], more: [] },
-  SELECT: { must: ['locator', 'value', 'path'], more: [] },
+  SELECT: { must: ['locator', 'value', 'values', 'path'], more: [] },
   KEY: { must: ['value'], more: ['modifiers', 'locator'] },
   WAIT: { must: ['value'], more: [] },
   CLOSE_WINDOW: { must: ['locator'], more: [] },
@@ -26,7 +27,7 @@ export function fieldsOf(type: string): { must: FieldName[]; more: FieldName[] }
 }
 
 /** Each field that some type of the table names. A field that no type names stays in a step, whatever the type. */
-const KNOWN: FieldName[] = ['locator', 'value', 'path', 'count', 'button', 'row', 'column', 'modifiers', 'attribute', 'matches', 'timeoutMs']
+const KNOWN: FieldName[] = ['locator', 'value', 'values', 'path', 'count', 'button', 'row', 'column', 'modifiers', 'attribute', 'matches', 'timeoutMs']
 
 /**
  * The action with the new type. It drops the fields that the table knows and the new type does not have. The locator

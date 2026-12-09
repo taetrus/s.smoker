@@ -213,6 +213,11 @@ final class ActionExecutor {
             t.scrollPathToVisible(p);
             return;
         }
+        if (a.values != null) {
+            if (!(c instanceof JList)) throw new IllegalStateException("SELECT with values needs a JList, not " + c.getClass().getSimpleName());
+            selectAll((JList<?>) c, a.values);
+            return;
+        }
         Integer idx = asInt(value);
         if (c instanceof JComboBox) {
             JComboBox<?> cb = (JComboBox<?>) c;
@@ -242,6 +247,50 @@ final class ActionExecutor {
         } else {
             throw new IllegalStateException("SELECT not supported on " + c.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * F-37: selects the items of {@code values} in their order, so the last one is the lead, as after the clicks of a
+     * user. The model is adjusting meanwhile: a listener sees one change at the end, as at the release of the mouse.
+     */
+    private static void selectAll(JList<?> l, java.util.List<String> values) {
+        if (values.size() > 1 && l.getSelectionMode() == javax.swing.ListSelectionModel.SINGLE_SELECTION) {
+            throw new IllegalStateException("the list allows one selected item");
+        }
+        int[] indices = new int[values.size()];
+        for (int k = 0; k < indices.length; k++) indices[k] = listIndex(l, values.get(k));
+        javax.swing.ListSelectionModel sm = l.getSelectionModel();
+        sm.setValueIsAdjusting(true);
+        try {
+            sm.clearSelection();
+            for (int i : indices) sm.addSelectionInterval(i, i);
+        } finally {
+            sm.setValueIsAdjusting(false);
+        }
+        int[] sorted = indices.clone();
+        java.util.Arrays.sort(sorted);
+        if (!java.util.Arrays.equals(distinct(sorted), l.getSelectedIndices())) {
+            throw new IllegalStateException("the list did not take the selection " + values);
+        }
+    }
+
+    /** An index of the list (a whole number below the size), else the first item whose text equals {@code value}. */
+    private static int listIndex(JList<?> l, String value) {
+        Integer idx = asInt(value);
+        int size = l.getModel().getSize();
+        if (idx != null) {
+            if (idx >= 0 && idx < size) return idx;
+            throw new IllegalStateException("item not found in list: " + value);
+        }
+        for (int i = 0; i < size; i++) if (value.equals(String.valueOf(l.getModel().getElementAt(i)))) return i;
+        throw new IllegalStateException("item not found in list: " + value);
+    }
+
+    private static int[] distinct(int[] sorted) {
+        int n = 0;
+        int[] out = new int[sorted.length];
+        for (int i = 0; i < sorted.length; i++) if (i == 0 || sorted[i] != sorted[i - 1]) out[n++] = sorted[i];
+        return java.util.Arrays.copyOf(out, n);
     }
 
     private static void key(Action a) {
