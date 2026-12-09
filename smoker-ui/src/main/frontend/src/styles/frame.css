@@ -36,6 +36,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 .runctl__count { font-family: var(--font-mono); font-size: var(--fs-mono); font-variant-numeric: tabular-nums; }
 .runctl__why { min-width: 0; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
 span.runctl__why { color: var(--ink-2); }
+.runctl__app { flex: none; font-size: var(--fs-2); color: var(--ink-2); white-space: nowrap; }
 .runctl__stop { position: relative; flex: none; }
 /* the question of Stop run and a refusal: below the control, over the page */
 .runctl__pop { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; width: max-content; max-width: min(20rem, calc(100vw - 2 * var(--sp-3)));
@@ -83,4 +84,26 @@ span.runctl__why { color: var(--ink-2); }
 .ask .buildselect { flex-wrap: wrap; }
 @media (max-width: 759px) {
   .runctl { flex-wrap: wrap; }
+}
+
+/* WP-15: the line `Application` under the top bar (spec 10.1). A full row of the bar with a seam above it. The buttons are small
+   and plain: the screen keeps its one primary button, except the open panel `Connect…`. */
+.appline { flex: 1 0 100%; display: grid; gap: var(--sp-2); min-width: 0; margin: 0 calc(-1 * var(--sp-4)); padding: var(--sp-1) var(--sp-4) 0; border-top: 1px solid var(--seam); font-size: var(--fs-2); }
+.appline__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
+.appline__label { color: var(--ink-2); }
+.appline__state { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }
+.appline__buttons { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: auto; }
+.appline__why { color: var(--ink-2); }
+.appline__warn { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.appline__warn .m { flex: none; }
+.appline .ask { max-width: 60ch; margin-bottom: var(--sp-2); }
+.appline .field__error { margin: 0; }
+.connect__list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--seam); border-bottom: 1px solid var(--seam); max-height: 12rem; overflow: auto; }
+.connect__row { display: flex; align-items: center; gap: var(--sp-3); min-height: 30px; padding: 0 var(--sp-3); cursor: pointer; }
+.connect__row .r__id { font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--ink-2); }
+.connect__row input { flex: none; margin: 0; accent-color: var(--accent); }
+.appline .connect__hint { margin: 0; }
+@media (max-width: 759px) {
+  .appline { margin: 0 calc(-1 * var(--sp-3)); padding-inline: var(--sp-3); }
+  .appline__buttons { margin-left: 0; }
 }

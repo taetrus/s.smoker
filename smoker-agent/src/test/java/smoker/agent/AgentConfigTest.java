@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.Rule;
@@ -270,5 +271,85 @@ public class AgentConfigTest {
         assertEquals("com.apple.laf.AquaLookAndFeel", AgentConfig.systemLookAndFeel("Mac OS X"));
         assertEquals("javax.swing.plaf.metal.MetalLookAndFeel", AgentConfig.systemLookAndFeel("Linux"));
         assertEquals("com.sun.java.swing.plaf.windows.WindowsLookAndFeel", AgentConfig.systemLookAndFeel("WINDOWS"));
+    }
+
+    private static AgentConfig cfgNoScenario(String... kv) {
+        return AgentConfig.fromMap(kv(kv), "test");
+    }
+
+    private static final String HEX = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    @Test
+    public void idleNeedsNoScenario() {
+        AgentConfig c = cfgNoScenario("mode", "idle", "appLock", "app.lock", "ack", "ack.json");
+        assertEquals(AgentConfig.Mode.IDLE, c.mode);
+        assertEquals(Paths.get("app.lock"), c.appLock);
+        assertEquals(Paths.get("ack.json"), c.ack);
+    }
+
+    @Test
+    public void idleNeedsAppLock() {
+        try {
+            cfgNoScenario("mode", "idle");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("missing key 'appLock'"));
+        }
+    }
+
+    @Test
+    public void stayNeedsPlayOrRecord() {
+        try {
+            cfgNoScenario("mode", "idle", "appLock", "l", "stay", "true");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("stay"));
+        }
+        assertTrue(cfg("stay", "true").stay);
+    }
+
+    @Test
+    public void stayWithRecordNeedsControlDir() {
+        try {
+            AgentConfig.fromMap(kv("mode", "record", "scenario.1", "a.json", "stay", "true"), "test");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("controlDir"));
+        }
+        assertTrue(AgentConfig.fromMap(kv("mode", "record", "scenario.1", "a.json", "stay", "true",
+                "controlDir", "c"), "test").stay);
+    }
+
+    @Test
+    public void endFileNeedsStay() {
+        try {
+            cfg("endFile", "e");
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("endFile"));
+        }
+        assertEquals(Paths.get("e"), cfg("stay", "true", "endFile", "e").endFile);
+    }
+
+    @Test
+    public void aWrongAgentIdIsRefused() {
+        for (String bad : new String[] {"abc", HEX.toUpperCase(Locale.ROOT), HEX + "0", HEX.substring(1) + "g"}) {
+            try {
+                cfgNoScenario("mode", "leave", "agentId", bad);
+                fail(bad);
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("agentId"));
+            }
+        }
+        assertEquals(HEX, cfgNoScenario("mode", "leave", "agentId", HEX).agentId);
+    }
+
+    @Test
+    public void leaveAndStopNeedOnlyModeAckAndAgentId() {
+        AgentConfig l = cfgNoScenario("mode", "leave", "ack", "a.json", "agentId", HEX);
+        assertEquals(AgentConfig.Mode.LEAVE, l.mode);
+        AgentConfig s = cfgNoScenario("mode", "stop", "ack", "a.json", "agentId", HEX, "stopTimeoutMs", "500");
+        assertEquals(AgentConfig.Mode.STOP, s.mode);
+        assertEquals(500, s.stopTimeoutMs);
     }
 }

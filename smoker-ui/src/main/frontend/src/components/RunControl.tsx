@@ -6,7 +6,7 @@ import { paths } from '../lib/paths.ts'
 import { sectionOf } from '../lib/reload.ts'
 import { withoutPrefix } from '../lib/text.ts'
 import { useBuildToSend } from '../lib/buildChoice.ts'
-import type { Builds, SessionDetail } from '../types.ts'
+import type { AppState, Builds, SessionDetail } from '../types.ts'
 import { BuildSelect, noBuild } from './BuildSelect.tsx'
 import { Icon } from './Icon.tsx'
 import { StatusMark } from './StatusMark.tsx'
@@ -18,11 +18,20 @@ export const REASON_TEXTS: Partial<Record<NonNullable<SessionDetail['run']['reas
   machine: 'This machine is in use.',
 }
 
+/** The reason `application` with the name of the session that owns the application (spec 10.3). A session that is not in the list has no name. */
+export const applicationReason = (app?: AppState) =>
+  app?.state === 'held'
+    ? 'An application holds the application lock and has no record.'
+    : app?.session?.name ? `An application of the session "${app.session.name}" is running.` : 'An application of another session is running.'
+
+/** The text of a reason that a run or a recording cannot start. */
+export const reasonText = (reason: SessionDetail['run']['reason'], app?: AppState) => (reason === 'application' ? applicationReason(app) : reason ? REASON_TEXTS[reason] : undefined)
+
 const NO_BUILDS: Builds = { token: false, list: [] }
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? withoutPrefix(error.message) : fallback)
 
 /** The second text beside a disabled `Run`: the run or the recording of today, with a link to it. */
-function reasonLink(id: string, run: SessionDetail['run']): ReactNode {
+function reasonLink(id: string, run: SessionDetail['run'], app?: AppState): ReactNode {
   if (run.reason === 'active' && run.activeRun && run.activeRun.sessionId !== id) {
     const { sessionId, sessionName, runId } = run.activeRun
     return (
@@ -41,12 +50,31 @@ function reasonLink(id: string, run: SessionDetail['run']): ReactNode {
     )
   }
   if (run.reason === 'machine') return <span className="runctl__why">{REASON_TEXTS.machine}</span>
+  if (run.reason === 'application') return <span className="runctl__why">{applicationReason(app)}</span>
   return null
 }
 
+/** `In the running application` in place of the build select, with the build name when the application has one (spec 10.3). */
+export function InApplication({ app }: { app?: AppState }) {
+  return (
+    <span className="runctl__app">
+      In the running application
+      {app?.build ? (
+        <>
+          {' '}
+          <span className="mono">{app.build}</span>
+        </>
+      ) : null}
+    </span>
+  )
+}
+
 /** `Run`, or the disabled `Run` and its reason. A second click while the request is open does nothing. */
-function StartControl({ id, run, builds }: { id: string; run: SessionDetail['run']; builds: Builds }) {
-  const build = useBuildToSend(id, builds)
+function StartControl({ id, run, builds, app }: { id: string; run: SessionDetail['run']; builds: Builds; app?: AppState }) {
+  const chosen = useBuildToSend(id, builds)
+  // A run in the running application has the build of that application: it sends none (spec 9.1).
+  const inApp = run.running === true
+  const build = inApp ? undefined : chosen
   const navigate = useNavigate()
   const { revalidate } = useRevalidator()
   const { pathname } = useLocation()
@@ -87,17 +115,17 @@ function StartControl({ id, run, builds }: { id: string; run: SessionDetail['run
     const onOwnRecordPage = run.reason === 'activeRecord' && sectionOf(pathname) === 'record' && (run.activeRecord?.sessionId ?? id) === id
     return (
       <div className="runctl">
-        <button type="button" className="btn" disabled title={run.reason ? REASON_TEXTS[run.reason] : undefined}>
+        <button type="button" className="btn" disabled title={reasonText(run.reason, app)}>
           Run
         </button>
         {/* the record page of this session is the reason itself: no second text (WP-16 browser pass D-5) */}
-        {onOwnRecordPage ? null : reasonLink(id, run)}
+        {onOwnRecordPage ? null : reasonLink(id, run, app)}
       </div>
     )
   }
   return (
     <div className="runctl">
-      <BuildSelect id={id} builds={builds} />
+      {inApp ? <InApplication app={app} /> : <BuildSelect id={id} builds={builds} />}
       <button type="button" className={sectionOf(pathname) === '' ? 'btn btn--primary' : 'btn'} onClick={() => void start()}>
         Run
       </button>
@@ -111,7 +139,7 @@ function StartControl({ id, run, builds }: { id: string; run: SessionDetail['run
 }
 
 /** `Stop run`, and after a click the question of today below it. */
-function StopControl({ live, onSent }: { live: LiveRun; onSent: () => void }) {
+function StopControl({ live, inApp, onSent }: { live: LiveRun; inApp: boolean; onSent: () => void }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -180,6 +208,7 @@ function StopControl({ live, onSent }: { live: LiveRun; onSent: () => void }) {
       {asking ? (
         <div className="runctl__pop runctl__ask" role="group" aria-label="Stop this run?">
           <span>Stop this run?</span>
+          {inApp ? <span className="runctl__why">The application stays open.</span> : null}
           <button type="button" className="btn btn--small btn--danger" ref={first} onClick={() => void stop()} disabled={busy}>
             Stop
           </button>
@@ -198,7 +227,7 @@ function StopControl({ live, onSent }: { live: LiveRun; onSent: () => void }) {
 }
 
 /** `Running… <done>/<total>` with the pulse mark, a link to the run, and `Stop run` until the stop is sent or the run ended. */
-function LiveControl({ id, runId, live }: { id: string; runId: string; live: LiveRun | null }) {
+function LiveControl({ id, runId, live, inApp }: { id: string; runId: string; live: LiveRun | null; inApp: boolean }) {
   const link = useRef<HTMLAnchorElement>(null)
   const count = live?.live ? doneOf(live.live) : null
   // An old state (the stream dropped), or a run that did not end after the loads of the end: a warn mark, and the sign of
@@ -228,7 +257,7 @@ function LiveControl({ id, runId, live }: { id: string; runId: string; live: Liv
           {sign}
         </span>
       ) : null}
-      {live && !live.stopping && !live.ended ? <StopControl live={live} onSent={() => link.current?.focus()} /> : null}
+      {live && !live.stopping && !live.ended ? <StopControl live={live} inApp={inApp} onSent={() => link.current?.focus()} /> : null}
     </div>
   )
 }
@@ -240,5 +269,5 @@ export function RunControl({ session }: { session: SessionDetail }) {
   const run = session.run
   // Before the first state of the stream, the session data names the run already.
   const own = live ? live.runId : run.activeRun?.sessionId === id ? run.activeRun.runId : null
-  return own !== null ? <LiveControl id={id} runId={own} live={live} /> : <StartControl id={id} run={run} builds={session.builds ?? NO_BUILDS} />
+  return own !== null ? <LiveControl id={id} runId={own} live={live} inApp={run.running === true} /> : <StartControl id={id} run={run} builds={session.builds ?? NO_BUILDS} app={session.app} />
 }

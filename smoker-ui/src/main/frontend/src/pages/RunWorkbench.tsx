@@ -68,6 +68,8 @@ export function RunIndex() {
   return target ? <Navigate replace to={pathOf(summary.id, runId, target)} /> : null
 }
 
+const APPLICATION_TEXT = { none: 'Started for this run', started: 'Running, started by the tool', connected: 'Running, connected' }
+
 function Details({ run }: { run: RunDetail }) {
   const facts: [string, string | undefined][] = [
     ['Run folder', run.summary.id],
@@ -79,6 +81,7 @@ function Details({ run }: { run: RunDetail }) {
     ['Label', run.summary.label],
     ['Origin', originText(run.summary.origin)],
     ['Build', run.summary.build],
+    ['Application', APPLICATION_TEXT[run.summary.application ?? 'none']], // where the application of the run came from (spec 10.4)
     ['Application starts', run.applicationStarts === undefined ? undefined : String(run.applicationStarts)],
   ]
   const rows: { label: string; value: ReactNode }[] = facts

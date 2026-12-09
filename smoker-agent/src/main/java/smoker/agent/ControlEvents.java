@@ -21,14 +21,14 @@ import java.util.Set;
  * The writer of {@code events.jsonl} (WP-13, R-64, spec 7.1). One daemon thread, {@code smoker-control-out}, takes the
  * events from a queue and appends them, one JSON object on each line. No other thread touches the file, so the EDT does
  * no file access for the control channel.
- * <p>When more than one event of a topic that replaces ({@code steps}, {@code mode}, {@code hover}, {@code phase})
- * waits in the queue, only the last one of that topic is written, at the place of the first one. A {@code hover} equal to the last written
- * {@code hover} is not written (Review Focus 4).
+ * <p>When more than one event of a topic that replaces ({@code steps}, {@code mode}, {@code hover}) waits in the queue, only the last one
+ * of that topic is written, at the place of the first one. A {@code phase} is never replaced (WP-15: {@code resetting} must reach the
+ * stream). A {@code hover} equal to the last written {@code hover} is not written (Review Focus 4).
  */
 final class ControlEvents implements Closeable {
 
     private static final Set<String> REPLACING = Collections.unmodifiableSet(
-            new HashSet<String>(Arrays.asList("steps", "mode", "hover", "phase")));
+            new HashSet<String>(Arrays.asList("steps", "mode", "hover")));
     private static final long CLOSE_WAIT_MS = 5000;
 
     private final Path file;
@@ -62,6 +62,14 @@ final class ControlEvents implements Closeable {
             queue.add(event);
             queue.notifyAll();
         }
+    }
+
+    /** Sends the first event of a stream, {@code hello} with the protocol number (WP-13). */
+    void sendHello() {
+        JsonObject hello = new JsonObject();
+        hello.addProperty("t", "hello");
+        hello.addProperty("protocol", 1);
+        send(hello);
     }
 
     /** Writes what waits, then ends the thread (at most 5 s). */

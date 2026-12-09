@@ -1964,4 +1964,87 @@ public class UiApiTest {
         List<String> c = recStarter.commands.get(0);
         assertEquals("4711", Paths.get(c.get(c.size() - 1)).getFileName().toString());
     }
+
+    // ---- the running application (WP-15, R-84) ----
+
+    private UiRunsTest.FakeStarter withApp(Path agent) throws Exception {
+        UiRunsTest.FakeStarter starter = new UiRunsTest.FakeStarter();
+        UiRuns r = new UiRuns(list, agent, starter, home);
+        r.appCheck(new UiApp(home, agent, starter, new UiAppTest.FakeAttacher(), list));
+        api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), agent, r, new SessionUndo(home));
+        return starter;
+    }
+
+    private UiApi.Response postBody(String path, String body) {
+        return api.handle("POST", BASE + path, bytes(body));
+    }
+
+    @Test
+    public void theSessionDetailHasThePartApp() throws Exception {
+        JsonObject d = tree(ok(get("/sessions/s1"))).getAsJsonObject();
+        JsonObject a = d.getAsJsonObject("app");
+        assertEquals("none", a.get("state").getAsString());
+        assertFalse(a.get("available").getAsBoolean());
+        assertEquals(false, a.get("own").getAsBoolean());
+        withApp(null);
+        a = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("app");
+        assertTrue(a.get("available").getAsBoolean());
+    }
+
+    @Test
+    public void theAppRoutesWork() throws Exception {
+        UiRunsTest.FakeStarter starter = withApp(folder.resolve("agent.jar"));
+        assertEquals("none", tree(ok(get("/app"))).getAsJsonObject().get("state").getAsString());
+        JsonArray p = tree(ok(get("/app/processes"))).getAsJsonArray();
+        assertEquals(1, p.size());
+        assertEquals(UiAppTest.LISTED, p.get(0).getAsJsonObject().get("pid").getAsLong());
+        UiApi.Response r = postBody("/sessions/s1/app/start", "{}");
+        assertEquals(202, r.status);
+        assertEquals("{}", new String(r.body, StandardCharsets.UTF_8).replaceAll("\\s", ""));
+        assertEquals(1, starter.count());
+        assertEquals(409, postBody("/app/close", "{}").status);
+        assertEquals("app: a request is in progress", errorOf(postBody("/app/close", "{}")));
+        starter.last().end();
+        long end = System.currentTimeMillis() + 10000;
+        while ("working".equals(tree(ok(get("/app"))).getAsJsonObject().get("state").getAsString()) && System.currentTimeMillis() < end) {
+            Thread.sleep(10);
+        }
+        assertEquals(202, postBody("/app/close", "{}").status);
+        starter.last().end();
+        long end2 = System.currentTimeMillis() + 10000;
+        while ("working".equals(tree(ok(get("/app"))).getAsJsonObject().get("state").getAsString()) && System.currentTimeMillis() < end2) {
+            Thread.sleep(10);
+        }
+        assertEquals(202, postBody("/app/disconnect", "{}").status);
+        starter.last().end();
+        assertEquals(405, api.handle("GET", BASE + "/app/close", null).status);
+        assertEquals(405, postBody("/app", "{}").status);
+        assertEquals(404, postBody("/app/kill", "{}").status);
+        assertEquals(404, postBody("/sessions/nope/app/start", "{}").status);
+    }
+
+    @Test
+    public void connectNamesAProcessOfTheList() throws Exception {
+        UiRunsTest.FakeStarter starter = withApp(folder.resolve("agent.jar"));
+        UiApi.Response r = postBody("/sessions/s1/app/connect", "{\"pid\":99999}");
+        assertEquals(400, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("app: no Java process 99999 in the list", o.get("error").getAsString());
+        assertEquals("pid", o.get("field").getAsString());
+        assertEquals(400, postBody("/sessions/s1/app/connect", "{\"pid\":\"1\"}").status);
+        assertEquals(400, postBody("/sessions/s1/app/connect", "{}").status);
+        assertEquals(0, starter.count());
+        assertEquals(202, postBody("/sessions/s1/app/connect", "{\"pid\":" + UiAppTest.LISTED + "}").status);
+        starter.last().end();
+    }
+
+    @Test
+    public void startWithABuildThatIsNotInTheListIs400() throws Exception {
+        UiRunsTest.FakeStarter starter = withApp(folder.resolve("agent.jar"));
+        UiApi.Response r = postBody("/sessions/s1/app/start", "{\"build\":\"../x\"}");
+        assertEquals(400, r.status);
+        assertEquals("build", tree(r).getAsJsonObject().get("field").getAsString());
+        assertEquals(0, starter.count());
+        assertEquals(400, postBody("/sessions/s1/app/start", "{\"build\":3}").status);
+    }
 }

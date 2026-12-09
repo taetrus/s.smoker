@@ -938,4 +938,25 @@ public class UiServerTest {
         assertEquals(401, request("GET", "/api/v1/settings").status);
         assertEquals(401, request("PUT", "/api/v1/settings", "{\"theme\":\"dark\"}".getBytes(StandardCharsets.UTF_8), json()).status);
     }
+
+    @Test
+    public void theAppPathsNeedTheTokenAndTheOwnOriginForPost() throws Exception {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        for (String path : new String[] {"/api/v1/app", "/api/v1/app/processes"}) {
+            sendToken = false;
+            assertEquals(path, 401, request("GET", path).status);
+            sendToken = true;
+            // this server has no attach module: the list answers 409, the state 200
+            assertEquals(path, path.endsWith("processes") ? 409 : 200, request("GET", path).status);
+        }
+        for (String path : new String[] {"/api/v1/sessions/x/app/start", "/api/v1/sessions/x/app/connect", "/api/v1/app/close",
+                "/api/v1/app/disconnect", "/api/v1/app/restart"}) {
+            sendToken = false;
+            assertEquals(path, 401, request("POST", path, body, json()).status);
+            sendToken = true;
+            assertEquals(path, 403, request("POST", path, body, "Origin: http://example.org",
+                    "Content-Type: application/json").status);
+            assertEquals(path, 403, request("POST", path, body, "Content-Type: application/json").status);
+        }
+    }
 }

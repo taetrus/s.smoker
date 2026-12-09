@@ -336,4 +336,17 @@ public class RecorderControlStartTest {
             }
         });
     }
+
+    /** The present behavior of a fresh recording (WP-15 pins it): no main window at the time limit still gives ready. */
+    @Test
+    public void aFreshRecordingWithNoMainWindowStillGoesToReady() throws Exception {
+        Thread t = start(300);
+        t.join(10_000);
+        await("ready", 10_000, new java.util.concurrent.Callable<Boolean>() {
+            public Boolean call() throws Exception {
+                return hasPhase("ready");
+            }
+        });
+        assertTrue(hasPhase("ready"));
+    }
 }

@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -43,7 +44,8 @@ import java.util.concurrent.TimeUnit;
  * java -jar smoker-cli.jar run     --agent smoker-agent.jar --session session/ [--run-id id] [--strict] [--timeout s] [--label l] [--home h] [--wait s] [--build dir] [--origin text] [--copy-to dir]   (suite and run folder come from session.json)
  * java -jar smoker-cli.jar record  --agent smoker-agent.jar --app "java -jar app.jar" --scenario scenarios/new.json [--log app.log]
  *     [--logPattern p] [--failLevel L] [--logCharset c] [--locale en-US] [--timeZone UTC] [--lookAndFeel system] [--windowSize 1280x800]
- * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar record  --agent smoker-agent.jar --session session/ --scenario key [--new] [--home <folder>] [--build dir] [--running]   (no toolbar; the files go to session/record/)
+ * java -jar smoker-cli.jar app     start --session session/ --agent smoker-agent.jar [--build dir] [--home h] | connect ... --pid n | close [--agent smoker-agent.jar] [--home h] | disconnect [--pid n] | restart | list
  * java -jar smoker-cli.jar approve --run out/greet --scenario scenarios/greet.json [--steps s001,s002]
  * java -jar smoker-cli.jar lint    --run out/ [--emit-patch names.patch] [--baseline b.json | --write-baseline b.json]   (--run scenarios/ reads the *.lint.json files of record)
  * java -jar smoker-cli.jar lint    --session session/ [--emit-patch names.patch] [--baseline [b.json] | --write-baseline [b.json]]   (the lint files of the suite and the newest run that has a result)
@@ -60,6 +62,11 @@ public final class Main {
     public static void main(String[] argv) throws Exception {
         if (argv.length == 0) usage(1);
         if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
+        if ("app".equals(argv[0])) {
+            if (argv.length < 2) usage(1);
+            Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
+            System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+        }
         if ("check-release".equals(argv[0])) {
             System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
         }
@@ -119,11 +126,12 @@ public final class Main {
 
     /** {@code run --suite}: the suite file holds everything else (WP-05). */
     static int runSuite(Map<String, String> o) throws Exception {
-        return runSuite(o, false);
+        return runSuite(o, false, null, null, null);
     }
 
     /** @param session true for a session run: the {@code out} folder can get a stop request and has a progress file (WP-11) */
-    private static int runSuite(Map<String, String> o, boolean session) throws Exception {
+    private static int runSuite(Map<String, String> o, boolean session, RunningApp.Record running, Path home, Attach.Attacher attacher)
+            throws Exception {
         String error = suiteOptionError(o);
         if (error != null) {
             System.err.println(error);
@@ -150,10 +158,11 @@ public final class Main {
         SuiteRunner runner = new SuiteRunner(suite, agent, out, o.containsKey("strict"), timeoutS, o.get("label"));
         runner.describe(o.get("origin"), build == null ? null : build.toString());
         if (session) runner.sessionRun(out.resolve(SessionRuns.STOP), out.resolve(SessionRuns.PROGRESS));
+        if (running != null) runner.running(running, home, attacher);
         return runner.run();
     }
 
-    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin", "copy-to");
+    private static final java.util.Collection<String> SESSION_OPTIONS = Arrays.asList("session", "agent", "strict", "timeout", "label", "run-id", "home", "wait", "build", "origin", "copy-to", "running");
 
     /** The exit code of a run that did not start because the machine lock was held (WP-14, R-74). */
     static final int EXIT_BUSY = 3;
@@ -161,6 +170,12 @@ public final class Main {
 
     /** {@code run --session}: {@code run --suite} with the suite and the run folder of a session (WP-10, R-51). */
     static int runSession(Map<String, String> o) throws Exception {
+        return runSession(o, Attach.available() ? Attach.jdk() : null);
+    }
+
+    /** @param attacher null when the Java of the tool has no module {@code jdk.attach}; {@code --running} needs it */
+    static int runSession(Map<String, String> o, Attach.Attacher attacher) throws Exception {
+        boolean running = o.containsKey("running");
         for (String k : new String[] {"suite", "out", "scenarios"}) {
             if (o.containsKey(k)) {
                 System.err.println("run: --session cannot be used with --" + k);
@@ -175,6 +190,14 @@ public final class Main {
         }
         if (o.containsKey("run-id") && !SessionRuns.isRunId(o.get("run-id"))) {
             System.err.println("run: --run-id is not a run id: " + o.get("run-id"));
+            return 2;
+        }
+        if (running && o.containsKey("build")) {
+            System.err.println("run: --build cannot be used with --running");
+            return 2;
+        }
+        if (running && attacher == null) {
+            System.err.println(AppCommand.NO_JDK);
             return 2;
         }
         long waitS = 0;
@@ -231,6 +254,7 @@ public final class Main {
         suiteOptions.remove("home");
         suiteOptions.remove("wait");
         suiteOptions.remove("copy-to");
+        suiteOptions.remove("running");
         suiteOptions.put("suite", session.suite.toString());
         String error = suiteOptionError(suiteOptions);
         if (error != null) {
@@ -239,9 +263,11 @@ public final class Main {
         }
         // The suite is read here too, so that no folder is made for a wrong suite or a reserved scenario name.
         Path build;
+        boolean buildToken;
         try {
             SuiteFile suite = SuiteFile.read(session.suite);
-            build = SessionBuild.resolve("run", suite, session, o.get("build"));
+            buildToken = suite.buildToken;
+            build = running ? null : SessionBuild.resolve("run", suite, session, o.get("build")); // a running application has its own build
             if (build != null) suiteOptions.put("build", build.toString()); // runSuite checks the folder again after the lock
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
@@ -263,10 +289,14 @@ public final class Main {
         info.since = System.currentTimeMillis();
         Closeable machine;
         try {
-            machine = MachineLock.take(home, waitS, info, System.err);
+            machine = MachineLock.take(home, waitS, info, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                    session.folder, AppCommand.CLEAN_UP, "run");
         } catch (MachineLock.Busy e) {
-            System.err.println("run: the machine is busy");
+            System.err.println("run: " + e.getMessage());
             return EXIT_BUSY;
+        } catch (MachineLock.NoRunningApp e) {
+            System.err.println("run: " + e.getMessage());
+            return 2;
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
@@ -274,14 +304,29 @@ public final class Main {
             return 2;
         }
         try {
-            return runWithTheMachine(o, session, suiteOptions, copyTo);
+            RunningApp.Record record = null;
+            if (running) {
+                record = RunningApp.read(home);
+                if (record == null) {
+                    System.err.println("run: " + new MachineLock.NoRunningApp().getMessage());
+                    return 2;
+                }
+                if (buildToken && record.build == null) {
+                    System.err.println("run: the suite has " + SuiteFile.BUILD_TOKEN + ", but the running application has no build: "
+                            + "start it with app start --build, or connect it with app connect --build");
+                    return 2;
+                }
+                if (buildToken) suiteOptions.put("build", record.build);
+            }
+            return runWithTheMachine(o, session, suiteOptions, copyTo, record, home, attacher);
         } finally {
             machine.close();
         }
     }
 
     /** The run id, the run folder and the run of {@link #runSession}, with the machine lock held (WP-14). */
-    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions, Path copyTo) throws Exception {
+    private static int runWithTheMachine(Map<String, String> o, SessionFile session, Map<String, String> suiteOptions, Path copyTo,
+            RunningApp.Record record, Path home, Attach.Attacher attacher) throws Exception {
         Path runs = session.runs();
         String id = o.get("run-id");
         if (id == null) id = SessionRuns.newRunId(runs, System.currentTimeMillis());
@@ -319,7 +364,7 @@ public final class Main {
                 return 2;
             }
             suiteOptions.put("out", folder.toString());
-            code = runSuite(suiteOptions, true);
+            code = runSuite(suiteOptions, true, record, home, attacher);
             // No result means that the run did not start: old runs stay.
             if (Files.isRegularFile(folder.resolve(SessionRuns.RESULT))) {
                 for (String e : SessionRuns.prune(runs, session.keepRuns, id)) System.err.println("run: " + e);
@@ -421,6 +466,10 @@ public final class Main {
 
     static int run(Map<String, String> o) throws Exception {
         if (o.containsKey("session")) return runSession(o);
+        if (o.containsKey("running")) {
+            System.err.println("run: --running needs --session");
+            return 2;
+        }
         if (o.containsKey("run-id")) {
             System.err.println("run: --run-id needs --session");
             return 2;
@@ -588,6 +637,10 @@ public final class Main {
 
     static int record(Map<String, String> o) throws Exception {
         if (o.containsKey("session")) return RecordSession.run(o);
+        if (o.containsKey("running")) {
+            System.err.println("record: --running needs --session");
+            return 2;
+        }
         String conditions = checkConditions(o, "record");
         if (conditions != null) {
             System.err.println(conditions);
@@ -795,6 +848,15 @@ public final class Main {
     /** Starts the application with the agent option. Its output goes to {@code outputLog}. */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog)
             throws IOException {
+        return start(appCmd, agentJar, configFile, workDir, outputLog, false);
+    }
+
+    /**
+     * As above. With {@code noInput} the input of the application is the null device ({@code NUL} on Windows, {@code /dev/null} else):
+     * an application that stays up (WP-15) has no console of the tool.
+     */
+    static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog, boolean noInput)
+            throws IOException {
         String javaagent = "-javaagent:" + agentJar + "=config=" + configFile.toAbsolutePath();
         List<String> cmd = new ArrayList<String>(Processes.split(appCmd));
         int at = cmd.indexOf("{agent}");
@@ -805,6 +867,7 @@ public final class Main {
         if (workDir != null) pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
         pb.redirectOutput(outputLog.toFile());
+        if (noInput) pb.redirectInput(new File(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows") ? "NUL" : "/dev/null"));
         return pb.start();
     }
 
@@ -876,20 +939,25 @@ public final class Main {
     }
 
     static void usage(int code) {
-        System.err.println("usage:\n"
+        System.err.println(usageText());
+        System.exit(code);
+    }
+
+    static String usageText() {
+        return ("usage:\n"
                 + "  run     --agent smoker-agent.jar --app \"<cmd>\" --scenarios <dir|file> --out <dir> [--log <file>] [--screenshots off] [--strict] [--timeout <s>] [--label <text>]\n"
                 + "          [--failRegex <r>] [--allowRegex <r>] [--logPattern <p>] [--failLevel <L>] [--logCharset <c>] [--stopTimeoutMs <ms>] [--stopOnFail true|false]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
                 + "  run     --agent smoker-agent.jar --suite <suite.json> [--out <dir>] [--strict] [--timeout <s>] [--label <text>] [--build <folder>]\n"
                 + "          (the suite file holds the application, the commands, the log files and the scenarios)\n"
                 + "  run     --agent smoker-agent.jar --session <session folder> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>]\n"
-                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>]\n"
+                + "          [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>] [--running]\n"
                 + "          (suite and run folder come from session.json; the tool deletes old folders in runs/ after a run with a result;\n"
                 + "          the machine lock is <home>/machine.lock, exit code 3 = the machine is busy)\n"
                 + "  record  --agent smoker-agent.jar --app \"<cmd>\" --scenario <file> [--log <file>]\n"
                 + "          [--logPattern <p>] [--failLevel <L>] [--logCharset <c>]\n"
                 + "          [--locale <tag>] [--timeZone <id>] [--lookAndFeel <class|system|crossplatform>] [--windowSize <w>x<h>]\n"
-                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>]\n"
+                + "  record  --agent smoker-agent.jar --session <session folder> --scenario <key> [--new] [--home <folder>] [--build <folder>] [--running]\n"
                 + "          (no toolbar: the web UI controls the recorder through <session>/record/; the file stop-request ends it)\n"
                 + "  approve --run <out/scenario-dir> --scenario <file> [--steps s001,s002]\n"
                 + "  lint    --run <out dir or scenario folder> [--emit-patch <file>]\n"
@@ -900,7 +968,13 @@ public final class Main {
                 + "  check-release <path> [<path> ...]   (folder, .ini file or .zip file of a product; exit code 1 when an .ini file has the agent option)\n"
                 + "  ui      [--port <n>] [--no-open] [--home <folder>] [--session <session folder>] [--agent smoker-agent.jar]\n"
                 + "          (the web UI on 127.0.0.1 until Ctrl+C; the first line on stdout is ui: http://127.0.0.1:<port>/?token=<token>)\n"
+                + "  app     start   --session <session folder> --agent smoker-agent.jar [--build <folder>] [--home <folder>]\n"
+                + "  app     connect --session <session folder> --agent smoker-agent.jar --pid <n> [--build <folder>] [--home <folder>]\n"
+                + "  app     close   [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     disconnect [--agent smoker-agent.jar] [--home <folder>] [--pid <n>]\n"
+                + "  app     restart [--agent smoker-agent.jar] [--home <folder>]\n"
+                + "  app     list    [--home <folder>]\n"
+                + "          (the application stays up between jobs; the Java of the tool must be a JDK; exit code 3 = the machine is busy)\n"
                 + "  <cmd> may contain the token {agent} where -javaagent:... must be placed (default: after the first word).");
-        System.exit(code);
     }
 }

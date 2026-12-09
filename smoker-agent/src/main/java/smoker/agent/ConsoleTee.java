@@ -39,6 +39,8 @@ final class ConsoleTee extends PrintStream {
     private static final int SWEEP_AT = 16;
     /** Number of the current write call, over all threads. */
     private long write;
+    /** True after {@link #passThrough}: the bytes go on, and nothing observes them. */
+    private boolean passThrough;
 
     /** The tee encodes text with {@code cs}: give the charset of the real stream. Each thread gets a new joiner. */
     ConsoleTee(PrintStream real, Charset cs, Supplier<EventJoiner> joiners) throws UnsupportedEncodingException {
@@ -65,6 +67,7 @@ final class ConsoleTee extends PrintStream {
     public void write(int b) {
         synchronized (this) {
             super.write(b);
+            if (passThrough) return;
             write++;
             see(current(), b);
         }
@@ -74,6 +77,7 @@ final class ConsoleTee extends PrintStream {
     public void write(byte[] buf, int off, int len) {
         synchronized (this) {
             super.write(buf, off, len);
+            if (passThrough) return;
             write++;
             Line line = current();
             for (int i = off; i < off + len; i++) see(line, buf[i]);
@@ -97,6 +101,17 @@ final class ConsoleTee extends PrintStream {
                 line.joiner.close();
                 if (line.bytes.size() == 0) it.remove();
             }
+        }
+    }
+
+    /**
+     * The application replaced this stream with another one, so the agent cannot put the old stream back (R-85).
+     * The tee keeps the bytes on their way and observes nothing. The open lines go away.
+     */
+    void passThrough() {
+        synchronized (this) {
+            passThrough = true;
+            lines.clear();
         }
     }
 

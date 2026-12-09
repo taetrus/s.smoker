@@ -33,6 +33,11 @@ final class SuiteCommands {
         this.lock = lock;
     }
 
+    /** The background processes that {@link #before} started. */
+    List<Process> background() {
+        return background;
+    }
+
     /** The texts of the failures, in the order of their time. */
     List<String> errors() {
         return errors;

@@ -47,6 +47,26 @@ public class ControlEventsTest {
     }
 
     @Test
+    public void twoWaitingPhaseEventsAreBothWrittenInOrder() throws Exception {
+        out.hold(true);
+        out.send(phase("resetting"));
+        out.send(phase("ready"));
+        out.hold(false);
+        out.close();
+        List<JsonObject> lines = lines();
+        assertEquals(lines.toString(), 2, lines.size());
+        assertEquals("resetting", lines.get(0).get("phase").getAsString());
+        assertEquals("ready", lines.get(1).get("phase").getAsString());
+    }
+
+    private static JsonObject phase(String name) {
+        JsonObject o = new JsonObject();
+        o.addProperty("t", "phase");
+        o.addProperty("phase", name);
+        return o;
+    }
+
+    @Test
     public void onlyTheLastWaitingEventOfAReplacingTopicIsWritten() throws Exception {
         out.hold(true);
         out.send(steps("a"));

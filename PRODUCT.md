@@ -38,6 +38,7 @@ Success:
 - A session is a folder with `session.json`, a suite file, scenario files, golden files and lint files. Teams keep it in Git. `runs/` and `record/` belong to the tool.
 - The same engine runs from the command line and in CI (`run --suite`, `report --merge`). The web UI is not the only way to use the tool.
 - One application at a time on the whole machine: no run during a recording, no recording during a run, and no second job. A lock file in the home folder of the tool keeps this rule for the UI and for the command line (WP-14).
+- A running application (WP-15) stays up between jobs, because its start takes long. The tool starts it, or connects to one that the user started. A job in it starts with a reset step. A running application holds the machine until the user closes or disconnects it.
 - One shared Windows machine can serve people and a pipeline job. A job that finds the machine busy waits, up to a limit, and the pages show it (WP-14).
 - A recording uses real clicks and keys in the application, while the record page in the browser shows the steps.
 - Pilot application: `p2.product` of `p.osgi.ds` (Windows, JRE 8). Demo application: `smoker-demo`.

@@ -52,6 +52,8 @@ final class Player {
     final ReentrantLock resultLock = new ReentrantLock();
     /** The stop file ended this scenario (WP-11). Read by the session after {@link #play}. */
     private volatile boolean stopped;
+    /** True for the reset step of a recording (WP-15): no progress file. */
+    private boolean noResultFile;
     /** The player wrote its final result. Guarded by {@link #resultLock}. */
     private boolean finished;
     /** The shutdown hook took the result. Guarded by {@link #resultLock}. */
@@ -59,6 +61,10 @@ final class Player {
 
     /** The error of a scenario that the stop file ended (WP-11, R-56). */
     static final String STOPPED_ERROR = "run stopped by the user";
+    /** The error of a scenario that a {@code leave} or {@code stop} call ended (WP-15). */
+    static final String ABORTED_ERROR = "run stopped: the agent left";
+    /** A call ended the job (WP-15): the step loop and a {@code WAIT_FOR} end as for the stop file. */
+    private volatile boolean aborted;
 
     /** @param golden golden snapshot per step id, from the golden file; a step without an entry gives NO_GOLDEN */
     Player(AgentConfig cfg, Scenario scenario, Map<String, Snapshot> golden, Observations obs, EdtWatchdog watchdog) {
@@ -136,6 +142,69 @@ final class Player {
         return result.status;
     }
 
+    /**
+     * Runs the reset step only, for a recording in a running application (WP-15, spec 7.2). Writes no result file.
+     * A log hit does not make it fail.
+     *
+     * @param holder gets the player, so that a call can abort it
+     * @return null, or the error text of a failed command or of a reset step with ERROR or HANG; it starts with
+     *         {@code reset: }
+     */
+    static String runResetOnly(AgentConfig cfg, Scenario resetScenario, Observations obs, EdtWatchdog watchdog,
+            java.util.concurrent.atomic.AtomicReference<Player> holder) {
+        Scenario sc = resetScenario != null ? resetScenario : new Scenario();
+        Player p = new Player(cfg, null, sc, new java.util.HashMap<String, Snapshot>(), obs, watchdog, cfg.controlDir, true);
+        p.noResultFile = true;
+        p.resetScenario = resetScenario;
+        holder.set(p);
+        try {
+            p.reset();
+        } catch (Throwable t) {
+            return "reset: " + t;
+        }
+        p.resultLock.lock();
+        try {
+            for (RunResult.StepResult sr : p.result.steps) {
+                if (sr.status != RunResult.Status.ERROR && sr.status != RunResult.Status.HANG) continue;
+                String e = sr.error != null ? sr.error : String.valueOf(sr.status);
+                return e.startsWith("reset: ") ? e : "reset: " + e;
+            }
+        } finally {
+            p.resultLock.unlock();
+        }
+        return null;
+    }
+
+    /** As above, without a holder. */
+    static String runResetOnly(AgentConfig cfg, Scenario resetScenario, Observations obs, EdtWatchdog watchdog) {
+        return runResetOnly(cfg, resetScenario, obs, watchdog,
+                new java.util.concurrent.atomic.AtomicReference<Player>());
+    }
+
+    /** Ends the scenario as the stop file does, with the error {@link #ABORTED_ERROR}. */
+    void abort() {
+        aborted = true;
+    }
+
+    /**
+     * Waits until a main window shows. Gives false at the time limit and when {@code stop} gives true; a window that
+     * shows at the first look gives true also with a limit of 0.
+     */
+    static boolean waitForMainWindow(long timeoutMs, java.util.function.BooleanSupplier stop) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (true) {
+            if (stop != null && stop.getAsBoolean()) return false;
+            if (mainWindowShown(1000)) return true;
+            if (System.currentTimeMillis() >= deadline) return false;
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+    }
+
     /** True when the stop file ended this scenario (WP-11). */
     boolean stopped() {
         return stopped;
@@ -143,7 +212,7 @@ final class Player {
 
     /** True when the key {@code stopFile} is set and the file exists. A file that cannot be looked at is no request. */
     private boolean stopRequested() {
-        return stopRequested(cfg);
+        return aborted || stopRequested(cfg);
     }
 
     static boolean stopRequested(AgentConfig cfg) {
@@ -195,7 +264,7 @@ final class Player {
         Exception failed = null;
         resultLock.lock();
         try {
-            if (exiting || finished) return;
+            if (exiting || finished || noResultFile) return;
             result.currentStep = stepId;
             Json.writeAtomic(resultFile(), result);
         } catch (Exception e) {
@@ -231,7 +300,7 @@ final class Player {
                 result.error = String.valueOf(failure);
             } else if (stopped) {
                 result.status = RunResult.Status.ERROR;
-                result.error = STOPPED_ERROR;
+                result.error = aborted ? ABORTED_ERROR : STOPPED_ERROR;
             }
             result.currentStep = null;
             result.finishedAt = System.currentTimeMillis();

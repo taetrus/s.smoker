@@ -245,11 +245,13 @@ export function RunLivePanels() {
   const selectedKey = key ?? list.find((s) => s.state === 'running')?.key ?? list[0]?.key
   const selected = list.find((s) => s.key === selectedKey)
   const startedAt = live?.startedAt ?? run?.summary.startedAt
+  // The origin and the build, and `In the running application` for a run that goes in a running application (spec 10.3).
+  const meta = [originBuild(run?.summary.origin, run?.summary.build), run?.summary.application ? 'In the running application' : ''].filter((part) => part !== '').join(' · ')
   return (
     <div className="wb">
       <Panel level="label" label={startedAt !== undefined ? `Run · ${formatTime(startedAt, Date.now())}` : `Run · ${runId}`} count={list.length > 0 ? list.length : undefined} className="p1">
         <WaitingLine waiting={sessionRun.waiting} />
-        {originBuild(run?.summary.origin, run?.summary.build) !== '' ? <p className="runmeta">{originBuild(run?.summary.origin, run?.summary.build)}</p> : null}
+        {meta !== '' ? <p className="runmeta">{meta}</p> : null}
         {live ? <LiveScenarioRows live={live} selectedKey={selectedKey} to={(k) => paths.runScenario(summary.id, runId, k)} /> : null}
       </Panel>
       <LiveSteps s={selected} stepId={stepId} />

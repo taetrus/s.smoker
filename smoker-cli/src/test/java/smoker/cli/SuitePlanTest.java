@@ -276,4 +276,24 @@ public class SuitePlanTest {
         assertEquals("failed in a shared JVM; not run again: x", shared.note);
         assertEquals(2, p.attempts("b"));
     }
+
+    @Test
+    public void inRunningModeAFailedScenarioGetsNoRetry() {
+        SuitePlan p = new SuitePlan(l("a", "b", "c"));
+        p.running();
+        List<String> first = p.launchList();
+        assertEquals(l("a", "b", "c"), first);
+        Map<String, RunResult> results = map(res("a", RunResult.Status.PASS, false), res("b", RunResult.Status.FAIL, false));
+        results.put("c", null); // did not run after the failure
+        assertTrue(p.record(first, results).isEmpty());
+        List<String> second = p.launchList();
+        assertEquals(l("c"), second);
+        assertEquals(SuitePlan.NOTE_RUNNING, p.verdict("b").note);
+        assertEquals("ran in a running application", p.verdict("b").note);
+        assertNull(p.verdict("a").note);
+        assertEquals(1, p.attempts("b"));
+        assertTrue(p.record(second, map(res("c", RunResult.Status.PASS, false))).isEmpty());
+        assertTrue(p.done());
+        assertEquals(0, p.applicationStarts());
+    }
 }

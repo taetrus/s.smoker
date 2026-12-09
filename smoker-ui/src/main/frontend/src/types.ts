@@ -15,6 +15,7 @@ export type RunSummary = {
   stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
   origin?: string // who started the run: `ui`, or the text of `--origin`
   build?: string // the path of the build folder of the run
+  application?: 'started' | 'connected' // the run went in a running application (WP-15); absent for a fresh run
 }
 
 /** A job that waits for the machine (WP-14). `sessionId` is there when the session is in the list of the server. */
@@ -31,6 +32,28 @@ export type SessionSummary = {
   lastRun?: RunSummary
 }
 
+/** The running application of the machine (WP-15, spec 9.2). The server omits null members. `own` is in a session detail only. */
+export interface AppState {
+  available: boolean
+  state: 'none' | 'running' | 'ended' | 'held' | 'working'
+  kind?: 'started' | 'connected'
+  own?: boolean
+  session?: { id: string; name: string } | null
+  folder?: string
+  pid?: number
+  name?: string
+  java?: string
+  since?: string
+  build?: string
+  busy?: 'start' | 'connect' | 'close' | 'disconnect' | 'restart' | null
+  lastError?: string | null
+}
+/** One Java process that a connect can take. */
+export interface AppProcess {
+  pid: number
+  name: string
+}
+
 export type Builds = { token: boolean; default?: { name: string; path: string; exists: boolean }; list: { name: string; modifiedAt: number }[] }
 
 export type SessionDetail = {
@@ -44,12 +67,16 @@ export type SessionDetail = {
   names: { unnamed: number; newCount: number }
   run: {
     canRun: boolean
-    reason?: 'noAgent' | 'active' | 'invalid' | 'activeRecord' | 'machine'
+    reason?: 'noAgent' | 'active' | 'invalid' | 'activeRecord' | 'application' | 'machine'
+    /** True when a running application of this session lives (WP-15). */
+    running?: boolean
     waiting?: Waiting[]
     activeRun?: { sessionId: string; sessionName: string; runId: string }
     activeRecord?: ActiveRecord
   }
   record: RecordPart
+  /** The running application of the machine, with `own` for this session (WP-15). Absent in an old server answer. */
+  app?: AppState
   /** Added by the route loader (a failed read gives no token): the builds of the session. */
   builds?: Builds
 }
@@ -57,7 +84,7 @@ export type SessionDetail = {
 /** The server omits `key` while the recording of another process has no `record.json` yet. */
 export type ActiveRecord = { sessionId: string; sessionName: string; key?: string }
 /** Whether a recording can start in this session. The server omits `reason` and `activeRecord` when they do not apply. */
-export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent' | 'machine'; activeRecord?: ActiveRecord }
+export type RecordPart = { canRecord: boolean; reason?: 'active' | 'activeRun' | 'invalid' | 'noAgent' | 'application' | 'machine'; activeRecord?: ActiveRecord; running?: boolean }
 export type RecStep = { id: string; name: string; group?: string; type: string; action: string; golden: 'ok' | 'pending' | 'beforeWait' | 'none' }
 /** The state of a recording. The server omits null members: read an absent one as null. */
 export type RecordState = {
@@ -66,7 +93,7 @@ export type RecordState = {
   name: string
   newScenario: boolean
   inProgress: boolean
-  phase: 'starting' | 'ready' | 'stopping' | 'ended'
+  phase: 'starting' | 'resetting' | 'ready' | 'stopping' | 'ended' | 'failed'
   responds: boolean
   stopRequested: boolean
   startedAt?: number

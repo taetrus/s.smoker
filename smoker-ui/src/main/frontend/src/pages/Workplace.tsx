@@ -238,7 +238,7 @@ export function WorkplacePage() {
                   mark={status}
                   markLabel={final(r)}
                   name={<span className="mono">{times[i]}</span>}
-                  sub={originBuild(r.origin, r.build)}
+                  sub={originBuild(r.origin, r.build, r.application)}
                   value={final(r) ? `${r.failed}/${r.total}` : statusWords[status]}
                   quiet={status === 'PASS'}
                   failing={isFailing(status)}

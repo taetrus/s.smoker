@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Outlet, useParams, useRevalidator, useRouteLoaderData } from 'react-router'
+import { useAppPoll } from '../lib/appPoll.ts'
 import type { SessionDetail } from '../types.ts'
 
 /** The id of the route that loads the session. Pages below it read the session with `useSession`. */
@@ -40,6 +41,7 @@ function useSessionRefresh() {
 export function SessionRoute() {
   const { id } = useParams()
   useSessionRefresh()
+  useAppPoll()
   return <Outlet key={id} />
 }
 

@@ -69,6 +69,7 @@
             <smoker.demoJar>${project.basedir}/../smoker-demo/target/smoker-demo.jar</smoker.demoJar>
             <smoker.demoDir>${project.basedir}/../smoker-demo</smoker.demoDir>
             <smoker.workDir>${project.build.directory}/it-work</smoker.workDir>
+            <smoker.toolJava>${java.home}/bin/java</smoker.toolJava>
           </systemPropertyVariables>
         </configuration>
       </plugin>

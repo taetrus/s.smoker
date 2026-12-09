@@ -24,6 +24,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1714,6 +1716,427 @@ public class SelfTestIT {
         }
     }
 
+    /**
+     * WP-15 (R-80 to R-85): a running application serves jobs and holds the machine. The home folder has non-ASCII characters
+     * and a space. The CLI and the server run on the Java of Maven ({@code smoker.toolJava}, a JDK); the demo runs on the Java of
+     * this test (the JRE of {@code -Djvm}). Session {@code demo} (A) has the markers, the lock of the demo, a reset scenario and
+     * the input file of the demo; session {@code other} (B) is a plain short suite. The test stops only the processes that it
+     * started: the demo that it holds as a {@link Process}, its CLI processes and its ui. The tool stops the others (app close).
+     */
+    @Test
+    public void aRunningApplicationServesJobsAndHoldsTheMachine() throws Exception {
+        final String toolJava = System.getProperty("smoker.toolJava");
+        assertNotNull("smoker.toolJava", toolJava);
+        Path a = Files.createDirectories(work.resolve("session-running-a"));
+        Path aScenarios = Files.createDirectories(a.resolve("scenarios"));
+        Path aLock = a.resolve("demo.lock");
+        Path input = a.resolve("input.txt");
+        Path beforeMarker = a.resolve("before.marker");
+        Path afterMarker = a.resolve("after.marker");
+        Files.copy(demoDir.resolve("suite/short.json"), aScenarios.resolve("short.json"));
+        Files.copy(demoDir.resolve("suite/reset.json"), a.resolve("reset.json"));
+        String[] demoOptions = {"-Ddemo.holdLock=" + quote(aLock.toString()), "-Ddemo.logPanel=true",
+                "-Ddemo.inputFile=" + quote(input.toString())};
+        Map<String, Object> aSuite = suiteBase(a, suiteApp(a, demoOptions), "screenshots", "off");
+        aSuite.put("scenarios", Arrays.asList("scenarios"));
+        aSuite.put("resetScenario", "reset.json");
+        aSuite.put("before", Arrays.asList(command(simulator("--touch " + quote(beforeMarker.toString())))));
+        aSuite.put("after", Arrays.asList(command(simulator("--touch " + quote(afterMarker.toString())))));
+        writeSuite(a.resolve("suite.json"), aSuite);
+        writeSession(a, 40);
+        Path b = Files.createDirectories(work.resolve("session-running-b"));
+        Files.copy(demoDir.resolve("suite/short.json"), Files.createDirectories(b.resolve("scenarios")).resolve("short.json"));
+        Map<String, Object> bSuite = suiteBase(b, suiteApp(b), "screenshots", "off");
+        bSuite.put("scenarios", Arrays.asList("scenarios"));
+        writeSuite(b.resolve("suite.json"), bSuite);
+        Map<String, Object> bFile = new LinkedHashMap<String, Object>();
+        bFile.put("schemaVersion", 1);
+        bFile.put("name", "other");
+        bFile.put("keepRuns", 40);
+        Json.write(b.resolve("session.json"), bFile);
+
+        Path aRuns = a.resolve("runs");
+        Path bRuns = b.resolve("runs");
+        Path record = a.resolve("record");
+        Path home = Files.createDirectories(work.resolve(("home " + carriedName()).trim()));
+        Path appDir = home.resolve("app");
+        String base = "/api/v1/sessions/demo";
+        String[] homeOpt = {"--home", home.toString()};
+        List<Process> jobs = new ArrayList<Process>();
+        List<Process> demos = new ArrayList<Process>();
+        int[] port = new int[1];
+        String[] token = new String[1];
+        Process ui = startUiWith(toolJava, home, a, port, token, "--agent", agentJar.toString());
+        try {
+            String[] added = send(port[0], token[0], "POST", "/api/v1/sessions", "{\"mode\": \"add\", \"path\": \""
+                    + b.toString().replace("\\", "\\\\") + "\"}");
+            assertEquals(added[1], "201", added[0]);
+
+            // 1. Connected: the test starts the demo without the agent. app list shows its id. app connect gives exit code 0.
+            Path demoOut1 = work.resolve("running-demo-1.log");
+            Path pid1 = work.resolve("running-demo-1.pid");
+            Process demo1 = startDemo(demoOut1, a, pid1, demoOptions);
+            demos.add(demo1);
+            long demoPid1 = awaitPid(pid1, demo1);
+            assertFalse("the demo holds its lock", lockIsFree(aLock));
+            Cli list = cliWith(toolJava, "app", "list", homeOpt[0], homeOpt[1]);
+            assertEquals(list.output, 0, list.exit);
+            assertTrue(list.output, Pattern.compile("(?m)^" + demoPid1 + " ").matcher(list.output).find());
+            Cli connect = cliWith(toolJava, "app", "connect", "--session", a.toString(), "--agent", agentJar.toString(),
+                    "--pid", String.valueOf(demoPid1), homeOpt[0], homeOpt[1]);
+            assertEquals(connect.output, 0, connect.exit);
+            JsonObject rec1 = Json.readTree(appDir.resolve("app.json")).getAsJsonObject();
+            assertEquals(rec1.toString(), "connected", rec1.get("kind").getAsString());
+            assertEquals(rec1.toString(), demoPid1, rec1.get("pid").getAsLong());
+            assertEquals(rec1.toString(), System.getProperty("java.version"), rec1.get("java").getAsString());
+
+            // 2. A fresh job of each session gives exit code 3 and makes no run folder.
+            for (Path session : Arrays.asList(a, b)) {
+                Cli busy = cliWith(toolJava, "run", "--agent", agentJar.toString(), "--session", session.toString(), homeOpt[0], homeOpt[1]);
+                assertEquals(busy.output, 3, busy.exit);
+                assertTrue(busy.output, busy.output.contains("the machine is busy"));
+            }
+            assertEquals("no run folder of A", new java.util.TreeSet<String>(), folderNames(aRuns));
+            assertEquals("no run folder of B", new java.util.TreeSet<String>(), folderNames(bRuns));
+
+            // 3. Run 1 gives NO_GOLDEN; after approve, run 2 gives PASS in the connected application, with the step reset.
+            Path run1 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, new HashSet<String>(), 0);
+            JsonObject job1 = Json.readTree(run1.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(job1.toString(), "NO_GOLDEN", scenarioEntry(job1, "short").get("status").getAsString());
+            assertEquals(job1.toString(), 0, suiteResult(run1).get("applicationStarts").getAsInt());
+            assertEquals(job1.toString(), "connected", job1.get("application").getAsString());
+            assertFalse("the demo holds its lock", lockIsFree(aLock));
+            Cli approve = cliWith(toolJava, "approve", "--run", run1.resolve("short").toString(), "--scenario",
+                    aScenarios.resolve("short.json").toString());
+            assertEquals(approve.output, 0, approve.exit);
+            Path run2 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 0);
+            JsonObject job2 = Json.readTree(run2.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(job2.toString(), "PASS", scenarioEntry(job2, "short").get("status").getAsString());
+            assertEquals(job2.toString(), 0, suiteResult(run2).get("applicationStarts").getAsInt());
+            assertEquals(job2.toString(), "connected", job2.get("application").getAsString());
+            List<String> ids2 = stepIds(result(run2.resolve("short")));
+            assertTrue(ids2.toString(), ids2.contains("reset"));
+            assertFalse(ids2.toString(), ids2.contains("startup"));
+            assertFalse("the demo holds its lock", lockIsFree(aLock));
+
+            // 4. A scenario with a log hit runs two times: each result has one hit.
+            String log1 = "{\"schemaVersion\": 2, \"name\": \"log1\", \"startupTimeoutMs\": 30000, \"quietMs\": 300, \"stepTimeoutMs\": 10000,\n"
+                    + "\"ignore\": {\"paths\": [], \"attributes\": [], \"valuePatterns\": []},\n"
+                    + "\"steps\": [{\"id\": \"s001\", \"name\": \"log an error\", \"action\": {\"type\": \"CLICK\", \"locator\": {\"name\": \"demo.logTrace\"}}}]}\n";
+            Files.write(aScenarios.resolve("log1.json"), log1.getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < 2; i++) {
+                Path logRun = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 1);
+                RunResult r = result(logRun.resolve("log1"));
+                RunResult.StepResult s1 = assertStepStatus(r, "s001", RunResult.Status.FAIL);
+                assertEquals("run " + i + ": " + s1.logHits, 1, s1.logHits.size());
+                JsonObject jl = Json.readTree(logRun.resolve("job-result.json")).getAsJsonObject();
+                assertEquals(jl.toString(), "PASS", scenarioEntry(jl, "short").get("status").getAsString());
+            }
+            Files.delete(aScenarios.resolve("log1.json"));
+
+            // 5. A wrong golden in the first scenario: FAIL with the note; the second scenario passes; no start.
+            String wrong = read(aScenarios.resolve("short.json")).replace("\"Kerem\"", "\"Zed\"").replace("\"short\"", "\"aa-wrong\"");
+            Files.write(aScenarios.resolve("aa-wrong.json"), wrong.getBytes(StandardCharsets.UTF_8));
+            Files.copy(ScenarioFiles.goldenPath(aScenarios.resolve("short.json")), ScenarioFiles.goldenPath(aScenarios.resolve("aa-wrong.json")));
+            Path run5 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 1);
+            JsonObject job5 = Json.readTree(run5.resolve("job-result.json")).getAsJsonObject();
+            JsonObject wrong5 = scenarioEntry(suiteResult(run5), "aa-wrong");
+            assertEquals(job5.toString(), "FAIL", wrong5.get("status").getAsString());
+            assertEquals(job5.toString(), "ran in a running application", wrong5.get("note").getAsString());
+            assertEquals(job5.toString(), "PASS", scenarioEntry(job5, "short").get("status").getAsString());
+            assertEquals(job5.toString(), 0, suiteResult(run5).get("applicationStarts").getAsInt());
+            Files.delete(aScenarios.resolve("aa-wrong.json"));
+            Files.delete(ScenarioFiles.goldenPath(aScenarios.resolve("aa-wrong.json")));
+
+            // 6. A recording through the server: resetting, ready, one step, save, stop. The application lives.
+            String[] start = send(port[0], token[0], "POST", base + "/record", "{\"newScenario\": \"rec-greet\"}");
+            assertEquals(start[1], "201", start[0]);
+            List<String> phases = new ArrayList<String>();
+            Events events = new Events("record in the running application", port[0], base + "/record/events?token=" + token[0], 180);
+            try {
+                String[] ev;
+                while (!phases.contains("ready") && (ev = events.next()) != null) {
+                    if ("end".equals(ev[0])) fail("the recording ended before ready: " + events.lastState + recordLogs(record));
+                    String phase = tree(ev[1]).get("phase").getAsString();
+                    if (phases.isEmpty() || !phases.get(phases.size() - 1).equals(phase)) phases.add(phase);
+                }
+            } finally {
+                events.close();
+            }
+            assertTrue("the phases " + phases + recordLogs(record), phases.contains("ready"));
+            assertTrue("the phases " + phases, phases.contains("resetting"));
+            assertTrue("resetting comes before ready: " + phases, phases.indexOf("resetting") < phases.indexOf("ready"));
+            assertCommand(port[0], token[0], "{\"cmd\": \"record\"}");
+            awaitRecord(port[0], token[0], record, "recording on", 10, st -> st.get("recording").getAsBoolean());
+            appendLine(input, "type\tdemo.name\tAda");
+            JsonObject one = awaitRecord(port[0], token[0], record, "one step with its golden", 60,
+                    st -> steps(st).size() == 1 && "ok".equals(golden(st, 0)));
+            assertEquals(one.toString(), "SET_TEXT", stepOf(one, 0).get("type").getAsString());
+            String[] saved = send(port[0], token[0], "POST", base + "/record/save", "{}");
+            assertEquals(saved[1], "200", saved[0]);
+            assertEquals(saved[1], 1, tree(saved[1]).get("steps").getAsInt());
+            assertTrue("the scenario file", Files.isRegularFile(aScenarios.resolve("rec-greet.json")));
+            endRecording(port[0], token[0], record, "recording");
+            assertTrue("record.lock is free", lockIsFree(record.resolve("record.lock")));
+            JsonObject recResult = Json.readTree(record.resolve("record-result.json")).getAsJsonObject();
+            assertTrue(recResult.toString(), recResult.get("left").getAsBoolean());
+            assertTrue("the demo lives", demo1.isAlive());
+            assertFalse("the demo holds its lock", lockIsFree(aLock));
+            for (String n : fileNames(aScenarios)) if (n.startsWith("rec-greet")) Files.delete(aScenarios.resolve(n));
+
+            // 7. app disconnect: the lock is free, the record is gone, the demo lives and has no exception in its output.
+            int outBefore7 = read(demoOut1).length();
+            Cli disconnect = cliWith(toolJava, "app", "disconnect", homeOpt[0], homeOpt[1]);
+            assertEquals(disconnect.output, 0, disconnect.exit);
+            assertTrue("app.lock is free", lockIsFree(appDir.resolve("app.lock")));
+            assertFalse("app.json is gone", Files.exists(appDir.resolve("app.json")));
+            assertTrue("the demo lives", demo1.isAlive());
+            String out7 = read(demoOut1).substring(outBefore7);
+            assertFalse("no exception in the output of the demo after the disconnect: " + out7, out7.contains("Exception"));
+            Path bRun1 = runningFreshRun(toolJava, agentJar, b, bRuns, homeOpt, new HashSet<String>());
+            JsonObject bJob1 = Json.readTree(bRun1.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(bJob1.toString(), "NO_GOLDEN", scenarioEntry(bJob1, "short").get("status").getAsString());
+            // The demo of item 1 holds the lock that the suite of A needs: the test ends its own process.
+            demo1.destroy();
+            assertTrue("the first demo ends", demo1.waitFor(60, TimeUnit.SECONDS));
+            assertAppLockFreeSoon(aLock, "the first demo");
+            Files.deleteIfExists(input);
+
+            // 8. Started: app start, the before marker, two runs with --running, a run from the UI, a waiting job.
+            Cli start8 = cliWith(toolJava, "app", "start", "--session", a.toString(), "--agent", agentJar.toString(), homeOpt[0], homeOpt[1]);
+            assertEquals(start8.output, 0, start8.exit);
+            assertTrue("the before marker", Files.isRegularFile(beforeMarker));
+            JsonObject rec8 = Json.readTree(appDir.resolve("app.json")).getAsJsonObject();
+            assertEquals(rec8.toString(), "started", rec8.get("kind").getAsString());
+            for (int i = 0; i < 2; i++) {
+                Path r8 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 0);
+                JsonObject j8 = Json.readTree(r8.resolve("job-result.json")).getAsJsonObject();
+                assertEquals(j8.toString(), "PASS", scenarioEntry(j8, "short").get("status").getAsString());
+                assertEquals(j8.toString(), "started", j8.get("application").getAsString());
+            }
+            Path uiRun8 = uiRun(port[0], token[0], aRuns, "run from the UI");
+            JsonObject uiJob = Json.readTree(uiRun8.resolve("job-result.json")).getAsJsonObject();
+            assertEquals(uiJob.toString(), "PASS", scenarioEntry(uiJob, "short").get("status").getAsString());
+            assertEquals(uiJob.toString(), "started", uiJob.get("application").getAsString());
+            assertEquals(uiJob.toString(), 0, suiteResult(uiRun8).get("applicationStarts").getAsInt());
+            JsonObject appState = tree(get(port[0], token[0], "/api/v1/app"));
+            assertEquals(appState.toString(), "running", appState.get("state").getAsString());
+            assertEquals(appState.toString(), "started", appState.get("kind").getAsString());
+            Set<String> bBefore = folderNames(bRuns);
+            Process bJob = startCliWith(toolJava, work.resolve("running-b-job.log"), "run", "--agent", agentJar.toString(),
+                    "--session", b.toString(), homeOpt[0], homeOpt[1], "--wait", "60", "--origin", "job b");
+            jobs.add(bJob);
+            awaitWaiting(port[0], token[0], "other", 1, 30);
+            assertTrue("the job waits", bJob.isAlive());
+
+            // 9. app close: the lock is free, the after marker, the record is gone. Then the job runs.
+            Cli close9 = cliWith(toolJava, "app", "close", homeOpt[0], homeOpt[1]);
+            assertEquals(close9.output, 0, close9.exit);
+            assertAppLockFreeSoon(aLock, "the started demo");
+            assertTrue("the after marker", Files.isRegularFile(afterMarker));
+            assertFalse("app.json is gone", Files.exists(appDir.resolve("app.json")));
+            assertTrue("the job ends", bJob.waitFor(180, TimeUnit.SECONDS));
+            assertEquals(read(work.resolve("running-b-job.log")), 0, bJob.exitValue());
+            newRunFolder(bRuns, bBefore);
+
+            // 10. Restart of a started application: a new process id, the markers again, a run passes.
+            Files.deleteIfExists(beforeMarker);
+            Files.deleteIfExists(afterMarker);
+            Files.deleteIfExists(input);
+            Cli start10 = cliWith(toolJava, "app", "start", "--session", a.toString(), "--agent", agentJar.toString(), homeOpt[0], homeOpt[1]);
+            assertEquals(start10.output, 0, start10.exit);
+            long pid10 = Json.readTree(appDir.resolve("app.json")).getAsJsonObject().get("pid").getAsLong();
+            Files.delete(beforeMarker);
+            Cli restart10 = cliWith(toolJava, "app", "restart", homeOpt[0], homeOpt[1]);
+            assertEquals(restart10.output, 0, restart10.exit);
+            long newPid10 = Json.readTree(appDir.resolve("app.json")).getAsJsonObject().get("pid").getAsLong();
+            assertTrue("a new process id: " + pid10 + " " + newPid10, pid10 != newPid10);
+            assertTrue("the after marker again", Files.isRegularFile(afterMarker));
+            assertTrue("the before marker again", Files.isRegularFile(beforeMarker));
+            Path r10 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 0);
+            assertEquals("PASS", scenarioEntry(Json.readTree(r10.resolve("job-result.json")).getAsJsonObject(), "short").get("status").getAsString());
+            Cli close10 = cliWith(toolJava, "app", "close", homeOpt[0], homeOpt[1]);
+            assertEquals(close10.output, 0, close10.exit);
+            assertAppLockFreeSoon(aLock, "the restarted demo");
+            // A connected application: app restart ends the process of the test, and the suite starts the product.
+            Path demoOut2 = work.resolve("running-demo-2.log");
+            Path pid2 = work.resolve("running-demo-2.pid");
+            Files.deleteIfExists(pid2);
+            Process demo2 = startDemo(demoOut2, a, pid2, demoOptions);
+            demos.add(demo2);
+            long demoPid2 = awaitPid(pid2, demo2);
+            Cli connect2 = cliWith(toolJava, "app", "connect", "--session", a.toString(), "--agent", agentJar.toString(),
+                    "--pid", String.valueOf(demoPid2), homeOpt[0], homeOpt[1]);
+            assertEquals(connect2.output, 0, connect2.exit);
+            Cli restart2 = cliWith(toolJava, "app", "restart", homeOpt[0], homeOpt[1]);
+            assertEquals(restart2.output, 0, restart2.exit);
+            assertFalse("the process of the test is gone", demo2.isAlive());
+            JsonObject rec2 = Json.readTree(appDir.resolve("app.json")).getAsJsonObject();
+            assertEquals(rec2.toString(), "started", rec2.get("kind").getAsString());
+            assertTrue(rec2.toString(), rec2.get("pid").getAsLong() != demoPid2);
+            Path r10b = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 0);
+            assertEquals("PASS", scenarioEntry(Json.readTree(r10b.resolve("job-result.json")).getAsJsonObject(), "short").get("status").getAsString());
+            Cli close10b = cliWith(toolJava, "app", "close", homeOpt[0], homeOpt[1]);
+            assertEquals(close10b.output, 0, close10b.exit);
+            assertAppLockFreeSoon(aLock, "the second restart");
+
+            // 11. Ended: app start, the demo ends on its own (the exit button), the state is ended, and the next job cleans up.
+            Files.deleteIfExists(input);
+            Files.deleteIfExists(afterMarker);
+            Cli start11 = cliWith(toolJava, "app", "start", "--session", a.toString(), "--agent", agentJar.toString(), homeOpt[0], homeOpt[1]);
+            assertEquals(start11.output, 0, start11.exit);
+            Path r11 = runningRun(toolJava, agentJar, a, aRuns, homeOpt, folderNames(aRuns), 0); // the window shows
+            assertTrue(r11.toString(), Files.isRegularFile(r11.resolve("job-result.json")));
+            appendLine(input, "click\tdemo.exit");
+            long end11 = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            String state11 = "";
+            while (System.nanoTime() < end11) {
+                state11 = tree(get(port[0], token[0], "/api/v1/app")).get("state").getAsString();
+                if ("ended".equals(state11)) break;
+                Thread.sleep(300);
+            }
+            assertEquals("the application ended", "ended", state11);
+            assertFalse("the after marker comes with the clean-up", Files.exists(afterMarker));
+            Set<String> bBefore11 = folderNames(bRuns);
+            Cli fresh11 = runSessionWith(toolJava, b, home);
+            assertEquals(fresh11.output, 0, fresh11.exit);
+            assertTrue(fresh11.output, fresh11.output.contains("clean-up of the ended application of"));
+            assertTrue("the after marker", Files.isRegularFile(afterMarker));
+            Path bRun11 = newRunFolder(bRuns, bBefore11);
+            assertTrue(Files.isRegularFile(bRun11.resolve("job-result.json")));
+            assertFalse("app.json is gone", Files.exists(appDir.resolve("app.json")));
+        } finally {
+            cleanUpRunning(toolJava, port[0], token[0], record, Arrays.asList(aRuns, bRuns), jobs, demos, ui, home);
+        }
+    }
+
+    /** Starts the demo without the agent, on the Java of this test. Its output goes to {@code out}. */
+    private static Process startDemo(Path out, Path workDir, Path pidFile, String... demoOptions) throws IOException {
+        List<String> cmd = new ArrayList<String>();
+        cmd.add(java);
+        cmd.addAll(Arrays.asList(localeArgs().split(" ")));
+        // The options are written for a suite file (a value in quotes). Here each one is one argument of ProcessBuilder: drop the quotes
+        // and do not escape for Windows (an escape before the drop left a backslash before and after the path, and the demo could not
+        // open it; Windows CI run 48219326702).
+        for (String o : demoOptions) cmd.add(o.replace("\"", ""));
+        cmd.add("-Ddemo.pidFile=" + pidFile);
+        cmd.add("-Ddemo.log=" + workDir.resolve("demo.log"));
+        cmd.add("-jar");
+        cmd.add(demoJar.toString());
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(workDir.toFile()).redirectErrorStream(true).redirectOutput(out.toFile());
+        pb.environment().remove("JAVA_TOOL_OPTIONS");
+        return pb.start();
+    }
+
+    /** Waits for the process id file of a demo that the test started. The id is the id of {@code process}. */
+    private static long awaitPid(Path pidFile, Process process) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (System.nanoTime() < end) {
+            assertTrue("the demo ended: " + process.isAlive(), process.isAlive());
+            if (Files.isRegularFile(pidFile) && Files.size(pidFile) > 0) {
+                return Long.parseLong(read(pidFile).trim());
+            }
+            Thread.sleep(100);
+        }
+        fail("no pid file " + pidFile);
+        return 0;
+    }
+
+    /** {@code run --session --running}; the exit code must be {@code exit}. @return the new run folder */
+    private static Path runningRun(String toolJava, Path agent, Path session, Path runs, String[] homeOpt, Set<String> before, int exit)
+            throws Exception {
+        Cli c = cliWith(toolJava, "run", "--agent", agent.toString(), "--session", session.toString(), "--running", homeOpt[0], homeOpt[1]);
+        assertEquals(c.output, exit, c.exit);
+        return newRunFolder(runs, before);
+    }
+
+    /** {@code run --session} (a fresh application). @return the new run folder */
+    private static Path runningFreshRun(String toolJava, Path agent, Path session, Path runs, String[] homeOpt, Set<String> before)
+            throws Exception {
+        Cli c = cliWith(toolJava, "run", "--agent", agent.toString(), "--session", session.toString(), homeOpt[0], homeOpt[1]);
+        assertEquals(c.output, 0, c.exit);
+        return newRunFolder(runs, before);
+    }
+
+    private static Cli runSessionWith(String toolJava, Path session, Path home) throws Exception {
+        return cliWith(toolJava, "run", "--agent", agentJar.toString(), "--session", session.toString(), "--home", home.toString());
+    }
+
+    private static List<String> stepIds(RunResult r) {
+        List<String> ids = new ArrayList<String>();
+        for (RunResult.StepResult s : r.steps) ids.add(s.stepId);
+        return ids;
+    }
+
+    /**
+     * The clean-up of the running-application test, also after a failure. It stops a recording and the runs without a result, ends
+     * the CLI processes that the test started (with force after 60 s), asks the tool to close or disconnect the application of this
+     * home (the tool stops what it started), ends the demo processes that the test holds, and ends ui. It stops no other process.
+     */
+    private static void cleanUpRunning(String toolJava, int port, String token, Path record, List<Path> runFolders, List<Process> jobs,
+            List<Process> demos, Process ui, Path home) throws Exception {
+        try {
+            if (Files.isDirectory(record) && Files.exists(record.resolve("record.json")) && !Files.exists(record.resolve("record-result.json"))) {
+                Files.write(record.resolve("stop-request"), new byte[0]);
+            }
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (System.nanoTime() < end) {
+                boolean alive = false;
+                for (Path runs : runFolders) {
+                    if (!Files.isDirectory(runs)) continue;
+                    String sessionId = runs.getParent().getFileName().toString().endsWith("-b") ? "other" : "demo";
+                    for (String id : folderNames(runs)) {
+                        Path folder = runs.resolve(id);
+                        if (Files.exists(folder.resolve("job-result.json"))) continue;
+                        if (port != 0) {
+                            http(port, "POST", "/api/v1/sessions/" + sessionId + "/runs/" + id + "/stop", "{}",
+                                    "X-Smoker-Token: " + token, "Content-Type: application/json", "Origin: http://127.0.0.1:" + port);
+                        }
+                        Files.write(folder.resolve("stop-request"), new byte[0]);
+                        if (Files.exists(folder.resolve("job-progress.json"))) alive = true;
+                    }
+                }
+                for (Process p : jobs) alive |= p.isAlive();
+                if (!alive) break;
+                Thread.sleep(500);
+            }
+        } catch (Throwable t) {
+            System.err.println("clean-up of the running-application test: " + t);
+        } finally {
+            try {
+                for (Process p : jobs) {
+                    if (p.isAlive()) {
+                        System.err.println("clean-up of the running-application test: a job process lives and is ended with force");
+                        p.destroyForcibly();
+                        p.waitFor(30, TimeUnit.SECONDS);
+                    }
+                }
+                if (Files.exists(home.resolve("app").resolve("app.json"))) {
+                    Cli close = cliWith(toolJava, "app", "close", "--home", home.toString());
+                    if (close.exit == 3) { // the machine was busy: the job processes ended above, so try once more (final review M-15)
+                        Thread.sleep(2000);
+                        close = cliWith(toolJava, "app", "close", "--home", home.toString());
+                    }
+                    if (close.exit != 0) cliWith(toolJava, "app", "disconnect", "--agent", agentJar.toString(), "--home", home.toString());
+                    if (Files.exists(home.resolve("app").resolve("app.json"))) {
+                        System.err.println("clean-up of the running-application test: the record of the application stays in " + home
+                                + "; a demo application can live");
+                    }
+                }
+            } catch (Throwable t) {
+                System.err.println("clean-up of the running-application test: " + t);
+            } finally {
+                for (Process p : demos) {
+                    if (p.isAlive()) {
+                        p.destroyForcibly();
+                        p.waitFor(30, TimeUnit.SECONDS);
+                    }
+                }
+                endUi(ui);
+            }
+        }
+    }
+
     /** The names in {@code now} that are not in {@code before}. */
     private static Set<String> newNames(Set<String> now, Set<String> before) {
         Set<String> r = new java.util.TreeSet<String>(now);
@@ -2140,15 +2563,20 @@ public class SelfTestIT {
 
     /** The CLI as a process that the test does not wait for. */
     private static Process startCli(Path outFile, String... args) throws IOException {
+        return startCliWith(java, outFile, args);
+    }
+
+    /** As {@link #startCli}, on the Java {@code javaBin}. */
+    private static Process startCliWith(String javaBin, Path outFile, String... args) throws IOException {
         List<String> cmd = new ArrayList<String>();
-        cmd.add(java);
+        cmd.add(javaBin);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
         cmd.add("-jar");
         cmd.add(cliJar.toString());
         for (String a : args) cmd.add(windowsArg(a));
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(outFile.toFile());
         pb.environment().remove("JAVA_TOOL_OPTIONS");
-        pb.environment().put("SMOKER_JAVA", java);
+        pb.environment().put("SMOKER_JAVA", javaBin);
         return pb.start();
     }
 
@@ -2258,8 +2686,14 @@ public class SelfTestIT {
      * {@code port[0]} and the token into {@code token[0]}. A thread reads the output, so a full pipe cannot block the process.
      */
     private static Process startUi(Path home, Path session, int[] port, String[] token, String... extra) throws Exception {
+        return startUiWith(java, home, session, port, token, extra);
+    }
+
+    /** As {@link #startUi}, on the Java {@code javaBin}. */
+    private static Process startUiWith(String javaBin, Path home, Path session, int[] port, String[] token, String... extra)
+            throws Exception {
         List<String> cmd = new ArrayList<String>();
-        cmd.add(java);
+        cmd.add(javaBin);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
         cmd.addAll(Arrays.asList("-jar", cliJar.toString(), "ui", "--port", "0", "--no-open",
                 "--home", home.toString(), "--session", session.toString()));
@@ -2495,8 +2929,13 @@ public class SelfTestIT {
     }
 
     private static Cli cli(String... args) throws Exception {
+        return cliWith(java, args);
+    }
+
+    /** As {@link #cli}, on the Java {@code javaBin}. */
+    private static Cli cliWith(String javaBin, String... args) throws Exception {
         List<String> cmd = new ArrayList<String>();
-        cmd.add(java);
+        cmd.add(javaBin);
         cmd.addAll(Arrays.asList(localeArgs().split(" ")));
         cmd.add("-jar");
         cmd.add(cliJar.toString());
@@ -2504,7 +2943,7 @@ public class SelfTestIT {
         File outFile = Files.createTempFile(work, "cli-", ".log").toFile();
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(outFile);
         pb.environment().remove("JAVA_TOOL_OPTIONS");
-        pb.environment().put("SMOKER_JAVA", java); // start-sim.sh and start-sim.bat use the JVM of this test
+        pb.environment().put("SMOKER_JAVA", javaBin); // start-sim.sh and start-sim.bat use the JVM of this test
         Process p = pb.start();
         Cli c = new Cli();
         if (!p.waitFor(PROCESS_TIMEOUT_S, TimeUnit.SECONDS)) {
@@ -2618,5 +3057,14 @@ public class SelfTestIT {
         } finally {
             s.close();
         }
+    }
+
+    /** {@code Çağrı Ö} without the characters that the encoding of child arguments ({@code sun.jnu.encoding}) cannot carry (Windows code page). */
+    private static String carriedName() {
+        String enc = System.getProperty("sun.jnu.encoding");
+        CharsetEncoder e = (enc == null ? Charset.defaultCharset() : Charset.forName(enc)).newEncoder();
+        StringBuilder sb = new StringBuilder();
+        for (char c : "\u00C7a\u011Fr\u0131 \u00D6".toCharArray()) if (e.canEncode(c)) sb.append(c);
+        return sb.toString().trim(); // Windows removes a blank at the end of a folder name
     }
 }

@@ -155,7 +155,11 @@ final class UiRecord {
      * (null or "" is the default). @throws Invalid (400, field build) as for a run
      */
     synchronized String start(SessionList.Entry e, String scenarioKey, String newName, String buildName) throws IOException {
-        Path build = UiRuns.buildOf("record", e, buildName);
+        boolean running = runs.ownApp(e.path);
+        if (running && buildName != null && !buildName.isEmpty()) {
+            throw new Invalid("record: --build cannot be used with the running application", "build");
+        }
+        Path build = running ? null : UiRuns.buildOf("record", e, buildName);
         SessionData.SessionSummary summary = SessionData.summary(e, runs);
         SessionData.RecordPart part = recordPart(summary);
         if ("invalid".equals(part.reason)) throw new UiRuns.Refused(UiRuns.invalidText(summary));
@@ -182,6 +186,7 @@ final class UiRecord {
         }
         if ("active".equals(part.reason)) throw new UiRuns.Refused("record: a recording is in progress");
         if ("activeRun".equals(part.reason)) throw new UiRuns.Refused("record: a run is in progress");
+        if ("application".equals(part.reason)) throw new UiRuns.Refused(runs.applicationText("record"));
         if ("machine".equals(part.reason)) throw new UiRuns.Refused("record: the machine is in use");
         if ("noAgent".equals(part.reason)) throw new UiRuns.Refused("record: the server knows no agent jar; start ui with --agent");
         if (isNew && RecordSession.newScenarioFolder(s) == null) {
@@ -210,7 +215,9 @@ final class UiRecord {
         if (isNew) command.add("--new");
         command.add("--home");
         command.add(runs.home().toString());
-        if (build != null) {
+        if (running) {
+            command.add("--running");
+        } else if (build != null) {
             command.add("--build");
             command.add(build.toString());
         }
@@ -587,6 +594,8 @@ final class UiRecord {
             r.activeRecord = a;
         } else if (runs.active() != null) {
             r.reason = "activeRun";
+        } else if (runs.anotherApp(summary.path)) {
+            r.reason = "application";
         } else if (MachineLock.isHeld(runs.home())) {
             r.reason = "machine";
         } else if ("missing".equals(summary.state) || (summary.error != null && !Boolean.TRUE.equals(summary.noScenario))) {
@@ -597,6 +606,7 @@ final class UiRecord {
         } else {
             r.canRecord = true;
         }
+        if (runs.ownApp(summary.path)) r.running = Boolean.TRUE;
         return r;
     }
 

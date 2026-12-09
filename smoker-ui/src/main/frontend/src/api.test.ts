@@ -15,6 +15,13 @@ import {
   startRecord,
   getScenarioEdit,
   saveScenario,
+  getApp,
+  getAppProcesses,
+  startApp,
+  connectApp,
+  closeApp,
+  disconnectApp,
+  restartApp,
 } from './api.ts'
 
 const fetchMock = vi.fn()
@@ -211,4 +218,29 @@ test('startRecordSendsTheBuild', async () => {
   fetchMock.mockImplementation(() => Promise.resolve(ok({ key: 'k' })))
   await startRecord('s', { newScenario: 'k', build: '4712' })
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ newScenario: 'k', build: '4712' })
+})
+
+test('the seven application functions use the method, the path and the body of the server', async () => {
+  fetchMock.mockImplementation(() => Promise.resolve(ok({})))
+  await getApp()
+  await getAppProcesses()
+  await startApp('p 1')
+  await startApp('p 1', 'second')
+  await connectApp('p 1', 4321)
+  await connectApp('p 1', 4321, 'second')
+  await closeApp()
+  await disconnectApp()
+  await restartApp()
+  const calls = fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])
+  expect(calls).toEqual([
+    ['/api/v1/app', 'GET', undefined],
+    ['/api/v1/app/processes', 'GET', undefined],
+    ['/api/v1/sessions/p%201/app/start', 'POST', '{}'],
+    ['/api/v1/sessions/p%201/app/start', 'POST', '{"build":"second"}'],
+    ['/api/v1/sessions/p%201/app/connect', 'POST', '{"pid":4321}'],
+    ['/api/v1/sessions/p%201/app/connect', 'POST', '{"pid":4321,"build":"second"}'],
+    ['/api/v1/app/close', 'POST', '{}'],
+    ['/api/v1/app/disconnect', 'POST', '{}'],
+    ['/api/v1/app/restart', 'POST', '{}'],
+  ])
 })

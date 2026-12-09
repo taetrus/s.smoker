@@ -362,3 +362,40 @@ test('the new scenario form shows the build select', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Record a scenario' }))
   expect(await within((await screen.findByLabelText('Name')).closest('form') as HTMLElement).findByLabelText('Build')).toBeInTheDocument()
 })
+
+// WP-15, R-84 (spec 10.3): the record forms with a running application.
+const OWN_APP = { available: true, state: 'running' as const, kind: 'started' as const, own: true, session: { id: 's', name: 'p2.product' }, build: 'second' }
+const OWN = detail({ record: { canRecord: true, running: true }, app: OWN_APP })
+const FOREIGN = detail({
+  record: { canRecord: false, reason: 'application' },
+  app: { available: true, state: 'running', kind: 'started', own: false, session: { id: 'w', name: 'walk' } },
+})
+
+test.each([
+  ['Record a scenario', '/sessions/s/scenarios', 'Name'],
+  ['Record more steps', '/sessions/s/scenarios/orders-create', undefined],
+])('an own running application hides the build select in the form of %s and the start sends no build', async (button, path, field) => {
+  const fetchMock = api(() => body('orders-create', { steps: [st('s001')] }), OWN, {
+    '/api/v1/sessions/s/builds': () => json({ token: true, list: [{ name: '4712', modifiedAt: 2000 }] }),
+    'POST /api/v1/sessions/s/record': () => json({ key: 'orders-create' }, 201),
+  })
+  open(path)
+  await userEvent.click(await screen.findByRole('button', { name: button }))
+  const form = field ? ((await screen.findByLabelText(field)).closest('form') as HTMLElement) : screen.getByRole('group', { name: button })
+  expect(within(form).queryByLabelText('Build')).toBeNull()
+  expect(within(form).getByText('In the running application')).toBeInTheDocument()
+  expect(within(form).getByText('second')).toBeInTheDocument()
+  if (field) await userEvent.type(screen.getByLabelText(field), 'fresh')
+  await userEvent.click(within(form).getByRole('button', { name: 'Start recording' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual(field ? { newScenario: 'fresh' } : { scenario: 'orders-create' }))
+})
+
+test.each([
+  ['Record a scenario', '/sessions/s/scenarios'],
+  ['Record more steps', '/sessions/s/scenarios/orders-create'],
+])('a foreign running application replaces %s with the reason', async (button, path) => {
+  api(() => body('orders-create', { steps: [st('s001')] }), FOREIGN)
+  open(path)
+  expect((await screen.findAllByText('An application of the session "walk" is running.')).length).toBeGreaterThan(0)
+  expect(screen.queryByRole('button', { name: button })).toBeNull()
+})

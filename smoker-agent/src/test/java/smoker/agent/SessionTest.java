@@ -177,6 +177,12 @@ public class SessionTest {
     }
 
     @Test
+    public void theLogTextOfAStoppedCliSaysWhatHappens() {
+        assertEquals("the CLI stopped; stopping the application", Session.cliStoppedText(false));
+        assertEquals("with stay the application stays", "the CLI stopped; the job ends", Session.cliStoppedText(true));
+    }
+
+    @Test
     public void stoppedCliStopsBeforeTheNextScenario() throws Exception {
         Path alive = tmp.newFile("alive").toPath();
         Files.setLastModifiedTime(alive, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 20000));

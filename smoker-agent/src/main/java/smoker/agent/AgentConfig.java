@@ -24,8 +24,8 @@ import java.util.regex.Pattern;
  * The configuration of the agent. {@code -javaagent:smoker-agent.jar=config=<file>} names a file of
  * {@code key=value} lines (see {@link ConfigFile}). Keys:
  * <pre>
- *   mode=play|record           (default play)
- *   scenario.1=path/to/x.json  (required; scenario.2, scenario.3 ... without a gap)
+ *   mode=play|record|idle|leave|stop (default play; idle, leave and stop: WP-15, a call to a running application)
+ *   scenario.1=path/to/x.json  (required for play and record; scenario.2, scenario.3 ... without a gap)
  *   out=path/to/out            (root folder: play writes to out/&lt;scenario name&gt;/; record: not used)
  *   log.1=path/to/app.log      (optional, numbered like scenario; one file per key)
  *   logPattern=%d %msg%n       (optional: Logback pattern of the log lines, default LogPattern.DEFAULT)
@@ -48,15 +48,22 @@ import java.util.regex.Pattern;
  *   timeZone=UTC               (optional: default time zone of the JVM, set in premain)
  *   lookAndFeel=system         (optional: class name, system or crossplatform; sets swing.defaultlaf)
  *   windowSize=1280x800        (optional: size of the first main window when it shows)
+ *   appLock=path               (mode=idle, required: the file of the application lock; WP-15)
+ *   ack=path                   (optional: the answer file of the call; WP-15)
+ *   agentId=<64 hex>           (optional: the identity of the agent jar of the caller; WP-15)
+ *   stay=true                  (optional, play or record: a job in the running application; with record it needs controlDir; WP-15)
+ *   endFile=path               (optional, needs stay: the agent makes this file when it is idle again; WP-15)
  * </pre>
  */
 public final class AgentConfig {
 
-    public enum Mode { PLAY, RECORD }
+    public enum Mode { PLAY, RECORD, IDLE, LEAVE, STOP }
 
     private static final Set<String> KEYS = new HashSet<String>(Arrays.asList("mode", "out", "logPattern", "failLevel",
             "failRegex", "allowRegex", "logCharset", "screenshots", "edtHangMs", "exitWhenDone", "resetScenario",
-            "stopTimeoutMs", "aliveFile", "stopFile", "controlDir", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize"));
+            "stopTimeoutMs", "aliveFile", "stopFile", "controlDir", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize",
+            "appLock", "ack", "agentId", "stay", "endFile"));
+    private static final Pattern AGENT_ID = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern NUMBERED = Pattern.compile("(scenario|log|resetCommand|resetTimeoutS)\\.([0-9]{1,6})");
     private static final long DEFAULT_RESET_TIMEOUT_S = 60;
 
@@ -93,6 +100,16 @@ public final class AgentConfig {
     public String lookAndFeel;
     /** Size of the main window; 0 when absent. Not a {@code java.awt.Dimension}: premain loads no AWT class. */
     public int windowWidth, windowHeight;
+    /** Mode {@code idle}: the file of the application lock (WP-15). Null otherwise. */
+    public Path appLock;
+    /** The answer file of the call (WP-15). Null when absent. */
+    public Path ack;
+    /** The identity of the agent jar of the caller: 64 hex characters (WP-15). Null when absent. */
+    public String agentId;
+    /** A job in the running application (WP-15). */
+    public boolean stay;
+    /** With {@code stay}: the file that the agent makes when it is idle again. Null when absent. */
+    public Path endFile;
 
     /** @param args the agent argument: {@code config=<path>}; everything after {@code config=} is the path */
     public static AgentConfig fromArgs(String args) {
@@ -128,7 +145,10 @@ public final class AgentConfig {
                 throw unknown(e.getKey(), source);
             }
         }
-        for (String p : fill(numbered, "scenario", source, true)) c.scenarios.add(Paths.get(p));
+        String mode = kv.get("mode");
+        if (mode != null) c.mode = Mode.valueOf(mode.toUpperCase(Locale.ROOT));
+        boolean job = c.mode == Mode.PLAY || c.mode == Mode.RECORD;
+        for (String p : fill(numbered, "scenario", source, job)) c.scenarios.add(Paths.get(p));
         for (String p : fill(numbered, "log", source, false)) c.logFiles.add(Paths.get(p));
         c.resetCommands.addAll(fill(numbered, "resetCommand", source, false));
         Map<Integer, String> timeouts = numbered.containsKey("resetTimeoutS")
@@ -141,8 +161,6 @@ public final class AgentConfig {
             c.resetTimeoutS.add(t == null ? DEFAULT_RESET_TIMEOUT_S : Long.valueOf(Long.parseLong(t)));
         }
 
-        String mode = kv.get("mode");
-        if (mode != null) c.mode = Mode.valueOf(mode.toUpperCase(Locale.ROOT));
         if (kv.get("out") != null) c.out = Paths.get(kv.get("out"));
         if (kv.get("logPattern") != null) c.logPattern = kv.get("logPattern");
         LogPattern.compile(c.logPattern); // an unsupported pattern stops the agent at start
@@ -160,6 +178,26 @@ public final class AgentConfig {
         if (kv.get("controlDir") != null) {
             if (c.mode != Mode.RECORD) throw new IllegalArgumentException("controlDir needs mode=record");
             c.controlDir = Paths.get(kv.get("controlDir"));
+        }
+        if (kv.get("appLock") != null) c.appLock = Paths.get(kv.get("appLock"));
+        if (c.mode == Mode.IDLE && c.appLock == null) {
+            throw new IllegalArgumentException("missing key 'appLock' in " + source);
+        }
+        if (kv.get("ack") != null) c.ack = Paths.get(kv.get("ack"));
+        if (kv.get("agentId") != null) {
+            if (!AGENT_ID.matcher(kv.get("agentId")).matches()) {
+                throw new IllegalArgumentException("agentId: '" + kv.get("agentId") + "' is not 64 hexadecimal characters (0-9, a-f)");
+            }
+            c.agentId = kv.get("agentId");
+        }
+        if (kv.get("stay") != null) c.stay = ConditionValues.flag("stay", kv.get("stay"));
+        if (c.stay && !job) throw new IllegalArgumentException("stay needs mode=play or mode=record");
+        if (c.stay && c.mode == Mode.RECORD && c.controlDir == null) {
+            throw new IllegalArgumentException("stay with mode=record needs controlDir");
+        }
+        if (kv.get("endFile") != null) {
+            if (!c.stay) throw new IllegalArgumentException("endFile needs stay=true");
+            c.endFile = Paths.get(kv.get("endFile"));
         }
         if (kv.get("stopOnFail") != null) c.stopOnFail = ConditionValues.flag("stopOnFail", kv.get("stopOnFail"));
         if (kv.get("label") != null) c.label = kv.get("label");

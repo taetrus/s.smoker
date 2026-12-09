@@ -1307,6 +1307,22 @@ public class MainTest {
     }
 
     @Test
+    public void aFreshSessionRunGivesExit3WhileAnApplicationRuns() throws Exception {
+        Path s = validSession("s-app", "a");
+        Path home = homeFolder("h-app");
+        RunningApp.write(home, RunningAppTest.record(s.toString()));
+        Process p = RunningAppTest.hold(home);
+        try {
+            assertEquals(3, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString())));
+        } finally {
+            RunningAppTest.free(p);
+        }
+        assertTrue(err(), err().contains("run: the machine is busy: an application is running (" + s + ")"));
+        assertEquals(0, runFolders(s));
+        assertFalse(MachineLock.isHeld(home));
+    }
+
+    @Test
     public void aWrongRunIdGives2AlsoWhenTheMachineIsBusy() throws Exception {
         Path s = validSession("s-busy-badid", "a");
         Path home = homeFolder("h-busy-badid");
@@ -1704,5 +1720,174 @@ public class MainTest {
             assertTrue(Files.isRegularFile(onlyRun(s).resolve("job-result.json")));
             assertFalse(MachineLock.isHeld(home));
         }
+    }
+
+    // ---- WP-15: run --session --running --------------------------------------------------------
+
+    private String errOf(java.util.concurrent.Callable<Integer> call, int[] code) throws Exception {
+        java.io.PrintStream old = System.err;
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(buf, true, "UTF-8"));
+        try {
+            code[0] = call.call();
+        } finally {
+            System.setErr(old);
+        }
+        return buf.toString("UTF-8");
+    }
+
+    private java.nio.file.Path sessionFolder() throws Exception {
+        java.nio.file.Path d = tmp.getRoot().toPath().resolve("sess");
+        java.nio.file.Files.createDirectories(d.resolve("scenarios"));
+        java.nio.file.Files.write(d.resolve("scenarios").resolve("a.json"),
+                "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}".getBytes("UTF-8"));
+        java.nio.file.Files.write(d.resolve("suite.json"), "{\"app\": \"x\", \"scenarios\": [\"scenarios/a.json\"]}".getBytes("UTF-8"));
+        java.nio.file.Files.write(d.resolve("session.json"), "{\"schemaVersion\": 1, \"name\": \"s\"}".getBytes("UTF-8"));
+        return d;
+    }
+
+    @Test
+    public void runningWithBuildGives2() throws Exception {
+        final Map<String, String> o = options("session", sessionFolder().toString(), "agent", "a.jar", "running", "true", "build", "b");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, new NoAttach());
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: --build cannot be used with --running"));
+    }
+
+    @Test
+    public void runningWithoutSessionGives2() throws Exception {
+        final Map<String, String> o = options("suite", "s.json", "agent", "a.jar", "running", "true");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.run(o);
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: --running needs --session"));
+    }
+
+    @Test
+    public void runningWithoutAnApplicationGives2() throws Exception {
+        java.nio.file.Path session = sessionFolder();
+        final Map<String, String> o = options("session", session.toString(), "agent", "a.jar", "running", "true",
+                "home", tmp.getRoot().toPath().resolve("home").toString());
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, new NoAttach());
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("run: no running application of this session"));
+        assertFalse(java.nio.file.Files.exists(session.resolve("runs")));
+    }
+
+    @Test
+    public void runningOnAJreGives2() throws Exception {
+        final Map<String, String> o = options("session", sessionFolder().toString(), "agent", "a.jar", "running", "true");
+        int[] code = new int[1];
+        String err = errOf(new java.util.concurrent.Callable<Integer>() {
+            public Integer call() throws Exception {
+                return Main.runSession(o, null);
+            }
+        }, code);
+        assertEquals(2, code[0]);
+        assertTrue(err, err.contains("module jdk.attach"));
+    }
+
+    /** Takes the call: keeps the configuration file and answers with a refusal, so that no job runs. */
+    private static final class RefusingAttach implements Attach.Attacher {
+        java.nio.file.Path cfg;
+
+        public java.util.List<Attach.Vm> list() {
+            return new java.util.ArrayList<Attach.Vm>();
+        }
+
+        public java.util.Properties properties(long pid) {
+            return new java.util.Properties();
+        }
+
+        public void load(long pid, java.nio.file.Path jar, String argument) throws java.io.IOException {
+            cfg = java.nio.file.Paths.get(argument.substring("config=".length()));
+            java.util.Map<String, String> c = smoker.core.io.ConfigFile.read(cfg);
+            java.nio.file.Files.write(java.nio.file.Paths.get(c.get("ack")), "{\"ok\": false, \"error\": \"refused\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private int runningWithBuild(String build, RefusingAttach attach, int[] code, java.nio.file.Path[] session) throws Exception {
+        java.nio.file.Path folder = sessionFolder();
+        session[0] = folder;
+        java.nio.file.Files.write(folder.resolve("suite.json"), ("{\"app\": \"x\", \"agentConfig\": {\"log\": [\"{build}/x.log\"]},"
+                + " \"scenarios\": [\"scenarios/a.json\"]}").getBytes("UTF-8"));
+        java.nio.file.Path home = tmp.getRoot().toPath().resolve("home");
+        RunningApp.Record r = RunningAppTest.record(folder.toString());
+        r.build = build;
+        RunningApp.write(home, r);
+        Process holder = RunningAppTest.hold(home);
+        try {
+            final Map<String, String> o = options("session", folder.toString(), "agent", java.nio.file.Files.write(
+                    tmp.getRoot().toPath().resolve("agent.jar"), new byte[] {1}).toString(), "running", "true", "home", home.toString());
+            final RefusingAttach a = attach;
+            errOf(new java.util.concurrent.Callable<Integer>() {
+                public Integer call() throws Exception {
+                    return Main.runSession(o, a);
+                }
+            }, code);
+            return code[0];
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void theBuildOfTheRecordFillsTheToken() throws Exception {
+        java.nio.file.Path build = java.nio.file.Files.createDirectories(tmp.getRoot().toPath().resolve("buildA"));
+        RefusingAttach a = new RefusingAttach();
+        int[] code = new int[1];
+        runningWithBuild(build.toString(), a, code, new java.nio.file.Path[1]);
+        assertEquals(2, code[0]); // the fake agent refuses: the configuration is all that counts here
+        assertNotNull(a.cfg);
+        String log = smoker.core.io.ConfigFile.read(a.cfg).get("log.1");
+        assertTrue(log, log.contains("buildA"));
+        assertFalse(log, log.contains("{build}"));
+    }
+
+    @Test
+    public void aRecordWithoutABuildGives2ForASuiteWithTheToken() throws Exception {
+        RefusingAttach a = new RefusingAttach();
+        int[] code = new int[1];
+        java.nio.file.Path[] session = new java.nio.file.Path[1];
+        runningWithBuild(null, a, code, session);
+        assertEquals(2, code[0]);
+        assertNull(a.cfg);
+        assertFalse(java.nio.file.Files.exists(session[0].resolve("runs")));
+    }
+
+    private static final class NoAttach implements Attach.Attacher {
+        public java.util.List<Attach.Vm> list() {
+            return new java.util.ArrayList<Attach.Vm>();
+        }
+
+        public java.util.Properties properties(long pid) {
+            return new java.util.Properties();
+        }
+
+        public void load(long pid, java.nio.file.Path jar, String argument) {
+        }
+    }
+
+    @Test
+    public void theUsageNamesAllSixAppSubCommandsAndAnOptionalAgentForClose() {
+        String u = Main.usageText();
+        for (String sub : new String[] {"start", "connect", "close", "disconnect", "restart", "list"}) {
+            assertTrue(sub, u.contains("  app     " + sub));
+        }
+        assertTrue(u, u.contains("close   [--agent smoker-agent.jar]"));
     }
 }

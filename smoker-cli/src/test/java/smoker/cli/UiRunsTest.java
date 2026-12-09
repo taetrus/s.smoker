@@ -805,4 +805,72 @@ public class UiRunsTest {
         assertEquals("a", part.activeRecord.key);
         starter.last().end();
     }
+
+    // ---- the running application (WP-15, R-84) ----
+
+    private java.io.Closeable appRunning(String kind, Path sessionFolder) throws Exception {
+        RunningApp.Record r = new RunningApp.Record();
+        r.schemaVersion = 1;
+        r.kind = kind;
+        r.session = sessionFolder.toString();
+        r.pid = Long.MAX_VALUE;
+        r.name = "x";
+        RunningApp.write(root.resolve("home"), r);
+        runs.appCheck(new UiApp(root.resolve("home"), agent, starter, null, list));
+        return SessionRuns.lock(RunningApp.dir(root.resolve("home")), RunningApp.LOCK, 0);
+    }
+
+    @Test
+    public void theReasonIsApplicationForAForeignRunningApplication() throws Exception {
+        try (java.io.Closeable held = appRunning("started", root.resolve("another"))) {
+            assertEquals("application", part().reason);
+            assertFalse(part().canRun);
+            assertNull(part().running);
+            refused("run: an application of another session is running", new Callable0() {
+                public void call() throws Exception {
+                    runs.start(entry("s1"));
+                }
+            });
+            assertEquals(0, starter.count());
+        }
+    }
+
+    @Test
+    public void theReasonIsApplicationForAHeldLockWithoutARecord() throws Exception {
+        java.nio.file.Files.createDirectories(RunningApp.dir(root.resolve("home")));
+        runs.appCheck(new UiApp(root.resolve("home"), agent, starter, null, list));
+        try (java.io.Closeable held = SessionRuns.lock(RunningApp.dir(root.resolve("home")), RunningApp.LOCK, 0)) {
+            assertEquals("application", part().reason);
+            assertFalse(part().canRun);
+            refused("run: an application holds the application lock and has no record", new Callable0() {
+                public void call() throws Exception {
+                    runs.start(entry("s1"));
+                }
+            });
+            assertEquals(0, starter.count());
+        }
+    }
+
+    @Test
+    public void anOwnRunningApplicationAddsRunning() throws Exception {
+        try (java.io.Closeable held = appRunning("connected", folder)) {
+            assertTrue(part().canRun);
+            assertEquals(Boolean.TRUE, part().running);
+            String id = runs.start(entry("s1"));
+            assertEquals(Arrays.asList(javaCommand(), "-cp", System.getProperty("java.class.path"), "smoker.cli.Main", "run",
+                    "--session", folder.toString(), "--agent", agent.toString(), "--run-id", id,
+                    "--home", root.resolve("home").toString(), "--origin", "ui", "--running"), starter.commands.get(0));
+        }
+    }
+
+    @Test
+    public void aBuildWithAnOwnRunningApplicationIs400() throws Exception {
+        withBuilds("4711", true);
+        try (java.io.Closeable held = appRunning("started", folder)) {
+            invalid("run: --build cannot be used with the running application", "4712");
+            // no build choice is needed: the application has its build
+            runs.start(entry("s1"));
+            assertFalse(starter.commands.get(0).contains("--build"));
+        }
+    }
 }

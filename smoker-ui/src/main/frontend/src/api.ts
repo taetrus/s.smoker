@@ -21,6 +21,8 @@ import type {
   RecordState,
   SaveAnswer,
   Settings,
+  AppState,
+  AppProcess,
 } from './types.ts'
 
 import { token, withToken } from './lib/token.ts'
@@ -149,3 +151,13 @@ export const saveRecord = (id: string) => request<SaveAnswer>(`${session(id)}/re
 export const stopRecord = (id: string) => request<void>(`${session(id)}/record/stop`, 'POST', {})
 
 export const putSettings = (body: Settings) => request<Settings>('/settings', 'PUT', body)
+
+// The running application (WP-15, R-84). Each change is a request that starts a child of the server and answers 202.
+export const getApp = () => request<AppState>('/app')
+export const getAppProcesses = () => request<AppProcess[]>('/app/processes')
+export const startApp = (id: string, build?: string) => request<object>(`${session(id)}/app/start`, 'POST', build === undefined ? {} : { build })
+export const connectApp = (id: string, pid: number, build?: string) =>
+  request<object>(`${session(id)}/app/connect`, 'POST', build === undefined ? { pid } : { pid, build })
+export const closeApp = () => request<object>('/app/close', 'POST', {})
+export const disconnectApp = () => request<object>('/app/disconnect', 'POST', {})
+export const restartApp = () => request<object>('/app/restart', 'POST', {})

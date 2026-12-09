@@ -51,11 +51,16 @@ final class RecordSession {
     static final String CLI_OUTPUT = "cli-output.log";
     static final String SAVED = "saved.json";
     static final String RESULT = "record-result.json";
+    /** The files of a recording in the running application (spec 5.1). */
+    static final String AGENT_END = "agent-end";
+    static final String ACK = "ack.json";
+    private static final long ANSWER_MS = 10_000;
+    private static final long END_POLL_MS = 250;
 
     /** The name rule of a new scenario (spec section 9.2). */
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
-    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home", "build");
+    private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home", "build", "running");
     /** The agent keys that only a replay uses: a recording does not get them. */
     private static final Set<String> REPLAY_KEYS = new HashSet<String>(Arrays.asList("out", "aliveFile", "exitWhenDone",
             "stopOnFail", "failLevel", "failRegex", "allowRegex", "logPattern", "screenshots", "label", "resetScenario"));
@@ -112,6 +117,12 @@ final class RecordSession {
 
     /** The command. Exit code 2 for an error before the recording and for a failed {@code before} command, else 0. */
     static int run(Map<String, String> o) throws Exception {
+        return run(o, Attach.available() ? Attach.jdk() : null);
+    }
+
+    /** @param attacher null when the Java of the tool has no module {@code jdk.attach}; {@code --running} needs it */
+    static int run(Map<String, String> o, Attach.Attacher attacher) throws Exception {
+        boolean running = o.containsKey("running");
         for (String k : new String[] {"app", "log"}) {
             if (o.containsKey(k)) return error("record: --session cannot be used with --" + k);
         }
@@ -121,6 +132,8 @@ final class RecordSession {
         for (String k : new String[] {"agent", "scenario"}) {
             if (!o.containsKey(k)) return error("missing --" + k);
         }
+        if (running && o.containsKey("build")) return error("record: --build cannot be used with --running");
+        if (running && attacher == null) return error(AppCommand.NO_JDK);
         String key = o.get("scenario");
         boolean isNew = o.containsKey("new");
         if (key.indexOf('/') >= 0 || key.indexOf('\\') >= 0 || key.toLowerCase(Locale.ROOT).endsWith(".json")) {
@@ -135,13 +148,15 @@ final class RecordSession {
         } catch (IllegalArgumentException e) {
             return error("record: " + e.getMessage());
         }
-        Path build;
-        try {
-            build = SessionBuild.resolve("record", suite, session, o.get("build"));
-        } catch (IllegalArgumentException e) {
-            return error(e.getMessage()); // the text has its prefix
+        Path build = null;
+        if (!running) { // a running application has its own build (app.json)
+            try {
+                build = SessionBuild.resolve("record", suite, session, o.get("build"));
+            } catch (IllegalArgumentException e) {
+                return error(e.getMessage()); // the text has its prefix
+            }
+            suite.applyBuild(build);
         }
-        suite.applyBuild(build);
         // Step 2: the key.
         Map<String, Path> keyed = SessionData.keyedFiles(session);
         Path scenario = keyed.get(key);
@@ -172,16 +187,34 @@ final class RecordSession {
         }
         Closeable machine;
         try {
-            machine = MachineLock.take(home, 0, null, null);
+            machine = MachineLock.take(home, 0, null, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                    session.folder, AppCommand.CLEAN_UP, "record");
         } catch (MachineLock.Busy e) {
-            System.err.println("record: the machine is busy");
+            System.err.println("record: " + e.getMessage());
             return Main.EXIT_BUSY;
+        } catch (MachineLock.NoRunningApp e) {
+            return error("record: " + e.getMessage());
         } catch (java.io.InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
             return error("record: cannot take the machine lock in " + home + ": " + Main.reason(e));
         }
         try {
+            RunningApp.Record app = null;
+            if (running) {
+                app = RunningApp.read(home);
+                if (app == null) return error("record: " + new MachineLock.NoRunningApp().getMessage());
+                if (suite.buildToken && app.build == null) {
+                    return error("record: the suite has " + SuiteFile.BUILD_TOKEN + ", but the running application has no build: "
+                            + "start it with app start --build, or connect it with app connect --build");
+                }
+                try {
+                    build = SessionBuild.resolve("record", suite, session, app.build);
+                } catch (IllegalArgumentException e) {
+                    return error(e.getMessage());
+                }
+                suite.applyBuild(build);
+            }
             // Step 3: the folder and its lock.
             Path folder = folder(session);
             Closeable lock;
@@ -196,7 +229,7 @@ final class RecordSession {
                 return error("record: cannot make " + folder + ": " + e);
             }
             Path agent = Paths.get(o.get("agent")).toAbsolutePath();
-            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock, build).run();
+            return new Recording(suite, folder.toAbsolutePath(), agent, key, scenario, isNew, lock, build, app, home, attacher).run();
         } finally {
             machine.close();
         }
@@ -217,6 +250,10 @@ final class RecordSession {
         private final boolean isNew;
         private final Closeable lock;
         private final Path build;
+        /** The running application of a {@code --running} recording, else null. */
+        private final RunningApp.Record running;
+        private final Path home;
+        private final Attach.Attacher attacher;
         private final Path stopFile;
         private final long stopTimeoutMs;
         /** Guards {@code ended}, {@code app} and the start of a process. */
@@ -227,8 +264,12 @@ final class RecordSession {
         private volatile boolean stopSeen;
         private volatile boolean forced;
 
-        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock, Path build) {
+        Recording(SuiteFile suite, Path folder, Path agent, String key, Path scenario, boolean isNew, Closeable lock, Path build,
+                  RunningApp.Record running, Path home, Attach.Attacher attacher) {
             this.build = build;
+            this.running = running;
+            this.home = home;
+            this.attacher = attacher;
             this.suite = suite;
             this.folder = folder;
             this.agent = agent;
@@ -255,6 +296,7 @@ final class RecordSession {
         }
 
         int run() throws Exception {
+            if (running != null) return runInTheRunningApplication();
             try {
                 prepare();
             } catch (IOException e) {
@@ -321,6 +363,7 @@ final class RecordSession {
             r.addProperty("newScenario", isNew);
             r.addProperty("startedAt", now);
             if (build != null) r.addProperty("build", build.toString());
+            if (running != null) r.addProperty("application", running.kind);
             Json.writeAtomic(folder.resolve(RECORD), r);
             Path draft = draft();
             Files.createDirectories(draft.getParent());
@@ -331,6 +374,119 @@ final class RecordSession {
                     Files.copy(golden, ScenarioFiles.goldenPath(draft), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+        }
+
+        /**
+         * {@code --running} (R-82): no before, no after, no process. One attach call gives the job to the agent; then the end file, the
+         * end of the application or the stop file with its limit end the wait. It never stops a process.
+         */
+        private int runInTheRunningApplication() throws Exception {
+            try {
+                prepare();
+            } catch (IOException e) {
+                lock.close();
+                return error("record: cannot prepare " + folder + ": " + e);
+            }
+            Thread hook = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    makeStopFile(); // the agent then ends the recording and the application stays
+                    end(NO_EXIT, null);
+                }
+            }, "smoker-record-cleanup");
+            Runtime.getRuntime().addShutdownHook(hook);
+            String error = null;
+            int code = 0;
+            try {
+                if (!stopRequested()) {
+                    try {
+                        error = callAndWatch();
+                    } catch (IOException e) {
+                        error = Main.reason(e);
+                        System.err.println("record: " + error);
+                        code = 2;
+                    }
+                }
+            } finally {
+                end(NO_EXIT, error);
+                try {
+                    Runtime.getRuntime().removeShutdownHook(hook);
+                } catch (IllegalStateException e) {
+                    // the JVM is in shutdown: the hook runs, and end() does nothing more
+                }
+            }
+            return code;
+        }
+
+        private void makeStopFile() {
+            try {
+                if (!Files.exists(stopFile)) Files.write(stopFile, new byte[0]);
+            } catch (IOException e) {
+                // the folder is gone: nothing to stop
+            }
+        }
+
+        /** The call and the wait. Returns the error text for the result, or null. */
+        private String callAndWatch() throws Exception {
+            Path endFile = folder.resolve(AGENT_END);
+            Files.deleteIfExists(endFile);
+            LinkedHashMap<String, String> cfg = agentConfig();
+            if ("started".equals(running.kind)) {
+                cfg.remove("locale");
+                cfg.remove("timeZone");
+                cfg.remove("lookAndFeel");
+            }
+            cfg.put("stay", "true");
+            cfg.put("endFile", endFile.toString());
+            for (int i = 0; i < suite.reset.size(); i++) {
+                cfg.put("resetCommand." + (i + 1), suite.reset.get(i).command);
+                cfg.put("resetTimeoutS." + (i + 1), Long.toString(suite.reset.get(i).timeoutS));
+            }
+            if (suite.resetScenario != null) cfg.put("resetScenario", suite.resetScenario.toString());
+            System.out.println("== recording in the running application (" + running.kind + ", pid " + running.pid + ")");
+            AgentCall.call(attacher, running.pid, agent, folder.resolve(AGENT_CFG), cfg, folder.resolve(ACK), ANSWER_MS);
+            String error = null;
+            long forceAt = Long.MAX_VALUE;
+            while (!Files.exists(endFile) && !isEnded()) {
+                if (!RunningApp.alive(home)) {
+                    if (!Files.exists(endFile)) error = "the application ended";
+                    break;
+                }
+                if (forceAt == Long.MAX_VALUE && stopRequested()) forceAt = System.currentTimeMillis() + 3 * stopTimeoutMs;
+                if (System.currentTimeMillis() >= forceAt) {
+                    forced = true;
+                    error = "the agent did not answer; the application was left";
+                    break;
+                }
+                Thread.sleep(END_POLL_MS);
+            }
+            stopRequested(); // the job can end before the poll sees the file
+            String failed = failedPhase();
+            return failed != null ? failed : error;
+        }
+
+        /** The text of the last {@code phase} event of {@code events.jsonl} when its phase is {@code failed}, else null. */
+        private String failedPhase() {
+            try {
+                String phase = null;
+                String text = null;
+                for (String line : Files.readAllLines(folder.resolve(EVENTS), StandardCharsets.UTF_8)) {
+                    try {
+                        JsonElement e = Json.parse(line);
+                        if (e == null || !e.isJsonObject()) continue;
+                        JsonObject ev = e.getAsJsonObject();
+                        if (!ev.has("t") || !"phase".equals(ev.get("t").getAsString())) continue;
+                        phase = ev.has("phase") ? ev.get("phase").getAsString() : null;
+                        text = ev.has("error") ? ev.get("error").getAsString() : null;
+                    } catch (RuntimeException ignored) {
+                        // a damaged line is skipped
+                    }
+                }
+                if ("failed".equals(phase)) return text == null ? "the recording failed" : text;
+            } catch (IOException e) {
+                // no events: no failure to read
+            }
+            return null;
         }
 
         /** Steps 6 and 7: starts the application and waits for its end. After a stop request: force at 3 times {@code stopTimeoutMs}. */
@@ -379,13 +535,20 @@ final class RecordSession {
                 if (ended) return;
                 ended = true;
                 try {
-                    Process p = app;
-                    if (p != null && p.isAlive()) stopper.stopTree(p);
-                    commands.after();
-                    commands.stopBackground(stopper);
+                    if (running == null) {
+                        Process p = app;
+                        if (p != null && p.isAlive()) stopper.stopTree(p);
+                        commands.after();
+                        commands.stopBackground(stopper);
+                    }
                     JsonObject r = new JsonObject();
                     r.addProperty("endedAt", System.currentTimeMillis());
-                    r.addProperty("exit", exit);
+                    if (running == null) {
+                        r.addProperty("exit", exit);
+                    } else {
+                        r.addProperty("left", true);
+                        r.addProperty("application", running.kind);
+                    }
                     r.addProperty("stopRequested", stopRequested());
                     r.addProperty("forced", forced);
                     if (error != null) r.addProperty("error", error);

@@ -304,6 +304,20 @@ it('a live run shows origin and build', async () => {
   expect(await screen.findByText('UI · current')).toBeInTheDocument()
 })
 
+it('the live page shows In the running application beside the origin', async () => {
+  const run = runningDetail({ summary: { ...runningDetail().summary, origin: 'ui', application: 'started' } })
+  live(base, {}, run)
+  await stream()
+  expect(await screen.findByText('UI · In the running application')).toBeInTheDocument()
+})
+
+it('a fresh live run shows no In the running application', async () => {
+  live(base, {}, runningDetail({ summary: { ...runningDetail().summary, origin: 'ui' } }))
+  await stream()
+  await screen.findByText('UI')
+  expect(screen.queryByText(/In the running application/)).toBeNull()
+})
+
 it('the wait line shows on the live page', async () => {
   const waiting = [{ sessionName: 'spike.master', origin: 'pipeline 88', since: Date.now(), limitS: 60 }]
   live(base, { '/api/v1/sessions/s': () => json({ ...runningSession(), run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2.product', runId: RUN_ID }, waiting } }) })

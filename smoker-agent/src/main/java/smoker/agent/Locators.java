@@ -34,6 +34,11 @@ final class Locators {
         windowKeys = k == null ? new WindowKeys(null) : k;
     }
 
+    /** The key of a window title under the present rules. */
+    static String keyOfTitle(String title) {
+        return windowKeys.keyOf(title);
+    }
+
     /** The key of a window: its title, or the fixed key of a matching title rule. */
     static String keyOf(Window w) {
         return windowKeys.keyOf(w);

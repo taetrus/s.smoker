@@ -191,6 +191,14 @@ final class SessionRuns {
      * {@code record.lock}). Makes no file. A missing file or folder gives false.
      */
     static boolean isLocked(Path runFolder, String fileName) {
+        return isLocked(runFolder, fileName, false);
+    }
+
+    /**
+     * As {@link #isLocked(Path, String)}, with the answer for a file that exists but cannot be opened or tested ({@code onError}). A
+     * file that goes away between the check and the open gives false.
+     */
+    static boolean isLocked(Path runFolder, String fileName, boolean onError) {
         Path file = runFolder.resolve(fileName);
         synchronized (HELD) {
             if (HELD.contains(key(runFolder, fileName))) return true;
@@ -202,8 +210,10 @@ final class SessionRuns {
                 return false;
             } catch (OverlappingFileLockException e) {
                 return true;
-            } catch (IOException e) {
+            } catch (java.nio.file.NoSuchFileException e) {
                 return false;
+            } catch (IOException e) {
+                return onError;
             }
         }
     }

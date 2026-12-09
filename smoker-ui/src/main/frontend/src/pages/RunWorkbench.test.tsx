@@ -435,3 +435,37 @@ it('the rows Origin and Build show the full path', async () => {
   expect(within(fold).getByText('Origin').nextSibling).toHaveTextContent('pipeline 4711, a1b2c3d')
   expect(within(fold).getByText('Build').nextSibling).toHaveTextContent('D:\\builds\\p2\\4712')
 })
+
+// WP-15, R-84 (spec 10.4)
+const summaryWith = (application?: 'started' | 'connected') => ({ id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS' as const, total: 1, failed: 0, ...(application ? { application } : {}) })
+
+it.each([
+  [undefined, 'Started for this run'],
+  ['started' as const, 'Running, started by the tool'],
+  ['connected' as const, 'Running, connected'],
+])('Run details has the row Application (%s)', async (application, text) => {
+  workbench(runDetail({ summary: summaryWith(application) }, [runScenarioRow('a')]))
+  const fold = (await screen.findByText('Run details')).closest('details') as HTMLDetailsElement
+  expect(within(fold).getByText('Application').nextSibling).toHaveTextContent(text)
+})
+
+const hang = (application?: 'started' | 'connected') =>
+  runDetail({ summary: { ...summaryWith(application), status: 'HANG', failed: 1 } }, [runScenarioRow('stuck', { status: 'HANG', steps: 1, stepList: [step('s001', { status: 'HANG' })] })])
+const SENTENCE = 'The application stays as it is. Restart ends it and starts it again.'
+
+it('a HANG scenario of such a run shows the Restart sentence', async () => {
+  workbench(hang('connected'), `${base}/stuck`)
+  expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
+})
+
+it('a fresh run shows no such sentence', async () => {
+  workbench(hang(), `${base}/stuck`)
+  await screen.findByRole('heading', { level: 1, name: 'stuck' })
+  expect(screen.queryByText(SENTENCE)).toBeNull()
+})
+
+it('a scenario of such a run that did not hang shows no such sentence', async () => {
+  workbench(runDetail({ summary: summaryWith('started') }, [runScenarioRow('a')]), `${base}/a`)
+  await screen.findByRole('heading', { level: 1, name: 'a' })
+  expect(screen.queryByText(SENTENCE)).toBeNull()
+})
