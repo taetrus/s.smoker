@@ -119,7 +119,7 @@ final class Report {
         try {
             return Paths.get(value).toAbsolutePath().normalize();
         } catch (InvalidPathException e) {
-            System.err.println("report: " + option + " " + value + " is not a path: " + e.getMessage());
+            System.err.println("report: " + option + " " + value + " is not a path: " + e.getMessage() + CodePage.questionMarkHint(value));
             return null;
         }
     }

@@ -183,4 +183,24 @@ public class SuiteCommandsTest {
             }
         };
     }
+
+    @Test
+    public void aBeforeWordOutsideTheCodePageGivesAWarningAndTheCommandRuns() throws Exception {
+        Path m1 = tmp.getRoot().toPath().resolve("m1");
+        SuiteFile s = suite("\"before\": [{\"command\": " + q(FakeCommand.line("touch", m1.toString(), "\u00c7a\u011fr\u0131")) + "}],");
+        java.nio.charset.Charset old = CodePage.testCharset;
+        java.io.PrintStream oldOut = System.out;
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        CodePage.testCharset = java.nio.charset.Charset.forName("windows-1252");
+        System.setOut(new java.io.PrintStream(buf, true, "UTF-8"));
+        try {
+            assertTrue(new SuiteCommands(s, logs(), new Object()).before(NO, NO));
+        } finally {
+            System.setOut(oldOut);
+            CodePage.testCharset = old;
+        }
+        String text = buf.toString("UTF-8");
+        assertTrue(text, text.contains("warning: before[1]: the code page windows-1252 of this PC cannot carry the character U+11F in \"\u00c7a\u011fr\u0131\"."));
+        assertTrue(Files.exists(m1));
+    }
 }

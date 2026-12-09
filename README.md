@@ -1865,7 +1865,29 @@ run: the code page <cp> of this PC cannot carry the character U+<hex> in the pat
 `ui` prints the same text with the first word `ui: warning:` at its start and continues.
 `<cp>` is the value of `sun.jnu.encoding`. When Java gives an unknown name, the tool gives no text.
 An agent call in a running application has a limit: `<jar>=<argument>` must not be longer than 1000 bytes in the code page. A longer call gives `the call of the agent has <n> bytes and the limit is 1000: use a shorter folder path (<configuration file>)`.
-Tested: unit tests with the code page `windows-1252` on macOS. Not tested: Windows.
+**A word of a user command.** The tool cannot know which program a command starts. Before it starts `app` or a `before`, `reset` or `after` command, it tests each word of the user against the code page. The agent option is not tested here. A word that the code page cannot carry gives a warning. The command still starts and the exit code does not change:
+
+```
+warning: <field>: the code page <cp> of this PC cannot carry the character U+<hex> in "<word>". A Java program gets another character in its place. Use workDir and a relative path.
+```
+
+`<field>` is `app`, `before[<n>]`, `reset-<k>[<n>]` or `after[<n>]`. A native program can read the word whole, so this is a warning and not an error.
+
+**An option of the tool with a character outside the code page.** The launcher of Java loses the character before the tool runs. The tool cannot repair it. On Windows, on JDK 17 or later, the lost character is `?`, and `?` is never in a Windows path. When an option value that is a path has `?`, the text `... is not a path: <text>` (or `<text> is not a path.`) has this addition, and the exit code is 2:
+
+```
+ Windows put "?" in the place of a character that the code page <cp> cannot carry. Go to the folder and give a relative path, or use --encoded-args.
+```
+
+Three ways out:
+
+1. Go to the folder (`cd`) and give a relative path. Java reads the current folder as UTF-16.
+2. Give no `--home`. The default is `<user.home>/.smoker`, and Java reads `user.home` as UTF-16. In the UI, the session folder comes in a request, not on a command line.
+3. Use `--encoded-args` (see "Web UI").
+
+For a command of the user, set `workDir` (it has no loss) and write relative paths in the command.
+On a JRE 8 as the Java of the tool, the launcher gives another letter (`Çagri`) and the tool cannot see it: the text is the present "not found" text with the changed name (from the design, not tested).
+Tested: unit tests with the code page `windows-1252` on macOS (the warning, the hint text, a `before` command that runs after the warning). The text on Windows is a test that runs on Windows only (`anOptionThatIsNotAPathGivesTheTextAndExitCode2`): not run yet. Not tested: Windows.
 
 ### Remote desktop
 

@@ -48,4 +48,21 @@ public class CodePageTest {
         assertEquals("the call of the agent has 1001 bytes and the limit is 1000: use a shorter folder path (" + cfg + ")",
                 CodePage.callTooLong(jar, ok + "x", cfg, CP1252));
     }
+
+    @Test
+    public void aWordOutsideTheCodePageGivesOneWarning() {
+        java.util.List<String> w = CodePage.commandWarnings("app",
+                java.util.Arrays.asList("C:\\\u00c7a\u011fr\u0131\\app.jar", "\u00d6"), CP1252);
+        assertEquals(java.util.Collections.singletonList("warning: app: the code page windows-1252 of this PC cannot carry the character U+11F in \"C:\\\u00c7a\u011fr\u0131\\app.jar\". "
+                + "A Java program gets another character in its place. Use workDir and a relative path."), w);
+    }
+
+    @Test
+    public void theHintIsOnlyForAQuestionMarkOnWindows() {
+        assertEquals(" Windows put \"?\" in the place of a character that the code page Cp1252 cannot carry."
+                + " Go to the folder and give a relative path, or use --encoded-args.",
+                CodePage.questionMarkHint("C:\\\u00c7a?r?", true, "Cp1252"));
+        assertEquals("", CodePage.questionMarkHint("C:\\\u00c7a?r?", false, "Cp1252"));
+        assertEquals("", CodePage.questionMarkHint("C:\\abc", true, "Cp1252"));
+    }
 }

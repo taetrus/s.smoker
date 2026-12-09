@@ -3,6 +3,9 @@ package smoker.cli;
 import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import smoker.core.proc.Processes;
 import java.util.Locale;
 
 /** The code page of this PC and the texts for a path that it cannot carry (F-36, R-87, spec 7.2 and section 8). */
@@ -65,5 +68,38 @@ final class CodePage {
         if (n <= CALL_LIMIT) return null;
         return "the call of the agent has " + n + " bytes and the limit is " + CALL_LIMIT
                 + ": use a shorter folder path (" + cfgFile.toAbsolutePath() + ")";
+    }
+
+    /** Text T-2 for each word that {@code cp} cannot carry. The caller gives the words of the user, never the agent option. */
+    static List<String> commandWarnings(String field, List<String> words, Charset cp) {
+        List<String> lines = new ArrayList<String>();
+        for (String w : words) {
+            int c = firstNotCarried(w, cp);
+            if (c < 0) continue;
+            lines.add("warning: " + field + ": the code page " + name(cp) + " of this PC cannot carry the character U+"
+                    + Integer.toHexString(c).toUpperCase(Locale.ROOT) + " in \"" + w + "\". "
+                    + "A Java program gets another character in its place. Use workDir and a relative path.");
+        }
+        return lines;
+    }
+
+    /** The T-2 lines for the words of {@code command} (split as the tool starts it), for this PC. */
+    static List<String> commandWarnings(String field, String command) {
+        List<String> words = new ArrayList<String>();
+        for (String w : Processes.split(command)) if (!"{agent}".equals(w)) words.add(w);
+        return commandWarnings(field, words, ofThisPc());
+    }
+
+    /** The two sentences of T-3 with a blank first, or "" when the system is not Windows or {@code text} has no "?". */
+    static String questionMarkHint(String text, boolean windows, String cpName) {
+        if (!windows || text == null || text.indexOf('?') < 0) return "";
+        return " Windows put \"?\" in the place of a character that the code page " + cpName + " cannot carry."
+                + " Go to the folder and give a relative path, or use --encoded-args.";
+    }
+
+    /** {@link #questionMarkHint(String, boolean, String)} for this system. */
+    static String questionMarkHint(String text) {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+        return questionMarkHint(text, windows, String.valueOf(System.getProperty("sun.jnu.encoding")));
     }
 }

@@ -1911,4 +1911,29 @@ public class MainTest {
         assertTrue(text, text.contains("run: the code page windows-1252 of this PC cannot carry the character U+11F in the path of the agent jar: "
                 + jar.toAbsolutePath() + ". Put smoker-agent.jar in a folder with an ASCII path."));
     }
+
+    @Test
+    public void theAppCommandWarningComesBeforeTheCommandLine() throws Exception {
+        Charset old = CodePage.testCharset;
+        CodePage.testCharset = Charset.forName("windows-1252");
+        try {
+            List<String> lines = Main.startLines("java -jar C:\\\u00c7a\u011fr\u0131\\app.jar {agent}", Paths.get("a.jar"),
+                    Paths.get("c.cfg"), CodePage.testCharset);
+            assertTrue(lines.get(0), lines.get(0).startsWith("warning: app: the code page windows-1252 "));
+            assertTrue(lines.get(lines.size() - 1).startsWith("   $ "));
+            assertEquals(2, lines.size());
+            for (String l : lines) assertFalse(l, l.contains("-javaagent") && l.startsWith("warning"));
+        } finally {
+            CodePage.testCharset = old;
+        }
+    }
+
+    @Test
+    public void anOptionThatIsNotAPathGivesTheTextAndExitCode2() throws Exception {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows"));
+        assertEquals(2, Main.run(options("session", "x", "agent", "a.jar", "home", "C:\\a\u0000b?")));
+        String text = out.toString("UTF-8");
+        assertTrue(text, text.contains("Go to the folder and give a relative path"));
+        assertFalse(text, text.contains("Exception"));
+    }
 }

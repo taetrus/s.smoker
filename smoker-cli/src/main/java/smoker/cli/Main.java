@@ -23,6 +23,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -68,26 +69,31 @@ public final class Main {
             System.err.println(ArgCode.MARK + ": " + e.getMessage());
             System.exit(2);
         }
-        if (argv.length == 0) usage(1);
-        if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
-        if ("app".equals(argv[0])) {
-            if (argv.length < 2) usage(1);
-            Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
-            System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+        try {
+            if (argv.length == 0) usage(1);
+            if ("report".equals(argv[0])) System.exit(Report.run(Arrays.copyOfRange(argv, 1, argv.length)));
+            if ("app".equals(argv[0])) {
+                if (argv.length < 2) usage(1);
+                Attach.Attacher attacher = Attach.available() ? Attach.jdk() : null;
+                System.exit(AppCommand.run(argv[1], parse(Arrays.copyOfRange(argv, 2, argv.length)), attacher, System.out, System.err));
+            }
+            if ("check-release".equals(argv[0])) {
+                System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
+            }
+            Map<String, String> o = parse(Arrays.copyOfRange(argv, 1, argv.length));
+            String cmd = argv[0];
+            if ("ui".equals(cmd)) System.exit(UiCommand.run(o));
+            int code;
+            if ("run".equals(cmd)) code = run(o);
+            else if ("record".equals(cmd)) code = record(o);
+            else if ("approve".equals(cmd)) code = approve(o);
+            else if ("lint".equals(cmd)) code = lint(o);
+            else { usage(1); return; }
+            System.exit(code);
+        } catch (java.nio.file.InvalidPathException e) {
+            System.err.println(e.getInput().replace('\0', '?') + " is not a path." + CodePage.questionMarkHint(e.getInput()));
+            System.exit(2);
         }
-        if ("check-release".equals(argv[0])) {
-            System.exit(ReleaseCheck.run(Arrays.copyOfRange(argv, 1, argv.length), System.out, System.err));
-        }
-        Map<String, String> o = parse(Arrays.copyOfRange(argv, 1, argv.length));
-        String cmd = argv[0];
-        if ("ui".equals(cmd)) System.exit(UiCommand.run(o));
-        int code;
-        if ("run".equals(cmd)) code = run(o);
-        else if ("record".equals(cmd)) code = record(o);
-        else if ("approve".equals(cmd)) code = approve(o);
-        else if ("lint".equals(cmd)) code = lint(o);
-        else { usage(1); return; }
-        System.exit(code);
     }
 
     // ---- run -----------------------------------------------------------------------------------
@@ -244,7 +250,7 @@ public final class Main {
         try {
             home = MachineLock.home(o.get("home"));
         } catch (java.nio.file.InvalidPathException e) {
-            System.err.println("run: --home is not a path: " + o.get("home"));
+            System.err.println("run: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
             return 2;
         }
         Path copyTo = null;
@@ -252,7 +258,7 @@ public final class Main {
             try {
                 copyTo = Paths.get(o.get("copy-to")).toAbsolutePath().normalize();
             } catch (java.nio.file.InvalidPathException e) {
-                System.err.println("run: --copy-to is not a path: " + o.get("copy-to"));
+                System.err.println("run: --copy-to is not a path: " + o.get("copy-to") + CodePage.questionMarkHint(o.get("copy-to")));
                 return 2;
             }
             String copyError = checkCopyTo(copyTo, session.folder.toAbsolutePath().normalize());
@@ -881,6 +887,15 @@ public final class Main {
         return cmd;
     }
 
+    /** The T-2 lines for the words of the user, then the line {@code    $ <command>} (R-87). The agent word is never tested here. */
+    static List<String> startLines(String appCmd, Path agentJar, Path configFile, Charset cp) {
+        List<String> words = new ArrayList<String>();
+        for (String w : Processes.split(appCmd)) if (!"{agent}".equals(w)) words.add(w);
+        List<String> lines = new ArrayList<String>(CodePage.commandWarnings("app", words, cp));
+        lines.add("   $ " + join(appCommand(appCmd, agentJar, configFile)));
+        return lines;
+    }
+
     /** Starts the application with the agent option. Its output goes to {@code outputLog}. */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog)
             throws IOException {
@@ -893,8 +908,8 @@ public final class Main {
      */
     static Process start(String appCmd, Path agentJar, Path configFile, Path workDir, Path outputLog, boolean noInput)
             throws IOException {
+        for (String line : startLines(appCmd, agentJar, configFile, CodePage.ofThisPc())) System.out.println(line);
         List<String> cmd = appCommand(appCmd, agentJar, configFile);
-        System.out.println("   $ " + join(cmd));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         if (workDir != null) pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);

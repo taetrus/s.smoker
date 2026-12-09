@@ -185,7 +185,7 @@ final class RecordSession {
         try {
             home = MachineLock.home(o.get("home"));
         } catch (java.nio.file.InvalidPathException e) {
-            return error("record: --home is not a path: " + o.get("home"));
+            return error("record: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
         }
         Closeable machine;
         try {

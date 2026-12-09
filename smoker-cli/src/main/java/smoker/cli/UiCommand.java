@@ -91,7 +91,8 @@ final class UiCommand {
             bad = "session";
             if (o.containsKey("session")) folder = Paths.get(o.get("session"));
         } catch (InvalidPathException e) {
-            return refuse("ui: --" + bad + " is not a valid path: " + e.getMessage().replace('\0', '?'));
+            return refuse("ui: --" + bad + " is not a valid path: " + e.getMessage().replace('\0', '?')
+                + CodePage.questionMarkHint(o.get(bad)));
         }
         if (agent != null) {
             if (!Files.isRegularFile(agent)) return refuse("ui: --agent is not a file: " + o.get("agent"));
