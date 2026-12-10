@@ -47,6 +47,14 @@ public class SuiteFileTest {
     }
 
     @Test
+    public void aSkippedResetScenarioIsRefused() throws Exception {
+        scenario("a.json");
+        file("reset.json", "{'schemaVersion': 2, 'name': 'reset', 'skip': true, 'steps': []}");
+        refused(suite("{'app': 'x', 'resetScenario': 'reset.json', 'scenarios': ['a.json']}"),
+                "the reset scenario reset is skipped");
+    }
+
+    @Test
     public void readsTheExampleOfTheDesign() throws Exception {
         Path login = scenario("scenarios/login.json");
         scenario("scenarios/orders/b.json");

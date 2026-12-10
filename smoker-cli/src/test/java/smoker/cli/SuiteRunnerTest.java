@@ -231,6 +231,65 @@ public class SuiteRunnerTest {
         assertEquals("b", j.scenarios.get(1).dir);
     }
 
+    // ---- F-38: a skipped scenario ----------------------------------------------------------------
+
+    @Test
+    public void aSkippedScenarioIsNotLaunched() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"skip\": true, \"skipReason\": \"known failure\", \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int code;
+        System.setOut(new PrintStream(buf, true, "UTF-8"));
+        try {
+            code = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null).run();
+        } finally {
+            System.setOut(old);
+        }
+        assertEquals(0, code);
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertFalse(cfg.containsKey("scenario.2"));
+        assertFalse(Files.exists(out.resolve("agent-2.cfg")));
+        RunResult b = Json.read(out.resolve("b").resolve("run-result.json"), RunResult.class);
+        assertEquals(RunResult.Status.SKIPPED, b.status);
+        assertEquals("known failure", b.skipReason);
+        assertTrue(b.steps.isEmpty());
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(RunResult.Status.SKIPPED, j.scenarios.get(1).status);
+        assertEquals("known failure", j.scenarios.get(1).skipReason);
+        assertEquals(Integer.valueOf(1), j.skipped);
+        String text = buf.toString("UTF-8");
+        assertTrue(text, text.contains("scenario 'b' SKIPPED (known failure)"));
+    }
+
+    @Test
+    public void allSkippedStartsNoApplicationAndRunsBeforeAndAfter() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"skip\": true, \"steps\": []}");
+        Path before = tmp.getRoot().toPath().resolve("before.marker");
+        Path after = tmp.getRoot().toPath().resolve("after.marker");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"before\": [{\"command\": " + q(FakeCommand.line("touch", before.toString())) + "}]"
+                + ", \"after\": [{\"command\": " + q(FakeCommand.line("touch", after.toString())) + "}]"
+                + ", \"scenarios\": [\"a.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        int code = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null).run();
+        assertEquals(0, code);
+        assertFalse(Files.exists(out.resolve("agent-1.cfg")));
+        assertTrue(Files.exists(before));
+        assertTrue(Files.exists(after));
+        assertEquals(RunResult.Status.SKIPPED, Json.read(out.resolve("a").resolve("run-result.json"), RunResult.class).status);
+    }
+
+    @Test
+    public void exitCodeIgnoresSkipped() {
+        assertEquals(0, SuiteRunner.exitCode(false, Arrays.asList(result(RunResult.Status.PASS), result(RunResult.Status.SKIPPED)), false));
+        assertEquals(0, SuiteRunner.exitCode(false, Arrays.asList(result(RunResult.Status.SKIPPED)), true));
+    }
+
     private Path suiteWithApp(String appArgs, String extra) throws Exception {
         file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
         return file("suite.json", "{\"app\": " + q(appArgs + " {agent}") + ", " + extra + " \"scenarios\": [\"a.json\"]}");

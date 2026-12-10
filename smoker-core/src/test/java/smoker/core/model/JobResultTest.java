@@ -165,7 +165,14 @@ public class JobResultTest {
         assertEquals(1, j.skipped());
         Path f = tmp.getRoot().toPath().resolve("job-result.json");
         Json.write(f, j);
-        assertTrue(!new String(Files.readAllBytes(f), StandardCharsets.UTF_8).contains("\"only\""));
+        String text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+        assertTrue(!text.contains("\"only\""));
+        assertTrue(text, text.contains("\"skipped\": 1"));
+        assertEquals(Integer.valueOf(1), j.skipped);
+        JobResult none = JobResult.of(null, Arrays.asList("a"), Arrays.asList(r));
+        assertNull(none.skipped);
+        Json.write(f, none);
+        assertTrue(!new String(Files.readAllBytes(f), StandardCharsets.UTF_8).contains("\"skipped\""));
         j.only = Arrays.asList("a", "b");
         Json.write(f, j);
         assertEquals(Arrays.asList("a", "b"), Json.read(f, JobResult.class).only);

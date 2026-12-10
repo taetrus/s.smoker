@@ -58,6 +58,8 @@ public class JobResult {
     public String application;
     /** Names of {@code run --only} (F-38). Null for a full run. */
     public List<String> only;
+    /** Number of scenarios with the status SKIPPED (F-38). Null when 0. */
+    public Integer skipped;
     public List<Scenario> scenarios = new ArrayList<Scenario>();
 
     /** Number of scenarios with the status SKIPPED (F-38). */
@@ -111,6 +113,8 @@ public class JobResult {
             if (skippedSteps > 0) s.skippedSteps = skippedSteps;
             j.scenarios.add(s);
         }
+        int n = j.skipped();
+        if (n > 0) j.skipped = n;
         return j;
     }
 }

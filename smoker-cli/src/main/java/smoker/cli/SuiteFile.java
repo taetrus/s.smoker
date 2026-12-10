@@ -117,6 +117,9 @@ final class SuiteFile {
         if (rs != null) {
             s.resetScenario = resolve(base, rs);
             s.parsedReset = readOne(s.resetScenario, false);
+            if (s.parsedReset.skip) {
+                throw new IllegalArgumentException("suite: the reset scenario " + Main.stripExt(s.resetScenario.getFileName().toString()) + " is skipped");
+            }
         }
         if (!root.has("scenarios")) throw new IllegalArgumentException("suite: missing field 'scenarios'");
         s.readScenarios(array(root.get("scenarios"), "scenarios"), base, noScenarioPermitted);
