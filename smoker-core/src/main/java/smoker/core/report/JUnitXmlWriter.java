@@ -28,7 +28,7 @@ public final class JUnitXmlWriter {
                 int failures = 0, errors = 0;
                 int skipped = r.status == RunResult.Status.SKIPPED ? 1 : 0;
                 for (RunResult.StepResult s : r.steps) {
-                    if (s.status == RunResult.Status.SKIPPED) skipped++;
+                    if (s.status == RunResult.Status.SKIPPED || s.status == RunResult.Status.NO_GOLDEN) skipped++;
                     if (s.status == RunResult.Status.FAIL || s.status == RunResult.Status.HANG) failures++;
                     else if (s.status == RunResult.Status.ERROR) errors++;
                 }

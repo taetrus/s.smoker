@@ -253,4 +253,32 @@ public class JUnitXmlWriterTest {
         assertEquals("a<b & \"c\"", ((Element) doc.getElementsByTagName("skipped").item(0)).getAttribute("message"));
         assertEquals(true, new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8).contains("a&lt;b &amp; &quot;c&quot;"));
     }
+
+    @Test
+    public void skippedAttributeEqualsTheSkippedElements() throws Exception {
+        RunResult a = new RunResult();
+        a.scenarioName = "a";
+        RunResult.StepResult ng = new RunResult.StepResult();
+        ng.stepId = "s001";
+        ng.stepName = "n";
+        ng.status = RunResult.Status.NO_GOLDEN;
+        a.steps.add(ng);
+        a.steps.add(skippedStep("s002", null));
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+
+        Path f = tmp.getRoot().toPath().resolve("junit.xml");
+        JUnitXmlWriter.write(f, Arrays.asList(a, b));
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f.toFile());
+        NodeList suites = doc.getElementsByTagName("testsuite");
+        int sum = 0;
+        for (int i = 0; i < suites.getLength(); i++) {
+            Element suite = (Element) suites.item(i);
+            int attr = Integer.parseInt(suite.getAttribute("skipped"));
+            assertEquals(suite.getElementsByTagName("skipped").getLength(), attr);
+            sum += attr;
+        }
+        assertEquals(3, sum);
+    }
 }
