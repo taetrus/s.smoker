@@ -1,6 +1,6 @@
 # F-38: scenario management — skip, run one, delete, rename, duplicate (design)
 
-Status: draft for the owner (2026-12-10).
+Status: approved by the owner (2026-12-10).
 Finding: F-38 (found by the owner on 2026-12-09, part B of the report that also gave F-37).
 Requirements: R-88 to R-92 (new; section 3).
 
@@ -120,7 +120,7 @@ A scenario root and a step can have two new fields:
 - Console: `[smoker] scenario 'orders' SKIPPED (fails until ticket 123 is fixed)` and, for a step, `s004 SKIPPED`.
 - `job-result.json`: the scenario status `SKIPPED`; a count `skippedSteps` for a scenario with skipped steps; a run total `skipped` (scenarios).
 - `junit.xml`: a skipped step is a `testcase` with `<skipped message="<reason>"/>`; a skipped scenario is one `testcase` named `scenario` with `<skipped/>`; the `testsuite` gets `skipped="<n>"`. GitLab shows them as skipped.
-- `report.html`: a row with the status `Skipped` and the reason; the head says `Passed, 2 skipped` when there are skips.
+- `report.html`: a row with the status `Skipped` and the reason; the head says `Passed, 2 skipped` when there are skips. The head and the verdict of the run page have one rule: `<n> failed`, else `<n> no golden`, else `Passed`, then the skipped scenarios plus the skipped steps of the other scenarios (final review I-5, S-2).
 - Merged report (`report --merge`) and `RunHistory`: the letter `S` for a skipped step.
 - `approve`: a skipped step has no actual snapshot, so `approve` keeps its golden as it is and does not count it. An approve of a run where every step was skipped changes nothing.
 

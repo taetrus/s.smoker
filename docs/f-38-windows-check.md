@@ -107,7 +107,8 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
    ```
    Expected: the first run prints `[smoker] scenario 'alpha' SKIPPED (known failure)` and gives `0`. The second command prints `run: no scenario nope in the suite`, gives `2`, and makes no new folder in `$S\runs`.
 10. K-6. Open `gamma`. Click `Run this scenario` (beside `Skip this scenario`).
-    Expected: the page of the new run opens. The run has the row `gamma` only and gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time.
+    Expected: the page of the new run opens. While the run is in progress and after it, the run has the row `gamma` only, and the head of the page has `UI · only gamma`. The run gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time. `Run details` has the row `Only` with `gamma`.
+    Open the workplace: `Last run` has the line `only gamma`. Home: the card of the session has `only gamma`.
     Open `Scenarios`: `alpha` still has the mark `Skipped`, and `beta` the mark `Passed` (the status of the run before).
 11. K-7. Keep a copy of the suite hash: `$Suite0 = (Get-FileHash "$S\suite.json").Hash`. Open `gamma`. Click `More`, then `Duplicate…`.
     Expected: the field `Name` with `gamma-copy` and the hint `1 to 64 letters, digits, - and _`. Click `Duplicate`.
@@ -121,11 +122,11 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
     Expected: the question `Delete "beta"? Its golden and lint files go too. You can take it back.` with `Delete` (danger style) and `Cancel`. Click `Delete`.
     Expected: the Scenarios list without `beta`, with the line `Deleted "beta".` and `Take back`. The `beta` files are gone, and `suite.json` has no `scenarios/beta.json`.
     Click `Take back`. Expected: the page of `beta`; the hashes of `beta.json`, `beta.golden.json` and `suite.json` equal the kept hashes.
-14. K-10. Open `alpha`, `More`, `Duplicate…`. Type `GAMMA` and click `Duplicate`. Expected at the field `Name`: `duplicate: the scenario gamma exists`. Type `a b` and click `Duplicate`. Expected: `duplicate: the name "a b" is not valid: use 1 to 64 letters, digits, - and _`. (The page keeps the prefix `duplicate: ` of these texts, unlike the other texts of the server. Write in the report if this is a problem for you.) Click `Cancel`. Expected: no new file in `$S\scenarios`.
+14. K-10. Open `alpha`, `More`, `Duplicate…`. Type `GAMMA` and click `Duplicate`. Expected at the field `Name`: `the scenario gamma exists`. Type `a b` and click `Duplicate`. Expected: `the name "a b" is not valid: use 1 to 64 letters, digits, - and _`. (The server sends these texts with the prefix `duplicate: `; the page does not show the prefix, as for the other texts of the server.) Click `Cancel`. Expected: no new file in `$S\scenarios`.
 15. K-11. Click `Run` in the top bar and at once open `gamma`. Expected while the run is in progress: `Skip this scenario` and `More` are not available, and the text `A run is in progress.` shows. Wait for the end of the run.
 16. K-12. Open `alpha`. Click `Do not skip`. Expected: the row `Skipped · known failure` goes away, and the button is `Skip this scenario`. The file has no `"skip"` and keeps `"skipReason": "known failure"`.
 17. K-13. Open `Scenarios` and click `Record a scenario`. Give the name `try`. When the application shows, click `Record` (the page), type a name in the field of the demo, click `Save`, then `End recording` and confirm.
-    Expected: the side panel `Result` has `Open scenario` and `Run this scenario`. Click `Run this scenario`. Expected: a run of `try` only (`No golden`).
+    Expected: the side panel `Result` has `Open scenario` and `Run this scenario`. Click `Run this scenario`. Expected: a run of `try` only (`Passed`: the save of the recording wrote the golden file).
 18. End `ui` with Ctrl+C. Delete `D:\f38` when the report is written.
 
 ## Report
