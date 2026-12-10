@@ -115,7 +115,8 @@ export function ScenarioPanels() {
             }}
           />
         ) : null}
-        <ScenarioActions scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
+        {/* The key: a rename or a duplicate goes to another scenario, and its question and fields start new there. */}
+        <ScenarioActions key={scenario.key} scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
         {scenario.skip ? (
           <p className="arow">
             <StatusMark value="SKIPPED" />
