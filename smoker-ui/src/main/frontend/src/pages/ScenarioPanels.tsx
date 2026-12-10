@@ -75,6 +75,10 @@ export function ScenarioPanels() {
   const { revalidate } = useRevalidator()
   const navigate = useNavigate()
   const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true
+  // Two undo stores can hold a change of this scenario: only the newest shows, so one line offers one take back.
+  const filesUndo = scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? scenarioFilesUndo : undefined
+  const showFilesUndo = filesUndo !== undefined && (scenario.undo === undefined || filesUndo.at >= scenario.undo.at)
+  const showUndo = scenario.undo !== undefined && !showFilesUndo
   return (
     <>
       <Panel
@@ -93,10 +97,8 @@ export function ScenarioPanels() {
           </>
         }
       >
-        {scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? (
-          <FilesUndoLine key={scenarioFilesUndo.at} what={scenarioFilesUndo.what} scenarioKey={scenario.key} />
-        ) : null}
-        {scenario.undo ? (
+        {showFilesUndo ? <FilesUndoLine key={filesUndo.at} what={filesUndo.what} scenarioKey={scenario.key} /> : null}
+        {showUndo && scenario.undo ? (
           <UndoLine
             key={scenario.undo.at}
             undo={scenario.undo}

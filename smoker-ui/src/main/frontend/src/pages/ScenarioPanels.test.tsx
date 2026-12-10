@@ -657,3 +657,17 @@ test('theStepsOfASkippedScenarioDoNotSayNoGolden', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Orders create' })
   expect(steps()).not.toHaveTextContent('no golden')
 })
+
+test.each([
+  ['the scenario undo is newer', 1000, 2000, 'Last change in the UI: approved s001', 'Duplicated as "orders-create".'],
+  ['the files undo is newer', 2000, 1000, 'Duplicated as "orders-create".', 'Last change in the UI: approved s001'],
+])('onlyTheNewestUndoLineShowsWhen %s', async (_when, filesAt, scenarioAt, shown, hidden) => {
+  scenario(
+    { steps: [st('s001')], undo: { what: 'approve', text: 'approved s001', at: scenarioAt, can: true } },
+    'orders-create',
+    detail({ scenarioFilesUndo: { what: 'duplicate', key: 'orders-create', at: filesAt } }),
+  )
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(screen.getByText(new RegExp(shown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument()
+  expect(screen.queryByText(new RegExp(hidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeNull()
+})
