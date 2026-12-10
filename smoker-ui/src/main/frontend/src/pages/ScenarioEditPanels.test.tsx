@@ -753,3 +753,12 @@ test('aSkippedScenarioOpensCheckedAndUncheckingSendsSkipFalse', async () => {
   await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
   expect(putBodies(fetchMock).at(-1)).toMatchObject({ scenario: { skip: false, skipReason: 'flaky' } })
 })
+
+test('aSkippedStepHasTheSkippedMarkInTheEditorList', async () => {
+  editor(editData([step('s001'), step('s002', { skip: true, skipReason: 'not ready' })]))
+  await ready()
+  const row = rowOf('s002')
+  expect(row.querySelector('[data-mark="ring"]')).not.toBeNull()
+  expect(row).toHaveAccessibleName(/Skipped/)
+  expect(rowOf('s001').querySelector('[data-mark]')).toBeNull()
+})

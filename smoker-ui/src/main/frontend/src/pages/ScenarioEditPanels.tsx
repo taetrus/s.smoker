@@ -95,13 +95,15 @@ function beforeOf(draft: Draft, form: NonNullable<FormState>): string | null {
 }
 
 /** One row of the editable list. The selected row has the buttons that move and delete it; a deleted row has `Restore`. */
-function EditRow({ id, name, sub, value, problem, selected, removed, opener, onSelect, actions }: {
+function EditRow({ id, name, sub, value, problem, skipped, selected, removed, opener, onSelect, actions }: {
   id: string
   name: string
   sub: string
   value: string
   /** The check of the server refused this step: the error mark (WP-16 browser pass D-8). */
   problem?: boolean
+  /** The step has `skip: true`: the neutral mark of the scenario page (F-38). */
+  skipped?: boolean
   selected: boolean
   removed: boolean
   opener: string
@@ -114,6 +116,7 @@ function EditRow({ id, name, sub, value, problem, selected, removed, opener, onS
   }, [selected])
   const content = (
     <>
+      {skipped ? <StatusMark value="SKIPPED" /> : null}
       <span className="r__id">{id}</span>
       <span className="r__name">
         {name}
@@ -134,7 +137,7 @@ function EditRow({ id, name, sub, value, problem, selected, removed, opener, onS
           className="r__main"
           data-form={opener}
           // The spans of the row have no blank between them: the name of the button is the id, the name and the marks.
-          aria-label={[`${id} ${name}`, value, problem ? statusWords.ERROR : ''].filter(Boolean).join(', ')}
+          aria-label={[`${id} ${name}`, skipped ? statusWords.SKIPPED : '', value, problem ? statusWords.ERROR : ''].filter(Boolean).join(', ')}
           aria-current={selected ? 'true' : undefined}
           onClick={onSelect}
         >
@@ -370,6 +373,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         sub={actionLine(row.step)}
         value={marks}
         problem={rowProblems.length > 0}
+        skipped={row.step.skip === true}
         selected={selected}
         removed={row.removed}
         opener={`edit:${row.uid}`}

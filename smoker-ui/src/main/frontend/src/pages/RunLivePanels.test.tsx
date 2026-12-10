@@ -331,3 +331,32 @@ it('the wait line shows on the live page', async () => {
   await stream()
   expect(await screen.findByText(/1 run waits for this machine/)).toHaveTextContent('spike.master, pipeline 88')
 })
+
+it('a skipped step of the scenario file shows Skipped, not Waiting', async () => {
+  live(base, {
+    '/api/v1/sessions/s/scenarios/a': () =>
+      json({
+        key: 'a', name: 'a', file: 'a.json', startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] },
+        steps: ['s001', 's002', 's003'].map((id) => ({ id, name: `name ${id}`, action: `CLICK #${id}`, golden: true, beforeWait: false, ...(id === 's003' ? { skip: true } : {}) })),
+      }),
+  })
+  const es = await stream()
+  es.state(liveState([liveScenario('a', { state: 'running', doneSteps: 1, currentStep: { id: 's002', name: 'x' } })]))
+  await screen.findByText('name s003')
+  expect(stepRow('s003')).toHaveTextContent('Skipped')
+  expect(stepRow('s003')).not.toHaveTextContent('Waiting')
+})
+
+it('the steps of a skipped scenario file show Skipped', async () => {
+  live(base, {
+    '/api/v1/sessions/s/scenarios/a': () =>
+      json({
+        key: 'a', name: 'a', file: 'a.json', skip: true, startupTimeoutMs: 1, quietMs: 1, stepTimeoutMs: 1, ignore: { paths: [], attributes: [], valuePatterns: [] },
+        steps: ['s001', 's002', 's003'].map((id) => ({ id, name: `name ${id}`, action: `CLICK #${id}`, golden: true, beforeWait: false })),
+      }),
+  })
+  const es = await stream()
+  es.state(liveState([liveScenario('a')]))
+  await screen.findByText('name s003')
+  for (const id of ['s001', 's002', 's003']) expect(stepRow(id)).toHaveTextContent('Skipped')
+})
