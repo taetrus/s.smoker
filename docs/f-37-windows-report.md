@@ -38,7 +38,7 @@ The saved file has `values` for the table steps, `paths` for the tree step of tw
 ## Findings
 
 1. **The build in Session 0 fails (from before F-37).** In Session 0 (Rex, no display) JDK 25 is headless. 396 tests of `smoker-agent` skip with `needs a display`.
-   - `StayRecordTest.setUp` skips with `assumeFalse`, and then `tearDown` throws a `NullPointerException` at line 123. Each skip becomes an error (12 errors). This is a test defect from WP-15. It is not corrected.
+   - `StayRecordTest.setUp` skips with `assumeFalse`, and then `tearDown` throws a `NullPointerException` at line 123. Each skip becomes an error (12 errors). This is a test defect from WP-15. Corrected on 2026-12-10: `tearDown` returns when `setUp` skipped. On macOS with a headless JVM the class gave 12 errors before the change and 6 skipped after it. Not tested again in Session 0 on the PC.
    - `ControlEventsTest.eventsComeInTheOrderOfSend` failed one time in that build: 9 of 50 events in 10 s. The cause is not known. It passed in the Session 1 build.
    - The build in Session 1 passes (L-1).
 2. **The procedure needs an application with a list, table or tree.** `p2.product` has none. The demo table needs rows first: type a name and click `Greet` four times.
