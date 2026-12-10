@@ -119,7 +119,7 @@ public class StayRecordTest {
 
     @After
     public void tearDown() throws Exception {
-        Path root = tmp.getRoot().toPath();
+        if (end == null) return;   // setUp skipped (no display) before it changed a state
         if (!Files.exists(end) && AgentState.state() == AgentState.State.JOB) {
             Files.write(stop, new byte[0]);
             long limit = System.currentTimeMillis() + 5000;
