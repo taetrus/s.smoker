@@ -643,3 +643,11 @@ test('aSkippedScenarioHasTheSkippedMarkInTheListWhateverItsLastStatus', async ()
   expect(within(row).queryByRole('img', { name: 'Passed' })).toBeNull()
   expect(row.closest('li')).toHaveClass('r--quiet')
 })
+
+test('enterInTheReasonFieldSendsTheSkip', async () => {
+  const fetchMock = api(() => body('orders-create'), detail(), { [`PUT ${KEY}/skip`]: () => json(body('orders-create', { skip: true })) })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Skip this scenario' }))
+  await userEvent.type(within(screen.getByRole('group', { name: /Skip/ })).getByLabelText('Reason'), 'flaky{Enter}')
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'PUT', `${KEY}/skip`)).toEqual({ skip: true, reason: 'flaky' }))
+})
