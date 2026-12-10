@@ -195,7 +195,7 @@ export function StepRows({ entry, stepId }: { entry: { key: string; stepList: Ru
         name={stepName(s)}
         value={stepValue(s)}
         selected={s.id === stepId}
-        quiet={s.status === 'PASS'}
+        quiet={s.status === 'PASS' || s.status === 'SKIPPED'}
         failing={isFailing(s.status)}
       />,
     )

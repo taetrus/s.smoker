@@ -729,3 +729,27 @@ test('aMoveToAnEndKeepsTheFocusOnAMoveButton', async () => {
   expect(button('Move down')).toBeDisabled()
   expect(button('Move up')).toHaveFocus()
 })
+
+// F-38: the check box `Skip this scenario` and the field `Reason` in the settings
+test('skipThisScenarioSetsTheRootFields', async () => {
+  const { fetchMock } = editor(editData([step('s001')]))
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  await userEvent.click(screen.getByLabelText('Skip this scenario'))
+  await userEvent.type(screen.getByLabelText('Reason'), 'flaky')
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
+  expect(putBodies(fetchMock).at(-1)).toMatchObject({ scenario: { skip: true, skipReason: 'flaky' } })
+})
+
+test('aSkippedScenarioOpensCheckedAndUncheckingSendsSkipFalse', async () => {
+  const { fetchMock } = editor(editData([step('s001')], {}, { skip: true, skipReason: 'flaky' }))
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  expect(screen.getByLabelText('Skip this scenario')).toBeChecked()
+  expect(screen.getByLabelText('Reason')).toHaveValue('flaky')
+  await userEvent.click(screen.getByLabelText('Skip this scenario'))
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(putBodies(fetchMock).length).toBeGreaterThan(0))
+  expect(putBodies(fetchMock).at(-1)).toMatchObject({ scenario: { skip: false, skipReason: 'flaky' } })
+})

@@ -469,3 +469,13 @@ it('a scenario of such a run that did not hang shows no such sentence', async ()
   await screen.findByRole('heading', { level: 1, name: 'a' })
   expect(screen.queryByText(SENTENCE)).toBeNull()
 })
+
+// F-38 Task 8 review: a skipped step is quiet like a passed step
+it('makes a skipped step quiet like a passed step', async () => {
+  const run = runDetail({}, [runScenarioRow('a', { status: 'PASS', steps: 2, stepList: [step('s001'), step('s002', { status: 'SKIPPED' })] })])
+  workbench(run, `${base}/a`)
+  await screen.findByRole('heading', { level: 1 })
+  const rows = within(steps()).getAllByRole('listitem')
+  expect(rows[0]).toHaveClass('r--quiet')
+  expect(rows[1]).toHaveClass('r--quiet')
+})

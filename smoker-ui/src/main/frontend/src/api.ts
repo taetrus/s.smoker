@@ -101,7 +101,8 @@ export const getNames = (id: string) => request<Names>(`${session(id)}/names`)
 export const namesPatchUrl = (id: string) => withToken(`${base}${session(id)}/names/patch`)
 
 /** Starts a run of the session. The answer holds the run id. A refused start (409) throws with the text of the server. */
-export const startRun = (id: string, build?: string) => request<{ id: string }>(`${session(id)}/runs`, 'POST', build === undefined ? {} : { build })
+export const startRun = (id: string, build?: string, only?: string[]) =>
+  request<{ id: string }>(`${session(id)}/runs`, 'POST', { ...(build === undefined ? {} : { build }), ...(only === undefined ? {} : { only }) })
 /** The builds that a run or a recording of the session can use (R-75). */
 export const getBuilds = (id: string) => request<Builds>(`${session(id)}/builds`)
 export const stopRun = (id: string, runId: string) => request<void>(`${session(id)}/runs/${e(runId)}/stop`, 'POST', {})
@@ -129,6 +130,20 @@ export const writeBaseline = (id: string) => request<Names>(`${session(id)}/name
 export const undoBaseline = (id: string) => request<Names>(`${session(id)}/names/baseline/undo`, 'POST', {})
 /** Takes back the last change of a scenario (an approve or a save). */
 export const undoScenario = (id: string, key: string) => request<ScenarioDetail>(`${session(id)}/scenarios/${e(key)}/undo`, 'POST', {})
+
+/** Sets or clears the root `skip` of a scenario (F-38). The reason is sent only for a skip. A refusal (409) throws with the text of the server. */
+export const skipScenario = (id: string, key: string, skip: boolean, reason?: string) =>
+  request<ScenarioDetail>(`${session(id)}/scenarios/${e(key)}/skip`, 'PUT', skip && reason ? { skip, reason } : { skip })
+/** Deletes a scenario with its golden and lint files (F-38). The undo of the session takes it back. */
+export const deleteScenario = (id: string, key: string) => request<unknown>(`${session(id)}/scenarios/${e(key)}`, 'DELETE')
+/** Renames a scenario; the answer holds the new key. A 400 or 409 for the name has `field` `name`. */
+export const renameScenario = (id: string, key: string, name: string) =>
+  request<{ key: string }>(`${session(id)}/scenarios/${e(key)}/rename`, 'POST', { name })
+/** Copies a scenario with its golden and lint files; the answer holds the key of the copy. */
+export const duplicateScenario = (id: string, key: string, name: string) =>
+  request<{ key: string }>(`${session(id)}/scenarios/${e(key)}/duplicate`, 'POST', { name })
+/** Takes back the last delete, rename or duplicate. The answer names the key that exists again (or `null`). */
+export const undoScenarioFiles = (id: string) => request<{ key: string | null }>(`${session(id)}/scenario-files/undo`, 'POST', {})
 
 /** The scenario as a tree (each field of the file), with the version for a save and the ids that have a golden. */
 export const getScenarioEdit = (id: string, key: string) => request<ScenarioEdit>(`${session(id)}/scenarios/${e(key)}/edit`)

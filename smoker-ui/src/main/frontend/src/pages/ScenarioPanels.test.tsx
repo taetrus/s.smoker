@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { bodyOf, detail, json, open } from '../test-utils.tsx'
+import { bodyOf, detail, json, open, stubEventSource } from '../test-utils.tsx'
 import type { ScenarioDetail, SessionDetail } from '../types.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -408,4 +408,142 @@ test('aSkippedStepHasTheMark', async () => {
   expect(row).toHaveTextContent('not ready')
   expect(within(steps()).getByRole('link', { name: /s001/ }).querySelector('svg')).toBeNull()
   expect(panel2()).toHaveTextContent('Skipped · flaky')
+})
+
+// F-38 Task 9: the scenario actions (spec 7.6, 8.3, 9.5)
+const BASE = '/api/v1/sessions/s'
+const KEY = `${BASE}/scenarios/orders-create`
+
+test('runThisScenarioSendsOnly', async () => {
+  const fetchMock = api(() => body('orders-create', { steps: [st('s001')] }), detail(), { [`POST ${BASE}/runs`]: () => json({ id: '20260101-000000' }, 201) })
+  const router = open('/sessions/s/scenarios/orders-create')
+  const button = await screen.findByRole('button', { name: 'Run this scenario' })
+  expect(button).not.toHaveClass('btn--primary')
+  await userEvent.click(button)
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', `${BASE}/runs`)).toEqual({ only: ['orders-create'] }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/runs/20260101-000000'))
+})
+
+test('aRefusedRunShowsTheTextOfTheServer', async () => {
+  api(() => body('orders-create'), detail(), { [`POST ${BASE}/runs`]: () => json({ error: 'run: a run is in progress' }, 409) })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Run this scenario' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('a run is in progress')
+})
+
+test('skipAsksForAReasonAndSendsIt', async () => {
+  const fetchMock = api(() => body('orders-create', { steps: [st('s001')] }), detail(), { [`PUT ${KEY}/skip`]: () => json(body('orders-create', { skip: true })) })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Skip this scenario' }))
+  const ask = screen.getByRole('group', { name: /Skip/ })
+  await userEvent.type(within(ask).getByLabelText('Reason'), 'fails until ticket 123')
+  await userEvent.click(within(ask).getByRole('button', { name: 'Skip' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'PUT', `${KEY}/skip`)).toEqual({ skip: true, reason: 'fails until ticket 123' }))
+})
+
+test('skipWithoutAReasonSendsNoReason', async () => {
+  const fetchMock = api(() => body('orders-create'), detail(), { [`PUT ${KEY}/skip`]: () => json(body('orders-create', { skip: true })) })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Skip this scenario' }))
+  await userEvent.click(within(screen.getByRole('group', { name: /Skip/ })).getByRole('button', { name: 'Skip' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'PUT', `${KEY}/skip`)).toEqual({ skip: true }))
+})
+
+test('doNotSkipShowsWhenSkipped', async () => {
+  const fetchMock = api(() => body('orders-create', { skip: true, skipReason: 'flaky' }), detail(), { [`PUT ${KEY}/skip`]: () => json(body('orders-create')) })
+  open('/sessions/s/scenarios/orders-create')
+  expect(await screen.findByRole('button', { name: 'Do not skip' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Skip this scenario' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Do not skip' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'PUT', `${KEY}/skip`)).toEqual({ skip: false }))
+})
+
+async function openMore(item: string) {
+  await userEvent.click(await screen.findByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: item }))
+}
+
+test('deleteAsksAndGoesToTheListWithAnUndoLine', async () => {
+  let deleted = false
+  const fetchMock = api(() => body('orders-create'), detail(), {
+    [`DELETE ${KEY}`]: () => {
+      deleted = true
+      return json({})
+    },
+    [BASE]: () => json(detail({ scenarioFilesUndo: deleted ? { what: 'delete', key: 'orders-create', at: Date.now() } : undefined })),
+    [`${BASE}/scenarios`]: () => json(deleted ? [] : [{ key: 'orders-create', name: 'Orders create', steps: 1, golden: true }]),
+    [`POST ${BASE}/scenario-files/undo`]: () => {
+      deleted = false
+      return json({ key: 'orders-create' })
+    },
+  })
+  const router = open('/sessions/s/scenarios/orders-create')
+  await openMore('Delete…')
+  expect(screen.getByText('Delete "Orders create"? Its golden and lint files go too. You can take it back.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios'))
+  expect(await screen.findByText('Deleted "orders-create".')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }))
+  await vi.waitFor(() => expect(fetchMock.mock.calls.some((c) => c[1]?.method === 'POST' && c[0] === `${BASE}/scenario-files/undo`)).toBe(true))
+})
+
+test('cancelOfTheDeleteQuestionGivesTheFocusBackToMore', async () => {
+  api(() => body('orders-create'))
+  open('/sessions/s/scenarios/orders-create')
+  await openMore('Delete…')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'More' })).toHaveFocus()
+})
+
+test('renameGoesToTheNewKey', async () => {
+  const fetchMock = api(() => body('orders-create'), detail(), { [`POST ${KEY}/rename`]: () => json({ key: 'orders-new' }) })
+  const router = open('/sessions/s/scenarios/orders-create')
+  await openMore('Rename…')
+  const field = screen.getByLabelText('Name')
+  expect(field).toHaveValue('orders-create')
+  await userEvent.clear(field)
+  await userEvent.type(field, 'orders-new')
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', `${KEY}/rename`)).toEqual({ name: 'orders-new' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios/orders-new'))
+})
+
+test('aRefusedNameShowsTheTextOfTheServer', async () => {
+  api(() => body('orders-create'), detail(), { [`POST ${KEY}/rename`]: () => json({ error: 'rename: a scenario with this name exists', field: 'name' }, 409) })
+  open('/sessions/s/scenarios/orders-create')
+  await openMore('Rename…')
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('a scenario with this name exists')
+})
+
+test('duplicateProposesACopyName', async () => {
+  const fetchMock = api(() => body('orders-create'), detail(), { [`POST ${KEY}/duplicate`]: () => json({ key: 'orders-create-copy' }, 201) })
+  const router = open('/sessions/s/scenarios/orders-create')
+  await openMore('Duplicate…')
+  expect(screen.getByLabelText('Name')).toHaveValue('orders-create-copy')
+  await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+  await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', `${KEY}/duplicate`)).toEqual({ name: 'orders-create-copy' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios/orders-create-copy'))
+})
+
+test.each([
+  ['Run', detail({ run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2', runId: 'r1' } } }), 'A run is in progress.'],
+  ['Recording', detail({ run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2' } } }), 'A recording is in progress.'],
+])('actionsAreDisabledDuring%s', async (_what, session, reason) => {
+  stubEventSource()
+  api(() => body('orders-create'), session)
+  open('/sessions/s/scenarios/orders-create')
+  const run = await screen.findByRole('button', { name: 'Run this scenario' })
+  expect(run).toBeDisabled()
+  expect(run).toHaveAttribute('title', reason)
+  expect(screen.getByRole('button', { name: 'Skip this scenario' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'More' })).toBeDisabled()
+})
+
+test('aRunOfAnotherSessionDoesNotDisableTheWrites', async () => {
+  stubEventSource()
+  api(() => body('orders-create'), detail({ run: { canRun: false, reason: 'active', activeRun: { sessionId: 'other', sessionName: 'o', runId: 'r1' } } }))
+  open('/sessions/s/scenarios/orders-create')
+  expect(await screen.findByRole('button', { name: 'Skip this scenario' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Run this scenario' })).toBeDisabled()
 })

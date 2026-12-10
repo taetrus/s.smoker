@@ -356,3 +356,29 @@ test('aProblemOfTheIndexShowsAtTheIndexField', () => {
   expect(screen.getAllByText('index must be a whole number of 0 or more')).toHaveLength(1)
 })
 
+
+// F-38: the check box `Skip this step` and the field `Reason`
+test('skipThisStepSetsSkip', async () => {
+  const { onDone } = show(stepOf({ type: 'CLICK', locator: { name: 'demo.x' } }))
+  await userEvent.click(screen.getByLabelText('Skip this step'))
+  await userEvent.type(screen.getByLabelText('Reason'), 'not ready')
+  await apply()
+  expect(applied(onDone)).toMatchObject({ skip: true, skipReason: 'not ready' })
+})
+
+test('aSkippedStepOpensCheckedAndUncheckingRemovesSkip', async () => {
+  const { onDone } = show(stepOf({ type: 'CLICK', locator: { name: 'demo.x' } }, { skip: true, skipReason: 'old' }))
+  expect(screen.getByLabelText('Skip this step')).toBeChecked()
+  expect(screen.getByLabelText('Reason')).toHaveValue('old')
+  await userEvent.click(screen.getByLabelText('Skip this step'))
+  await apply()
+  expect(applied(onDone)).not.toHaveProperty('skip')
+  expect(applied(onDone)).toMatchObject({ skipReason: 'old' })
+})
+
+test('aStepWithoutSkipGetsNoSkipField', async () => {
+  const { onDone } = show(stepOf({ type: 'CLICK', locator: { name: 'demo.x' } }))
+  await apply()
+  expect(applied(onDone)).not.toHaveProperty('skip')
+  expect(applied(onDone)).not.toHaveProperty('skipReason')
+})

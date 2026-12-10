@@ -11,6 +11,7 @@ import { Panel } from '../components/Panel.tsx'
 import { RecordMore } from '../components/RecordStart.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { StatusMark } from '../components/StatusMark.tsx'
+import { FilesUndoLine, ScenarioActions } from '../components/ScenarioActions.tsx'
 import { UndoLine } from '../components/UndoLine.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, withoutPrefix } from '../lib/text.ts'
@@ -68,7 +69,7 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
  */
 export function ScenarioPanels() {
   const scenario = useScenario()
-  const { summary, record } = useSession()
+  const { summary, record, scenarioFilesUndo } = useSession()
   const { stepId } = useParams()
   const id = summary.id
   const { revalidate } = useRevalidator()
@@ -92,6 +93,9 @@ export function ScenarioPanels() {
           </>
         }
       >
+        {scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? (
+          <FilesUndoLine key={scenarioFilesUndo.at} what={scenarioFilesUndo.what} scenarioKey={scenario.key} />
+        ) : null}
         {scenario.undo ? (
           <UndoLine
             key={scenario.undo.at}
@@ -111,6 +115,7 @@ export function ScenarioPanels() {
             }}
           />
         ) : null}
+        <ScenarioActions scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
         {scenario.skip ? (
           <p className="arow">
             <StatusMark value="SKIPPED" />

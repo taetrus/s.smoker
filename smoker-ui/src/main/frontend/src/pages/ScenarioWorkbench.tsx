@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon.tsx'
 import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RecordNew } from '../components/RecordStart.tsx'
+import { FilesUndoLine } from '../components/ScenarioActions.tsx'
 import { RecordingLine } from '../components/RecordingLine.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
 import { paths } from '../lib/paths.ts'
@@ -71,7 +72,7 @@ const damaged = (list: ScenarioSummary[], summary: ReturnType<typeof useSession>
  */
 export function ScenarioWorkbench() {
   const list = useScenarios()
-  const { summary, record } = useSession()
+  const { summary, record, scenarioFilesUndo } = useSession()
   const { key } = useParams()
   const undone = undoneOf(useLocation().state)
   return (
@@ -89,6 +90,9 @@ export function ScenarioWorkbench() {
             <Icon name="check" className="arow__ok" />
             <span className="arow__text">The change was taken back.</span>
           </p>
+        ) : null}
+        {scenarioFilesUndo?.what === 'delete' && scenarioFilesUndo.key ? (
+          <FilesUndoLine key={scenarioFilesUndo.at} what="delete" scenarioKey={scenarioFilesUndo.key} />
         ) : null}
         {damaged(list, summary) ? (
           <div className="arow arow--warn" role="alert">
@@ -109,9 +113,9 @@ export function ScenarioWorkbench() {
                 mark={s.lastStatus ?? 'NO_RUN'}
                 markLabel
                 name={nameOf(s.name, s.key)}
-                value={`${plural(s.steps, 'step')}${s.golden ? '' : ' · no golden'}`}
+                value={`${plural(s.steps, 'step')}${s.golden || s.skip ? '' : ' · no golden'}`}
                 selected={s.key === key}
-                quiet={s.lastStatus === 'PASS'}
+                quiet={s.lastStatus === 'PASS' || s.skip === true}
               />
             ))}
           </RowList>

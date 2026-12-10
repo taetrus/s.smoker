@@ -79,6 +79,8 @@ export type SessionDetail = {
   record: RecordPart
   /** The running application of the machine, with `own` for this session (WP-15). Absent in an old server answer. */
   app?: AppState
+  /** The last delete, rename or duplicate of a scenario, when it can be taken back (F-38). */
+  scenarioFilesUndo?: { what: 'delete' | 'rename' | 'duplicate'; key?: string | null; at: number }
   /** Added by the route loader (a failed read gives no token): the builds of the session. */
   builds?: Builds
 }
@@ -297,6 +299,8 @@ export type SaveBody = {
   dryRun: boolean
   scenario: {
     description?: string
+    skip?: boolean
+    skipReason?: string
     startupTimeoutMs?: number
     quietMs?: number
     stepTimeoutMs?: number
