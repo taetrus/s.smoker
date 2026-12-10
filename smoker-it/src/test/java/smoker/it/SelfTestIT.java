@@ -2069,6 +2069,205 @@ public class SelfTestIT {
         }
     }
 
+    /**
+     * F-38 (R-88 to R-92): a skipped scenario and a skipped step, a run of one scenario, and delete, rename and duplicate
+     * of a scenario through the server, each with an undo that puts back the bytes. The suite names each scenario file
+     * (file entries), so rename, delete and duplicate change the suite file too.
+     */
+    @Test
+    public void scenarioManagementSkipsRunsOneAndUndoes() throws Exception {
+        Path session = Files.createDirectories(work.resolve("session-manage"));
+        Path scenarioDir = Files.createDirectories(session.resolve("scenarios"));
+        String shortText = read(demoDir.resolve("suite/short.json"));
+        String asleepText = shortText.replace("\"name\": \"short\",",
+                "\"name\": \"asleep\", \"skip\": true, \"skipReason\": \"known failure\",");
+        String partialText = shortText.replace("\"name\": \"short\"", "\"name\": \"partial\"").replace(
+                "{ \"id\": \"s002\", \"name\": \"clear name\",",
+                "{ \"id\": \"s002\", \"name\": \"clear name\", \"skip\": true, \"skipReason\": \"fails until fixed\",");
+        String thirdText = shortText.replace("\"name\": \"short\"", "\"name\": \"third\"");
+        assertTrue(asleepText, asleepText.contains("\"skip\": true"));
+        assertTrue(partialText, partialText.contains("\"skip\": true"));
+        assertTrue(thirdText, thirdText.contains("\"name\": \"third\""));
+        Path asleep = scenarioDir.resolve("asleep.json");
+        Path partial = scenarioDir.resolve("partial.json");
+        Path third = scenarioDir.resolve("third.json");
+        Files.write(asleep, asleepText.getBytes(StandardCharsets.UTF_8));
+        Files.write(partial, partialText.getBytes(StandardCharsets.UTF_8));
+        Files.write(third, thirdText.getBytes(StandardCharsets.UTF_8));
+        Path suiteFile = session.resolve("suite.json");
+        Map<String, Object> suite = suiteBase(session, suiteApp(session), "screenshots", "off");
+        suite.put("scenarios", Arrays.asList("scenarios/asleep.json", "scenarios/partial.json", "scenarios/third.json"));
+        writeSuite(suiteFile, suite);
+        writeSession(session, 20);
+        Path runs = session.resolve("runs");
+        Path home = Files.createDirectories(work.resolve("ui-home-manage"));
+        String base = "/api/v1/sessions/demo";
+
+        // 1. A skipped scenario and a skipped step. Run 1 gives the goldens; run 2 shows the skips in each output.
+        Cli run1 = runSession(session, home);
+        assertEquals(run1.output, 0, run1.exit);
+        assertTrue(run1.output, run1.output.contains("scenario 'asleep' SKIPPED (known failure)"));
+        Path first = newRunFolder(runs, new HashSet<String>());
+        for (String key : Arrays.asList("partial", "third")) {
+            Cli approve = cli("approve", "--run", first.resolve(key).toString(), "--scenario", scenarioDir.resolve(key + ".json").toString());
+            assertEquals(approve.output, 0, approve.exit);
+        }
+        assertFalse("a skipped step gets no golden", ScenarioFiles.readGolden(partial).containsKey("s002"));
+
+        Set<String> afterFirst = folderNames(runs);
+        Cli run2 = runSession(session, home);
+        assertEquals(run2.output, 0, run2.exit);
+        Path second = newRunFolder(runs, afterFirst);
+        Map<String, String> status2 = statuses(second);
+        assertEquals(status2.toString(), "SKIPPED", status2.get("asleep"));
+        assertEquals(status2.toString(), "PASS", status2.get("partial"));
+        assertEquals(status2.toString(), "PASS", status2.get("third"));
+        JsonObject job2 = Json.readTree(second.resolve("job-result.json")).getAsJsonObject();
+        assertEquals(job2.toString(), 1, job2.get("skipped").getAsInt());
+        assertFalse(job2.toString(), job2.has("only"));
+        assertEquals(job2.toString(), "known failure", scenarioEntry(job2, "asleep").get("skipReason").getAsString());
+        assertEquals(job2.toString(), 1, scenarioEntry(job2, "partial").get("skippedSteps").getAsInt());
+        assertStepStatus(result(second.resolve("partial")), "s002", RunResult.Status.SKIPPED);
+        assertTrue(appOutput(second), appOutput(second).contains("s002 SKIPPED (fails until fixed)"));
+        Path junit = second.resolve("junit.xml");
+        assertJUnitXmlIsValid(junit);
+        String junitText = read(junit);
+        assertTrue(junitText, junitText.contains("<skipped message=\"known failure\"/>"));
+        assertTrue(junitText, junitText.contains("<skipped message=\"fails until fixed\"/>"));
+        String report = read(second.resolve("report.html"));
+        assertTrue(report, report.contains("Passed, 2 skipped"));
+        assertTrue(report, report.contains("Skipped: known failure"));
+
+        // 2. A run of one scenario: only its folder, the field only; the other scenarios keep the status of run 2.
+        Set<String> afterSecond = folderNames(runs);
+        Cli wrong = cli("run", "--agent", agentJar.toString(), "--session", session.toString(), "--home", home.toString(),
+                "--only", "nope");
+        assertEquals(wrong.output, 2, wrong.exit);
+        assertTrue(wrong.output, wrong.output.contains("run: no scenario nope in the suite"));
+        assertEquals("a refused --only makes no run folder", afterSecond, folderNames(runs));
+        Cli only = cli("run", "--agent", agentJar.toString(), "--session", session.toString(), "--home", home.toString(),
+                "--only", "partial");
+        assertEquals(only.output, 0, only.exit);
+        Path onlyRun = newRunFolder(runs, afterSecond);
+        assertEquals(Arrays.asList("partial"), new ArrayList<String>(folderNames(onlyRun)));
+        JsonObject onlyJob = Json.readTree(onlyRun.resolve("job-result.json")).getAsJsonObject();
+        assertEquals(onlyJob.toString(), "[\"partial\"]", onlyJob.getAsJsonArray("only").toString());
+        assertEquals(onlyJob.toString(), 1, onlyJob.getAsJsonArray("scenarios").size());
+
+        int[] port = new int[1];
+        String[] token = new String[1];
+        Process ui = startUi(home, session, port, token, "--agent", agentJar.toString());
+        try {
+            Map<String, String> listed = scenarioStatuses(port[0], token[0]);
+            assertEquals(listed.toString(), "SKIPPED", listed.get("asleep"));
+            assertEquals(listed.toString(), "PASS", listed.get("partial"));
+            assertEquals(listed.toString(), "PASS", listed.get("third"));
+            JsonObject onlyEntry = runEntry(listRuns(port[0], "X-Smoker-Token: " + token[0]), onlyRun.getFileName().toString());
+            assertEquals(onlyEntry.toString(), "[\"partial\"]", onlyEntry.getAsJsonArray("only").toString());
+
+            // 3a. Duplicate: a new key and a file entry after the source; its run passes at once (the golden is copied).
+            byte[] suite0 = Files.readAllBytes(suiteFile);
+            String[] dup = send(port[0], token[0], "POST", base + "/scenarios/third/duplicate", "{\"name\": \"third-copy\"}");
+            assertEquals(dup[1], "201", dup[0]);
+            assertEquals(dup[1], "third-copy", tree(dup[1]).get("key").getAsString());
+            assertTrue(dup[1], tree(dup[1]).get("suiteChanged").getAsBoolean());
+            Path copy = scenarioDir.resolve("third-copy.json");
+            assertTrue("the golden is copied", Arrays.equals(Files.readAllBytes(ScenarioFiles.goldenPath(third)),
+                    Files.readAllBytes(ScenarioFiles.goldenPath(copy))));
+            assertEquals("third-copy", ScenarioFiles.readScenario(copy).name);
+            assertEquals("[\"scenarios/asleep.json\",\"scenarios/partial.json\",\"scenarios/third.json\",\"scenarios/third-copy.json\"]",
+                    Json.readTree(suiteFile).getAsJsonObject().getAsJsonArray("scenarios").toString());
+            Path copyRun = uiRun(port[0], token[0], runs, "run of the copy", "{\"only\": [\"third-copy\"]}");
+            assertEquals(Arrays.asList("third-copy"), new ArrayList<String>(folderNames(copyRun)));
+            assertEquals("PASS", statuses(copyRun).get("third-copy"));
+            String[] dupUndo = send(port[0], token[0], "POST", base + "/scenario-files/undo", "{}");
+            assertEquals(dupUndo[1], "200", dupUndo[0]);
+            assertFalse("the undo deletes the copy", Files.exists(copy));
+            assertFalse("the undo deletes the golden of the copy", Files.exists(ScenarioFiles.goldenPath(copy)));
+            assertTrue("the suite has its bytes before the duplicate", Arrays.equals(suite0, Files.readAllBytes(suiteFile)));
+
+            // 3b. Rename: all files move, the name field and the file entry follow; the undo puts back each byte.
+            byte[] third0 = Files.readAllBytes(third);
+            byte[] thirdGolden0 = Files.readAllBytes(ScenarioFiles.goldenPath(third));
+            String[] ren = send(port[0], token[0], "POST", base + "/scenarios/third/rename", "{\"name\": \"renamed\"}");
+            assertEquals(ren[1], "200", ren[0]);
+            assertEquals(ren[1], "renamed", tree(ren[1]).get("key").getAsString());
+            assertTrue(ren[1], tree(ren[1]).get("suiteChanged").getAsBoolean());
+            Path renamed = scenarioDir.resolve("renamed.json");
+            assertFalse(Files.exists(third));
+            assertFalse(Files.exists(ScenarioFiles.goldenPath(third)));
+            assertTrue("the golden moves", Arrays.equals(thirdGolden0, Files.readAllBytes(ScenarioFiles.goldenPath(renamed))));
+            assertEquals("renamed", ScenarioFiles.readScenario(renamed).name);
+            assertEquals("[\"scenarios/asleep.json\",\"scenarios/partial.json\",\"scenarios/renamed.json\"]",
+                    Json.readTree(suiteFile).getAsJsonObject().getAsJsonArray("scenarios").toString());
+            JsonObject afterRename = tree(get(port[0], token[0], base)).getAsJsonObject("scenarioFilesUndo");
+            assertEquals(afterRename.toString(), "rename", afterRename.get("what").getAsString());
+            String[] renUndo = send(port[0], token[0], "POST", base + "/scenario-files/undo", "{}");
+            assertEquals(renUndo[1], "200", renUndo[0]);
+            assertEquals(renUndo[1], "third", tree(renUndo[1]).get("key").getAsString());
+            assertTrue("third.json has its bytes again", Arrays.equals(third0, Files.readAllBytes(third)));
+            assertTrue("third.golden.json has its bytes again", Arrays.equals(thirdGolden0, Files.readAllBytes(ScenarioFiles.goldenPath(third))));
+            assertTrue("the suite has its bytes before the rename", Arrays.equals(suite0, Files.readAllBytes(suiteFile)));
+            assertFalse(Files.exists(renamed));
+            assertFalse(Files.exists(ScenarioFiles.goldenPath(renamed)));
+
+            // 3c. Delete: the files and the file entry go; the undo puts back each byte.
+            byte[] partial0 = Files.readAllBytes(partial);
+            byte[] partialGolden0 = Files.readAllBytes(ScenarioFiles.goldenPath(partial));
+            String[] del = send(port[0], token[0], "DELETE", base + "/scenarios/partial", null);
+            assertEquals(del[1], "200", del[0]);
+            assertEquals(del[1], "partial", tree(del[1]).get("deleted").getAsString());
+            assertTrue(del[1], tree(del[1]).get("suiteChanged").getAsBoolean());
+            assertFalse(Files.exists(partial));
+            assertFalse(Files.exists(ScenarioFiles.goldenPath(partial)));
+            assertEquals("[\"scenarios/asleep.json\",\"scenarios/third.json\"]",
+                    Json.readTree(suiteFile).getAsJsonObject().getAsJsonArray("scenarios").toString());
+            assertFalse("the list has no partial", scenarioStatuses(port[0], token[0]).containsKey("partial"));
+            JsonObject afterDelete = tree(get(port[0], token[0], base)).getAsJsonObject("scenarioFilesUndo");
+            assertEquals(afterDelete.toString(), "delete", afterDelete.get("what").getAsString());
+            assertEquals(afterDelete.toString(), "partial", afterDelete.get("key").getAsString());
+            String[] delUndo = send(port[0], token[0], "POST", base + "/scenario-files/undo", "{}");
+            assertEquals(delUndo[1], "200", delUndo[0]);
+            assertEquals(delUndo[1], "partial", tree(delUndo[1]).get("key").getAsString());
+            assertTrue("partial.json has its bytes again", Arrays.equals(partial0, Files.readAllBytes(partial)));
+            assertTrue("partial.golden.json has its bytes again", Arrays.equals(partialGolden0, Files.readAllBytes(ScenarioFiles.goldenPath(partial))));
+            assertTrue("the suite has its bytes before the delete", Arrays.equals(suite0, Files.readAllBytes(suiteFile)));
+            assertFalse("the slot is empty after the undo", tree(get(port[0], token[0], base)).has("scenarioFilesUndo"));
+
+            // 3d. The skip request sets the root skip; the undo of the scenario puts back its bytes.
+            String[] skip = send(port[0], token[0], "PUT", base + "/scenarios/third/skip", "{\"skip\": true, \"reason\": \"later\"}");
+            assertEquals(skip[1], "200", skip[0]);
+            Scenario skipped = ScenarioFiles.readScenario(third);
+            assertTrue(skipped.skip);
+            assertEquals("later", skipped.skipReason);
+            String[] skipUndo = send(port[0], token[0], "POST", base + "/scenarios/third/undo", "{}");
+            assertEquals(skipUndo[1], "200", skipUndo[0]);
+            assertTrue("third.json has its bytes before the skip", Arrays.equals(third0, Files.readAllBytes(third)));
+
+            // 4. A delete during a run is refused and changes no file.
+            String[] start = send(port[0], token[0], "POST", base + "/runs", "{}");
+            assertEquals(start[1], "201", start[0]);
+            String[] busy = send(port[0], token[0], "DELETE", base + "/scenarios/third", null);
+            assertEquals(busy[1], "409", busy[0]);
+            assertTrue(busy[1], busy[1].contains("delete: a run of this session is in progress"));
+            assertTrue("third.json stays", Arrays.equals(third0, Files.readAllBytes(third)));
+            assertTrue("the suite stays", Arrays.equals(suite0, Files.readAllBytes(suiteFile)));
+            awaitUiRun(port[0], token[0], runs, "the run during the delete", tree(start[1]).get("id").getAsString());
+        } finally {
+            cleanUpLive(port[0], token[0], runs, session.resolve("app.lock"), null, ui);
+        }
+    }
+
+    /** The {@code lastStatus} of each scenario of {@code GET .../scenarios} of the session {@code demo}; absent for none. */
+    private static Map<String, String> scenarioStatuses(int port, String token) throws IOException {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        for (JsonElement e : com.google.gson.JsonParser.parseString(get(port, token, "/api/v1/sessions/demo/scenarios")).getAsJsonArray()) {
+            JsonObject o = e.getAsJsonObject();
+            m.put(o.get("key").getAsString(), o.has("lastStatus") ? o.get("lastStatus").getAsString() : null);
+        }
+        return m;
+    }
+
     /** Starts the demo without the agent, on the Java of this test. Its output goes to {@code out}. */
     private static Process startDemo(Path out, Path workDir, Path pidFile, String... demoOptions) throws IOException {
         List<String> cmd = new ArrayList<String>();
@@ -2435,9 +2634,18 @@ public class SelfTestIT {
      * server starts no run and no child of it lives. @return the run folder
      */
     private static Path uiRun(int port, String token, Path runs, String what) throws Exception {
-        String[] start = send(port, token, "POST", "/api/v1/sessions/demo/runs", "{}");
+        return uiRun(port, token, runs, what, "{}");
+    }
+
+    /** As {@link #uiRun(int, String, Path, String)}, with the body {@code body} of the run request. */
+    private static Path uiRun(int port, String token, Path runs, String what, String body) throws Exception {
+        String[] start = send(port, token, "POST", "/api/v1/sessions/demo/runs", body);
         assertEquals(start[1], "201", start[0]);
-        String id = tree(start[1]).get("id").getAsString();
+        return awaitUiRun(port, token, runs, what, tree(start[1]).get("id").getAsString());
+    }
+
+    /** Follows the stream of the run {@code id} to the end, as {@link #uiRun(int, String, Path, String)}. @return the run folder */
+    private static Path awaitUiRun(int port, String token, Path runs, String what, String id) throws Exception {
         Events events = new Events(what, port, "/api/v1/sessions/demo/runs/" + id + "/events?token=" + token, 180);
         boolean ended = false;
         try {

@@ -329,9 +329,10 @@ An unknown field is an error. An error text starts with `session: `, and the exi
 
 The web UI writes files of a session only when the user asks for it (WP-12): a scenario file (`Save` of the editor), its golden file (`Approve`, `Save`) and the baseline file (`Write baseline`).
 The `Save` of a recording (WP-13) writes the scenario file, its golden file and its lint file.
+`Skip this scenario` writes the scenario file; `Delete…`, `Rename…` and `Duplicate…` write the files of one scenario and the suite file (F-38, see "Scenario management from the UI").
 It writes nothing while a run of the session is in progress. While a recording of the session is in progress, it writes only the `Save` of that recording. Before each write, it copies the old bytes to the undo store in the home folder of `ui` (`<home>/undo/`), not into the session folder (section "Undo").
 
-`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>] [--running]` works in six steps (`--running`: see "Run in the running application"):
+`run --session <folder> --agent <agent jar> [--run-id <id>] [--strict] [--timeout <s>] [--label <text>] [--home <folder>] [--wait <s>] [--build <folder>] [--origin <text>] [--copy-to <folder>] [--running] [--only <key>,<key>]` works in six steps (`--running`: see "Run in the running application"; `--only`: see "Run of some scenarios"):
 
 1. It reads `session.json`.
 2. It takes the machine lock (WP-14, R-73), after it checked the options, the suite file and the build (see "Build folder"), and before it makes the run id.
@@ -404,6 +405,21 @@ Progress file (WP-11, R-55). While a session run is in progress, `runs/<id>/job-
 The file has the form of `job-result.json`. The tool writes it through a temporary file and a move, after each application start ends, and when it gives up.
 It holds the verdict of an application that the tool stopped at a time limit (HANG). A scenario that waits for its retry has no entry.
 The tool deletes the file after it wrote `job-result.json`. It also replaces an old file of a hard-ended run with the same id, before the first command, by a first file (WP-14, R-76): it has the fields `origin` and `build` (when the run has them) and no scenario. The server reads the origin and the build of a run from that file (reading such a file in `SessionLive`: from the code, not tested). A file that cannot be written gives a `suite:` warning and does not change the run.
+
+#### Run of some scenarios (F-38, R-91)
+
+`run --session <folder> --agent <agent jar> --only <key>[,<key>...]` runs only the named scenarios of the suite. Use it to try a new recording without the other scenarios.
+
+1. `<key>` is the file name of the scenario without `.json`, as in the scenario list of the UI. Give one option with a comma list: `--only orders,invoices`. The scenarios run in the order of the suite, not in the order of the list.
+2. The command checks each key before it takes the machine lock. A key that is not in the suite gives exit code 2 and `run: no scenario <key> in the suite`. An empty key (for example `--only orders,`) gives exit code 2 and `run: --only needs scenario names, separated by commas`. Then no run folder is made.
+3. A named scenario with `"skip": true` runs: you asked for it by name. The skipped steps of that scenario stay skipped.
+4. The `before`, `reset` and `after` commands and the reset scenario run as in a full run. With `--running` the run uses the running application (tested in `SuiteRunnerTest.onlyAfterRunningKeepsBothEffects` with a fake agent; not tested with a real application).
+5. A scenario that is not named has no result folder and no entry in `job-result.json`. `job-result.json` has the field `only` (the keys as you gave them). A full run has no field `only`.
+6. The run is a normal run of the session: it is in `runs/`, it counts for `keepRuns`, and its step results go into the history of each step.
+   The last status of a scenario in the UI is its status in the newest run that has a result for it. So after a run with `--only orders`, the other scenarios keep the status of the run before.
+7. `--only` is for `run --session` only. `run --suite` with `--only` gives exit code 2 and `run: --only is not permitted with --suite; put it in the suite file` (the general text of an option that `run --suite` does not take; the suite file has no such key).
+
+Tested: `MainTest.onlyWithANameNotInTheSuiteGivesExitCode2`, `SuiteRunnerTest` (`onlyRunsTheNamedScenariosInSuiteOrder`, `onlyRunsASkippedScenario`), and `SelfTestIT#scenarioManagementSkipsRunsOneAndUndoes` (macOS, demo application): `--only nope` gives exit code 2 and no run folder; `--only partial` gives one scenario folder, `"only": ["partial"]`, and the scenario list keeps the status `SKIPPED` of another scenario from the run before. Not tested: Windows.
 
 #### Run in the running application (WP-15, R-82, R-84)
 
@@ -695,7 +711,7 @@ With a running application (WP-15, R-84) the page changes in three places. When 
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/v1/sessions/{id}/runs` with the body `{}` or `{"build": "<name>"}` | 201 `{"id": "<run id>"}`; 400 `{"error": "...", "field": "build"}`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
+| `POST /api/v1/sessions/{id}/runs` with the body `{}`, `{"build": "<name>"}` or `{"only": ["<key>", ...]}` | 201 `{"id": "<run id>"}`; 400 `{"error": "...", "field": "build"}` or `"field": "only"`; 409 `{"error": "..."}`; 500 `{"error": "run: ..."}` when the child does not start |
 | `GET /api/v1/sessions/{id}/builds` | 200 `{"token": true, "default": {"name", "path", "exists"}, "list": [{"name", "modifiedAt"}]}`; 404 for an unknown session; `POST` gives 405 |
 | `POST /api/v1/sessions/{id}/runs/{runId}/stop` with the body `{}` | 202 `{}`; 409 `run: the run is not in progress`; 404 when `{runId}` is not a run folder of the session |
 
@@ -703,6 +719,7 @@ With a running application (WP-15, R-84) the page changes in three places. When 
 - A start makes `runs/<id>/` (`SessionRuns.newRunId`) and starts one child process with a command list, not through a shell:
   `<java.home>/bin/java -cp <java.class.path> smoker.cli.Main run --session <folder> --agent <agent jar> --run-id <id> --home <home of ui> --origin ui [--build <path>]`.
   `--build` is present only for a build name of the list (see below). For the default build the child reads `session.json` itself.
+  With `only` the child gets `--only <key>,<key>` (F-38, R-91; see "Run of some scenarios"). `only` must be an array of texts with one key or more of the list of the server, else 400 with `field` `only` (`run: only must be an array of texts`, `run: only needs at least one scenario`, `run: no scenario <key> in the suite`). Tested in `UiRunsTest` and `UiApiTest`.
   The folder comes from the session list, not from the request. stdout and stderr of the child go to `runs/<id>/cli-output.log`. The child gets no input (its stdin is closed).
   If the child does not start, the server removes the run folder again (when it is empty or holds only `cli-output.log`).
 - One run at a time for all listed sessions. A start gives 409 when the child of this server lives, or when the newest run folder of a listed session holds its `run.lock`
@@ -910,8 +927,8 @@ The server gives the data of the scenario editor and saves a scenario file (WP-1
 - `ignore.fields` (F-35, R-78): the save checks each entry before it writes. A problem has the field `ignore.fields`, `ignore.fields[i]`, `ignore.fields[i].path`, `ignore.fields[i].attributes` or `ignore.fields[i].attributes[j]` and one of these texts:
   `the entry must be a list`, `the entry must be an object with path and attributes`, `the entry must be a text`, `the entry is not a valid regular expression`, `the entry must be a list of attribute names`, `the attribute <name> is not known`.
   `ignore.attributes` is not checked, so an old file can still be saved.
-- The body `scenario` can have only `description`, `startupTimeoutMs`, `quietMs`, `stepTimeoutMs`, `ignore` and `steps`. Another field gives 400 `scenario: the field <name> cannot change here`.
-  An absent `description` removes the field. Each other field of the file stays.
+- The body `scenario` can have only `description`, `skip`, `skipReason` (F-38), `startupTimeoutMs`, `quietMs`, `stepTimeoutMs`, `ignore` and `steps`. Another field gives 400 `scenario: the field <name> cannot change here`.
+  An absent `description` removes the field; an absent `skip` or `skipReason` stays as it is in the file. `"skip": true` on the reset scenario of the suite gives 409 `scenario: the reset scenario cannot be skipped`. Each other field of the file stays.
   `ignore`: the server puts the lists of the body into the `ignore` object of the file. A field of `ignore` that the body does not have stays.
 - A step without `id` gets the next free id `s<number>` (one more than the highest number of the ids of the form `s` and three or more digits). `ids` gives the position and the id of each new step.
 - The server checks the new tree (`ScenarioCheck`). It checks the table of actions only for a step that is new or whose action changed. A problem gives 400 with `fields`.
@@ -947,6 +964,7 @@ A change of the UI can be taken back (WP-12, R-62). The page `Names` and the sce
 2. Click `Take back`. The tool puts back the files as they were before the change. The page loads again.
 
 - The copies are in the folder `undo/` of the home of `ui` (default `~/.smoker/undo/`). A slot holds the last change only. There is no redo.
+- The skip request (F-38) uses the slot of the scenario. Delete, rename and duplicate of a scenario have their own slot for each session and their own line (see "Scenario management from the UI").
 - When a file changed after the change, the line shows the reason and no button. The same text shows if the request gets the 409.
 - A step without a golden shows the quiet mark `no golden` in panel 2 of the scenario workbench. A step directly before a `WAIT_FOR` step has no mark.
 - The save of a recording can be taken back after the end of the recording (WP-13, R-65). While the recording is in progress, the undo is refused.
@@ -976,6 +994,64 @@ The step page of a run adds a field rule of the scenario with one click (F-35, R
   The click asks `Ignore <attribute> of <component> in all steps of this scenario?` with the second text `Writes the ignore rule to the scenario file. You can take it back.`, `Ignore` and `Cancel`. After a success, the row says `Ignored. The next run does not compare it. You can take it back.`; the status of the run does not change. After `Take back` the row is the same as before the click.
   A refusal shows its text without the prefix at the row.
 - Tested: Java unit tests (`SessionIgnoreTest`, `UiApiTest`), Vitest, and `SelfTestIT` for the rule (not for the request) on macOS. Tested on Windows with `p2.product` in Chrome, with real clicks (`docs/f-35-windows-report.md`).
+
+#### Scenario management from the UI (F-38, R-88, R-91, R-92)
+
+The scenario page sets and takes away the skip of a scenario, runs one scenario, and deletes, renames and duplicates a scenario. Design: `docs/superpowers/specs/2026-12-10-f-38-scenario-management-design.md`.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `PUT /api/v1/sessions/{id}/scenarios/{key}/skip` | `{"skip": true, "reason": "<text>"}` (`reason` optional) | 200, the scenario data of `GET .../scenarios/{key}` |
+| `DELETE /api/v1/sessions/{id}/scenarios/{key}` | none | 200 `{"deleted": "<key>", "files": [...], "suiteChanged": true}` |
+| `POST /api/v1/sessions/{id}/scenarios/{key}/rename` | `{"name": "<new name>"}` | 200 `{"key": "<new key>", "files": [...], "suiteChanged": false}` |
+| `POST /api/v1/sessions/{id}/scenarios/{key}/duplicate` | `{"name": "<new name>"}` | 201 `{"key": "<new key>", "files": [...], "suiteChanged": false}` |
+| `POST /api/v1/sessions/{id}/scenario-files/undo` | `{}` | 200 `{"key": "<key that exists again>"}`; after the undo of a duplicate `{}` |
+
+- Each request needs the token. Each `POST`, `PUT` and `DELETE` needs the own `Origin` and `Content-Type: application/json`. The browser names a scenario by its key of the list of the server, never by a path.
+- The skip request changes only `skip` and `skipReason` at the root of the scenario file. All other fields stay. `"skip": true` sets `skip`. `"skip": false` removes `skip` and keeps `skipReason`. A `reason` sets `skipReason`; an empty `reason` removes it; no `reason` keeps it.
+  It copies the old bytes to the undo slot of the scenario (see "Undo"; the text is `skipped the scenario` or `took the skip away`). It needs no `version`. An editor that is open on the same scenario gets 409 `the file changed on the disk` at its next save.
+  Refusals: 400 with `field` `skip` (`skip: skip must be true or false`) or `reason` (`skip: reason must be a text`); 404 `skip: no scenario <key>`; 409 `skip: the reset scenario cannot be skipped`; 409 while a run or a recording of the session is in progress. The editor save refuses a skip of the reset scenario too.
+- The files of a scenario are the scenario file, `<key>.golden.json`, `<key>.lint.json` and `<key>.record.log`, each when it exists, in the folder of the scenario file. `files` names the files that the request deleted or made.
+  Delete removes them. Rename moves them to the new name in the same folder. Duplicate copies them, and the golden file too, so the copy passes at once.
+  Rename sets the field `name` in the scenario file to the new name when it was equal to the old key; another text stays. Duplicate always sets `name` to the new name.
+- The suite file: when the suite names the scenario file (a file entry such as `"scenarios/orders.json"`), delete removes that entry, rename replaces it with the new file name in the same written form, and duplicate adds an entry directly after it. Then `suiteChanged` is true.
+  A scenario of a folder entry (the default `"scenarios"`) does not change the suite. The server changes only the array `scenarios` and writes the suite with the writer of the tool (two spaces), so the first write can change the layout of the suite file.
+- Refusals of delete, rename and duplicate (each text starts with `delete: `, `rename: ` or `duplicate: `):
+  - 404 `<area>: no scenario <key>`.
+  - 400 with `field` `name`: `<area>: name must be a text`, or `<area>: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.
+  - 409 with `field` `name`: `<area>: the scenario <key> exists` (also when only the case differs), or `<area>: the file <file> exists` (a golden, lint or record log file of the new name is in the folder).
+  - 409 `<area>: the reset scenario cannot be deleted or renamed` (a duplicate of the reset scenario is allowed); 409 `delete: the suite needs one scenario`.
+  - 409 `<area>: the scenario is outside the session folder and cannot be taken back`: delete and rename need a scenario file in the session folder or in the folder of the suite, because the undo store keeps only files of these folders. Move such a file by hand.
+  - 409 while a run or a recording of the session is in progress (`<area>: a run of this session is in progress`).
+  - 500 when a write fails in the middle. The server puts back each file that it changed. When it cannot put back a file, the text names the files and the folder that keeps their old bytes: `<home>/undo/<session>/scenarios.kept-<ms>/` with `kept.json`.
+- Undo: one slot for each session (`<home>/undo/<session>/scenarios/`). It holds the bytes of each file that the last delete, rename or duplicate changed, the suite file when it changed, and a mark for each file that was absent. A new operation replaces the slot.
+  The undo puts back each file and deletes each file that was absent before. It refuses with 409 `undo: <file> changed after this change` when a file changed after the operation, also when a file of the new key was made after it. An empty slot gives 404 `undo: no change to take back`.
+  A delete or a rename also deletes the undo slot of the old key (the scenario undo of "Undo"). The undo of a delete does not restore that old slot.
+  `GET /api/v1/sessions/{id}` has `scenarioFilesUndo` (`what`: `delete`, `rename` or `duplicate`, `key`, `at`) while the slot holds a change.
+- A delete keeps the run folders of the scenario. Its runs stay in `Runs` until `keepRuns` removes them.
+- Pages (scenario workbench, panel 2, view mode):
+  - The head has `Run this scenario` (a secondary button; the session `Run` in the top bar stays the primary), `Skip this scenario` or `Do not skip`, and the menu `More` with `Rename…`, `Duplicate…` and `Delete…`.
+    `Run this scenario` has the same refusals and reasons as `Run`; a click opens the page of the new run. The write buttons are not available with the reason `A run is in progress.` or `A recording is in progress.`
+  - `Skip this scenario` asks `Skip "<name>"?` with the field `Reason` (`Optional. The reports show it.`), `Skip` and `Cancel`. `Do not skip` sends the request at once.
+    A skipped scenario shows the row `Skipped · <reason>` (or `Skipped`) and its steps have the mark of the status `Skipped`.
+  - `Rename…` and `Duplicate…` ask for the name (field `Name`, hint `1 to 64 letters, digits, - and _`; the default of a duplicate is `<key>-copy`). A refused name shows at the field. After the request the page shows the new key.
+    Known limit: a refusal of these requests shows with its prefix (`skip: `, `rename: `, `duplicate: `, `delete: `), unlike the other texts of the server, because the page removes only the prefixes of the list in `lib/text.ts` (from the code and `ScenarioPanels.test.tsx`).
+  - `Delete…` asks `Delete "<name>"? Its golden and lint files go too. You can take it back.` with `Delete` (danger style) and `Cancel`. After the delete the page shows the Scenarios list.
+  - The undo line: `Deleted "<key>".` with `Take back` in panel 1 after a delete; `Renamed to "<key>".` or `Duplicated as "<key>".` with `Take back` on the page of the new key. `Take back` shows the key that exists again (after a duplicate, the list).
+- Skip marks on the other pages: the status `Skipped` has a ring mark in a neutral tint, not a failure colour, and a skip is not a row of `Needs action` (from the code). A skipped step in a run, and a scenario row with a skipped status, are quiet rows.
+  The verdict of a run adds the number of skipped scenarios at the end: `Passed, 1 skipped`, `1 failed, 2 skipped`; `No result` and `Stopped` have no count. A skipped step does not count here (`report.html` counts the skipped steps too, so for one skipped scenario and one skipped step the page says `Passed, 1 skipped` and `report.html` says `Passed, 2 skipped`). A scenario row of a run shows the skip reason (or `skipped`), or `<n> steps · <n> skipped`.
+  A skipped step in the step list of a scenario shows its reason (or `skipped`) and no `no golden`; a skipped scenario has no ` · no golden` in panel 1 and does not count in `<n> scenarios have no golden`. The history of a step shows `Skipped` for a run where the step was skipped.
+  The run list, the `Runs` table and `Run details` show `only <key>, <key>` in the second text of a run with `only`, after the origin and the build.
+- Editor (see "Scenario editor"): the tab `Scenario settings` has the check box `Skip this scenario` and the field `Reason`; the step form has the check box `Skip this step` and the field `Reason`. A reason stays in the file when the skip is off.
+- Known limits:
+  - After a rename, the history of the scenario starts again. Old runs stay under the old name until `keepRuns` removes them.
+  - The undo keeps only the last delete, rename or duplicate of a session.
+  - The first write of the suite file by the server can change its layout.
+  - A `scenarios.kept-<ms>` folder of a failed put-back stays in the undo store. Only `DELETE` of the session (or a new list entry with the same id) removes it.
+  - An old tool (before F-38) runs a skipped scenario and a skipped step.
+- Tested: unit tests (`SessionScenarioSkipTest`, `SessionScenarioFilesTest`, `SessionScenarioEditTest`, `SessionDataTest`, `SessionDataRunsTest`, `UiApiTest`, `UiRunsTest`, `UiServerTest`), Vitest (`ScenarioPanels`, `ScenarioWorkbench`, `ScenarioEditPanels`, `StepForm`, `RunWorkbench`, `Runs`, `Workplace`, `Record`, `runView`), and `SelfTestIT#scenarioManagementSkipsRunsOneAndUndoes` (macOS, demo application, suite with file entries):
+  a duplicate gives a new key, a file entry after the source and the golden; a run of the copy with `only` passes; a rename moves the files, sets `name` and changes the file entry; a delete removes the files and the entry; each undo puts back the bytes of each file and of `suite.json`; the skip request sets the skip, and the scenario undo puts back the bytes; a delete during a run gives 409.
+  Not tested: the pages in a browser, Windows, a screen reader, a failed put-back on a real disk (`.kept-*`; a unit test with a test hook only).
 
 #### Approve in the UI
 
@@ -1049,6 +1125,7 @@ Panel 1 stays. Panel 2 becomes the editable list, and panel 3 has the form of th
 - Golden rule: a step keeps its golden only when its action and the steps before it did not change, and the next step is not a `WAIT_FOR` step (section "Scenario file"). The question before the save names the steps that lose their golden.
 - A problem of the check selects its row, opens the form of the step in panel 3 and shows at its field. The first field with a problem gets the focus. This is also true for a new step, which the server knows only by its place (`index`).
 - Below 760 px panel 3 comes first and has the link `Back to the steps`.
+- Skip (F-38, R-88, R-89): the tab `Scenario settings` has the check box `Skip this scenario` and the field `Reason`; the step form has the check box `Skip this step` and the field `Reason`. For a step, the save writes `"skip": true` only when the check box is on, else it removes `skip`. For the scenario, the page sends `skip` as `true` or `false` when the file has it or you changed it, so a skip that you take away in the editor stays in the file as `"skip": false`. A reason that is not empty stays in the file also when the skip is off. A skip of the reset scenario gives 409 `the reset scenario cannot be skipped`. Tested with Vitest (`StepForm`, `ScenarioEditPanels`) and `SessionScenarioEditTest` (`saveKeepsStepSkip`, `saveRefusesSkipOnTheResetScenario`).
 - Tested: Vitest (`actionFields`, `ComponentPicker`, `StepForm`, `ScenarioEditPanels`).
   Edit mode of WP-16 (panels 2 and 3, the tabs, the icon buttons) is not tested in a browser: the layout, the width rules, the colours, the dark theme, a screen reader.
   The check by hand below is of the editor page of WP-12.
@@ -1097,6 +1174,7 @@ A load without an answer shows `No connection to the server. The state on this p
 - `phase` `starting`: the state line says `The application starts…` and has only `End recording`; the message line shows the status text of the recorder.
 - The end: the state line says `Ended`, the message line `The recording ended.`. Alert rows above the steps say `The application was stopped with force.` when the stop used force, the error of the result, and `The changes after the last save are lost.` when changes were not saved.
   The side panel `Result` has the last lines of `cli-output.log` when the application ended before it was ready, and `Open scenario` when a save passed.
+  After a save it also has `Run this scenario` (F-38, R-91): a run of the saved scenario only, as on the scenario page. So the loop to try a new recording is `Save`, `End recording`, `Run this scenario`. During a recording a run is refused, as before. Tested with Vitest (`Record.test.tsx`); not tested in a browser.
 - No recording (404): `No recording.` and a link to the Scenarios page.
 - Leaving the page does not stop the recording. A second browser tab shows the same state and can send commands too.
 
@@ -1255,6 +1333,7 @@ Scenario workbench (WP-16, R-70, spec section 10): the pages below `/sessions/<i
   Then one row for each scenario: the mark of the last status (its name is the status word; `No run` without a run), the name, `<n> steps` and ` · no golden` when the scenario has no golden. Without a scenario: `No scenario yet`, the folder of the scenarios with `Copy path` and the `record` hint; damaged session files show the error with `Open settings`.
 - Panel 2 (420 px), head: the scenario name (the `h1` of the page), the step count, `Edit` and `Record more steps` (the question opens in the head). The first row is the undo line when the scenario has one (see "Undo"); after a save of the editor, `Saved. Run the session and approve the changed steps.`
   Then the steps: id, the step name, else its action in mono; a group as a label row; the quiet mark `no golden` for a step without a golden (not for the step directly before a `WAIT_FOR`).
+  The head also has `Run this scenario`, `Skip this scenario` or `Do not skip`, and `More` (F-38, see "Scenario management from the UI").
 - Panel 3, no step selected: head `Settings and file`, the file with `Copy path`, the description, the three time limits and each ignore list that is not empty, with `fields` as one line for each rule in the syntax of the editor (F-35).
   A step selected: head `<step> · <name>`, the name and the action, `Changes of <step>` (the golden changes against the step before, as `Before` and `After`), and `History`: one row for each kept run (mark, time, status word), a link to the step in that run, or to the run when the step was not in it.
 - `/sessions/<id>/scenarios` goes on with replace to the first scenario. Without a scenario panels 2 and 3 are one panel with `Record a scenario, or put a scenario file into the folder.`
@@ -1752,6 +1831,35 @@ header. Record such a step again.
 
 Step `group` (string, optional): a step with `group` starts a group. The steps after it belong to the group until the
 next step with `group`. The report shows a header row for each group. Replay ignores the field.
+
+Skip (F-38, R-88, R-89): a scenario root and a step can have two optional fields. Use them for a known failure that you want to keep in the session but not run.
+
+| field | type | where | meaning |
+|---|---|---|---|
+| `skip` | boolean | root, step | `true`: do not run. `false` or absent: run. |
+| `skipReason` | text | root, step | A short text that the console, the reports and the pages show next to the skip. It has no effect without `"skip": true`. |
+
+```json
+{ "schemaVersion": 2, "name": "orders", "skip": true, "skipReason": "fails until ticket 123 is fixed", "steps": [ ... ] }
+{ "id": "s004", "name": "print", "skip": true, "action": { "type": "CLICK", "locator": { "name": "orders.print" } } }
+```
+
+- A `skip` that is not a boolean, or a `skipReason` that is not a text, is a read error: `<file>: skip must be true or false.` or `<file>: step s004: skipReason must be a text.` The editor save gives 400 with the field `skip` or `skipReason`.
+- A skipped scenario (root `skip`): `run --session` and `run --suite` do not run it and start no application for it. Its result is `SKIPPED` with the reason and no step. Its folder `<out>/<key>/` has `run-result.json` with the status `SKIPPED`. The console has `[smoker] scenario '<key>' SKIPPED (<reason>)`.
+  When all scenarios are skipped, the run starts no application, runs the `before` and `after` commands, and gives exit code 0 (tested in `SuiteRunnerTest`).
+  `run --scenario <file>` names one file, so it runs the file also with root `skip` (from the code, not tested). `run --session --only <key>` runs it too (see "Run of some scenarios").
+- The reset scenario of a suite (`resetScenario`) cannot be skipped: the suite reader gives exit code 2 and `suite: the reset scenario <name> is skipped`. A reset that does not run gives wrong results later.
+- A skipped step: the agent does not run it, takes no snapshot and compares nothing. Its result is `SKIPPED` with the reason and the duration 0. The application output has `<step> SKIPPED (<reason>)`. The steps after it run.
+  A later step that needs the skipped step can fail. A skipped `WAIT_FOR` step: the step before it still has no snapshot, as when the `WAIT_FOR` runs. So that step is not checked while the skip is on, and a skip never gives `NO_GOLDEN`.
+- A scenario with skipped steps and passed steps is `PASS`, and `job-result.json` gives `skippedSteps`. A scenario without a root skip where each step is skipped still starts the application. Its status comes from the `startup` entry and the log check, else it is `SKIPPED`.
+- A skip never changes the exit code. A run with only `PASS` and `SKIPPED` results gives exit code 0.
+- `job-result.json`: the status `SKIPPED` and `skipReason` of a skipped scenario, `skippedSteps` of a scenario with skipped steps, and the run total `skipped` (the number of skipped scenarios). Each field is absent when it is 0 or has no value.
+- `junit.xml`: a skipped step is a `testcase` with `<skipped message="<reason>"/>` (no `message` without a reason). A skipped scenario is one `testcase` named `scenario` with `<skipped/>`. The attribute `skipped` of a `testsuite` is the number of its `<skipped>` elements, so a step with `NO_GOLDEN` counts too.
+- `report.html`: a row with the status `Skipped` and the reason, and a line `Skipped: <reason>`. When the run has skips, the head line says `Passed, <n> skipped` or `<n> failed, <n> skipped`; `<n> skipped` counts the skipped scenarios and the skipped steps.
+- The merged report (`report --merge`) and the history give the letter `S` for a skipped step.
+- `approve`: a skipped step has no snapshot, so `approve` keeps its golden as it is and does not count it.
+- An old tool (before F-38) ignores the two fields and runs a skipped scenario and a skipped step.
+- Tested: unit tests (`ScenarioFilesTest`, `ScenarioCheckTest`, `JobResultTest`, `PlayerTest`, `SuiteFileTest`, `SuiteRunnerTest`, `JUnitXmlWriterTest`, `HtmlReportWriterTest`, `MatrixReportWriterTest`, `RunHistoryTest`, `SessionApproveTest`) and `SelfTestIT#scenarioManagementSkipsRunsOneAndUndoes` (macOS, demo application): a session with a skipped scenario and a scenario with one skipped step gives exit code 0, the console line, `SKIPPED`, `skipped` 1, `skippedSteps` 1, the two `<skipped message=...>` elements in `junit.xml`, and `Passed, 2 skipped` in `report.html`. Not tested: Windows, `p2.product`.
 
 `schemaVersion` is 2. The scenario file has no golden snapshots. s.smoker refuses a file without `schemaVersion`,
 with `schemaVersion` 1, or with an `expected` block in a step: that is the old format. To convert an old file,
@@ -2267,9 +2375,11 @@ The Maven example and the pipeline example are not tested.
 ### Statuses
 
 `PASS` · `FAIL` (snapshot diff or log hit) · `HANG` (EDT blocked / action timed out, thread dump attached) ·
-`ERROR` (component not found, exception thrown by the action, window blocked by a modal dialog) · `NO_GOLDEN` (nothing to compare yet).
+`ERROR` (component not found, exception thrown by the action, window blocked by a modal dialog) · `NO_GOLDEN` (nothing to compare yet) ·
+`SKIPPED` (`"skip": true` in the scenario file, F-38; see "Scenario file").
 The player continues after a `FAIL` step (not with `stopOnFail`) and stops after a `HANG` or `ERROR` step. The scenario status is the
-worst step status: `ERROR` > `HANG` > `FAIL` > `NO_GOLDEN` > `PASS`. One `approve` then covers all steps of the run.
+worst step status: `ERROR` > `HANG` > `FAIL` > `NO_GOLDEN` > `PASS` > `SKIPPED`. A scenario where no step ran (each step skipped) is `SKIPPED`. One `approve` then covers all steps of the run.
+A `SKIPPED` result does not change the exit code.
 The next scenario starts a fresh JVM.
 
 ### A replay acts on the application
