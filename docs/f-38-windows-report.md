@@ -2,10 +2,10 @@
 
 Date: 2026-12-10. Commit: `9121b53` (`master`, PR #70 and PR #71). Procedure: `docs/f-38-windows-check.md`.
 
-K-2 to K-13 pass. K-1 fails: one Vitest test fails in each full build on the PC (finding 1). The check had one scripted round through Rex.
+K-2 to K-13 pass. K-1 fails: one Vitest test fails in each full build on the PC (finding 1). The check had one scripted round through Rex and one click round in Chrome in the desktop session of the owner (section "Click round": checks 1 to 9 pass).
 No result shows a defect of the product code. Three steps of the procedure did not agree with what the PC showed (findings 2 to 4). The procedure is corrected.
 
-## Method
+## Method (scripted round)
 
 Claude Code did the check from the Mac through Rex (host `pc-rex`). The owner was not at the PC. No browser was used and no input went to the desktop.
 
@@ -65,9 +65,56 @@ No finding is a defect of the product code.
 - `machine.lock` opened with no sharing: free. `wait\` was empty. `git status` of the clone was clean.
 - `D:\f38` is removed. The scripts and logs stay in `C:\smoke\f38`.
 
+## Click round
+
+Date: 2026-12-10, 20:10 to 20:19 (local time). Same commit (`9121b53`) and the same jars as the scripted round.
+
+### Method
+
+- The owner unlocked the screen of Session 1 at 20:09. Before that, the first try stopped: `LogonUI` and `LockApp` ran in Session 1, and a desktop screenshot through the task gave `CopyFromScreen` `The handle is invalid`.
+- A scheduled task `f38-exec` (logon type interactive, user `Karat`) ran each action in the desktop session of the owner (Session 1): the start of `ui`, real mouse and key input (`SetCursorPos`, `mouse_event`, `keybd_event`, `SendKeys`) and a desktop screenshot after each action. The owner approved the task. Claude Code deleted it at the end.
+- Before each input the script brought the Chrome window of `s.smoker` to the front (each task run opens a terminal window that takes the focus).
+- Claude Code chose each click from the last screenshot (1920 x 1080). The screenshots are not committed.
+- Rex (Session 0) made the session of step 3 again in `D:\f38` (`alpha`, `beta`, `gamma`; the suite names each file; no recording, so K-13 was not in this round). It also made the goldens through the API (step 5: run `20261210-171039` NO_GOLDEN for the three scenarios, approve, run `20261210-171044` PASS) and read the files.
+- `ui` ran in Session 1: `java -jar smoker-cli.jar ui --port 8765 --home D:\f38\home --session D:\f38\session --agent smoker-agent.jar` (JDK 25.0.1, pid 38020). It opened a tab in the Chrome of the owner. The demo application ran on JRE 8 in Session 1.
+
+### Results
+
+| Check | Result | Seen |
+|---|---|---|
+| 1. Skip a scenario (K-2) | Pass | `alpha`, `Skip this scenario`: the box `Skip "alpha"?` with `Reason`, the hint `Optional. The reports show it.`, `Skip` and `Cancel`. Enter in `Reason` sent the question. After `known failure`: the row `Skipped · known failure`, the button `Do not skip`, the line `Last change in the UI: skipped the scenario · today 20:12` with `Undo`. In the list `alpha` has an open ring mark in place of the dot. See finding 7 for the first try without a reason. |
+| 2. Skip a step in the editor (K-3) | Pass | `beta`, `Edit`, `s002`: the check box `Skip this step` and the field `Reason` beside it. After `Apply`: `not saved`, the step row `s002` with an open ring and `changed`, the text `Save writes the scenario file. You can take it back.` After `Save` (no question): `Saved. Run the session and approve the changed steps.` The step row: `s002 clear name` with an open ring and `fails until fixed`. |
+| 3. Run (K-4) | Pass | `Run` in the top bar gave run `20261210-171309`: verdict `Passed, 2 skipped`, below it `2 passed · 2.4 s`. Rows: `alpha` `known failure`, `beta` `3 steps · 1 skipped`, `gamma` `3 steps`. The `alpha` panel: `ALPHA · 0 STEPS`, `This run has no step details for this scenario.`, status `Skipped`. The `beta` panel: `startup main window visible 0.7 s`, `s001 enter name 0.4 s`, `s002 clear name Skipped`; status `Passed`. |
+| 4. Run this scenario (K-6) | Pass, with finding 8 | `gamma`, `Run this scenario`: the run page `20261210-171400` opened at once. At 0.7 s: the top bar `Running... 0/1` and `Stop run`, the reason `A run is in progress.`, the row `gamma` `Running · 0/2`, `Running · scenario 1 of 1`, `CURRENT STEP application start`. At the end: `Passed`, `1 passed · 1.6 s`, one row `gamma` `3 steps`. `Run details`: `ORIGIN UI`, `ONLY gamma`. Workplace: `LAST RUN · TODAY 20:14` with the line `only gamma`; the `Runs` panel row `today 20:14` `UI · only gamma`. The head of the run page had no `UI · only gamma` (finding 8). |
+| 5. Duplicate and take back (K-7) | Pass | `More` shows `Rename…`, `Duplicate…`, `Delete…`. `Duplicate…`: the box `Duplicate "gamma"`, `Name` `gamma-copy`, the hint `1 to 64 letters, digits, - and _`, `Duplicate` and `Cancel`. After `Duplicate`: the page of `gamma-copy` with `Duplicated as "gamma-copy".` and `Take back`, the list with 4 scenarios. On the disk: `gamma-copy.json`, `gamma-copy.golden.json`, and `scenarios/gamma-copy.json` after `scenarios/gamma.json` in the suite. `Take back`: the page of `alpha`, the list with 3 scenarios, the two files gone, the suite has the three file entries. |
+| 6. Rename and take back (K-8) | Pass | `Rename…`: the box `Rename "gamma"` with `Name` `gamma`. After `delta` and `Rename`: the form closed, the page of `delta` with `Renamed to "delta".` and `Take back`. On the disk: `delta.json`, `delta.golden.json`, the suite entry `scenarios/delta.json`, no `gamma` file. `Take back`: the page of `gamma`, the `gamma` files and the suite entry back. |
+| 7. Delete and take back (K-9) | Pass | `beta`, `Delete…`: the box with a red border `Delete "beta"? Its golden and lint files go too. You can take it back.`, `Delete` (red) and `Cancel`. After `Delete`, in the screenshot 1.5 s later and without a reload: the page of `alpha`, `SCENARIOS 2`, the line `Deleted "beta".` with `Take back` above the list. The `beta` files and the suite entry were gone. `Take back`: the page of `beta`; the SHA-256 of `beta.json`, `beta.golden.json` and `suite.json` equal the values before the delete. |
+| 8. A refused name (K-10) | Pass | `alpha`, `Duplicate…`, `GAMMA`: below the hint, the red line `the scenario gamma exists`; the field has a red border. `a b`: `the name "a b" is not valid: use 1 to 64 letters, digits, - and _`. No prefix `duplicate:`. After `Cancel` no new file. |
+| 9. Do not skip (K-12) | Pass | `alpha`, `Do not skip`: the row `Skipped · known failure` is gone, the button is `Skip this scenario`, the line `Last change in the UI: took the skip away · today 20:18`. The file has no `"skip"` and keeps `"skipReason": "known failure"`. The list mark of `alpha` stays an open ring: the newest run that has `alpha` gave `SKIPPED`. |
+
+### Findings of the click round
+
+No finding is a defect of the product code. Findings 7 and 8 are differences from the procedure.
+
+7. **Enter in an empty `Reason` skips the scenario without a reason.** The first try sent Enter before the text came (a script error: `Type` is an alias of `Get-Content` in PowerShell). The page showed the row `Skipped` (no reason) and `Do not skip`. The procedure does not name this case. `Do not skip` and a new skip with `known failure` gave the expected state.
+8. **The head of the finished run page has no `UI · only gamma`.** Step 10 of the procedure says that the head of the run page has `UI · only gamma` while the run is in progress and after it. After the run, the head is `RUN · TODAY 20:14 1` with `Passed`; `only` shows in `Run details` (`ONLY gamma`) only. From the code: only the live page (`RunLivePanels.tsx`) shows the line `originBuild(...)`; the finished page (`RunWorkbench.tsx`) has `Origin` and `Only` in `Run details`. In the live screenshot at 0.7 s the line was not there yet; the scripted round saw `only` in the run summary from 0.2 s, after `job-progress.json` came. The run took 1.6 s, so a later live view was not seen. The procedure text needs a correction (or the page a line; the owner decides).
+9. The list of scenarios marks a skipped scenario (`alpha`) and a scenario with no run (`gamma-copy`, `delta`) with the same open ring in the screenshots. The screenshot does not show an accessible name.
+10. After `Take back` of a duplicate the page shows `alpha` (the first scenario), with no line about the undo.
+
+### Not tested in the click round
+
+K-1, K-5, K-11 and K-13 (the scripted round covers them); `Runs`, the Home card and the `Scenarios` marks after the run of step 10; a screen reader; the keyboard beyond Enter, Ctrl+A and the text; `p2.product`.
+
+### Clean up of the click round
+
+- Ctrl+W closed the tab of `ui` in Chrome (the script brought the window with the title `... - s.smoker - Google Chrome` to the front first). The other tabs of the owner stayed.
+- `Stop-Process` ended `ui` (pid 38020) after a check of its command line. Then no `java.exe` with `D:\f38` in its command line was alive. `machine.lock` was free, `wait\` was empty, `git status` of the clone was clean.
+- `schtasks /delete /tn f38-exec /f` deleted the task; `schtasks /query /tn f38-exec` gave `ERROR: The system cannot find the file specified.`
+- `D:\f38` is removed. The scripts and logs stay in `C:\smoke\f38`.
+
 ## Not tested
 
-- The pages in a browser (all clicks were requests to the API), and a real click or key in the demo (the test input of the demo gave the text).
+- In the scripted round: the pages in a browser (all clicks were requests to the API), and a real click or key in the demo (the test input of the demo gave the text). The click round (above) covers the pages of checks 1 to 9 in Chrome.
 - `p2.product` (the demo application was used).
 - A run that lasts long enough to see the live page of K-6 and K-11; the live data was read through the API only.
-- A screen reader. A product in Session 1 (desktop of the owner): the tool and the demo ran in Session 0.
+- A screen reader. In the scripted round the tool and the demo ran in Session 0; in the click round `ui`, Chrome, the jobs of `ui` and the demo ran in Session 1.

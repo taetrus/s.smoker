@@ -3,7 +3,7 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-38 (skip a scenario or a step, run one scenario, and delete, rename and duplicate a scenario from the web UI, each with undo).
 It uses a new session of the demo application with three scenarios. Then write the test report `docs/f-38-windows-report.md`.
 
-Status of this procedure: done on 2026-12-10 as a scripted round through Rex (Session 0, requests to the API in place of clicks, no browser; `docs/f-38-windows-report.md`). The script of step 3 operated on Windows. Steps 1, 8 and 17 are corrected after that round. The expected page texts come from the code and from the tests on macOS.
+Status of this procedure: done on 2026-12-10 as a scripted round through Rex (Session 0, requests to the API in place of clicks, no browser; `docs/f-38-windows-report.md`). The script of step 3 operated on Windows. Steps 1, 8 and 17 are corrected after that round. On 2026-12-10 a click round in Chrome in the desktop session of the owner (real mouse and key input through a scheduled task) did steps 6, 7, 8 (page part), 10 to 14 and 16 on the demo: all pass. Step 10 differs: the finished run page has `only gamma` in `Run details` only, not in its head (report, finding 8; the owner decides between a page line and a text correction). Other expected page texts come from the code and from the tests on macOS.
 You can do the same steps in a copy of your `p2.product` session: use three of its scenarios in place of `alpha`, `beta` and `gamma`. Do not use your real session folder: the steps change and delete files.
 
 ## What the check proves
