@@ -192,4 +192,65 @@ public class JUnitXmlWriterTest {
         assertEquals("failures", String.valueOf(failures), suite.getAttribute("failures"));
         assertEquals("errors", String.valueOf(errors), suite.getAttribute("errors"));
     }
+
+    private static RunResult.StepResult skippedStep(String id, String reason) {
+        RunResult.StepResult s = new RunResult.StepResult();
+        s.stepId = id;
+        s.stepName = "n";
+        s.status = RunResult.Status.SKIPPED;
+        s.skipReason = reason;
+        return s;
+    }
+
+    @Test
+    public void skippedStepAndScenario() throws Exception {
+        RunResult a = new RunResult();
+        a.scenarioName = "a";
+        RunResult.StepResult ok = new RunResult.StepResult();
+        ok.stepId = "s001";
+        ok.stepName = "n";
+        a.steps.add(ok);
+        a.steps.add(skippedStep("s002", "ticket 7"));
+        a.steps.add(skippedStep("s003", null));
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+        b.skipReason = "fails until ticket 123 is fixed";
+
+        Path f = tmp.getRoot().toPath().resolve("junit.xml");
+        JUnitXmlWriter.write(f, Arrays.asList(a, b));
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f.toFile());
+        NodeList suites = doc.getElementsByTagName("testsuite");
+        Element sa = (Element) suites.item(0);
+        assertEquals("3", sa.getAttribute("tests"));
+        assertEquals("0", sa.getAttribute("failures"));
+        assertEquals("0", sa.getAttribute("errors"));
+        assertEquals("2", sa.getAttribute("skipped"));
+        NodeList sk = sa.getElementsByTagName("skipped");
+        assertEquals(2, sk.getLength());
+        assertEquals("ticket 7", ((Element) sk.item(0)).getAttribute("message"));
+        assertEquals(false, ((Element) sk.item(1)).hasAttribute("message"));
+        Element sb = (Element) suites.item(1);
+        assertEquals("1", sb.getAttribute("tests"));
+        assertEquals("0", sb.getAttribute("failures"));
+        assertEquals("0", sb.getAttribute("errors"));
+        assertEquals("1", sb.getAttribute("skipped"));
+        NodeList cases = sb.getElementsByTagName("testcase");
+        assertEquals(1, cases.getLength());
+        assertEquals("scenario", ((Element) cases.item(0)).getAttribute("name"));
+        assertEquals(1, sb.getElementsByTagName("skipped").getLength());
+        assertEquals("fails until ticket 123 is fixed", ((Element) sb.getElementsByTagName("skipped").item(0)).getAttribute("message"));
+    }
+
+    @Test
+    public void skipReasonIsEscaped() throws Exception {
+        RunResult a = new RunResult();
+        a.scenarioName = "a";
+        a.steps.add(skippedStep("s001", "a<b & \"c\""));
+        Path f = tmp.getRoot().toPath().resolve("junit.xml");
+        JUnitXmlWriter.write(f, Arrays.asList(a));
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f.toFile());
+        assertEquals("a<b & \"c\"", ((Element) doc.getElementsByTagName("skipped").item(0)).getAttribute("message"));
+        assertEquals(true, new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8).contains("a&lt;b &amp; &quot;c&quot;"));
+    }
 }

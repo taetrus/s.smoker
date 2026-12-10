@@ -24,23 +24,26 @@ public final class HtmlReportWriter {
                     + "body{font:14px/1.4 system-ui,Segoe UI,sans-serif;margin:24px;color:#222}"
                     + "h1{font-size:20px}h2{font-size:16px;margin-top:28px}"
                     + "table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}"
-                    + ".PASS{background:#e6f4ea}.FAIL,.HANG,.ERROR{background:#fce8e6}.NO_GOLDEN{background:#fff4e5}"
+                    + ".PASS{background:#e6f4ea}.FAIL,.HANG,.ERROR{background:#fce8e6}.NO_GOLDEN{background:#fff4e5}.SKIPPED{background:#f1f3f4;color:#555}"
                     + "pre{white-space:pre-wrap;margin:0;font-size:12px}img{max-width:480px;border:1px solid #ccc}"
                     + "tr.group td{background:#eee;font-weight:bold}"
                     + "details summary{cursor:pointer}</style></head><body>");
             w.write("<h1>s.smoker report</h1>");
+            String head = head(runs);
+            if (head != null) w.write("<p class='head'>" + e(head) + "</p>");
             w.write("<table><tr><th>Scenario</th><th>Status</th><th>Steps</th><th>Java</th><th>OS</th><th>Duration</th></tr>");
             for (RunResult r : runs) {
-                w.write("<tr class='" + r.status + "'><td><a href='#" + scenarioAnchor(r.scenarioName) + "'>" + e(r.scenarioName) + "</a></td><td>" + r.status
+                w.write("<tr class='" + r.status + "'><td><a href='#" + scenarioAnchor(r.scenarioName) + "'>" + e(r.scenarioName) + "</a></td><td>" + statusText(r.status) + reasonSmall(r.skipReason)
                         + "</td><td>" + r.steps.size() + "</td><td>" + e(r.javaVersion) + "</td><td>" + e(r.os) + "</td><td>"
                         + (r.finishedAt - r.startedAt) + " ms</td></tr>");
                 if (r.note != null) w.write("<tr class='" + r.status + "'><td colspan='6'><p class='note'>" + e(r.note) + "</p></td></tr>");
             }
             w.write("</table>");
             for (RunResult r : runs) {
-                w.write("<h2 id='" + scenarioAnchor(r.scenarioName) + "'>" + e(r.scenarioName) + " — " + r.status
+                w.write("<h2 id='" + scenarioAnchor(r.scenarioName) + "'>" + e(r.scenarioName) + " — " + statusText(r.status)
                         + " <small>(compare: " + e(r.compare == null ? "all" : r.compare) + ")</small></h2>");
                 if (r.note != null) w.write("<p class='note'>" + e(r.note) + "</p>");
+                if (r.skipReason != null) w.write("<p class='note'>Skipped: " + e(r.skipReason) + "</p>");
                 if (r.warnings != null) for (String warning : r.warnings) w.write("<p class='note'>" + e(warning) + "</p>");
                 if (r.error != null) w.write("<pre class='ERROR'>" + e(r.error) + "</pre>");
                 if (!r.unnamedComponents.isEmpty()) {
@@ -74,8 +77,9 @@ public final class HtmlReportWriter {
                 w.write("<table><tr><th style='width:160px'>Step</th><th style='width:90px'>Status</th><th>Details</th><th>Screenshot</th></tr>");
                 for (RunResult.StepResult s : r.steps) {
                     if (s.group != null) w.write("<tr class='group'><td colspan='4'>" + e(s.group) + "</td></tr>");
-                    w.write("<tr id='" + stepAnchor(r.scenarioName, s.stepId) + "' class='" + s.status + "'><td>" + e(s.stepId) + "<br><small>" + e(s.stepName) + "</small></td><td>" + s.status
+                    w.write("<tr id='" + stepAnchor(r.scenarioName, s.stepId) + "' class='" + s.status + "'><td>" + e(s.stepId) + "<br><small>" + e(s.stepName) + "</small></td><td>" + statusText(s.status)
                             + "<br><small>" + s.durationMs + " ms</small></td><td>");
+                    if (s.skipReason != null) w.write("<p class='note'>Skipped: " + e(s.skipReason) + "</p>");
                     if (!s.differences.isEmpty()) {
                         w.write("<pre>");
                         for (String d : s.differences) w.write(e(d) + "\n");
@@ -98,6 +102,29 @@ public final class HtmlReportWriter {
         } finally {
             w.close();
         }
+    }
+
+    private static String statusText(RunResult.Status status) {
+        return status == RunResult.Status.SKIPPED ? "Skipped" : String.valueOf(status);
+    }
+
+    private static String reasonSmall(String reason) {
+        return reason == null ? "" : "<br><small>" + e(reason) + "</small>";
+    }
+
+    /**
+     * The verdict line, only when something was skipped (F-38): the number of skipped scenarios plus skipped steps, after
+     * {@code Passed} or the number of scenarios with a bad status.
+     */
+    private static String head(List<RunResult> runs) {
+        int skipped = 0, failed = 0;
+        for (RunResult r : runs) {
+            if (r.status == RunResult.Status.SKIPPED) skipped++;
+            else if (r.status == RunResult.Status.FAIL || r.status == RunResult.Status.HANG || r.status == RunResult.Status.ERROR) failed++;
+            for (RunResult.StepResult s : r.steps) if (s.status == RunResult.Status.SKIPPED) skipped++;
+        }
+        if (skipped == 0) return null;
+        return (failed == 0 ? "Passed" : failed + " failed") + ", " + skipped + " skipped";
     }
 
     /** The HTML id of the heading of a scenario. The matrix report links to it. */

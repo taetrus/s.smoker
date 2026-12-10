@@ -143,4 +143,14 @@ public class RunHistoryTest {
         assertEquals("F", l.history.letters("jre8", "orders", "s001"));
         assertEquals("P", l.history.letters("jre8", "orders", null));
     }
+
+    @Test
+    public void skippedIsS() {
+        RunHistory h = new RunHistory();
+        h.add(run("1", "jre8", "orders", Status.SKIPPED, "s001", Status.SKIPPED));
+        h.add(run("2", "jre8", "orders", Status.PASS, "s001", Status.SKIPPED));
+        assertEquals("SP", h.letters("jre8", "orders", null));
+        assertEquals("SS", h.letters("jre8", "orders", "s001"));
+        assertFalse(h.unstable("jre8", "orders", "s001"));
+    }
 }
