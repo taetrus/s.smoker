@@ -52,10 +52,10 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
         id={s.id}
         name={nameOf(s.name, '') !== '' ? s.name : <span className="mono">{s.action}</span>}
         // The step before a WAIT_FOR has no golden of its own: it gets no mark (README, "WAIT_FOR").
-        // A skipped step shows its mark and reason; it is not run, so it needs no golden.
+        // A skipped step shows its mark and reason; it is not run, so it needs no golden. No step of a skipped scenario runs.
         mark={s.skip ? 'SKIPPED' : undefined}
         markLabel={s.skip}
-        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait ? 'no golden' : undefined}
+        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait && !scenario.skip ? 'no golden' : undefined}
         selected={s.id === stepId}
       />,
     )

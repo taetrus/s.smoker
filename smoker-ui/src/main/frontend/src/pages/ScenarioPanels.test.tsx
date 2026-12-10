@@ -651,3 +651,9 @@ test('enterInTheReasonFieldSendsTheSkip', async () => {
   await userEvent.type(within(screen.getByRole('group', { name: /Skip/ })).getByLabelText('Reason'), 'flaky{Enter}')
   await vi.waitFor(() => expect(bodyOf(fetchMock, 'PUT', `${KEY}/skip`)).toEqual({ skip: true, reason: 'flaky' }))
 })
+
+test('theStepsOfASkippedScenarioDoNotSayNoGolden', async () => {
+  scenario({ skip: true, steps: [st('s001', { golden: false }), st('s002', { golden: false, skip: true })] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  expect(steps()).not.toHaveTextContent('no golden')
+})
