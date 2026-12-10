@@ -267,6 +267,47 @@ public class SuiteRunnerTest {
     }
 
     @Test
+    public void onlyRunsTheNamedScenariosInSuiteOrder() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"steps\": []}");
+        file("c.json", "{\"schemaVersion\": 2, \"name\": \"c\", \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\", \"c.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        SuiteRunner runner = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null);
+        runner.only(Arrays.asList("c", "a"));
+        runner.run();
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertTrue(cfg.get("scenario.2").endsWith("c.json"));
+        assertFalse(cfg.containsKey("scenario.3"));
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(Arrays.asList("c", "a"), j.only);
+        assertEquals(2, j.scenarios.size());
+        assertEquals("a", j.scenarios.get(0).key);
+        assertEquals("c", j.scenarios.get(1).key);
+        assertFalse(Files.exists(out.resolve("b")));
+    }
+
+    @Test
+    public void onlyRunsASkippedScenario() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"skip\": true, \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"skip\": true, \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        SuiteRunner runner = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null);
+        runner.only(Arrays.asList("a"));
+        runner.run();
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertFalse(cfg.containsKey("scenario.2"));
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(1, j.scenarios.size());
+        assertTrue(j.scenarios.get(0).status != RunResult.Status.SKIPPED);
+    }
+
+    @Test
     public void allSkippedStartsNoApplicationAndRunsBeforeAndAfter() throws Exception {
         file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"skip\": true, \"steps\": []}");
         Path before = tmp.getRoot().toPath().resolve("before.marker");

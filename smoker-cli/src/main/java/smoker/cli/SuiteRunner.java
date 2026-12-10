@@ -57,7 +57,9 @@ final class SuiteRunner {
     private final long stopTimeoutMs;
     private final List<String> names = new ArrayList<String>();
     private final Map<String, Path> files = new LinkedHashMap<String, Path>();
-    private final SuitePlan plan;
+    private SuitePlan plan;
+    /** The keys of {@code --only}, or null for a full run. */
+    private List<String> only;
     /** The scenarios with root {@code skip: true} (F-38): not in a launch list; their result is written at the start of the run. */
     private final Map<String, RunResult> skipped = new LinkedHashMap<String, RunResult>();
     private boolean cleaned;
@@ -129,11 +131,18 @@ final class SuiteRunner {
             names.add(name);
             files.put(name, p);
         }
+        buildPlan(null);
+        this.commands = new SuiteCommands(suite, out, lock);
+    }
+
+    /** The plan of the names in {@link #names}; a scenario with root {@code skip} true, and not in {@code named}, is left out and has its SKIPPED result (F-38). */
+    private void buildPlan(List<String> named) {
         this.plan = new SuitePlan(names);
+        skipped.clear();
         for (Path p : suite.scenarios) {
-            Scenario sc = suite.parsed.get(p);
-            if (sc == null || !sc.skip) continue;
             String name = Main.stripExt(p.getFileName().toString());
+            Scenario sc = suite.parsed.get(p);
+            if (!names.contains(name) || (named != null && named.contains(name)) || sc == null || !sc.skip) continue;
             RunResult r = new RunResult();
             r.scenarioName = sc.name;
             r.scenarioFile = p.toString();
@@ -142,7 +151,18 @@ final class SuiteRunner {
             skipped.put(name, r);
             plan.skip(name, r);
         }
-        this.commands = new SuiteCommands(suite, out, lock);
+    }
+
+    /**
+     * Before {@link #run} and {@link #running}: runs only the named scenarios, in the order of the suite (F-38, R-91). A named
+     * scenario with root {@code skip} true runs. A scenario that is not named is not in the run: no result, no row.
+     *
+     * @param keys the scenario keys as the user gave them; the job result shows this list
+     */
+    void only(List<String> keys) {
+        this.only = new ArrayList<String>(keys);
+        names.retainAll(keys);
+        buildPlan(keys);
     }
 
     /** For a session run, before {@link #run}: the stop file that the runner and the agent look for, and the progress file. */
@@ -634,6 +654,7 @@ final class SuiteRunner {
         if (runStopped) j.stopped = Boolean.TRUE;
         j.origin = origin;
         j.build = build;
+        j.only = only == null ? null : new ArrayList<String>(only);
         if (runningApp != null) j.application = runningApp.kind;
         for (JobResult.Scenario s : j.scenarios) if (stoppedNames.contains(s.key)) s.stopped = Boolean.TRUE;
         return j;

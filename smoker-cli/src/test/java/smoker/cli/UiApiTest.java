@@ -1921,6 +1921,31 @@ public class UiApiTest {
     }
 
     @Test
+    public void runOnlyWithAnUnknownKeyGives400() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        for (String body : new String[] {"{\"only\": [\"nope\"]}", "{\"only\": []}"}) {
+            UiApi.Response r = api.handle("POST", BASE + "/sessions/s1/runs", bytes(body));
+            assertEquals(body, 400, r.status);
+            assertEquals("only", tree(r).getAsJsonObject().get("field").getAsString());
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
+    public void runOnlyMustBeAnArrayOfTexts() throws Exception {
+        UiRunsTest.FakeStarter starter = withRuns(folder.resolve("agent.jar"));
+        for (String body : new String[] {"{\"only\": \"a\"}", "{\"only\": [1]}"}) {
+            UiApi.Response r = api.handle("POST", BASE + "/sessions/s1/runs", bytes(body));
+            assertEquals(body, 400, r.status);
+            assertEquals("only", tree(r).getAsJsonObject().get("field").getAsString());
+        }
+        assertEquals(0, starter.count());
+        UiApi.Response ok = api.handle("POST", BASE + "/sessions/s1/runs", bytes("{\"only\": [\"a\"]}"));
+        assertEquals(new String(ok.body, StandardCharsets.UTF_8), 201, ok.status);
+        assertEquals(1, starter.count());
+    }
+
+    @Test
     public void postToBuildsGives405() throws Exception {
         assertEquals(405, post("/sessions/s1/builds").status);
     }

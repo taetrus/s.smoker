@@ -225,12 +225,14 @@ final class UiApi {
             return notAllowed(method);
         }
         if (route.equals("runs") && "POST".equals(method)) {
-            String build = buildName(object(body));
+            JsonObject req = object(body);
+            String build = buildName(req);
+            List<String> only = onlyKeys(req);
             SessionList.Entry e = entry(r.get(1));
             // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
             // It waits for the start of a recording too: both check "one application at a time" (WP-13).
             synchronized (changes) {
-                return json(201, idOf(runs.start(e, build)));
+                return json(201, idOf(runs.start(e, build, only)));
             }
         }
         if (route.equals("runStop") && "POST".equals(method)) {
@@ -559,6 +561,21 @@ final class UiApi {
             throw new UiRecord.Invalid("ui: build must be a text", "build");
         }
         return v.getAsString();
+    }
+
+    /** The field {@code only} of a run request: an array of texts, or null when absent. @throws UiRecord.Invalid for another type */
+    private static List<String> onlyKeys(JsonObject o) throws UiRecord.Invalid {
+        JsonElement v = o.get("only");
+        if (v == null || v.isJsonNull()) return null;
+        if (!v.isJsonArray()) throw new UiRecord.Invalid("run: only must be an array of texts", "only");
+        List<String> out = new ArrayList<String>();
+        for (JsonElement x : v.getAsJsonArray()) {
+            if (!x.isJsonPrimitive() || !x.getAsJsonPrimitive().isString()) {
+                throw new UiRecord.Invalid("run: only must be an array of texts", "only");
+            }
+            out.add(x.getAsString());
+        }
+        return out;
     }
 
     /** A text member, or null when it is absent. @throws IllegalArgumentException for a member that is not a text */

@@ -787,6 +787,18 @@ public class MainTest {
     }
 
     @Test
+    public void onlyWithANameNotInTheSuiteGivesExitCode2() throws Exception {
+        Path s = validSession("s-only", "a", "b");
+        Path home = tmp.getRoot().toPath().resolve("home-only");
+        assertEquals(2, Main.run(options("session", s.toString(), "agent", "a.jar", "home", home.toString(), "only", "a,x")));
+        assertTrue(err(), err().contains("run: no scenario x in the suite"));
+        try (java.util.stream.Stream<Path> l = Files.list(s.resolve("runs"))) {
+            assertEquals(0, l.count());
+        }
+        assertFalse(Files.exists(home.resolve("machine.lock")));
+    }
+
+    @Test
     public void aReservedScenarioNameIsRefusedBeforeAFolderIsMade() throws Exception {
         for (String name : new String[] {"run.lock", "Stop-Request", "job-progress", "cli-output"}) {
             // "job-progress.json" and "cli-output.log" as scenario names come from a file name with two extensions

@@ -138,9 +138,9 @@ A scenario root and a step can have two new fields:
 
 ### 8.1 Command line
 
-`run --session <folder> --agent <jar> --only <name> [--only <name> ...] [the other options]`
+`run --session <folder> --agent <jar> --only <name>[,<name> ...] [the other options]`
 
-- `<name>` is the key of the scenario (the file name without `.json`, as in the list of the server). The option can repeat; the scenarios run in the order of the suite.
+- `<name>` is the key of the scenario (the file name without `.json`, as in the list of the server). The option is one option with a comma list (`--only orders,invoices`), because the option parser keeps one value for each option; the scenarios run in the order of the suite.
 - A name that is not in the suite gives exit code 2 and `run: no scenario <name> in the suite`, before the machine lock.
 - `--only` runs a skipped scenario (the user asked for it by name). Step skips still apply.
 - The `before`, `reset` and `after` commands and the `resetScenario` run as in a full run.
