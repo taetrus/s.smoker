@@ -123,7 +123,7 @@ final class Player {
                     break;
                 }
                 Step current = scenario.steps.get(i);
-                if (current.skip) { // F-38: no EDT access, no snapshot, no compare
+                if (current.skipped()) { // F-38: no EDT access, no snapshot, no compare
                     addStep(skippedStep(current));
                     continue;
                 }
@@ -253,7 +253,7 @@ final class Player {
     /** True when the scenario has steps and each one has {@code skip} (F-38). */
     private boolean allStepsSkipped() {
         if (scenario.steps.isEmpty()) return false;
-        for (Step st : scenario.steps) if (!st.skip) return false;
+        for (Step st : scenario.steps) if (!st.skipped()) return false;
         return true;
     }
 

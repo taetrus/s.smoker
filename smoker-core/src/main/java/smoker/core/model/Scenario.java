@@ -23,12 +23,17 @@ public class Scenario {
     public List<WindowKey> windowKeys = new ArrayList<WindowKey>();
     /** Components without setName() get an automatic name from the field of an application class (WP-09). */
     public boolean autoNames = true;
-    /** True: the run leaves the scenario out (F-38). */
-    public boolean skip;
+    /** True: the run leaves the scenario out (F-38). Null when off, so a file without a skip gets no {@code skip} key. */
+    public Boolean skip;
     /** Optional text that reports and pages show next to the skip (F-38). Has no effect without {@code skip}. */
     public String skipReason;
     public IgnoreRules ignore = new IgnoreRules();
     public List<Step> steps = new ArrayList<Step>();
+
+    /** True when {@code skip} is true (F-38). */
+    public boolean skipped() {
+        return Boolean.TRUE.equals(skip);
+    }
 
     public Step findStep(String id) {
         for (Step s : steps) if (id.equals(s.id)) return s;

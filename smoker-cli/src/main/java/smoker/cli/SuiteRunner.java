@@ -148,7 +148,7 @@ final class SuiteRunner {
         for (Path p : suite.scenarios) {
             String name = Main.stripExt(p.getFileName().toString());
             Scenario sc = suite.parsed.get(p);
-            if (!names.contains(name) || (named != null && named.contains(name)) || sc == null || !sc.skip) continue;
+            if (!names.contains(name) || (named != null && named.contains(name)) || sc == null || !sc.skipped()) continue;
             RunResult r = new RunResult();
             r.scenarioName = sc.name;
             r.scenarioFile = p.toString();

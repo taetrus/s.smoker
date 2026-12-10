@@ -247,10 +247,10 @@ public class ScenarioFilesTest {
         Path f = file("s.json", "{'schemaVersion': 2, 'name': 's', 'skip': true, 'skipReason': 'ticket 123', "
                 + "'steps': [{'id': 's001', 'name': 'x', 'skip': true}]}");
         Scenario sc = ScenarioFiles.readScenario(f);
-        assertTrue(sc.skip);
+        assertTrue(sc.skipped());
         assertEquals("ticket 123", sc.skipReason);
-        assertTrue(sc.steps.get(0).skip);
-        assertFalse(ScenarioFiles.readScenario(file("t.json", "{'schemaVersion': 2, 'name': 't', 'steps': []}")).skip);
+        assertTrue(sc.steps.get(0).skipped());
+        assertFalse(ScenarioFiles.readScenario(file("t.json", "{'schemaVersion': 2, 'name': 't', 'steps': []}")).skipped());
     }
 
     @Test

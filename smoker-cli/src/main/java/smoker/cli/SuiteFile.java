@@ -117,7 +117,7 @@ final class SuiteFile {
         if (rs != null) {
             s.resetScenario = resolve(base, rs);
             s.parsedReset = readOne(s.resetScenario, false);
-            if (s.parsedReset.skip) {
+            if (s.parsedReset.skipped()) {
                 throw new IllegalArgumentException("suite: the reset scenario " + Main.stripExt(s.resetScenario.getFileName().toString()) + " is skipped");
             }
         }

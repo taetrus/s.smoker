@@ -2238,7 +2238,7 @@ public class SelfTestIT {
             String[] skip = send(port[0], token[0], "PUT", base + "/scenarios/third/skip", "{\"skip\": true, \"reason\": \"later\"}");
             assertEquals(skip[1], "200", skip[0]);
             Scenario skipped = ScenarioFiles.readScenario(third);
-            assertTrue(skipped.skip);
+            assertTrue(skipped.skipped());
             assertEquals("later", skipped.skipReason);
             String[] skipUndo = send(port[0], token[0], "POST", base + "/scenarios/third/undo", "{}");
             assertEquals(skipUndo[1], "200", skipUndo[0]);

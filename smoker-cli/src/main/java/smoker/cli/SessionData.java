@@ -752,7 +752,7 @@ final class SessionData {
             if (Files.isRegularFile(ScenarioFiles.goldenPath(f.getValue()))) continue;
             // A skipped scenario needs no golden (F-38): the file says skip, or its newest result is SKIPPED.
             Scenario sc = readScenario(f.getValue());
-            if ((sc != null && sc.skip) || last.get(f.getKey()) == RunResult.Status.SKIPPED) continue;
+            if ((sc != null && sc.skipped()) || last.get(f.getKey()) == RunResult.Status.SKIPPED) continue;
             d.withoutGolden++;
         }
         Names n = names(s, null);
@@ -886,7 +886,7 @@ final class SessionData {
                 if (sc.name != null && !sc.name.trim().isEmpty()) o.name = sc.name;
                 o.description = sc.description;
                 o.steps = steps(sc).size();
-                o.skip = sc.skip;
+                o.skip = sc.skipped();
                 o.skipReason = sc.skipReason;
             }
             o.golden = Files.isRegularFile(ScenarioFiles.goldenPath(e.getValue()));
@@ -924,7 +924,7 @@ final class SessionData {
         d.startupTimeoutMs = sc.startupTimeoutMs;
         d.quietMs = sc.quietMs;
         d.stepTimeoutMs = sc.stepTimeoutMs;
-        d.skip = sc.skip;
+        d.skip = sc.skipped();
         d.skipReason = sc.skipReason;
         if (sc.ignore != null) {
             d.ignore.paths = nonNull(sc.ignore.paths);
@@ -957,7 +957,7 @@ final class SessionData {
             o.golden = st.id != null && golden.containsKey(st.id);
             Step next = i + 1 < all.size() ? all.get(i + 1) : null;
             o.beforeWait = next != null && next.action != null && next.action.type == Action.Type.WAIT_FOR;
-            o.skip = st.skip;
+            o.skip = st.skipped();
             o.skipReason = st.skipReason;
             d.steps.add(o);
         }
