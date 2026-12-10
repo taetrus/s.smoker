@@ -957,4 +957,35 @@ public class SessionDataRunsTest {
         assertNull(SessionData.runs(session, SessionRuns.LOCKED).get(0).application);
         assertFalse(Json.toString(SessionData.runs(session, SessionRuns.LOCKED).get(0)).contains("application"));
     }
+
+    // ---- F-38, task 8: only and skip data of a run ----
+
+    @Test
+    public void anOnlyRunWithASkippedScenarioCarriesTheSkipData() throws Exception {
+        JobResult j = new JobResult();
+        j.startedAt = 1;
+        j.finishedAt = 2;
+        j.only = Arrays.asList("a", "b");
+        j.skipped = 1;
+        JobResult.Scenario a = scenario("a", "a", RunResult.Status.SKIPPED);
+        a.skipReason = "flaky";
+        JobResult.Scenario b = scenario("b", "b", RunResult.Status.PASS);
+        b.skippedSteps = 2;
+        j.scenarios.add(a);
+        j.scenarios.add(b);
+        Json.write(runFolder("r1").resolve(JobResult.FILE), j);
+        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        assertEquals(Arrays.asList("a", "b"), r.only);
+        assertEquals(Integer.valueOf(1), r.skipped);
+        SessionData.RunDetail d = SessionData.run(session, "r1", SessionRuns.LOCKED);
+        assertEquals("flaky", d.scenarios.get(0).skipReason);
+        assertNull(d.scenarios.get(0).skippedSteps);
+        assertEquals(Integer.valueOf(2), d.scenarios.get(1).skippedSteps);
+        assertNull(d.scenarios.get(1).skipReason);
+        // A full run has neither field.
+        job("r0", null, 0, scenario("a", "a", RunResult.Status.PASS));
+        SessionData.RunSummary full = SessionData.runs(session, SessionRuns.LOCKED).get(1);
+        assertNull(full.only);
+        assertNull(full.skipped);
+    }
 }

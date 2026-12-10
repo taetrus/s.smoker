@@ -76,6 +76,10 @@ final class SessionData {
         String build;
         /** {@code started} or {@code connected} for a run in the running application (WP-15). Null for a fresh run. */
         String application;
+        /** The keys of {@code run --only} (F-38). Null for a full run. */
+        List<String> only;
+        /** The number of SKIPPED scenarios (F-38). Null for 0. */
+        Integer skipped;
     }
 
     static final class RunDetail {
@@ -114,6 +118,10 @@ final class SessionData {
             SessionApprove.State approve;
             /** True when the run was stopped before this scenario ran. Null in all other cases. */
             Boolean notRun;
+            /** The number of skipped steps (F-38). Null for 0. */
+            Integer skippedSteps;
+            /** The reason of a SKIPPED scenario (F-38). Null when none. */
+            String skipReason;
         }
     }
 
@@ -482,6 +490,8 @@ final class SessionData {
             o.dir = singleName(js.dir) ? js.dir : null;
             o.steps = jobSteps(js).size();
             o.notRun = notRun(js);
+            o.skippedSteps = js.skippedSteps != null && js.skippedSteps > 0 ? js.skippedSteps : null;
+            o.skipReason = js.skipReason;
             RunResult rr = o.dir == null ? null : reads.runResult(folder, o.dir);
             RunResult.StepResult failed = firstFailedStep(rr);
             if (failed != null) {
@@ -737,8 +747,13 @@ final class SessionData {
             Path dir = firstFolder(d.suite.getAsJsonObject(), s.suite.getParent());
             if (dir != null) d.scenariosDir = dir.toString();
         }
-        for (Path f : keyedFiles(s).values()) {
-            if (!Files.isRegularFile(ScenarioFiles.goldenPath(f))) d.withoutGolden++;
+        Map<String, RunResult.Status> last = lastStatuses(s);
+        for (Map.Entry<String, Path> f : keyedFiles(s).entrySet()) {
+            if (Files.isRegularFile(ScenarioFiles.goldenPath(f.getValue()))) continue;
+            // A skipped scenario needs no golden (F-38): the file says skip, or its newest result is SKIPPED.
+            Scenario sc = readScenario(f.getValue());
+            if ((sc != null && sc.skip) || last.get(f.getKey()) == RunResult.Status.SKIPPED) continue;
+            d.withoutGolden++;
         }
         Names n = names(s, null);
         d.names.unnamed = n.counts.unnamed;
@@ -1337,6 +1352,8 @@ final class SessionData {
         r.origin = job.origin;
         r.build = job.build;
         r.application = job.application;
+        r.only = job.only == null || job.only.isEmpty() ? null : job.only;
+        r.skipped = job.skipped != null && job.skipped > 0 ? job.skipped : null;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
         if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;
