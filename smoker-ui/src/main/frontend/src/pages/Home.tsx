@@ -48,7 +48,9 @@ function Facts({ s }: { s: SessionSummary }) {
   const later = run
     ? (() => {
         const time = formatTime(run.startedAt, Date.now())
-        return run.failed > 0 && run.firstFailed && !run.stopped ? `${run.firstFailed} · ${time}` : time
+        const at = run.failed > 0 && run.firstFailed && !run.stopped ? `${run.firstFailed} · ${time}` : time
+        // A run of some scenarios names them (F-38): its status is not the status of the whole session.
+        return run.only && run.only.length > 0 ? `only ${run.only.join(', ')} · ${at}` : at
       })()
     : s.noScenario
       ? 'No scenario yet'

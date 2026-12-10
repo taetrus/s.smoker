@@ -146,6 +146,14 @@ public class SessionDataRunsTest {
     }
 
     @Test
+    public void onlyOfARunInProgressComesFromTheProgressFile() throws Exception {
+        JobResult j = new JobResult();
+        j.only = java.util.Arrays.asList("b");
+        Json.write(runFolder("20261207-110001").resolve(SessionRuns.PROGRESS), j);
+        assertEquals(java.util.Arrays.asList("b"), SessionData.runs(session, SessionRuns.LOCKED).get(0).only);
+    }
+
+    @Test
     public void anOldRunHasNoField() throws Exception {
         job("20261207-120000", null, 1, scenario("x", null, RunResult.Status.PASS));
         SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);

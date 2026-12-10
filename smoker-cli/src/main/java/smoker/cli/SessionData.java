@@ -1337,6 +1337,7 @@ final class SessionData {
                 r.origin = progress.origin;
                 r.build = progress.build;
                 r.application = progress.application;
+                r.only = progress.only == null || progress.only.isEmpty() ? null : progress.only;
             }
             r.startedAt = startedFromId(r.id);
             if (r.startedAt == 0) {

@@ -51,6 +51,13 @@ test('failedCardHasTheFirstFailedScenarioAndTheTime', async () => {
   expect(card).toHaveTextContent('15 Jan 2024 09:30')
 })
 
+test('aCardOfARunOfSomeScenariosNamesThem', async () => {
+  home([summary({ lastRun: run({ total: 1, only: ['orders-create'] }) })])
+  open('/')
+  const card = await screen.findByRole('link', { name: /p2\.product/ })
+  expect(card).toHaveTextContent('only orders-create')
+})
+
 test('aPassedCardShowsOnlyTheTime', async () => {
   home([summary({ lastRun: run({}) })])
   open('/')

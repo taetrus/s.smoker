@@ -436,6 +436,12 @@ it('the rows Origin and Build show the full path', async () => {
   expect(within(fold).getByText('Build').nextSibling).toHaveTextContent('D:\\builds\\p2\\4712')
 })
 
+it('Run details has the row Only for a run of some scenarios (F-38)', async () => {
+  workbench(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS', total: 2, failed: 0, only: ['a', 'b'] } }, [runScenarioRow('a'), runScenarioRow('b')]))
+  const fold = (await screen.findByText('Run details')).closest('details') as HTMLDetailsElement
+  expect(within(fold).getByText('Only').nextSibling).toHaveTextContent('a, b')
+})
+
 // WP-15, R-84 (spec 10.4)
 const summaryWith = (application?: 'started' | 'connected') => ({ id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS' as const, total: 1, failed: 0, ...(application ? { application } : {}) })
 

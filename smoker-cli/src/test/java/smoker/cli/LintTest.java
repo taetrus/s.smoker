@@ -355,4 +355,41 @@ public class LintTest {
         for (LintEntry e : Lint.loadSession(SessionFile.read(s)).entries) fields.add(e.field);
         assertEquals(Arrays.asList("oldButton"), fields);
     }
+
+    @Test
+    public void afterARunOfOneScenarioTheOtherScenarioKeepsItsNamesOfAnEarlierRun() throws Exception {
+        Path s = tmp.getRoot().toPath().resolve("session-only");
+        Files.createDirectories(s.resolve("scenarios"));
+        SessionFile.write(s, "app", null, 20, null);
+        Files.write(s.resolve("suite.json"), "{\"scenarios\": [\"scenarios\"]}".getBytes(StandardCharsets.UTF_8));
+        Json.write(s.resolve("scenarios/a.json"), new RunResult());
+        Json.write(s.resolve("scenarios/b.json"), new RunResult());
+        onlyRunFolder(s, "20250101-000000", null, "a", "aOld", "b", "bOld");
+        onlyRunFolder(s, "20250102-000000", "a", "a", "aNew");
+        for (boolean strict : new boolean[] {false, true}) {
+            SessionFile session = SessionFile.read(s);
+            Lint.Loaded loaded = strict ? Lint.loadSessionStrict(session) : Lint.loadSession(session);
+            List<String> fields = new ArrayList<String>();
+            for (LintEntry e : loaded.entries) fields.add(e.field);
+            assertEquals("strict " + strict, Arrays.asList("aNew", "bOld"), fields);
+        }
+    }
+
+    /** A run folder with a job result: pairs of a key and the field of its one lint entry. */
+    private static void onlyRunFolder(Path s, String id, String only, String... keyAndField) throws Exception {
+        Path d = s.resolve("runs").resolve(id);
+        smoker.core.model.JobResult job = new smoker.core.model.JobResult();
+        if (only != null) job.only = Arrays.asList(only);
+        for (int i = 0; i < keyAndField.length; i += 2) {
+            RunResult r = new RunResult();
+            r.lint.add(fieldEntry(keyAndField[i + 1], "x." + keyAndField[i + 1]));
+            Json.write(d.resolve(keyAndField[i]).resolve("run-result.json"), r);
+            smoker.core.model.JobResult.Scenario js = new smoker.core.model.JobResult.Scenario();
+            js.key = keyAndField[i];
+            js.dir = keyAndField[i];
+            js.status = RunResult.Status.PASS;
+            job.scenarios.add(js);
+        }
+        Json.write(d.resolve("job-result.json"), job);
+    }
 }

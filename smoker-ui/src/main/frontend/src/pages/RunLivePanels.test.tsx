@@ -304,6 +304,13 @@ it('a live run shows origin and build', async () => {
   expect(await screen.findByText('UI · current')).toBeInTheDocument()
 })
 
+it('a live run of some scenarios shows only and their names (F-38)', async () => {
+  const run = runningDetail({ summary: { ...runningDetail().summary, origin: 'ui', only: ['login'] } })
+  live(base, {}, run)
+  await stream()
+  expect(await screen.findByText('UI · only login')).toBeInTheDocument()
+})
+
 it('the live page shows In the running application beside the origin', async () => {
   const run = runningDetail({ summary: { ...runningDetail().summary, origin: 'ui', application: 'started' } })
   live(base, {}, run)

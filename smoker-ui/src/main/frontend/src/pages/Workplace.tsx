@@ -11,7 +11,7 @@ import { WaitingLine } from '../components/WaitingLine.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
 import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { useLiveRun } from '../lib/liveRun.tsx'
-import { needsAction, type ActionItem } from '../lib/needsAction.ts'
+import { needsAction, newestEntry, type ActionItem } from '../lib/needsAction.ts'
 import { paths } from '../lib/paths.ts'
 import { failedScenario, orderScenarios, scenarioValue, verdict, type Entry } from '../lib/runView.ts'
 import { nameOf, originBuild, plural } from '../lib/text.ts'
@@ -21,10 +21,17 @@ import type { RunDetail, RunSummary, SessionDetail } from '../types.ts'
 import { LiveScenarioRows } from './RunLivePanels.tsx'
 import { useSession } from './SessionLayout.tsx'
 
-/** The data of the workplace. `runsError`: the run list was not readable (the server refuses it for a damaged or missing session). */
-export type WorkplaceData = { runs: RunSummary[]; last?: RunDetail; runsError?: unknown }
+/**
+ * The data of the workplace. `runsError`: the run list was not readable (the server refuses it for a damaged or missing session).
+ * `earlier`: after a run of some scenarios (`only`, F-38), the runs before it, newest first, up to the newest full run.
+ */
+export type WorkplaceData = { runs: RunSummary[]; last?: RunDetail; earlier?: RunDetail[]; runsError?: unknown }
 
-/** The run list, then the newest run when there is one. A failure of the run gives no `last`; the page stays. */
+/**
+ * The run list, then the newest run when there is one. A failure of the run gives no `last`; the page stays. After a run of
+ * some scenarios, the earlier runs up to the newest finished full run give the other scenarios (spec 8.2). A run that
+ * was not readable ends that list.
+ */
 export async function loadWorkplace(id: string): Promise<WorkplaceData> {
   let runs: RunSummary[]
   try {
@@ -33,11 +40,25 @@ export async function loadWorkplace(id: string): Promise<WorkplaceData> {
     return { runs: [], runsError }
   }
   if (runs.length === 0) return { runs }
+  let last: RunDetail
   try {
-    return { runs, last: await getRun(id, runs[0].id) }
+    last = await getRun(id, runs[0].id)
   } catch {
     return { runs }
   }
+  const earlier: RunDetail[] = []
+  if (last.summary.only) {
+    for (const r of runs.slice(1)) {
+      if (r.running || r.status === 'NO_RESULT') continue
+      try {
+        earlier.push(await getRun(id, r.id))
+      } catch {
+        break
+      }
+      if (!r.only && final(r)) break
+    }
+  }
+  return { runs, last, earlier }
 }
 
 /** The runs that the panel `Runs` shows. */
@@ -69,8 +90,8 @@ function ScenarioRows({ id, run }: { id: string; run: RunDetail }) {
   )
 }
 
-/** One row of `Needs action`. A scenario row reads its entry of the last run for the mark and the value. */
-function ActionRow({ item, last }: { item: ActionItem; last: RunDetail | undefined }) {
+/** One row of `Needs action`. A scenario row reads its entry of the newest run that ran it for the mark and the value. */
+function ActionRow({ item, runs }: { item: ActionItem; runs: RunDetail[] }) {
   switch (item.kind) {
     case 'running':
       return <Row mark="RUNNING" name="A run is in progress." />
@@ -79,7 +100,7 @@ function ActionRow({ item, last }: { item: ActionItem; last: RunDetail | undefin
     case 'names':
       return <Row to={item.to} name="Names" value={plural(item.count, 'new name')} />
     default: {
-      const entry = last?.scenarios.find((e) => e.key === item.key)
+      const entry = newestEntry(runs, item.key)
       const failed = item.kind === 'failed'
       return (
         <Row
@@ -140,14 +161,17 @@ function stateRow(session: SessionDetail): ReactNode {
 
 /** The session workplace (spec section 8): what needs action, the last run, the newest runs. It replaces the Overview. */
 export function WorkplacePage() {
-  const { runs, last, runsError } = useLoaderData() as WorkplaceData
+  const { runs, last, earlier = [], runsError } = useLoaderData() as WorkplaceData
   const session = useSession()
   const { summary, run, record, runCommand } = session
   const id = summary.id
   useTitle(summary.name)
   const live = useLiveRun()
   const running = live !== null || last?.summary.running === true
-  const items = needsAction(session, last, running)
+  const items = needsAction(session, last, running, earlier)
+  const shown = last ? [last, ...earlier] : []
+  // A run of some scenarios names them in the head of `Last run` (F-38).
+  const only = last?.summary.only && last.summary.only.length > 0 ? `only ${last.summary.only.join(', ')}` : null
   const hasRun = last !== undefined || runs.length > 0 || running
   const state = stateRow(session)
   // The server gives `invalid` for each session that is not ok, also a missing folder and a new empty session. Panel 2
@@ -182,7 +206,7 @@ export function WorkplacePage() {
         {items.length > 0 ? (
           <RowList label="Needs action">
             {items.map((item) => (
-              <ActionRow key={'key' in item ? `${item.kind} ${item.key}` : item.kind} item={item} last={last} />
+              <ActionRow key={'key' in item ? `${item.kind} ${item.key}` : item.kind} item={item} runs={shown} />
             ))}
           </RowList>
         ) : null}
@@ -191,6 +215,7 @@ export function WorkplacePage() {
 
       <Panel level={1} label={startedAt !== undefined ? `Last run · ${formatTime(startedAt, Date.now())}` : 'Last run'} className="last">
         {state}
+        {only !== null ? <p className="runmeta">{only}</p> : null}
         {running ? (
           live?.live ? (
             <LiveScenarioRows live={live.live} to={(k) => paths.runScenario(id, live.runId, k)} />
