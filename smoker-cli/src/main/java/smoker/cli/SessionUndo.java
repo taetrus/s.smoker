@@ -42,6 +42,7 @@ class SessionUndo {
     static final String FILES_SLOT = "scenarios";
 
     private static final String CHANGE = "change.json";
+    private static final String KEPT = "kept.json";
 
     private final Path store;
 
@@ -162,23 +163,73 @@ class SessionUndo {
             }
         }
 
-        /** Puts back the bytes of {@code begin} and drops the new copy. The old slot stays, as long as {@code commit} was not reached. Best effort. */
+        /**
+         * Puts back the bytes of {@code begin} and drops the new copy. The old slot stays, as long as {@code commit} was
+         * not reached. Best effort: an error is not thrown. When a file cannot be put back, the copy stays (see
+         * {@link #putBack}).
+         */
         void rollback() {
+            putBack();
+        }
+
+        /**
+         * Puts back the bytes of {@code begin}. When each file is put back, it drops the new copy and returns null.
+         * Else it keeps the copy in a folder {@code <slot>.kept-<ms>} beside the slot, with {@code kept.json} that names
+         * the path of each copy file {@code 0}, {@code 1}, ..., and returns what it could not put back. Throws nothing.
+         */
+        Lost putBack() {
+            List<Path> failed = new ArrayList<Path>();
             for (int i = 0; i < files.size(); i++) {
                 try {
                     byte[] b = before.get(i);
                     if (b == null) Files.deleteIfExists(files.get(i));
-                    else Files.write(files.get(i), b);
+                    else write(files.get(i), b);
+                } catch (IOException | RuntimeException e) {
+                    failed.add(files.get(i));
+                }
+            }
+            if (failed.isEmpty()) {
+                try {
+                    deleteTree(fresh);
                 } catch (IOException | RuntimeException e) {
                     // best effort
                 }
+                return null;
             }
+            Lost lost = new Lost();
+            lost.files = failed;
+            lost.kept = fresh;
             try {
-                deleteTree(fresh);
+                Change c = new Change();
+                c.what = what;
+                c.text = text;
+                c.at = System.currentTimeMillis();
+                for (int i = 0; i < files.size(); i++) {
+                    Entry e = new Entry();
+                    e.path = files.get(i).toString();
+                    e.present = before.get(i) != null;
+                    c.files.add(e);
+                }
+                Json.write(fresh.resolve(KEPT), c);
+                Path kept = slot.resolveSibling(slot.getFileName() + ".kept-" + c.at);
+                move(fresh, kept);
+                lost.kept = kept;
             } catch (IOException | RuntimeException e) {
-                // best effort
+                // the copy stays in the .new folder; the next begin of this slot deletes it
             }
+            return lost;
         }
+    }
+
+    /** The files that a put-back could not write, and the folder that keeps their old bytes. */
+    static final class Lost {
+        List<Path> files;
+        Path kept;
+    }
+
+    /** Writes the bytes of a file. A seam for the tests. */
+    void write(Path file, byte[] bytes) throws IOException {
+        Files.write(file, bytes);
     }
 
     /** Copies the present bytes of each file. Changes no slot. */

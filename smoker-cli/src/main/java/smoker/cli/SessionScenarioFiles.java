@@ -79,7 +79,7 @@ final class SessionScenarioFiles {
         r.key = key;
         for (Path p : present) r.files.add(p.getFileName().toString());
         r.suiteChanged = newSuite != null;
-        List<Path> files = new ArrayList<Path>(present);
+        List<Path> files = new ArrayList<Path>(family(file.toAbsolutePath().normalize()));
         if (newSuite != null) files.add(s.suite);
         run(s, sessionId, undo, "delete", "deleted the scenario " + key, key, key, files, () -> {
             for (Path p : present) {
@@ -112,8 +112,8 @@ final class SessionScenarioFiles {
         final List<Path> to = counterparts(from, file, name);
         final JsonObject newSuite = suiteWithRename(s, "rename", file, name);
         Result r = result(name, to, newSuite);
-        List<Path> files = new ArrayList<Path>(from);
-        files.addAll(to);
+        List<Path> files = new ArrayList<Path>(family(file.toAbsolutePath().normalize()));
+        files.addAll(family(file.toAbsolutePath().normalize().resolveSibling(name + ".json")));
         if (newSuite != null) files.add(s.suite);
         run(s, sessionId, undo, "rename", "renamed the scenario " + key + " to " + name, name, key, files, () -> {
             for (int i = 0; i < from.size(); i++) {
@@ -150,7 +150,7 @@ final class SessionScenarioFiles {
         final List<Path> to = counterparts(from, file, name);
         final JsonObject newSuite = suiteWithCopy(s, file, name);
         Result r = result(name, to, newSuite);
-        List<Path> files = new ArrayList<Path>(to);
+        List<Path> files = new ArrayList<Path>(family(file.toAbsolutePath().normalize().resolveSibling(name + ".json")));
         if (newSuite != null) files.add(s.suite);
         run(s, sessionId, undo, "duplicate", "duplicated the scenario " + key + " as " + name, name, null, files, () -> {
             for (int i = 0; i < from.size(); i++) {
@@ -180,6 +180,10 @@ final class SessionScenarioFiles {
         SessionUndo.Info info = undo.info(sessionId, SessionUndo.FILES_SLOT, allowed);
         if (info == null) throw new SessionData.NotFound("undo: no change to take back");
         undo.undo(sessionId, SessionUndo.FILES_SLOT, allowed);
+        // The new key of a rename or a duplicate is gone: its address is gone too.
+        if (("rename".equals(info.what) || "duplicate".equals(info.what)) && info.key != null) {
+            undo.drop(sessionId, SessionUndo.scenarioSlot(info.key));
+        }
         return info.restores;
     }
 
@@ -289,7 +293,11 @@ final class SessionScenarioFiles {
         return r;
     }
 
-    /** Begins the undo slot, does the work and commits the slot. A failure puts back each file of {@code files}. */
+    /**
+     * Begins the undo slot, does the work and commits the slot. The slot holds each file of {@code files}, also each
+     * file that is absent: a file that comes later with one of these names makes the undo refuse. A failure puts back
+     * each file; when a file cannot be put back, the error names it and the folder that keeps its old bytes.
+     */
     private static void run(SessionFile s, String sessionId, SessionUndo undo, String what, String text, String pageKey,
                             String restoredKey, List<Path> files, Work work) throws IOException {
         SessionUndo.Pending pending = undo.begin(sessionId, SessionUndo.FILES_SLOT, what, text, files).keys(pageKey, restoredKey);
@@ -297,12 +305,12 @@ final class SessionScenarioFiles {
             work.run();
             pending.commit();
         } catch (IOException | RuntimeException e) {
-            try {
-                pending.rollback();
-            } catch (RuntimeException second) {
-                e.addSuppressed(second);
-            }
-            throw e;
+            SessionUndo.Lost lost = pending.putBack();
+            if (lost == null) throw e;
+            StringBuilder names = new StringBuilder();
+            for (Path p : lost.files) names.append(names.length() == 0 ? "" : ", ").append(p);
+            throw new IOException(what + ": " + (e.getMessage() == null ? e.toString() : e.getMessage())
+                    + ". These files were not put back: " + names + ". Their old bytes are in " + lost.kept, e);
         }
     }
 

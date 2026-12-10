@@ -494,6 +494,79 @@ public class SessionScenarioFilesTest {
         assertEquals(before, snapshot());
     }
 
+    private void undoRefused(String file) throws Exception {
+        Map<String, String> before = snapshot();
+        try {
+            undoLast();
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("undo: " + file + " changed after this change", e.getMessage());
+        }
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    public void aFileOfTheNewKeyMadeAfterTheOperationRefusesTheUndo() throws Exception {
+        Files.delete(f("scenarios/a.golden.json"));
+        rename("a", "n");
+        text(f("scenarios/n.golden.json"), "approved after the rename");
+        undoRefused("n.golden.json");
+
+        duplicate("b", "b2");
+        text(f("scenarios/b2.lint.json"), "lint after the duplicate");
+        undoRefused("b2.lint.json");
+
+        delete("c");
+        text(f("extra/c.golden.json"), "a new golden of the old name");
+        undoRefused("c.golden.json");
+    }
+
+    @Test
+    public void undoOfARenameOrADuplicateDropsTheSlotOfTheNewKey() throws Exception {
+        Path slots = home.resolve("undo").resolve("s1");
+        rename("a", "n");
+        Files.createDirectories(slots.resolve(SessionUndo.scenarioSlot("n")));
+        text(slots.resolve(SessionUndo.scenarioSlot("n")).resolve("change.json"), "{}");
+        assertEquals("a", undoLast());
+        assertFalse(Files.exists(slots.resolve(SessionUndo.scenarioSlot("n"))));
+
+        duplicate("b", "b2");
+        Files.createDirectories(slots.resolve(SessionUndo.scenarioSlot("b2")));
+        assertNull(undoLast());
+        assertFalse(Files.exists(slots.resolve(SessionUndo.scenarioSlot("b2"))));
+        assertTrue(Files.exists(f("scenarios/b.json")));
+    }
+
+    @Test
+    public void aFailedPutBackKeepsTheOldBytesAndSaysWhere() throws Exception {
+        byte[] a = Files.readAllBytes(f("scenarios/a.json"));
+        undo = new SessionUndo(home) {
+            @Override
+            void write(Path file, byte[] bytes) throws IOException {
+                throw new IOException("locked");
+            }
+        };
+        failSecond();
+        try {
+            delete("a");
+            fail("an error expected");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().startsWith("delete: java.io.IOException: disk full. These files were not put back: "));
+            assertTrue(e.getMessage(), e.getMessage().contains(f("scenarios/a.json").toString()));
+            assertTrue(e.getMessage(), e.getMessage().contains(". Their old bytes are in "));
+        }
+        Path kept = null;
+        try (Stream<Path> all = Files.list(home.resolve("undo").resolve("s1"))) {
+            for (Object o : all.toArray()) {
+                if (((Path) o).getFileName().toString().startsWith(SessionUndo.FILES_SLOT + ".kept-")) kept = (Path) o;
+            }
+        }
+        assertNotNull(kept);
+        assertArrayEquals(a, Files.readAllBytes(kept.resolve("0")));
+        assertTrue(new String(Files.readAllBytes(kept.resolve("kept.json")), StandardCharsets.UTF_8).contains("a.json"));
+        assertFalse(Files.exists(home.resolve("undo").resolve("s1").resolve(SessionUndo.FILES_SLOT + ".new")));
+    }
+
     @Test
     public void theFilesSlotCannotClashWithAScenarioSlot() {
         for (String key : new String[] {"scenarios", "s", "", "-", "scenarios.new"}) {
