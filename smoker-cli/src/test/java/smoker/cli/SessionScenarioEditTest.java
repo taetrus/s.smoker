@@ -1051,6 +1051,21 @@ public class SessionScenarioEditTest {
     }
 
     @Test
+    public void anEmptyReasonAndAFalseSkipLeaveNoKey() throws Exception {
+        JsonObject t = tree(clicks("s001"));
+        t.addProperty("skip", true);
+        t.addProperty("skipReason", "root");
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").addProperty("skip", false);
+        b.getAsJsonObject("scenario").addProperty("skipReason", "");
+        assertTrue(save("a", b).saved);
+        JsonObject after = Json.parse(new String(read(file("a")), "UTF-8")).getAsJsonObject();
+        assertFalse(after.toString(), after.has("skip"));
+        assertFalse(after.toString(), after.has("skipReason"));
+    }
+
+    @Test
     public void saveRefusesSkipOnTheResetScenario() throws Exception {
         Files.write(folder.resolve("suite.json"), ("{\"app\":\"java -jar app.jar\",\"workDir\":\""
                 + folder.toString().replace("\\", "\\\\") + "\",\"resetScenario\":\"scenarios/a.json\",\"scenarios\":[\"scenarios\"]}").getBytes("UTF-8"));

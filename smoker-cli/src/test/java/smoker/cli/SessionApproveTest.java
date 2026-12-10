@@ -525,6 +525,15 @@ public class SessionApproveTest {
     }
 
     @Test
+    public void aSkippedRunDoesNotNameAnOlderRunAsNewer() throws Exception {
+        scenario("a", "s001");
+        run(R1, "a", NO_GOLDEN, step("s001", NO_GOLDEN, "x"));
+        run(R2, "a", RunResult.Status.SKIPPED);
+        SessionApprove.State st = state(R2, "a");
+        assertFalse(String.valueOf(st.reason), String.valueOf(st.reason).contains("a newer run"));
+    }
+
+    @Test
     public void approveKeepsTheGoldenOfASkippedStep() throws Exception {
         scenario("a", "s001", "s002");
         golden("a", "s001", "old");

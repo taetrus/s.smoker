@@ -202,6 +202,9 @@ final class SessionScenarioEdit {
             } else if (e != null && !e.isJsonNull()) next.add(name, e.deepCopy());
             else if (name.equals("description")) next.remove(name);
         }
+        // F-38: as the skip request, a false skip and an empty reason leave no key in the file.
+        if (isPrimitive(next.get("skip"), false)) next.remove("skip");
+        if (isPrimitive(next.get("skipReason"), "")) next.remove("skipReason");
         JsonArray oldSteps = stepsOf(old);
         JsonArray steps = stepsOf(next);
         Saved out = new Saved();
@@ -592,5 +595,13 @@ final class SessionScenarioEdit {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** True when {@code e} is the boolean or the text {@code value}. */
+    private static boolean isPrimitive(JsonElement e, Object value) {
+        if (e == null || !e.isJsonPrimitive()) return false;
+        com.google.gson.JsonPrimitive p = e.getAsJsonPrimitive();
+        if (value instanceof Boolean) return p.isBoolean() && p.getAsBoolean() == (Boolean) value;
+        return p.isString() && p.getAsString().equals(value);
     }
 }
