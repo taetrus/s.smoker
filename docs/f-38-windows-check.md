@@ -88,7 +88,7 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
 7. K-3. Open `beta`. Click `Edit`. Select the step `s002`. Turn on `Skip this step`. Type `fails until fixed` in the field `Reason` beside it. Click `Apply`, then `Save`.
    Expected: no question about goldens, then `Saved. Run the session and approve the changed steps.` In the step list, `s002` shows `fails until fixed` with the mark `Skipped`.
 8. K-4. Click `Run` in the top bar. When the run ends:
-   - Expected verdict in panel 1: `Passed, 1 skipped` (the page counts the skipped scenarios).
+   - Expected verdict in panel 1: `Passed, 2 skipped` (the page counts the skipped scenarios and the skipped steps).
    - Expected rows: `alpha` shows `known failure`; `beta` shows `2 steps · 1 skipped`; `gamma` shows `2 steps`. `Workplace` shows no row in `Needs action` for the skips.
    - Check the files of the run (`<id>` is the newest folder in `$S\runs`):
      ```powershell
