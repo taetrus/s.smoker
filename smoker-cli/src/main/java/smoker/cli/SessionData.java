@@ -223,6 +223,17 @@ final class SessionData {
         RecordPart record;
         /** The running application of the machine, with {@code own} for this session (WP-15). */
         UiApp.AppState app;
+        /** The last delete, rename or duplicate of a scenario that can be taken back (F-38), or null. */
+        FilesUndo scenarioFilesUndo;
+    }
+
+    /** The undo slot of the scenario files of a session (F-38, spec section 9.4). */
+    static final class FilesUndo {
+        /** {@code delete}, {@code rename} or {@code duplicate}. */
+        String what;
+        /** The deleted key, or the new key of a rename or a duplicate. */
+        String key;
+        long at;
     }
 
     /** The {@code record} part of a session detail (WP-13, spec section 8.7). A null field is not in the JSON. */

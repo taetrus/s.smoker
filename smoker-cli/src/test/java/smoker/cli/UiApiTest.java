@@ -2087,4 +2087,66 @@ public class UiApiTest {
         assertEquals(404, api.handle("PUT", BASE + "/sessions/s1/scenarios/zz/skip", bytes("{\"skip\":true}")).status);
         assertEquals(405, api.handle("POST", url, bytes("{}")).status);
     }
+
+    @Test
+    public void deleteRouteRemovesTheScenarioAndTheDetailNamesTheUndo() throws Exception {
+        UiApi.Response r = api.handle("DELETE", BASE + "/sessions/s1/scenarios/a", null);
+        JsonObject o = tree(ok(r)).getAsJsonObject();
+        assertEquals("a", o.get("deleted").getAsString());
+        assertFalse(o.get("suiteChanged").getAsBoolean());
+        assertEquals("a.json", o.getAsJsonArray("files").get(0).getAsString());
+        assertFalse(Files.exists(folder.resolve("scenarios/a.json")));
+        JsonObject u = tree(ok(get("/sessions/s1"))).getAsJsonObject().getAsJsonObject("scenarioFilesUndo");
+        assertEquals("delete", u.get("what").getAsString());
+        assertEquals("a", u.get("key").getAsString());
+        assertTrue(u.get("at").getAsLong() > 0);
+        assertEquals(404, api.handle("DELETE", BASE + "/sessions/s1/scenarios/a", null).status);
+    }
+
+    @Test
+    public void renameRouteMovesTheScenario() throws Exception {
+        String url = BASE + "/sessions/s1/scenarios/" + enc("a b#c%") + "/rename";
+        JsonObject o = tree(ok(api.handle("POST", url, bytes("{\"name\":\"n\"}")))).getAsJsonObject();
+        assertEquals("n", o.get("key").getAsString());
+        assertTrue(Files.exists(folder.resolve("scenarios/n.json")));
+        assertFalse(Files.exists(folder.resolve("scenarios/a b#c%.json")));
+        UiApi.Response clash = api.handle("POST", BASE + "/sessions/s1/scenarios/n/rename", bytes("{\"name\":\"A\"}"));
+        assertEquals(409, clash.status);
+        assertEquals("name", tree(clash).getAsJsonObject().get("field").getAsString());
+        UiApi.Response bad = api.handle("POST", BASE + "/sessions/s1/scenarios/n/rename", bytes("{\"name\":3}"));
+        assertEquals(400, bad.status);
+        assertEquals("name", tree(bad).getAsJsonObject().get("field").getAsString());
+        assertEquals(400, api.handle("POST", BASE + "/sessions/s1/scenarios/n/rename", bytes("{\"name\":\"a b\"}")).status);
+        assertEquals(405, api.handle("GET", BASE + "/sessions/s1/scenarios/n/rename", null).status);
+    }
+
+    @Test
+    public void duplicateRouteGives201() throws Exception {
+        String url = BASE + "/sessions/s1/scenarios/a/duplicate";
+        UiApi.Response r = api.handle("POST", url, bytes("{\"name\":\"a-copy\"}"));
+        assertEquals(new String(r.body, StandardCharsets.UTF_8), 201, r.status);
+        JsonObject o = tree(r).getAsJsonObject();
+        assertEquals("a-copy", o.get("key").getAsString());
+        assertFalse(o.get("suiteChanged").getAsBoolean());
+        assertTrue(Files.exists(folder.resolve("scenarios/a-copy.json")));
+        assertEquals(409, api.handle("POST", url, bytes("{\"name\":\"a-copy\"}")).status);
+        assertEquals(404, api.handle("POST", BASE + "/sessions/s1/scenarios/zz/duplicate", bytes("{\"name\":\"q\"}")).status);
+    }
+
+    @Test
+    public void undoRouteNamesTheKeyThatExistsAgain() throws Exception {
+        String undoUrl = BASE + "/sessions/s1/scenario-files/undo";
+        assertEquals(404, api.handle("POST", undoUrl, bytes("{}")).status);
+        byte[] before = Files.readAllBytes(folder.resolve("scenarios/a.json"));
+        ok(api.handle("DELETE", BASE + "/sessions/s1/scenarios/a", null));
+        JsonObject o = tree(ok(api.handle("POST", undoUrl, bytes("{}")))).getAsJsonObject();
+        assertEquals("a", o.get("key").getAsString());
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("scenarios/a.json"))));
+        assertNull(tree(ok(get("/sessions/s1"))).getAsJsonObject().get("scenarioFilesUndo"));
+        assertEquals(201, api.handle("POST", BASE + "/sessions/s1/scenarios/a/duplicate", bytes("{\"name\":\"a2\"}")).status);
+        o = tree(ok(api.handle("POST", undoUrl, bytes("{}")))).getAsJsonObject();
+        assertNull(o.get("key"));
+        assertFalse(Files.exists(folder.resolve("scenarios/a2.json")));
+        assertEquals(405, api.handle("GET", undoUrl, null).status);
+    }
 }

@@ -132,7 +132,11 @@ final class UiApi {
         } catch (UiRuns.Refused e) {
             return error(409, e.getMessage(), "run: refused");
         } catch (SessionWrite.Refused e) {
-            return error(409, e.getMessage(), "write: refused");
+            if (e.field == null) return error(409, e.getMessage(), "write: refused");
+            JsonObject o = new JsonObject();
+            o.addProperty("error", e.getMessage());
+            o.addProperty("field", e.field);
+            return json(409, o);
         } catch (UiRecord.Invalid e) {
             JsonObject o = new JsonObject();
             o.addProperty("error", e.getMessage());
@@ -206,13 +210,13 @@ final class UiApi {
             return notAllowed(method);
         }
         if (route.equals("session")) {
-            if (get) return json(200, SessionData.detail(entry(r.get(1)), cliJar, agentJar, runs));
+            if (get) return json(200, sessionDetail(entry(r.get(1))));
             if ("PUT".equals(method)) {
                 SessionList.Entry e = entry(r.get(1));
                 JsonObject o = object(body);
                 synchronized (changes) {
                     SessionEdit.change(e, o);
-                    return json(200, SessionData.detail(e, cliJar, agentJar, runs));
+                    return json(200, sessionDetail(e));
                 }
             }
             if ("DELETE".equals(method)) {
@@ -270,8 +274,13 @@ final class UiApi {
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
         if (route.equals("scenarioSkip") && "PUT".equals(method)) return skipScenario(r, body);
+        if (route.equals("scenario") && "DELETE".equals(method)) return deleteScenario(r);
+        if (route.equals("scenarioRename") && "POST".equals(method)) return renameScenario(r, body);
+        if (route.equals("scenarioDuplicate") && "POST".equals(method)) return duplicateScenario(r, body);
+        if (route.equals("scenarioFilesUndo") && "POST".equals(method)) return scenarioFilesUndo(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("ignore") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("scenarioSkip") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")) {
+                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("scenarioSkip") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")
+                || route.equals("scenarioRename") || route.equals("scenarioDuplicate") || route.equals("scenarioFilesUndo")) {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
@@ -409,8 +418,12 @@ final class UiApi {
             if (n == 5 && r.get(4).equals("undo")) return "scenarioUndo";
             if (n == 5 && r.get(4).equals("edit")) return "scenarioEdit";
             if (n == 5 && r.get(4).equals("skip")) return "scenarioSkip";
+            if (n == 5 && r.get(4).equals("rename")) return "scenarioRename";
+            if (n == 5 && r.get(4).equals("duplicate")) return "scenarioDuplicate";
             if (n == 5 && r.get(4).equals("components")) return "components";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
+        } else if (sub.equals("scenario-files")) {
+            if (n == 4 && r.get(3).equals("undo")) return "scenarioFilesUndo";
         } else if (sub.equals("builds")) {
             if (n == 3) return "builds";
         } else if (sub.equals("app")) {
@@ -668,6 +681,70 @@ final class UiApi {
             undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
             return json(200, scenarioData(s, r.get(1), key));
         }
+    }
+
+    /** The session detail with the undo state of the scenario files (F-38, spec section 9.4). */
+    private SessionData.SessionDetail sessionDetail(SessionList.Entry e) throws IOException {
+        SessionData.SessionDetail d = SessionData.detail(e, cliJar, agentJar, runs);
+        if (d.session == null) return d;
+        try {
+            SessionFile s = SessionFile.read(Paths.get(e.path).toAbsolutePath().normalize());
+            d.scenarioFilesUndo = SessionScenarioFiles.undoState(s, e.id, undo);
+        } catch (IOException | RuntimeException ex) {
+            // a session file that cannot be read has no undo state
+        }
+        return d;
+    }
+
+    /** {@code DELETE .../scenarios/{key}}: deletes the files of a scenario and its file entry of the suite (F-38, R-92). */
+    private Response deleteScenario(List<String> r) throws IOException {
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionScenarioFiles.Result res = SessionScenarioFiles.delete(s, r.get(1), r.get(3), undo, runs);
+            JsonObject o = new JsonObject();
+            o.addProperty("deleted", res.key);
+            o.add("files", Json.parse(Json.toString(res.files)));
+            o.addProperty("suiteChanged", res.suiteChanged);
+            return json(200, o);
+        }
+    }
+
+    /** {@code POST .../scenarios/{key}/rename}, body {@code {"name":"…"}} (F-38, R-92). */
+    private Response renameScenario(List<String> r, byte[] body) throws IOException {
+        String name = newName(object(body), "rename");
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            return json(200, SessionScenarioFiles.rename(s, r.get(1), r.get(3), name, undo, runs));
+        }
+    }
+
+    /** {@code POST .../scenarios/{key}/duplicate}, body {@code {"name":"…"}} (F-38, R-92). */
+    private Response duplicateScenario(List<String> r, byte[] body) throws IOException {
+        String name = newName(object(body), "duplicate");
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            return json(201, SessionScenarioFiles.duplicate(s, r.get(1), r.get(3), name, undo, runs));
+        }
+    }
+
+    /** {@code POST .../scenario-files/undo}: takes back the last delete, rename or duplicate (F-38, spec section 9.4). */
+    private Response scenarioFilesUndo(List<String> r, byte[] body) throws IOException {
+        object(body);
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            JsonObject o = new JsonObject();
+            o.addProperty("key", SessionScenarioFiles.undo(s, r.get(1), undo, runs));
+            return json(200, o);
+        }
+    }
+
+    /** The field {@code name} of a rename or duplicate request. @throws SessionIgnore.Invalid when it is not a text */
+    private static String newName(JsonObject o, String area) {
+        JsonElement e = o.get("name");
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+            throw new SessionIgnore.Invalid(area + ": name must be a text", "name");
+        }
+        return e.getAsString();
     }
 
     /** {@code PUT .../scenarios/{key}/skip}, body {@code {"skip":true,"reason":"…"}}: the root skip of a scenario (F-38, R-88). */

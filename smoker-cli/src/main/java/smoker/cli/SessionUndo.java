@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
+import java.util.function.Predicate;
 
 /**
  * The undo store in the home folder of {@code ui}: <code>&lt;home&gt;/undo/&lt;session id&gt;/&lt;slot&gt;/</code>
@@ -32,6 +33,13 @@ import java.util.Locale;
 class SessionUndo {
 
     static final String BASELINE = "baseline";
+
+    /**
+     * The slot of the last delete, rename or duplicate of a scenario of the session (F-38, spec section 9.4). No
+     * {@link #scenarioSlot} gives this name or its siblings {@code .new} and {@code .old}: each of those starts with
+     * {@code scenario-}.
+     */
+    static final String FILES_SLOT = "scenarios";
 
     private static final String CHANGE = "change.json";
 
@@ -66,6 +74,10 @@ class SessionUndo {
         long at;
         boolean can;
         String reason;
+        /** The key that the page of the change shows (F-38, slot {@link #FILES_SLOT} only), or null. */
+        String key;
+        /** The key that exists again after the undo (F-38, slot {@link #FILES_SLOT} only), or null. */
+        String restores;
     }
 
     private static final class Entry {
@@ -78,6 +90,8 @@ class SessionUndo {
         String what;
         String text;
         long at;
+        String key;
+        String restores;
         List<Entry> files = new ArrayList<Entry>();
     }
 
@@ -89,6 +103,8 @@ class SessionUndo {
         private final String text;
         private final List<Path> files;
         private final List<byte[]> before = new ArrayList<byte[]>();
+        private String key;
+        private String restores;
 
         private Pending(Path slot, Path fresh, String what, String text, List<Path> files) {
             this.slot = slot;
@@ -98,11 +114,20 @@ class SessionUndo {
             this.files = files;
         }
 
+        /** Sets the two keys of a change of the scenario files (F-38): the key of the page and the key of the undo answer. */
+        Pending keys(String pageKey, String restoredKey) {
+            this.key = pageKey;
+            this.restores = restoredKey;
+            return this;
+        }
+
         /** Hashes each file now, writes {@code change.json} and replaces the slot. */
         void commit() throws IOException {
             Change c = new Change();
             c.what = what;
             c.text = text;
+            c.key = key;
+            c.restores = restores;
             c.at = System.currentTimeMillis();
             for (int i = 0; i < files.size(); i++) {
                 Entry e = new Entry();
@@ -200,12 +225,19 @@ class SessionUndo {
      * of another folder with the same session id) counts as empty.
      */
     Info info(String sessionId, String slot, List<Path> expected) {
-        Change c = read(sessionId, slot, expected);
+        return info(sessionId, slot, in(expected));
+    }
+
+    /** As {@link #info(String, String, List)}, with a rule for each file that the slot can name. */
+    Info info(String sessionId, String slot, Predicate<Path> allowed) {
+        Change c = read(sessionId, slot, allowed);
         if (c == null) return null;
         Info i = new Info();
         i.what = c.what;
         i.text = c.text;
         i.at = c.at;
+        i.key = c.key;
+        i.restores = c.restores;
         String changed = changedFile(c);
         i.can = changed == null;
         if (changed != null) i.reason = "undo: " + changed + " changed after this change";
@@ -219,8 +251,13 @@ class SessionUndo {
      * @throws SessionData.NotFound for an empty slot
      */
     void undo(String sessionId, String slot, List<Path> expected) throws IOException {
+        undo(sessionId, slot, in(expected));
+    }
+
+    /** As {@link #undo(String, String, List)}, with a rule for each file that the slot can name. */
+    void undo(String sessionId, String slot, Predicate<Path> allowed) throws IOException {
         Path dir = slotDir(sessionId, slot);
-        Change c = read(sessionId, slot, expected);
+        Change c = read(sessionId, slot, allowed);
         if (c == null) throw new SessionData.NotFound("undo: no change to take back");
         String changed = changedFile(c);
         if (changed != null) throw new SessionWrite.Refused("undo: " + changed + " changed after this change");
@@ -269,8 +306,15 @@ class SessionUndo {
         deleteTree(dir);
     }
 
-    /** The change of a slot, or null when the slot is empty, damaged or names a file outside {@code expected}. */
-    private Change read(String sessionId, String slot, List<Path> expected) {
+    /** The rule "one of these files". */
+    private static Predicate<Path> in(List<Path> expected) {
+        final Set<Path> set = new HashSet<Path>();
+        for (Path p : expected) set.add(p.toAbsolutePath().normalize());
+        return p -> set.contains(p);
+    }
+
+    /** The change of a slot, or null when the slot is empty, damaged or names a file that {@code allowed} refuses. */
+    private Change read(String sessionId, String slot, Predicate<Path> allowed) {
         Path dir = slotDir(sessionId, slot);
         if (!Files.isRegularFile(dir.resolve(CHANGE))) return null;
         Change c;
@@ -280,12 +324,10 @@ class SessionUndo {
             return null;
         }
         if (c == null || c.files == null || c.files.isEmpty()) return null;
-        Set<Path> allowed = new HashSet<Path>();
-        for (Path p : expected) allowed.add(p.toAbsolutePath().normalize());
         for (Entry e : c.files) {
             if (e == null || e.path == null) return null;
             try {
-                if (!allowed.contains(Paths.get(e.path).toAbsolutePath().normalize())) return null;
+                if (!allowed.test(Paths.get(e.path).toAbsolutePath().normalize())) return null;
             } catch (InvalidPathException ex) {
                 return null;
             }
@@ -301,6 +343,15 @@ class SessionUndo {
             deleteTree(dir);
         } catch (IOException | RuntimeException e) {
             System.err.println("ui: cannot delete the undo store of " + sessionId + ": " + e);
+        }
+    }
+
+    /** Deletes one slot of a session: its address is gone (F-38, a deleted or renamed scenario). Best effort. */
+    void drop(String sessionId, String slot) {
+        try {
+            deleteTree(slotDir(sessionId, slot));
+        } catch (IOException | RuntimeException e) {
+            System.err.println("ui: cannot delete the undo slot " + slot + " of " + sessionId + ": " + e);
         }
     }
 
