@@ -316,4 +316,85 @@ public class PlayerTest {
         assertFalse(r.steps.get(1).logHits.isEmpty());
         assertEquals("a", fieldText());
     }
+
+    // --- skipped steps (F-38) ---
+
+    private Scenario skipScenario() {
+        Scenario sc = threeSteps();
+        sc.steps.get(1).skip = true;
+        sc.steps.get(1).skipReason = "flaky";
+        return sc;
+    }
+
+    @Test
+    public void aSkippedStepDoesNotRunAndTheNextStepRuns() throws Exception {
+        showFrame(null);
+        Scenario sc = skipScenario();
+        RunResult r = play(new AgentConfig(), sc);
+        assertEquals("startup, s001, s002, s003", 4, r.steps.size());
+        RunResult.StepResult s2 = r.steps.get(2);
+        assertEquals("s002", s2.stepId);
+        assertEquals(Status.SKIPPED, s2.status);
+        assertEquals(0L, s2.durationMs);
+        assertEquals("flaky", s2.skipReason);
+        assertEquals(null, s2.actual);
+        assertTrue(s2.differences.isEmpty());
+        assertEquals(Status.NO_GOLDEN, r.steps.get(3).status);
+        assertEquals("c", fieldText());
+        assertEquals(Status.NO_GOLDEN, r.status);
+    }
+
+    @Test
+    public void aSkippedStepLeavesTheFieldAsItWas() throws Exception {
+        showFrame(null);
+        Scenario sc = threeSteps();
+        sc.steps.remove(2);
+        sc.steps.get(1).skip = true;
+        RunResult r = play(new AgentConfig(), sc);
+        assertEquals("a", fieldText());
+        assertEquals(Status.SKIPPED, r.steps.get(2).status);
+    }
+
+    @Test
+    public void allStepsSkippedGivesSkipped() throws Exception {
+        showFrame(null);
+        Scenario sc = threeSteps();
+        for (Step st : sc.steps) st.skip = true;
+        RunResult r = play(new AgentConfig(), sc);
+        assertEquals(Status.SKIPPED, r.status);
+        assertEquals("", fieldText());
+    }
+
+    @Test
+    public void aSkippedWaitForStillMeansNoSnapshotBefore() throws Exception {
+        showFrame(null);
+        Scenario sc = new Scenario();
+        sc.name = "skipwait";
+        sc.quietMs = 100;
+        sc.stepTimeoutMs = 5000;
+        sc.startupTimeoutMs = 10000;
+        Locator l = new Locator();
+        l.name = "pstop.field";
+        sc.steps.add(new Step("s001", "one", Action.setText(l, "a")));
+        Step w = new Step("s002", "two", Action.waitFor(l, "text", "never", 300L));
+        w.skip = true;
+        sc.steps.add(w);
+        RunResult r = play(new AgentConfig(), sc);
+        assertEquals(null, r.steps.get(1).actual);
+        assertEquals(Status.PASS, r.steps.get(1).status);
+        assertEquals(Status.SKIPPED, r.steps.get(2).status);
+        assertEquals(Status.PASS, r.status);
+    }
+
+    @Test
+    public void aStopFileStillEndsTheScenarioBeforeASkippedStep() throws Exception {
+        Path stop = tmp.getRoot().toPath().resolve("stop-request");
+        showFrame(stop);
+        AgentConfig cfg = new AgentConfig();
+        cfg.stopFile = stop;
+        Scenario sc = skipScenario();
+        RunResult r = play(cfg, sc);
+        assertEquals(Status.ERROR, r.status);
+        assertEquals(2, r.steps.size()); // startup, s001: the stop file came before s002
+    }
 }

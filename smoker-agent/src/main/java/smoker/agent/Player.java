@@ -122,7 +122,12 @@ final class Player {
                     stopped = true;
                     break;
                 }
-                RunResult.StepResult sr = runStep(scenario.steps.get(i), !skipsSnapshot(scenario, i), scenario.steps.get(i).id, scenario);
+                Step current = scenario.steps.get(i);
+                if (current.skip) { // F-38: no EDT access, no snapshot, no compare
+                    addStep(skippedStep(current));
+                    continue;
+                }
+                RunResult.StepResult sr = runStep(current, !skipsSnapshot(scenario, i), current.id, scenario);
                 if (stopped) break; // a WAIT_FOR that the stop ended is no step: it did not pass and did not fail
                 addStep(sr);
                 // Continue after FAIL, so that one approve covers all steps (F-21). The key stopOnFail changes that.
@@ -233,6 +238,25 @@ final class Player {
         return outDir.resolve("run-result.json");
     }
 
+    /** The result of a step with {@code skip} true (F-38): duration 0, no snapshot, no difference. */
+    private static RunResult.StepResult skippedStep(Step step) {
+        RunResult.StepResult sr = new RunResult.StepResult();
+        sr.stepId = step.id;
+        sr.stepName = step.name;
+        sr.group = step.group;
+        sr.status = RunResult.Status.SKIPPED;
+        sr.skipReason = step.skipReason;
+        SmokerAgent.log(step.id + " SKIPPED" + (step.skipReason == null ? "" : " (" + step.skipReason + ")"));
+        return sr;
+    }
+
+    /** True when the scenario has steps and each one has {@code skip} (F-38). */
+    private boolean allStepsSkipped() {
+        if (scenario.steps.isEmpty()) return false;
+        for (Step st : scenario.steps) if (!st.skip) return false;
+        return true;
+    }
+
     /** Adds a closed step and its status to the result. Ignored after the hook took the result. */
     void addStep(RunResult.StepResult sr) {
         resultLock.lock();
@@ -302,6 +326,7 @@ final class Player {
                 result.status = RunResult.Status.ERROR;
                 result.error = aborted ? ABORTED_ERROR : STOPPED_ERROR;
             }
+            if (result.status == RunResult.Status.PASS && allStepsSkipped()) result.status = RunResult.Status.SKIPPED;
             result.currentStep = null;
             result.finishedAt = System.currentTimeMillis();
             result.unnamedComponents.addAll(unnamed);
@@ -385,6 +410,7 @@ final class Player {
 
     private static int rank(RunResult.Status s) {
         switch (s) {
+            case SKIPPED: return -1;
             case ERROR: return 4;
             case HANG: return 3;
             case FAIL: return 2;
