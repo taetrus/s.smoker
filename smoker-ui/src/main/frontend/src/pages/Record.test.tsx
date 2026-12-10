@@ -362,6 +362,22 @@ test('endedRecordingOffersRunThisScenario', async () => {
   await waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/runs')).toEqual({ only: ['orders-create'] }))
 })
 
+// The session is read again when the recording ends: the button is enabled at once, with no reload of the page.
+test('theRunButtonIsEnabledAtOnceWhenTheEndReloadsTheSession', async () => {
+  const state = ended({ savedAt: 5 })
+  let finished = false
+  page(
+    { '/api/v1/sessions/s': () => json(finished ? detail() : detail({ run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2' } } })) },
+    { state: recordState() },
+  )
+  const es = await stream()
+  es.state(recordState())
+  finished = true
+  es.state(state)
+  es.end()
+  expect(await screen.findByRole('button', { name: 'Run this scenario' })).toBeEnabled()
+})
+
 test('endedWithoutASaveOffersNoRun', async () => {
   const state = ended()
   page({}, { state })

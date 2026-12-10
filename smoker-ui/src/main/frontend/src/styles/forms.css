@@ -30,6 +30,7 @@
 .confirm { display: grid; gap: var(--sp-3); max-width: 560px; padding: var(--sp-4); border: 1px solid var(--fail); border-radius: var(--radius); background: var(--raised); }
 .confirm__buttons { display: flex; gap: var(--sp-2); }
 .ask { display: grid; gap: var(--sp-2); max-width: 60ch; padding: var(--sp-3) var(--sp-4); background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); }
+.ask--danger { border-color: var(--fail); }
 .ask__question { font-weight: 600; overflow-wrap: anywhere; }
 .ask__extra { color: var(--ink-2); }
 .ask__buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

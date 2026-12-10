@@ -508,12 +508,33 @@ test('renameGoesToTheNewKey', async () => {
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios/orders-new'))
 })
 
+test('theDeleteQuestionHasTheDangerStyle', async () => {
+  api(() => body('orders-create'))
+  open('/sessions/s/scenarios/orders-create')
+  await openMore('Delete…')
+  expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('btn--danger')
+  expect(screen.getByRole('group', { name: 'Delete this scenario' })).toHaveClass('ask--danger')
+})
+
+test('aCancelledQuestionForgetsItsError', async () => {
+  api(() => body('orders-create', { skip: true }), detail(), { [`POST ${KEY}/rename`]: () => json({ error: 'rename: busy' }, 409) })
+  open('/sessions/s/scenarios/orders-create')
+  await openMore('Rename…')
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('busy')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 test('aRefusedNameShowsTheTextOfTheServer', async () => {
   api(() => body('orders-create'), detail(), { [`POST ${KEY}/rename`]: () => json({ error: 'rename: a scenario with this name exists', field: 'name' }, 409) })
   open('/sessions/s/scenarios/orders-create')
   await openMore('Rename…')
   await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('a scenario with this name exists')
+  const field = screen.getByLabelText('Name')
+  await vi.waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+  expect(field).toHaveAccessibleDescription(/a scenario with this name exists/)
+  await vi.waitFor(() => expect(field).toHaveFocus())
 })
 
 test('duplicateProposesACopyName', async () => {

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useRevalidator } from 'react-router'
-import { deleteScenario, duplicateScenario, renameScenario, skipScenario, startRun, undoScenarioFiles } from '../api.ts'
+import { ApiFailure, deleteScenario, duplicateScenario, renameScenario, skipScenario, startRun, undoScenarioFiles } from '../api.ts'
 import { useBuildToSend } from '../lib/buildChoice.ts'
 import { paths } from '../lib/paths.ts'
 import { withoutPrefix } from '../lib/text.ts'
@@ -99,6 +99,9 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
   const [asking, setAsking] = useState<Question | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The refusal of a name (`field` `name`): it shows at the `Name` field. */
+  const [nameError, setNameError] = useState<string | undefined>()
+  const nameInput = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const skipButton = useRef<HTMLButtonElement | null>(null)
   const moreButton = useRef<HTMLButtonElement | null>(null)
@@ -117,11 +120,14 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
   function ask(question: Question, opener: HTMLButtonElement | null, initial: string) {
     returnTo.current = opener
     setError(null)
+    setNameError(undefined)
     setText(initial)
     setAsking(question)
   }
 
   function cancel() {
+    setError(null)
+    setNameError(undefined)
     setAsking(null)
   }
 
@@ -129,10 +135,12 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
   async function send(action: () => Promise<void>, fallback: string) {
     setBusy(true)
     setError(null)
+    setNameError(undefined)
     try {
       await action()
     } catch (failure) {
-      setError(messageOf(failure, fallback))
+      if (failure instanceof ApiFailure && failure.field === 'name') setNameError(messageOf(failure, fallback))
+      else setError(messageOf(failure, fallback))
     } finally {
       setBusy(false)
     }
@@ -163,11 +171,17 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
       void revalidate()
     }, 'The delete did not go through.')
 
+  // A refused name: the `Name` field takes the focus (the busy question had disabled the buttons).
+  useEffect(() => {
+    if (nameError) nameInput.current?.focus()
+  }, [nameError])
+
   const nameField = (question: 'rename' | 'duplicate'): ReactNode => (
-    <Field id={fieldId} label="Name" hint="1 to 64 letters, digits, - and _">
+    <Field id={fieldId} label="Name" hint="1 to 64 letters, digits, - and _" error={nameError}>
       {(p) => (
         <input
           {...p}
+          ref={nameInput}
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -225,7 +239,7 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
         label="Delete this scenario"
         confirm="Delete"
         cancel="Cancel"
-        confirmPrimary={false}
+        danger
         busy={busy}
         error={error}
         onConfirm={() => void confirmDelete()}

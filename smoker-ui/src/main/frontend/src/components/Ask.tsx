@@ -16,6 +16,7 @@ export function Ask({
   onCancel,
   children,
   confirmPrimary = true,
+  danger = false,
 }: {
   /** The name of the group for a screen reader. Default: the question. */
   label?: string
@@ -28,6 +29,8 @@ export function Ask({
   onCancel: () => void
   children?: ReactNode
   confirmPrimary?: boolean
+  /** A question that deletes (DESIGN.md): a `--fail` border and a danger confirm button. */
+  danger?: boolean
 }) {
   const cancelButton = useRef<HTMLButtonElement>(null)
   useEffect(() => cancelButton.current?.focus(), [])
@@ -46,11 +49,11 @@ export function Ask({
   }
 
   return (
-    <div className="ask" role="group" aria-label={label ?? question} onKeyDown={onKeyDown}>
+    <div className={danger ? 'ask ask--danger' : 'ask'} role="group" aria-label={label ?? question} onKeyDown={onKeyDown}>
       <p className="ask__question">{question}</p>
       {children}
       <div className="ask__buttons">
-        <button type="button" className={confirmPrimary ? 'btn btn--primary' : 'btn btn--plain'} onClick={onConfirm} disabled={busy}>
+        <button type="button" className={danger ? 'btn btn--danger' : confirmPrimary ? 'btn btn--primary' : 'btn btn--plain'} onClick={onConfirm} disabled={busy}>
           {confirm}
         </button>
         <button type="button" className="btn btn--plain" ref={cancelButton} onClick={onCancel} disabled={busy}>
