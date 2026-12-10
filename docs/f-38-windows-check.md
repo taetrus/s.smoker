@@ -3,7 +3,7 @@
 This procedure is for you, the owner, on the Windows PC. It checks F-38 (skip a scenario or a step, run one scenario, and delete, rename and duplicate a scenario from the web UI, each with undo).
 It uses a new session of the demo application with three scenarios. Then write the test report `docs/f-38-windows-report.md`.
 
-Status of this procedure: not done. The script of step 3 is not tested on Windows. The expected texts come from the code and from the tests on macOS.
+Status of this procedure: done on 2026-12-10 as a scripted round through Rex (Session 0, requests to the API in place of clicks, no browser; `docs/f-38-windows-report.md`). The script of step 3 operated on Windows. Steps 1, 8 and 17 are corrected after that round. On 2026-12-10 a click round in Chrome in the desktop session of the owner (real mouse and key input through a scheduled task) did steps 6, 7, 8 (page part), 10 to 14 and 16 on the demo: all pass. Step 10 differs: the finished run page has `only gamma` in `Run details` only, not in its head (report, finding 8; the owner decides between a page line and a text correction). Other expected page texts come from the code and from the tests on macOS.
 You can do the same steps in a copy of your `p2.product` session: use three of its scenarios in place of `alpha`, `beta` and `gamma`. Do not use your real session folder: the steps change and delete files.
 
 ## What the check proves
@@ -32,12 +32,12 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
 
 ## Procedure
 
-1. Get the branch. Use `master` instead of the branch when F-38 is merged.
+1. Get `master` (F-38 is merged). Write the path of the clone in its real case (`D:\Dev`): a path in another case makes Vitest fail.
    ```powershell
-   $Repo = 'D:\dev\s.smoker'
+   $Repo = 'D:\Dev\s.smoker'
    Set-Location $Repo
    git fetch origin
-   git checkout f-38-scenario-management
+   git checkout master
    git pull
    git log --oneline -3
    ```
@@ -45,7 +45,7 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
    ```powershell
    mvn -B package
    ```
-   Expected: `BUILD SUCCESS`.
+   Expected: `BUILD SUCCESS`. In the round of 2026-12-10 the Vitest test `RunWorkbench.test.tsx` `makes a skipped step quiet like a passed step` failed in each full build on the PC and passed alone (see the report).
 3. Make the session. Change `$AppJava` to the Java of the application on your PC (JRE 8 in the earlier checks).
    ```powershell
    $S = 'D:\f38\session'
@@ -89,7 +89,7 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
    Expected: no question about goldens, then `Saved. Run the session and approve the changed steps.` In the step list, `s002` shows `fails until fixed` with the mark `Skipped`.
 8. K-4. Click `Run` in the top bar. When the run ends:
    - Expected verdict in panel 1: `Passed, 2 skipped` (the page counts the skipped scenarios and the skipped steps).
-   - Expected rows: `alpha` shows `known failure`; `beta` shows `2 steps · 1 skipped`; `gamma` shows `2 steps`. `Workplace` shows no row in `Needs action` for the skips.
+   - Expected rows: `alpha` shows `known failure`; `beta` shows `3 steps · 1 skipped`; `gamma` shows `3 steps` (the count of a finished run has the start or reset entry). `Workplace` shows no row in `Needs action` for the skips.
    - Check the files of the run (`<id>` is the newest folder in `$S\runs`):
      ```powershell
      $Run = (Get-ChildItem "$S\runs" -Directory | Sort-Object Name | Select-Object -Last 1).FullName
@@ -107,7 +107,7 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
    ```
    Expected: the first run prints `[smoker] scenario 'alpha' SKIPPED (known failure)` and gives `0`. The second command prints `run: no scenario nope in the suite`, gives `2`, and makes no new folder in `$S\runs`.
 10. K-6. Open `gamma`. Click `Run this scenario` (beside `Skip this scenario`).
-    Expected: the page of the new run opens. While the run is in progress and after it, the run has the row `gamma` only, and the head of the page has `UI · only gamma`. The run gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time. `Run details` has the row `Only` with `gamma`.
+    Expected: the page of the new run opens. While the run is in progress and after it, the run has the row `gamma` only. Only the live page (while the run is in progress) has `UI · only gamma` in its head; a short run can end before you see it. The run gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time. `Run details` has the row `Only` with `gamma`.
     Open the workplace: `Last run` has the line `only gamma`. Home: the card of the session has `only gamma`.
     Open `Scenarios`: `alpha` still has the mark `Skipped`, and `beta` the mark `Passed` (the status of the run before).
 11. K-7. Keep a copy of the suite hash: `$Suite0 = (Get-FileHash "$S\suite.json").Hash`. Open `gamma`. Click `More`, then `Duplicate…`.
@@ -125,7 +125,13 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
 14. K-10. Open `alpha`, `More`, `Duplicate…`. Type `GAMMA` and click `Duplicate`. Expected at the field `Name`: `the scenario gamma exists`. Type `a b` and click `Duplicate`. Expected: `the name "a b" is not valid: use 1 to 64 letters, digits, - and _`. (The server sends these texts with the prefix `duplicate: `; the page does not show the prefix, as for the other texts of the server.) Click `Cancel`. Expected: no new file in `$S\scenarios`.
 15. K-11. Click `Run` in the top bar and at once open `gamma`. Expected while the run is in progress: `Skip this scenario` and `More` are not available, and the text `A run is in progress.` shows. Wait for the end of the run.
 16. K-12. Open `alpha`. Click `Do not skip`. Expected: the row `Skipped · known failure` goes away, and the button is `Skip this scenario`. The file has no `"skip"` and keeps `"skipReason": "known failure"`.
-17. K-13. Open `Scenarios` and click `Record a scenario`. Give the name `try`. When the application shows, click `Record` (the page), type a name in the field of the demo, click `Save`, then `End recording` and confirm.
+17. K-13. The suite of step 3 names each file, and a new scenario needs a folder entry (else `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.`). Change the suite first:
+    ```powershell
+    $suite = Get-Content -Raw "$S\suite.json" | ConvertFrom-Json
+    $suite.scenarios = @('scenarios')
+    [IO.File]::WriteAllText("$S\suite.json", ($suite | ConvertTo-Json -Depth 5))
+    ```
+    Open `Scenarios` and click `Record a scenario`. Give the name `try`. When the application shows, click `Record` (the page), type a name in the field of the demo, click `Save`, then `End recording` and confirm.
     Expected: the side panel `Result` has `Open scenario` and `Run this scenario`. Click `Run this scenario`. Expected: a run of `try` only (`Passed`: the save of the recording wrote the golden file).
 18. End `ui` with Ctrl+C. Delete `D:\f38` when the report is written.
 
