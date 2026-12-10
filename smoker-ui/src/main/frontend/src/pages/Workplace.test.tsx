@@ -381,3 +381,14 @@ it('the wait line shows on the workplace', async () => {
   const todo = await panel(/Needs action/)
   expect(within(todo).getByText(/1 run waits for this machine/)).toHaveTextContent('p2.product, pipeline 4711, a1b2c3d (since')
 })
+
+it('aSkippedScenarioIsNotInNeedsAction', async () => {
+  const run = runDetail({}, [runScenarioRow('table'), runScenarioRow('old', { status: 'SKIPPED', skipReason: 'flaky' })])
+  workplace(quiet(), [summaryOf(run)], run)
+  const scenarios = await screen.findByRole('navigation', { name: 'Scenarios' })
+  const row = within(scenarios).getByRole('link', { name: /old/ })
+  expect(row).toHaveTextContent('flaky')
+  expect(within(row).getByRole('img', { name: 'Skipped' })).toBeInTheDocument()
+  const todo = await panel(/Needs action/)
+  expect(todo).not.toHaveTextContent('old')
+})

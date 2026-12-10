@@ -157,3 +157,11 @@ test('a row of a job in the running application has running application in its s
   expect(rows[1].querySelector('.tbl__sub')).toHaveTextContent('UI')
   expect(rows[1].querySelector('.tbl__sub')).not.toHaveTextContent('running application')
 })
+
+test('anOnlyRunShowsItsNames', async () => {
+  runs([run({ id: 'r2', origin: 'ui', only: ['orders', 'invoices'] }), run({ id: 'r1', only: ['orders'] })])
+  await screen.findByRole('heading', { name: 'Runs' })
+  const rows = bodyRows()
+  expect(cells(rows[0])[0]).toHaveTextContent('UI · only orders, invoices')
+  expect(cells(rows[1])[0]).toHaveTextContent('only orders')
+})

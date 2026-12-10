@@ -10,6 +10,7 @@ import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RecordMore } from '../components/RecordStart.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
+import { StatusMark } from '../components/StatusMark.tsx'
 import { UndoLine } from '../components/UndoLine.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, withoutPrefix } from '../lib/text.ts'
@@ -50,7 +51,10 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
         id={s.id}
         name={nameOf(s.name, '') !== '' ? s.name : <span className="mono">{s.action}</span>}
         // The step before a WAIT_FOR has no golden of its own: it gets no mark (README, "WAIT_FOR").
-        value={!s.golden && !s.beforeWait ? 'no golden' : undefined}
+        // A skipped step shows its mark and reason; it is not run, so it needs no golden.
+        mark={s.skip ? 'SKIPPED' : undefined}
+        markLabel={s.skip}
+        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait ? 'no golden' : undefined}
         selected={s.id === stepId}
       />,
     )
@@ -106,6 +110,12 @@ export function ScenarioPanels() {
               await revalidate()
             }}
           />
+        ) : null}
+        {scenario.skip ? (
+          <p className="arow">
+            <StatusMark value="SKIPPED" />
+            <span className="arow__text">{nameOf(scenario.skipReason, '') !== '' ? `Skipped · ${scenario.skipReason}` : 'Skipped'}</span>
+          </p>
         ) : null}
         {saved ? (
           <p className="arow" role="status">

@@ -399,3 +399,13 @@ test.each([
   expect((await screen.findAllByText('An application of the session "walk" is running.')).length).toBeGreaterThan(0)
   expect(screen.queryByRole('button', { name: button })).toBeNull()
 })
+
+test('aSkippedStepHasTheMark', async () => {
+  scenario({ skip: true, skipReason: 'flaky', steps: [st('s001'), st('s002', { skip: true, skipReason: 'not ready' })] })
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const row = within(steps()).getByRole('link', { name: /s002/ })
+  expect(within(row).getByRole('img', { name: 'Skipped' })).toBeInTheDocument()
+  expect(row).toHaveTextContent('not ready')
+  expect(within(steps()).getByRole('link', { name: /s001/ }).querySelector('svg')).toBeNull()
+  expect(panel2()).toHaveTextContent('Skipped · flaky')
+})

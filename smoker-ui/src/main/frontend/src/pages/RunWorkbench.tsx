@@ -128,7 +128,7 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
               sub={failedScenario(e) && !e.firstFailedStep && e.error ? firstLine(e.error) : undefined}
               value={scenarioValue(e)}
               selected={e.key === selected}
-              quiet={e.status === 'PASS' && !e.notRun}
+              quiet={(e.status === 'PASS' || e.status === 'SKIPPED') && !e.notRun}
               failing={failedScenario(e)}
             />
           ))}

@@ -33,5 +33,7 @@ export const buildName = (path?: string) => (path === undefined ? '' : (path.spl
  * The origin and the build name of a run as one line: `pipeline 4711, a1b2c3d · current`. A run in a running application (WP-15)
  * has `running application` at the end. Empty when the run has none of them.
  */
-export const originBuild = (origin?: string, build?: string, application?: string) =>
-  [originText(origin), buildName(build), application ? 'running application' : ''].filter((part) => part !== '').join(' · ')
+export const originBuild = (origin?: string, build?: string, application?: string, only?: string[]) =>
+  [originText(origin), buildName(build), application ? 'running application' : '', only && only.length > 0 ? `only ${only.join(', ')}` : '']
+    .filter((part) => part !== '')
+    .join(' · ')

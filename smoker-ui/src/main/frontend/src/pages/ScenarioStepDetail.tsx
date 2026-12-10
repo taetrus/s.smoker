@@ -28,7 +28,7 @@ function History({ step, id, scenario }: { step: ScenarioStep; id: string; scena
           mark={h.status}
           name={times[i]}
           value={statusWords[h.status]}
-          quiet={h.status === 'PASS'}
+          quiet={h.status === 'PASS' || h.status === 'SKIPPED'}
           failing={isFailing(h.status)}
         />
       ))}

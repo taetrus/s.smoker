@@ -78,7 +78,7 @@ export function RunsPage() {
                         <Link className="tbl__link mono" to={paths.run(summary.id, run.id)}>
                           {times[i]}
                         </Link>
-                        {originBuild(run.origin, run.build, run.application) !== '' ? <small className="tbl__sub">{originBuild(run.origin, run.build, run.application)}</small> : null}
+                        {originBuild(run.origin, run.build, run.application, run.only) !== '' ? <small className="tbl__sub">{originBuild(run.origin, run.build, run.application, run.only)}</small> : null}
                       </td>
                       <td>{run.label ?? ''}</td>
                       <td>

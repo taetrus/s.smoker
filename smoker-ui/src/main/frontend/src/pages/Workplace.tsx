@@ -61,7 +61,7 @@ function ScenarioRows({ id, run }: { id: string; run: RunDetail }) {
           markLabel
           name={nameOf(e.name, e.key)}
           value={scenarioValue(e)}
-          quiet={e.status === 'PASS' && !e.notRun}
+          quiet={(e.status === 'PASS' || e.status === 'SKIPPED') && !e.notRun}
           failing={failedScenario(e)}
         />
       ))}
@@ -238,7 +238,7 @@ export function WorkplacePage() {
                   mark={status}
                   markLabel={final(r)}
                   name={<span className="mono">{times[i]}</span>}
-                  sub={originBuild(r.origin, r.build, r.application)}
+                  sub={originBuild(r.origin, r.build, r.application, r.only)}
                   value={final(r) ? `${r.failed}/${r.total}` : statusWords[status]}
                   quiet={status === 'PASS'}
                   failing={isFailing(status)}
