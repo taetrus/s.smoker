@@ -330,4 +330,24 @@ public class ScenarioCheckTest {
             Locale.setDefault(saved);
         }
     }
+
+    @Test
+    public void skipMustBeABoolean() {
+        List<ScenarioCheck.Problem> p = ScenarioCheck.check(tree(EMPTY),
+                tree("{\"schemaVersion\":2,\"name\":\"t\",\"skip\":\"yes\",\"steps\":[]}"));
+        assertEquals(p.toString(), 1, p.size());
+        assertEquals("skip", p.get(0).field);
+        p = ScenarioCheck.check(tree(EMPTY), tree(scenario("{\"id\":\"s001\",\"name\":\"n\",\"skipReason\":5,"
+                + "\"action\":{\"type\":\"CLICK\"," + LOC + "}}")));
+        assertEquals(p.toString(), 1, p.size());
+        assertEquals("skipReason", p.get(0).field);
+        assertEquals("s001", p.get(0).step);
+    }
+
+    @Test
+    public void skipReasonWithoutSkipIsAllowed() {
+        List<ScenarioCheck.Problem> p = ScenarioCheck.check(tree(EMPTY),
+                tree("{\"schemaVersion\":2,\"name\":\"t\",\"skipReason\":\"later\",\"steps\":[]}"));
+        assertTrue(p.toString(), p.isEmpty());
+    }
 }

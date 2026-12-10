@@ -71,6 +71,7 @@ public final class ScenarioCheck {
         checkLimit(next, "quietMs", null, null, out);
         checkLimit(next, "stepTimeoutMs", null, null, out);
         checkIgnore(next, out);
+        checkSkip(next, null, null, out);
 
         Map<String, JsonElement> oldActions = new HashMap<String, JsonElement>();
         Map<String, JsonElement> oldSteps = new HashMap<String, JsonElement>();
@@ -107,6 +108,7 @@ public final class ScenarioCheck {
             } else if (!seen.add(id)) {
                 out.add(new Problem(id, null, "steps", "the id \"" + id + "\" is used twice"));
             }
+            checkSkip(s, id, index, out);
             boolean known = id != null && oldActions.containsKey(id);
             boolean stepChanged = !known || !s.equals(oldSteps.get(id));
             boolean actionChanged = !known || !equal(s.get("action"), oldActions.get(id));
@@ -230,6 +232,19 @@ public final class ScenarioCheck {
         if (v == null) return;
         if (!isWhole(v) || v.getAsBigDecimal().signum() <= 0) {
             out.add(new Problem(step, index, field, field + " must be a whole number above 0"));
+        }
+    }
+
+    /** F-38: {@code skip} is a boolean and {@code skipReason} is a text, at the root and in each step. */
+    private static void checkSkip(JsonObject o, String id, Integer index, List<Problem> out) {
+        Integer ix = id == null ? index : null;
+        JsonElement skip = o.get("skip");
+        if (skip != null && !skip.isJsonNull() && !(skip.isJsonPrimitive() && skip.getAsJsonPrimitive().isBoolean())) {
+            out.add(new Problem(id, ix, "skip", "skip must be true or false"));
+        }
+        JsonElement reason = o.get("skipReason");
+        if (reason != null && !reason.isJsonNull() && !(reason.isJsonPrimitive() && reason.getAsJsonPrimitive().isString())) {
+            out.add(new Problem(id, ix, "skipReason", "skipReason must be a text"));
         }
     }
 
