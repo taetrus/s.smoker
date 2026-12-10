@@ -269,8 +269,9 @@ final class UiApi {
         if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
         if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
         if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
+        if (route.equals("scenarioSkip") && "PUT".equals(method)) return skipScenario(r, body);
         if (!get || route.equals("runStop") || route.equals("approve") || route.equals("ignore") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")) {
+                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("scenarioSkip") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")) {
             return notAllowed(method);
         }
         SessionFile s = session(r.get(1));
@@ -407,6 +408,7 @@ final class UiApi {
             if (n == 4) return "scenario";
             if (n == 5 && r.get(4).equals("undo")) return "scenarioUndo";
             if (n == 5 && r.get(4).equals("edit")) return "scenarioEdit";
+            if (n == 5 && r.get(4).equals("skip")) return "scenarioSkip";
             if (n == 5 && r.get(4).equals("components")) return "components";
             if (n == 6 && r.get(4).equals("steps")) return "scenarioStep";
         } else if (sub.equals("builds")) {
@@ -665,6 +667,28 @@ final class UiApi {
             SessionWrite.noRecording(s, runs, "undo");
             undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
             return json(200, scenarioData(s, r.get(1), key));
+        }
+    }
+
+    /** {@code PUT .../scenarios/{key}/skip}, body {@code {"skip":true,"reason":"…"}}: the root skip of a scenario (F-38, R-88). */
+    private Response skipScenario(List<String> r, byte[] body) throws IOException {
+        JsonObject o = object(body);
+        JsonElement sk = o.get("skip");
+        if (sk == null || !sk.isJsonPrimitive() || !sk.getAsJsonPrimitive().isBoolean()) {
+            throw new SessionIgnore.Invalid("skip: skip must be true or false", "skip");
+        }
+        String reason = null;
+        JsonElement re = o.get("reason");
+        if (re != null && !re.isJsonNull()) {
+            if (!re.isJsonPrimitive() || !re.getAsJsonPrimitive().isString()) {
+                throw new SessionIgnore.Invalid("skip: reason must be a text", "reason");
+            }
+            reason = re.getAsString();
+        }
+        synchronized (changes) {
+            SessionFile s = session(r.get(1));
+            SessionScenarioSkip.set(s, r.get(1), r.get(3), sk.getAsBoolean(), reason, undo, runs);
+            return json(200, scenarioData(s, r.get(1), r.get(3)));
         }
     }
 

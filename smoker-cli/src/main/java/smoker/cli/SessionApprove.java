@@ -289,7 +289,8 @@ final class SessionApprove {
 
     private static boolean hasUsable(Path runFolder, JobResult job, String key, SessionData.Reads reads) {
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.key.equals(key) && usableEntry(runFolder, js, reads)) return true;
+            if (SessionData.usableResult(js) && js.status != RunResult.Status.SKIPPED && js.key.equals(key)
+                    && usableEntry(runFolder, js, reads)) return true;
         }
         return false;
     }

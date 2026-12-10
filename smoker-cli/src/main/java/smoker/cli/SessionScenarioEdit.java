@@ -44,7 +44,7 @@ final class SessionScenarioEdit {
 
     /** The fields of the scenario that a save can change. Each other top-level field stays as it is in the file. */
     private static final List<String> EDITABLE = Arrays.asList(
-            "description", "startupTimeoutMs", "quietMs", "stepTimeoutMs", "ignore", "steps");
+            "description", "skip", "skipReason", "startupTimeoutMs", "quietMs", "stepTimeoutMs", "ignore", "steps");
     private static final Pattern STEP_ID = Pattern.compile("s([0-9]{3,})");
     private static final String CHANGED = "scenario: the file changed on the disk. Load the page again.";
 
@@ -208,6 +208,11 @@ final class SessionScenarioEdit {
         out.ids = giveIds(oldSteps, steps);
         for (NewId n : out.ids) steps.set(n.index, withId(steps.get(n.index).getAsJsonObject(), n.id));
         if (next.equals(old)) return out;
+        JsonElement nextSkip = next.get("skip");
+        if (nextSkip != null && nextSkip.isJsonPrimitive() && nextSkip.getAsJsonPrimitive().isBoolean() && nextSkip.getAsBoolean()
+                && file.toAbsolutePath().normalize().equals(s.resetScenarioFile())) {
+            throw new SessionWrite.Refused("scenario: " + SessionScenarioSkip.RESET);
+        }
 
         // 5. the check; 6. the golden rule
         List<ScenarioCheck.Problem> problems = ScenarioCheck.check(old, next);

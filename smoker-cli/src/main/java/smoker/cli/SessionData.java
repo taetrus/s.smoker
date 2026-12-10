@@ -242,6 +242,9 @@ final class SessionData {
         int steps;
         boolean golden;
         RunResult.Status lastStatus;
+        /** The scenario has {@code skip: true} (F-38). */
+        boolean skip;
+        String skipReason;
     }
 
     static final class ScenarioDetail {
@@ -252,6 +255,9 @@ final class SessionData {
         long startupTimeoutMs;
         long quietMs;
         long stepTimeoutMs;
+        /** The scenario has {@code skip: true} (F-38). */
+        boolean skip;
+        String skipReason;
         Ignore ignore = new Ignore();
         /** The last change of the scenario that the user can take back, or null (WP-12). */
         SessionUndo.Info undo;
@@ -279,6 +285,9 @@ final class SessionData {
             boolean golden;
             /** The next step is a {@code WAIT_FOR} step. */
             boolean beforeWait;
+            /** The step has {@code skip: true} (F-38). */
+            boolean skip;
+            String skipReason;
         }
     }
 
@@ -851,6 +860,8 @@ final class SessionData {
                 if (sc.name != null && !sc.name.trim().isEmpty()) o.name = sc.name;
                 o.description = sc.description;
                 o.steps = steps(sc).size();
+                o.skip = sc.skip;
+                o.skipReason = sc.skipReason;
             }
             o.golden = Files.isRegularFile(ScenarioFiles.goldenPath(e.getValue()));
             o.lastStatus = last.get(o.key);
@@ -887,6 +898,8 @@ final class SessionData {
         d.startupTimeoutMs = sc.startupTimeoutMs;
         d.quietMs = sc.quietMs;
         d.stepTimeoutMs = sc.stepTimeoutMs;
+        d.skip = sc.skip;
+        d.skipReason = sc.skipReason;
         if (sc.ignore != null) {
             d.ignore.paths = nonNull(sc.ignore.paths);
             d.ignore.attributes = nonNull(sc.ignore.attributes);
@@ -918,6 +931,8 @@ final class SessionData {
             o.golden = st.id != null && golden.containsKey(st.id);
             Step next = i + 1 < all.size() ? all.get(i + 1) : null;
             o.beforeWait = next != null && next.action != null && next.action.type == Action.Type.WAIT_FOR;
+            o.skip = st.skip;
+            o.skipReason = st.skipReason;
             d.steps.add(o);
         }
         return d;

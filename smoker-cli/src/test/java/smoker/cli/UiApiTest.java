@@ -2072,4 +2072,19 @@ public class UiApiTest {
         assertEquals(0, starter.count());
         assertEquals(400, postBody("/sessions/s1/app/start", "{\"build\":3}").status);
     }
+
+    @Test
+    public void skipRequestSetsAndClearsTheSkip() throws Exception {
+        String url = BASE + "/sessions/s1/scenarios/a/skip";
+        JsonObject o = tree(ok(api.handle("PUT", url, bytes("{\"skip\":true,\"reason\":\"why\"}")))).getAsJsonObject();
+        assertTrue(o.get("skip").getAsBoolean());
+        assertEquals("why", o.get("skipReason").getAsString());
+        assertEquals("skipped the scenario", o.getAsJsonObject("undo").get("text").getAsString());
+        assertFalse(tree(ok(api.handle("PUT", url, bytes("{\"skip\":false}")))).getAsJsonObject().get("skip").getAsBoolean());
+        assertEquals(400, api.handle("PUT", url, bytes("{\"skip\":\"yes\"}")).status);
+        assertEquals("skip", tree(api.handle("PUT", url, bytes("{}"))).getAsJsonObject().get("field").getAsString());
+        assertEquals("reason", tree(api.handle("PUT", url, bytes("{\"skip\":true,\"reason\":1}"))).getAsJsonObject().get("field").getAsString());
+        assertEquals(404, api.handle("PUT", BASE + "/sessions/s1/scenarios/zz/skip", bytes("{\"skip\":true}")).status);
+        assertEquals(405, api.handle("POST", url, bytes("{}")).status);
+    }
 }
