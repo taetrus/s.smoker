@@ -1318,6 +1318,29 @@ public class SuiteRunnerTest {
     }
 
     @Test
+    public void onlyAfterRunningKeepsBothEffects() throws Exception {
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            SuiteRunner r = runningRunner(fake, "started", "", null, "a", "b");
+            r.only(Arrays.asList("b"));
+            r.only(Arrays.asList("a", "b")); // a second call widens the list
+            r.only(Arrays.asList("b"));
+            int[] code = new int[1];
+            runCapturingOut(r, code);
+            assertEquals(0, code[0]);
+            JobResult j = job();
+            assertEquals("started", j.application);
+            assertEquals(Arrays.asList("b"), j.only);
+            assertEquals(1, j.scenarios.size());
+            assertEquals("b", j.scenarios.get(0).key);
+            assertEquals("no application start in the running application", 0, resultOf(out()).applicationStarts);
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
     public void aShutdownOfAJobInTheRunningApplicationMakesTheStopFile() throws Exception {
         Process holder = holdApp();
         try {

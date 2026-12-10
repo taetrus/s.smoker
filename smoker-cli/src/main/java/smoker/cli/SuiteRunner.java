@@ -137,7 +137,13 @@ final class SuiteRunner {
 
     /** The plan of the names in {@link #names}; a scenario with root {@code skip} true, and not in {@code named}, is left out and has its SKIPPED result (F-38). */
     private void buildPlan(List<String> named) {
+        names.clear();
+        for (Path p : suite.scenarios) {
+            String name = Main.stripExt(p.getFileName().toString());
+            if (named == null || named.contains(name)) names.add(name);
+        }
         this.plan = new SuitePlan(names);
+        if (runningApp != null) plan.running();
         skipped.clear();
         for (Path p : suite.scenarios) {
             String name = Main.stripExt(p.getFileName().toString());
@@ -154,14 +160,13 @@ final class SuiteRunner {
     }
 
     /**
-     * Before {@link #run} and {@link #running}: runs only the named scenarios, in the order of the suite (F-38, R-91). A named
+     * Before {@link #run}, before or after {@link #running}: runs only the named scenarios, in the order of the suite (F-38, R-91). A named
      * scenario with root {@code skip} true runs. A scenario that is not named is not in the run: no result, no row.
      *
      * @param keys the scenario keys as the user gave them; the job result shows this list
      */
     void only(List<String> keys) {
         this.only = new ArrayList<String>(keys);
-        names.retainAll(keys);
         buildPlan(keys);
     }
 
