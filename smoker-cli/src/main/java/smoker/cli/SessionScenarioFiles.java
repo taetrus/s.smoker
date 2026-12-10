@@ -34,6 +34,8 @@ final class SessionScenarioFiles {
     static final String RESET = "the reset scenario cannot be deleted or renamed";
     /** The text of the refusal for the delete of the last scenario. */
     static final String LAST = "the suite needs one scenario";
+    /** The text of the refusal for a scenario whose files the undo slot cannot hold (owner decision D-2). */
+    static final String OUTSIDE = "the scenario is outside the session folder and cannot be taken back";
 
     private static final String LOG_EXT = ".record.log";
 
@@ -211,13 +213,21 @@ final class SessionScenarioFiles {
         };
     }
 
-    /** The checks of a delete and a rename: no run, no recording, a known key, not the reset scenario. */
+    /**
+     * The checks of a delete and a rename: no run, no recording, a known key, not the reset scenario, and a file in the
+     * session folder or in the folder of the suite. The undo slot holds a file only in these folders (see
+     * {@link #slotFiles}); a file in another folder can be the last scenario there, so its undo would read as empty.
+     */
     private static Path source(SessionFile s, UiRuns runs, Map<String, Path> keyed, String area, String key) throws IOException {
         SessionWrite.noRun(s, runs, area);
         SessionWrite.noRecording(s, runs, area);
         Path file = keyed.get(key);
         if (file == null) throw new SessionData.NotFound(area + ": no scenario " + key);
-        if (file.toAbsolutePath().normalize().equals(s.resetScenarioFile())) throw new SessionWrite.Refused(area + ": " + RESET);
+        Path f = file.toAbsolutePath().normalize();
+        if (f.equals(s.resetScenarioFile())) throw new SessionWrite.Refused(area + ": " + RESET);
+        if (!f.startsWith(s.folder.toAbsolutePath().normalize()) && !f.startsWith(s.suite.toAbsolutePath().normalize().getParent())) {
+            throw new SessionWrite.Refused(area + ": " + OUTSIDE);
+        }
         return file;
     }
 

@@ -461,6 +461,40 @@ public class SessionScenarioFilesTest {
     }
 
     @Test
+    public void aScenarioOutsideTheSessionFolderCannotBeDeletedOrRenamed() throws Exception {
+        Path outside = Files.createDirectories(root.resolve("outside"));
+        scenario(outside.resolve("o.json"), "o");
+        text(outside.resolve("o.golden.json"), "golden o");
+        suite("\"../outside/o.json\",\"scenarios\"", "");
+        Map<String, String> before = snapshot();
+        byte[] o = Files.readAllBytes(outside.resolve("o.json"));
+        try {
+            delete("o");
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("delete: the scenario is outside the session folder and cannot be taken back", e.getMessage());
+            assertNull(e.field);
+        }
+        try {
+            rename("o", "p");
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("rename: the scenario is outside the session folder and cannot be taken back", e.getMessage());
+        }
+        assertEquals(before, snapshot());
+        assertArrayEquals(o, Files.readAllBytes(outside.resolve("o.json")));
+        assertTrue(Files.exists(outside.resolve("o.golden.json")));
+        assertFalse(Files.exists(outside.resolve("p.json")));
+
+        duplicate("o", "o2");
+        assertTrue(Files.exists(outside.resolve("o2.json")));
+        assertNull(undoLast());
+        assertFalse(Files.exists(outside.resolve("o2.json")));
+        assertFalse(Files.exists(outside.resolve("o2.golden.json")));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
     public void theFilesSlotCannotClashWithAScenarioSlot() {
         for (String key : new String[] {"scenarios", "s", "", "-", "scenarios.new"}) {
             assertFalse(key, SessionUndo.scenarioSlot(key).equals(SessionUndo.FILES_SLOT));
