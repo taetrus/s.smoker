@@ -107,7 +107,7 @@ You can do the same steps in a copy of your `p2.product` session: use three of i
    ```
    Expected: the first run prints `[smoker] scenario 'alpha' SKIPPED (known failure)` and gives `0`. The second command prints `run: no scenario nope in the suite`, gives `2`, and makes no new folder in `$S\runs`.
 10. K-6. Open `gamma`. Click `Run this scenario` (beside `Skip this scenario`).
-    Expected: the page of the new run opens. While the run is in progress and after it, the run has the row `gamma` only, and the head of the page has `UI · only gamma`. The run gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time. `Run details` has the row `Only` with `gamma`.
+    Expected: the page of the new run opens. While the run is in progress and after it, the run has the row `gamma` only. Only the live page (while the run is in progress) has `UI · only gamma` in its head; a short run can end before you see it. The run gives `Passed`. Open `Runs`: the row of this run has `UI · only gamma` below the time. `Run details` has the row `Only` with `gamma`.
     Open the workplace: `Last run` has the line `only gamma`. Home: the card of the session has `only gamma`.
     Open `Scenarios`: `alpha` still has the mark `Skipped`, and `beta` the mark `Passed` (the status of the run before).
 11. K-7. Keep a copy of the suite hash: `$Suite0 = (Get-FileHash "$S\suite.json").Hash`. Open `gamma`. Click `More`, then `Duplicate…`.
