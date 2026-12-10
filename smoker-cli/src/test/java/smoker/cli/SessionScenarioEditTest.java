@@ -1016,4 +1016,70 @@ public class SessionScenarioEditTest {
         }
         assertArrayEquals(before, read(file("a")));
     }
+
+    @Test
+    public void editorSaveAfterASkipGives409() throws Exception {
+        write("a", tree(clicks("s001")));
+        JsonObject b = body(load("a"), false);
+        SessionScenarioSkip.set(session, S1, "a", true, null, undo, runs);
+        try {
+            save("a", b);
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertEquals("scenario: the file changed on the disk. Load the page again.", e.getMessage());
+        }
+    }
+
+    @Test
+    public void saveKeepsStepSkip() throws Exception {
+        JsonArray st = clicks("s001", "s002");
+        st.get(1).getAsJsonObject().addProperty("skip", true);
+        st.get(1).getAsJsonObject().addProperty("skipReason", "later");
+        JsonObject t = tree(st);
+        t.addProperty("skip", true);
+        t.addProperty("skipReason", "root");
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").addProperty("description", "d");
+        assertTrue(save("a", b).saved);
+        JsonObject after = Json.parse(new String(read(file("a")), "UTF-8")).getAsJsonObject();
+        assertTrue(after.get("skip").getAsBoolean());
+        assertEquals("root", after.get("skipReason").getAsString());
+        JsonObject s2 = after.getAsJsonArray("steps").get(1).getAsJsonObject();
+        assertTrue(s2.get("skip").getAsBoolean());
+        assertEquals("later", s2.get("skipReason").getAsString());
+    }
+
+    @Test
+    public void anEmptyReasonAndAFalseSkipLeaveNoKey() throws Exception {
+        JsonObject t = tree(clicks("s001"));
+        t.addProperty("skip", true);
+        t.addProperty("skipReason", "root");
+        write("a", t);
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").addProperty("skip", false);
+        b.getAsJsonObject("scenario").addProperty("skipReason", "");
+        assertTrue(save("a", b).saved);
+        JsonObject after = Json.parse(new String(read(file("a")), "UTF-8")).getAsJsonObject();
+        assertFalse(after.toString(), after.has("skip"));
+        assertFalse(after.toString(), after.has("skipReason"));
+    }
+
+    @Test
+    public void saveRefusesSkipOnTheResetScenario() throws Exception {
+        Files.write(folder.resolve("suite.json"), ("{\"app\":\"java -jar app.jar\",\"workDir\":\""
+                + folder.toString().replace("\\", "\\\\") + "\",\"resetScenario\":\"scenarios/a.json\",\"scenarios\":[\"scenarios\"]}").getBytes("UTF-8"));
+        session = SessionFile.read(folder);
+        write("a", tree(clicks("s001")));
+        JsonObject b = body(load("a"), false);
+        b.getAsJsonObject("scenario").addProperty("skip", true);
+        byte[] before = read(file("a"));
+        try {
+            save("a", b);
+            fail("409 expected");
+        } catch (SessionWrite.Refused e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("the reset scenario cannot be skipped"));
+        }
+        assertArrayEquals(before, read(file("a")));
+    }
 }

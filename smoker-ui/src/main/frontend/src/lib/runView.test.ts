@@ -108,3 +108,30 @@ it.each([
 ])('scenarioValue: %s', (_name, entry, text) => {
   expect(scenarioValue(entry)).toBe(text)
 })
+
+it('verdictCountsSkips', () => {
+  const skipped = (key: string) => runScenarioRow(key, { status: 'SKIPPED' })
+  const passed = verdict(runDetail({}, [runScenarioRow('a'), skipped('b'), skipped('c')]))
+  expect(passed.text).toBe('Passed, 2 skipped')
+  expect(passed.second).toContain('1 passed')
+  const failed = verdict(runDetail({ summary: { id: 'r', startedAt: 0, finishedAt: 0, status: 'FAIL', total: 3, failed: 1 } }, [runScenarioRow('a', { status: 'FAIL' }), skipped('b'), skipped('c')]))
+  expect(failed.text).toBe('1 failed, 2 skipped')
+  expect(failed.tone).toBe('fail')
+  expect(verdict(runDetail({}, [runScenarioRow('a')])).text).toBe('Passed')
+})
+
+it('verdictCountsSkippedStepsAsTheReportDoes', () => {
+  const rows = [
+    runScenarioRow('a', { steps: 4, skippedSteps: 2 }),
+    runScenarioRow('b', { status: 'SKIPPED', skippedSteps: 3 }),
+    runScenarioRow('c', { status: 'NO_GOLDEN', skippedSteps: 1 }),
+  ]
+  expect(verdict(runDetail({}, rows)).text).toBe('1 no golden, 4 skipped')
+})
+
+it('a skipped scenario shows its reason, else the word, and its skipped steps', () => {
+  expect(scenarioValue(runScenarioRow('a', { status: 'SKIPPED', skipReason: 'flaky' }))).toBe('flaky')
+  expect(scenarioValue(runScenarioRow('a', { status: 'SKIPPED' }))).toBe('skipped')
+  expect(scenarioValue(runScenarioRow('a', { steps: 4, skippedSteps: 1 }))).toBe('4 steps · 1 skipped')
+  expect(failedScenario(runScenarioRow('a', { status: 'SKIPPED' }))).toBe(false)
+})

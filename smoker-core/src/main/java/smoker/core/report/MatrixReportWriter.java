@@ -74,7 +74,7 @@ public final class MatrixReportWriter {
                     + "body{font:14px/1.4 system-ui,Segoe UI,sans-serif;margin:24px;color:#222}"
                     + "h1{font-size:20px}small{color:#555}"
                     + "table{border-collapse:collapse;margin-top:16px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}"
-                    + ".PASS{background:#e6f4ea}.FAIL,.HANG,.ERROR{background:#fce8e6}.NO_GOLDEN{background:#fff4e5}"
+                    + ".PASS{background:#e6f4ea}.FAIL,.HANG,.ERROR{background:#fce8e6}.NO_GOLDEN{background:#fff4e5}.SKIPPED{background:#f1f3f4;color:#555}"
                     + "tr.scenario td{font-weight:bold}tr.group td{background:#eee;font-weight:bold}"
                     + "td.step{padding-left:24px}p.note{margin:0;font-size:12px;white-space:pre-wrap}"
                     + "span.h{display:inline-block;width:1.2em;text-align:center;font:12px monospace;margin-right:1px}"
@@ -244,6 +244,7 @@ public final class MatrixReportWriter {
             case 'H': return "HANG";
             case 'E': return "ERROR";
             case 'N': return "NO_GOLDEN";
+            case 'S': return "SKIPPED";
             default: return "none";
         }
     }

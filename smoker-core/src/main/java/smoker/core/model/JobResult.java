@@ -28,6 +28,10 @@ public class JobResult {
         public RunResult.Status status;
         public String note;
         public String error;
+        /** Number of skipped steps (F-38). Null when 0. */
+        public Integer skippedSteps;
+        /** Reason of a skipped scenario (F-38). Null when none. */
+        public String skipReason;
         /** True when a stop request ended the scenario or kept it from its run (WP-11). Null in all other cases. */
         public Boolean stopped;
         public List<String> warnings = new ArrayList<String>();
@@ -52,7 +56,18 @@ public class JobResult {
     public String build;
     /** {@code started} or {@code connected} for a job in the running application (WP-15, R-82). Null for a fresh job. */
     public String application;
+    /** Names of {@code run --only} (F-38). Null for a full run. */
+    public List<String> only;
+    /** Number of scenarios with the status SKIPPED (F-38). Null when 0. */
+    public Integer skipped;
     public List<Scenario> scenarios = new ArrayList<Scenario>();
+
+    /** Number of scenarios with the status SKIPPED (F-38). */
+    public int skipped() {
+        int n = 0;
+        for (Scenario s : scenarios) if (s.status == RunResult.Status.SKIPPED) n++;
+        return n;
+    }
 
     /**
      * @param keys {@code keys.get(i)} is the key of {@code verdicts.get(i)}
@@ -83,6 +98,8 @@ public class JobResult {
             s.status = r.status;
             s.note = r.note;
             s.error = r.error;
+            s.skipReason = r.skipReason;
+            int skippedSteps = 0;
             if (r.warnings != null) s.warnings.addAll(r.warnings);
             for (RunResult.StepResult sr : r.steps) {
                 Step st = new Step();
@@ -91,9 +108,13 @@ public class JobResult {
                 st.group = sr.group;
                 st.status = sr.status;
                 s.steps.add(st);
+                if (sr.status == RunResult.Status.SKIPPED) skippedSteps++;
             }
+            if (skippedSteps > 0) s.skippedSteps = skippedSteps;
             j.scenarios.add(s);
         }
+        int n = j.skipped();
+        if (n > 0) j.skipped = n;
         return j;
     }
 }

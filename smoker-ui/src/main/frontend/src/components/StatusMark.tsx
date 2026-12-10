@@ -9,6 +9,7 @@ export const statusWords: Record<StatusValue, string> = {
   ERROR: 'Error',
   HANG: 'Hang',
   NO_GOLDEN: 'No golden',
+  SKIPPED: 'Skipped',
   NO_RESULT: 'No result',
   NONE: 'Not in this run',
   NO_RUN: 'No run',
@@ -26,6 +27,7 @@ const marks: Record<StatusValue, { shape: Shape; color: 'pass' | 'fail' | 'warn'
   ERROR: { shape: 'cross', color: 'fail' },
   HANG: { shape: 'cross', color: 'fail' },
   NO_GOLDEN: { shape: 'triangle', color: 'warn' },
+  SKIPPED: { shape: 'ring', color: 'idle' }, // neutral, no sixth shape: the word tells it from `Not run`
   NO_RESULT: { shape: 'ring', color: 'idle' },
   NONE: { shape: 'ring', color: 'idle' },
   NO_RUN: { shape: 'ring', color: 'idle' },

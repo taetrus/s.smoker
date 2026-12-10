@@ -156,6 +156,26 @@ public class SuiteRunnerTest {
     }
 
     @Test
+    public void onlyWithSuiteNamesTheSessionOption() throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true, "UTF-8"));
+        int code;
+        try {
+            Map<String, String> o = new LinkedHashMap<String, String>();
+            o.put("suite", "s.json");
+            o.put("only", "a");
+            code = Main.run(o);
+        } finally {
+            System.setErr(old);
+        }
+        assertEquals(2, code);
+        String err = buf.toString("UTF-8");
+        assertTrue(err, err.contains("run: --only needs --session"));
+        assertFalse(err, err.contains("put it in the suite file"));
+    }
+
+    @Test
     public void beforeFailureSkipsTheScenariosAndRunsAfter() throws Exception {
         file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
         Path marker = tmp.getRoot().toPath().resolve("after.marker");
@@ -229,6 +249,106 @@ public class SuiteRunnerTest {
         assertEquals("a", j.scenarios.get(0).dir);
         // the verdict is the pass of the new JVM; b.shared holds the failed first attempt
         assertEquals("b", j.scenarios.get(1).dir);
+    }
+
+    // ---- F-38: a skipped scenario ----------------------------------------------------------------
+
+    @Test
+    public void aSkippedScenarioIsNotLaunched() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"skip\": true, \"skipReason\": \"known failure\", \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int code;
+        System.setOut(new PrintStream(buf, true, "UTF-8"));
+        try {
+            code = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null).run();
+        } finally {
+            System.setOut(old);
+        }
+        assertEquals(0, code);
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertFalse(cfg.containsKey("scenario.2"));
+        assertFalse(Files.exists(out.resolve("agent-2.cfg")));
+        RunResult b = Json.read(out.resolve("b").resolve("run-result.json"), RunResult.class);
+        assertEquals(RunResult.Status.SKIPPED, b.status);
+        assertEquals("known failure", b.skipReason);
+        assertTrue(b.steps.isEmpty());
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(RunResult.Status.SKIPPED, j.scenarios.get(1).status);
+        assertEquals("known failure", j.scenarios.get(1).skipReason);
+        assertEquals(Integer.valueOf(1), j.skipped);
+        String text = buf.toString("UTF-8");
+        assertTrue(text, text.contains("scenario 'b' SKIPPED (known failure)"));
+    }
+
+    @Test
+    public void onlyRunsTheNamedScenariosInSuiteOrder() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"steps\": []}");
+        file("c.json", "{\"schemaVersion\": 2, \"name\": \"c\", \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\", \"c.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        SuiteRunner runner = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null);
+        runner.only(Arrays.asList("c", "a"));
+        runner.run();
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertTrue(cfg.get("scenario.2").endsWith("c.json"));
+        assertFalse(cfg.containsKey("scenario.3"));
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(Arrays.asList("c", "a"), j.only);
+        assertEquals(2, j.scenarios.size());
+        assertEquals("a", j.scenarios.get(0).key);
+        assertEquals("c", j.scenarios.get(1).key);
+        assertFalse(Files.exists(out.resolve("b")));
+    }
+
+    @Test
+    public void onlyRunsASkippedScenario() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"skip\": true, \"steps\": []}");
+        file("b.json", "{\"schemaVersion\": 2, \"name\": \"b\", \"skip\": true, \"steps\": []}");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"scenarios\": [\"a.json\", \"b.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        SuiteRunner runner = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null);
+        runner.only(Arrays.asList("a"));
+        runner.run();
+        Map<String, String> cfg = smoker.core.io.ConfigFile.read(out.resolve("agent-1.cfg"));
+        assertTrue(cfg.get("scenario.1").endsWith("a.json"));
+        assertFalse(cfg.containsKey("scenario.2"));
+        JobResult j = Json.read(out.resolve("job-result.json"), JobResult.class);
+        assertEquals(1, j.scenarios.size());
+        assertTrue(j.scenarios.get(0).status != RunResult.Status.SKIPPED);
+    }
+
+    @Test
+    public void allSkippedStartsNoApplicationAndRunsBeforeAndAfter() throws Exception {
+        file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"skip\": true, \"steps\": []}");
+        Path before = tmp.getRoot().toPath().resolve("before.marker");
+        Path after = tmp.getRoot().toPath().resolve("after.marker");
+        Path suiteFile = file("suite.json", "{\"app\": " + q(FakeCommand.line("results") + " {agent}")
+                + ", \"before\": [{\"command\": " + q(FakeCommand.line("touch", before.toString())) + "}]"
+                + ", \"after\": [{\"command\": " + q(FakeCommand.line("touch", after.toString())) + "}]"
+                + ", \"scenarios\": [\"a.json\"]}");
+        Path out = tmp.getRoot().toPath().resolve("out");
+        int code = new SuiteRunner(SuiteFile.read(suiteFile), tmp.getRoot().toPath().resolve("agent.jar"), out, false, null, null).run();
+        assertEquals(0, code);
+        assertFalse(Files.exists(out.resolve("agent-1.cfg")));
+        assertTrue(Files.exists(before));
+        assertTrue(Files.exists(after));
+        assertEquals(RunResult.Status.SKIPPED, Json.read(out.resolve("a").resolve("run-result.json"), RunResult.class).status);
+    }
+
+    @Test
+    public void exitCodeIgnoresSkipped() {
+        assertEquals(0, SuiteRunner.exitCode(false, Arrays.asList(result(RunResult.Status.PASS), result(RunResult.Status.SKIPPED)), false));
+        assertEquals(0, SuiteRunner.exitCode(false, Arrays.asList(result(RunResult.Status.SKIPPED)), true));
     }
 
     private Path suiteWithApp(String appArgs, String extra) throws Exception {
@@ -1212,6 +1332,29 @@ public class SuiteRunnerTest {
             assertTrue(console, console.contains("in the running application (started, pid " + appPid + ")"));
             assertTrue(console, console.contains("application starts: 0"));
             assertTrue(holder.isAlive());
+        } finally {
+            RunningAppTest.free(holder);
+        }
+    }
+
+    @Test
+    public void onlyAfterRunningKeepsBothEffects() throws Exception {
+        Process holder = holdApp();
+        try {
+            FakeAgent fake = new FakeAgent();
+            SuiteRunner r = runningRunner(fake, "started", "", null, "a", "b");
+            r.only(Arrays.asList("b"));
+            r.only(Arrays.asList("a", "b")); // a second call widens the list
+            r.only(Arrays.asList("b"));
+            int[] code = new int[1];
+            runCapturingOut(r, code);
+            assertEquals(0, code[0]);
+            JobResult j = job();
+            assertEquals("started", j.application);
+            assertEquals(Arrays.asList("b"), j.only);
+            assertEquals(1, j.scenarios.size());
+            assertEquals("b", j.scenarios.get(0).key);
+            assertEquals("no application start in the running application", 0, resultOf(out()).applicationStarts);
         } finally {
             RunningAppTest.free(holder);
         }

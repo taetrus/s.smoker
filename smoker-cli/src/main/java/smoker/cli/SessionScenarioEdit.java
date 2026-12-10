@@ -44,7 +44,7 @@ final class SessionScenarioEdit {
 
     /** The fields of the scenario that a save can change. Each other top-level field stays as it is in the file. */
     private static final List<String> EDITABLE = Arrays.asList(
-            "description", "startupTimeoutMs", "quietMs", "stepTimeoutMs", "ignore", "steps");
+            "description", "skip", "skipReason", "startupTimeoutMs", "quietMs", "stepTimeoutMs", "ignore", "steps");
     private static final Pattern STEP_ID = Pattern.compile("s([0-9]{3,})");
     private static final String CHANGED = "scenario: the file changed on the disk. Load the page again.";
 
@@ -202,12 +202,20 @@ final class SessionScenarioEdit {
             } else if (e != null && !e.isJsonNull()) next.add(name, e.deepCopy());
             else if (name.equals("description")) next.remove(name);
         }
+        // F-38: as the skip request, a false skip and an empty reason leave no key in the file.
+        if (isPrimitive(next.get("skip"), false)) next.remove("skip");
+        if (isPrimitive(next.get("skipReason"), "")) next.remove("skipReason");
         JsonArray oldSteps = stepsOf(old);
         JsonArray steps = stepsOf(next);
         Saved out = new Saved();
         out.ids = giveIds(oldSteps, steps);
         for (NewId n : out.ids) steps.set(n.index, withId(steps.get(n.index).getAsJsonObject(), n.id));
         if (next.equals(old)) return out;
+        JsonElement nextSkip = next.get("skip");
+        if (nextSkip != null && nextSkip.isJsonPrimitive() && nextSkip.getAsJsonPrimitive().isBoolean() && nextSkip.getAsBoolean()
+                && file.toAbsolutePath().normalize().equals(s.resetScenarioFile())) {
+            throw new SessionWrite.Refused("scenario: " + SessionScenarioSkip.RESET);
+        }
 
         // 5. the check; 6. the golden rule
         List<ScenarioCheck.Problem> problems = ScenarioCheck.check(old, next);
@@ -587,5 +595,13 @@ final class SessionScenarioEdit {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** True when {@code e} is the boolean or the text {@code value}. */
+    private static boolean isPrimitive(JsonElement e, Object value) {
+        if (e == null || !e.isJsonPrimitive()) return false;
+        com.google.gson.JsonPrimitive p = e.getAsJsonPrimitive();
+        if (value instanceof Boolean) return p.isBoolean() && p.getAsBoolean() == (Boolean) value;
+        return p.isString() && p.getAsString().equals(value);
     }
 }

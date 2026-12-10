@@ -241,4 +241,25 @@ public class ScenarioFilesTest {
         file("greet.golden.json", "{'schemaVersion': 2, 'scenario': 'greet', 'steps': [{'id': 's001', 'full': []}, null]}");
         assertEquals(g + ": step 2 of \"steps\" is null.", refusal(f, true));
     }
+
+    @Test
+    public void skipFieldsAreRead() throws Exception {
+        Path f = file("s.json", "{'schemaVersion': 2, 'name': 's', 'skip': true, 'skipReason': 'ticket 123', "
+                + "'steps': [{'id': 's001', 'name': 'x', 'skip': true}]}");
+        Scenario sc = ScenarioFiles.readScenario(f);
+        assertTrue(sc.skipped());
+        assertEquals("ticket 123", sc.skipReason);
+        assertTrue(sc.steps.get(0).skipped());
+        assertFalse(ScenarioFiles.readScenario(file("t.json", "{'schemaVersion': 2, 'name': 't', 'steps': []}")).skipped());
+    }
+
+    @Test
+    public void aSkipThatIsNotABooleanIsAReadError() throws Exception {
+        Path f = file("a.json", "{'schemaVersion': 2, 'name': 'a', 'skip': 'yes', 'steps': []}");
+        String m = refusal(f, false);
+        assertTrue(m, m.contains("skip") && m.contains("true or false"));
+        Path g = file("b.json", "{'schemaVersion': 2, 'name': 'b', 'steps': [{'id': 's001', 'name': 'x', 'skipReason': 5}]}");
+        m = refusal(g, false);
+        assertTrue(m, m.contains("s001") && m.contains("skipReason") && m.contains("text"));
+    }
 }

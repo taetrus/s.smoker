@@ -81,6 +81,7 @@ function Details({ run }: { run: RunDetail }) {
     ['Label', run.summary.label],
     ['Origin', originText(run.summary.origin)],
     ['Build', run.summary.build],
+    ['Only', run.summary.only && run.summary.only.length > 0 ? run.summary.only.join(', ') : undefined], // F-38: a run of some scenarios
     ['Application', APPLICATION_TEXT[run.summary.application ?? 'none']], // where the application of the run came from (spec 10.4)
     ['Application starts', run.applicationStarts === undefined ? undefined : String(run.applicationStarts)],
   ]
@@ -128,7 +129,7 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
               sub={failedScenario(e) && !e.firstFailedStep && e.error ? firstLine(e.error) : undefined}
               value={scenarioValue(e)}
               selected={e.key === selected}
-              quiet={e.status === 'PASS' && !e.notRun}
+              quiet={(e.status === 'PASS' || e.status === 'SKIPPED') && !e.notRun}
               failing={failedScenario(e)}
             />
           ))}
@@ -195,7 +196,7 @@ export function StepRows({ entry, stepId }: { entry: { key: string; stepList: Ru
         name={stepName(s)}
         value={stepValue(s)}
         selected={s.id === stepId}
-        quiet={s.status === 'PASS'}
+        quiet={s.status === 'PASS' || s.status === 'SKIPPED'}
         failing={isFailing(s.status)}
       />,
     )

@@ -7,6 +7,7 @@ import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RecordWaitForm } from '../components/RecordWaitForm.tsx'
 import { RecordStepList } from '../components/RecordStepList.tsx'
+import { RunThisScenario } from '../components/ScenarioActions.tsx'
 import { StatusMark, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
@@ -524,6 +525,8 @@ export function RecordPage() {
             <Link className="btn btn--plain" to={paths.scenario(id, state.key)}>
               Open scenario
             </Link>
+            {/* F-38 (spec 8.3): the try-out loop is Save, End recording, Run this scenario. A secondary button. */}
+            <RunThisScenario scenarioKey={state.key} />
           </p>
         ) : null}
       </>

@@ -17,8 +17,8 @@ export const nameOf = (name: string | undefined, fallback: string) => (name !== 
 /** `s001 · Click Save`; only `s001` when the step has no name. */
 export const stepLabel = (step: { id: string; name?: string }) => (nameOf(step.name, '') === '' ? step.id : `${step.id} · ${step.name}`)
 
-/** The prefixes that the server puts before a refusal or error text (`approve: ...`, `scenario: ...` of the editor, `session: ...` of a 404). The page shows the text after them (spec section 13). */
-const SERVER_PREFIX = /^(app|approve|ignore|lint|names|record|run|scenario|session|settings|ui|undo): /
+/** The prefixes that the server puts before a refusal or error text (`approve: ...`, `scenario: ...` of the editor, `session: ...` of a 404, `rename: ...` and the other scenario requests of F-38). The page shows the text after them (spec section 13). */
+const SERVER_PREFIX = /^(app|approve|delete|duplicate|ignore|lint|names|record|rename|run|scenario|session|settings|skip|ui|undo): /
 
 /** The text without its server prefix: `approve: a newer run exists` gives `a newer run exists`. Another text stays as it is. */
 export const withoutPrefix = (text: string) => text.replace(SERVER_PREFIX, '')
@@ -33,5 +33,7 @@ export const buildName = (path?: string) => (path === undefined ? '' : (path.spl
  * The origin and the build name of a run as one line: `pipeline 4711, a1b2c3d · current`. A run in a running application (WP-15)
  * has `running application` at the end. Empty when the run has none of them.
  */
-export const originBuild = (origin?: string, build?: string, application?: string) =>
-  [originText(origin), buildName(build), application ? 'running application' : ''].filter((part) => part !== '').join(' · ')
+export const originBuild = (origin?: string, build?: string, application?: string, only?: string[]) =>
+  [originText(origin), buildName(build), application ? 'running application' : '', only && only.length > 0 ? `only ${only.join(', ')}` : '']
+    .filter((part) => part !== '')
+    .join(' · ')

@@ -106,6 +106,20 @@ public class SessionLiveTest {
     }
 
     @Test
+    public void anOnlyRunShowsOnlyItsScenarios() throws Exception {
+        scenario("a", "s001");
+        scenario("b", "s001");
+        scenario("c", "s001");
+        JobResult j = new JobResult();
+        j.only = Arrays.asList("b");
+        Json.write(run.resolve(SessionRuns.PROGRESS), j);
+        SessionLive.Live l = state(true);
+        assertEquals(1, l.scenarios.size());
+        assertEquals("b", l.scenarios.get(0).key);
+        assertEquals("waiting", l.scenarios.get(0).state);
+    }
+
+    @Test
     public void aScenarioWithoutAFolderIsWaiting() throws Exception {
         scenario("a", "s001", "s002");
         SessionLive.Live l = state(true);

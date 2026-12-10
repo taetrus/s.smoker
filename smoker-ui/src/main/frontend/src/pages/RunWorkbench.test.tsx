@@ -436,6 +436,12 @@ it('the rows Origin and Build show the full path', async () => {
   expect(within(fold).getByText('Build').nextSibling).toHaveTextContent('D:\\builds\\p2\\4712')
 })
 
+it('Run details has the row Only for a run of some scenarios (F-38)', async () => {
+  workbench(runDetail({ summary: { id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS', total: 2, failed: 0, only: ['a', 'b'] } }, [runScenarioRow('a'), runScenarioRow('b')]))
+  const fold = (await screen.findByText('Run details')).closest('details') as HTMLDetailsElement
+  expect(within(fold).getByText('Only').nextSibling).toHaveTextContent('a, b')
+})
+
 // WP-15, R-84 (spec 10.4)
 const summaryWith = (application?: 'started' | 'connected') => ({ id: RUN_ID, startedAt: 1, finishedAt: 2, status: 'PASS' as const, total: 1, failed: 0, ...(application ? { application } : {}) })
 
@@ -468,4 +474,14 @@ it('a scenario of such a run that did not hang shows no such sentence', async ()
   workbench(runDetail({ summary: summaryWith('started') }, [runScenarioRow('a')]), `${base}/a`)
   await screen.findByRole('heading', { level: 1, name: 'a' })
   expect(screen.queryByText(SENTENCE)).toBeNull()
+})
+
+// F-38 Task 8 review: a skipped step is quiet like a passed step
+it('makes a skipped step quiet like a passed step', async () => {
+  const run = runDetail({}, [runScenarioRow('a', { status: 'PASS', steps: 2, stepList: [step('s001'), step('s002', { status: 'SKIPPED' })] })])
+  workbench(run, `${base}/a`)
+  await screen.findByRole('heading', { level: 1 })
+  const rows = within(steps()).getAllByRole('listitem')
+  expect(rows[0]).toHaveClass('r--quiet')
+  expect(rows[1]).toHaveClass('r--quiet')
 })

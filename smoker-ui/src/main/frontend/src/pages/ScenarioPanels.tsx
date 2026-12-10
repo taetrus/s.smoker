@@ -10,6 +10,8 @@ import { PageState } from '../components/PageState.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RecordMore } from '../components/RecordStart.tsx'
 import { Row, RowList } from '../components/RowList.tsx'
+import { StatusMark } from '../components/StatusMark.tsx'
+import { FilesUndoLine, ScenarioActions } from '../components/ScenarioActions.tsx'
 import { UndoLine } from '../components/UndoLine.tsx'
 import { paths } from '../lib/paths.ts'
 import { nameOf, withoutPrefix } from '../lib/text.ts'
@@ -50,7 +52,10 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
         id={s.id}
         name={nameOf(s.name, '') !== '' ? s.name : <span className="mono">{s.action}</span>}
         // The step before a WAIT_FOR has no golden of its own: it gets no mark (README, "WAIT_FOR").
-        value={!s.golden && !s.beforeWait ? 'no golden' : undefined}
+        // A skipped step shows its mark and reason; it is not run, so it needs no golden.
+        mark={s.skip ? 'SKIPPED' : undefined}
+        markLabel={s.skip}
+        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait ? 'no golden' : undefined}
         selected={s.id === stepId}
       />,
     )
@@ -64,7 +69,7 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
  */
 export function ScenarioPanels() {
   const scenario = useScenario()
-  const { summary, record } = useSession()
+  const { summary, record, scenarioFilesUndo } = useSession()
   const { stepId } = useParams()
   const id = summary.id
   const { revalidate } = useRevalidator()
@@ -88,6 +93,9 @@ export function ScenarioPanels() {
           </>
         }
       >
+        {scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? (
+          <FilesUndoLine key={scenarioFilesUndo.at} what={scenarioFilesUndo.what} scenarioKey={scenario.key} />
+        ) : null}
         {scenario.undo ? (
           <UndoLine
             key={scenario.undo.at}
@@ -106,6 +114,13 @@ export function ScenarioPanels() {
               await revalidate()
             }}
           />
+        ) : null}
+        <ScenarioActions scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
+        {scenario.skip ? (
+          <p className="arow">
+            <StatusMark value="SKIPPED" />
+            <span className="arow__text">{nameOf(scenario.skipReason, '') !== '' ? `Skipped · ${scenario.skipReason}` : 'Skipped'}</span>
+          </p>
         ) : null}
         {saved ? (
           <p className="arow" role="status">

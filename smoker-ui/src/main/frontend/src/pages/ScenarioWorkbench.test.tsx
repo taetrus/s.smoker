@@ -311,3 +311,14 @@ test('the record reason machine shows its text', async () => {
   expect(screen.queryByRole('button', { name: 'Record a scenario' })).toBeNull()
   expect(within(panel1()).getByText('This machine is in use.')).toBeInTheDocument()
 })
+
+// F-38 Task 8 review: a skipped scenario is quiet in the list and has no `no golden`
+test('aSkippedScenarioIsQuietAndHasNoNoGoldenText', async () => {
+  scenarios([scenario({ key: 'a', name: 'a', skip: true, golden: false, steps: 3 }), scenario({ key: 'b', name: 'b', golden: false, steps: 2 })])
+  await screen.findByRole('heading', { level: 1, name: 'a' })
+  const rows = rowsOf()
+  expect(rows[0].closest('li')).toHaveClass('r--quiet')
+  expect(rows[0]).not.toHaveTextContent('no golden')
+  expect(rows[0]).toHaveTextContent('3 steps')
+  expect(rows[1]).toHaveTextContent('no golden')
+})

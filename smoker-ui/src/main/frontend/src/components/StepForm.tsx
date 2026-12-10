@@ -114,6 +114,8 @@ export function StepForm({
   const form = useRef<HTMLFormElement>(null)
   const [name, setName] = useState(step?.name ?? '')
   const [group, setGroup] = useState(step?.group ?? '')
+  const [skip, setSkip] = useState(step?.skip === true)
+  const [skipReason, setSkipReason] = useState(typeof step?.skipReason === 'string' ? step.skipReason : '')
   const [action, setAction] = useState<Action>(() => (step ? step.action : { type: 'CLICK' }))
   /** The path as typed: a trailing line break must stay while the user types the next label. */
   const [pathText, setPathText] = useState(() => linesOf(step?.action?.path))
@@ -134,7 +136,7 @@ export function StepForm({
   const entries = components?.components ?? []
   const picked = entries.find((c) => c.name === text(locator.name))
 
-  const shownFields = new Set<string>(['name', 'group', 'type', ...must, ...more, ...(bareLocator ? ['locator.index'] : [])])
+  const shownFields = new Set<string>(['name', 'group', 'skip', 'skipReason', 'type', ...must, ...more, ...(bareLocator ? ['locator.index'] : [])])
   const errorOf = (field: string) => problems.find((p) => p.field === field)?.message
   const leftover = problems.filter((p) => !shownFields.has(p.field))
   const foldOpen = foldUser || problems.some((p) => more.includes(p.field as FieldName))
@@ -187,6 +189,11 @@ export function StepForm({
     else delete next.name
     if (group.trim() !== '') next.group = group
     else delete next.group
+    // F-38: `skip` is written for a skipped step only; the reason stays in the file while the skip is off.
+    if (skip) next.skip = true
+    else delete next.skip
+    if (skipReason.trim() !== '') next.skipReason = skipReason
+    else delete next.skipReason
     onDone(next)
   }
 
@@ -477,6 +484,17 @@ export function StepForm({
         </Field>
         <Field id={fid('group')} label="Group" error={errorOf('group')}>
           {(p) => <input {...p} type="text" value={group} onChange={(e) => setGroup(e.target.value)} />}
+        </Field>
+      </div>
+      <div className="stepform__pair stepform__skip">
+        <div className="checks">
+          <label>
+            <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
+            Skip this step
+          </label>
+        </div>
+        <Field id={fid('skipReason')} label="Reason" error={errorOf('skipReason')}>
+          {(p) => <input {...p} type="text" value={skipReason} onChange={(e) => setSkipReason(e.target.value)} />}
         </Field>
       </div>
       {leftover.length > 0 ? (

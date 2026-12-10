@@ -99,6 +99,7 @@ public class RunHistory {
             case "HANG": return 'H';
             case "ERROR": return 'E';
             case "NO_GOLDEN": return 'N';
+            case "SKIPPED": return 'S';
             default: return '-';
         }
     }

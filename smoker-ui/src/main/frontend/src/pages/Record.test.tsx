@@ -348,7 +348,44 @@ test('endedShowsTheResultTheForceTextAndOpenScenario', async () => {
   expect(screen.getByText('record: the after command failed')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Open scenario' })).toHaveAttribute('href', '/sessions/s/scenarios/orders-create')
   expect(screen.queryByText('The changes after the last save are lost.')).toBeNull()
-  expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
+  // F-38: the one button of an ended recording with a saved scenario is `Run this scenario`
+  expect(within(screen.getByRole('main')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Run this scenario'])
+})
+
+test('endedRecordingOffersRunThisScenario', async () => {
+  const state = ended({ savedAt: 5 })
+  const fetchMock = page({ 'POST /api/v1/sessions/s/runs': () => json({ id: '20260101-000000' }, 201) }, { state })
+  const es = await stream()
+  es.state(state)
+  es.end()
+  await userEvent.click(await screen.findByRole('button', { name: 'Run this scenario' }))
+  await waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/runs')).toEqual({ only: ['orders-create'] }))
+})
+
+// The session is read again when the recording ends: the button is enabled at once, with no reload of the page.
+test('theRunButtonIsEnabledAtOnceWhenTheEndReloadsTheSession', async () => {
+  const state = ended({ savedAt: 5 })
+  let finished = false
+  page(
+    { '/api/v1/sessions/s': () => json(finished ? detail() : detail({ run: { canRun: false, reason: 'activeRecord', activeRecord: { sessionId: 's', sessionName: 'p2' } } })) },
+    { state: recordState() },
+  )
+  const es = await stream()
+  es.state(recordState())
+  finished = true
+  es.state(state)
+  es.end()
+  expect(await screen.findByRole('button', { name: 'Run this scenario' })).toBeEnabled()
+})
+
+test('endedWithoutASaveOffersNoRun', async () => {
+  const state = ended()
+  page({}, { state })
+  const es = await stream()
+  es.state(state)
+  es.end()
+  await screen.findByText('The recording ended.')
+  expect(screen.queryByRole('button', { name: 'Run this scenario' })).toBeNull()
 })
 
 test('endedWithUnsavedSaysTheChangesAreLost', async () => {

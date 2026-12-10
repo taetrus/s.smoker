@@ -235,11 +235,11 @@ final class SessionApprove {
         }
         List<Path> folders = SessionRuns.list(s.runs());
         for (int i = folders.size() - 1; i >= 0; i--) {
+            String id = folders.get(i).getFileName().toString();
+            if (id.equals(runId)) break; // F-38: a SKIPPED result of this run is not usable, and no older run is newer
             JobResult job = reads.job(folders.get(i));
             if (job == null || !hasUsable(folders.get(i), job, key, reads)) continue;
-            String id = folders.get(i).getFileName().toString();
-            if (!id.equals(runId)) return area + ": a newer run of this scenario exists (" + id + ")";
-            break;
+            return area + ": a newer run of this scenario exists (" + id + ")";
         }
         if (!checkFileTime) return null;
         try {
@@ -289,7 +289,8 @@ final class SessionApprove {
 
     private static boolean hasUsable(Path runFolder, JobResult job, String key, SessionData.Reads reads) {
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.key.equals(key) && usableEntry(runFolder, js, reads)) return true;
+            if (SessionData.usableResult(js) && js.status != RunResult.Status.SKIPPED && js.key.equals(key)
+                    && usableEntry(runFolder, js, reads)) return true;
         }
         return false;
     }

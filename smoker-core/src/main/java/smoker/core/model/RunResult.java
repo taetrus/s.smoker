@@ -6,7 +6,7 @@ import java.util.List;
 /** Output of one scenario run, written by the agent and consumed by the CLI (R-35, R-40). */
 public class RunResult {
 
-    public enum Status { PASS, FAIL, HANG, ERROR, NO_GOLDEN }
+    public enum Status { PASS, FAIL, HANG, ERROR, NO_GOLDEN, SKIPPED }
 
     public static class LogHit {
         public long timestamp;
@@ -29,6 +29,8 @@ public class RunResult {
         public String screenshot;
         public String threadDump;
         public String error;
+        /** Reason of a skipped step (F-38). Null when none. */
+        public String skipReason;
     }
 
     public String scenarioName;
@@ -40,6 +42,8 @@ public class RunResult {
     public String currentStep;
     public Status status = Status.PASS;
     public String error;
+    /** Reason of a skipped scenario (F-38). Null when none. */
+    public String skipReason;
     public String javaVersion;
     public String os;
     public List<StepResult> steps = new ArrayList<StepResult>();

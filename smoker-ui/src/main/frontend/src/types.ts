@@ -1,6 +1,6 @@
 // The JSON shapes of the API (docs: .superpowers/sdd/.../api-shapes.md). The server omits null fields.
 
-export type Status = 'PASS' | 'FAIL' | 'HANG' | 'ERROR' | 'NO_GOLDEN'
+export type Status = 'PASS' | 'FAIL' | 'HANG' | 'ERROR' | 'NO_GOLDEN' | 'SKIPPED'
 
 export type RunSummary = {
   id: string
@@ -15,6 +15,8 @@ export type RunSummary = {
   stopped?: boolean // the user stopped the run: the files keep ERROR, the pages show `Stopped`
   origin?: string // who started the run: `ui`, or the text of `--origin`
   build?: string // the path of the build folder of the run
+  only?: string[] // the keys of a `run --only` run; absent for a full run (F-38)
+  skipped?: number // the count of SKIPPED scenarios; absent for 0 (F-38)
   application?: 'started' | 'connected' // the run went in a running application (WP-15); absent for a fresh run
 }
 
@@ -77,6 +79,8 @@ export type SessionDetail = {
   record: RecordPart
   /** The running application of the machine, with `own` for this session (WP-15). Absent in an old server answer. */
   app?: AppState
+  /** The last delete, rename or duplicate of a scenario, when it can be taken back (F-38). */
+  scenarioFilesUndo?: { what: 'delete' | 'rename' | 'duplicate'; key?: string | null; at: number }
   /** Added by the route loader (a failed read gives no token): the builds of the session. */
   builds?: Builds
 }
@@ -120,6 +124,8 @@ export type ScenarioSummary = {
   steps: number
   golden: boolean
   lastStatus?: Status
+  skip?: boolean // the scenario file has `skip: true` (F-38)
+  skipReason?: string
 }
 
 export type ScenarioDetail = {
@@ -132,7 +138,9 @@ export type ScenarioDetail = {
   stepTimeoutMs: number
   ignore: IgnoreLists
   undo?: UndoInfo
-  steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean }[]
+  skip?: boolean // F-38
+  skipReason?: string
+  steps: { id: string; name?: string; group?: string; action: string; golden: boolean; beforeWait: boolean; skip?: boolean; skipReason?: string }[]
 }
 
 export type ScenarioStep = {
@@ -197,6 +205,8 @@ export type RunDetail = {
     stepList: RunStepEntry[]
     approve: ApproveState
     notRun?: boolean // the run was stopped before this scenario ran
+    skippedSteps?: number // F-38; absent for 0
+    skipReason?: string // the reason of a SKIPPED scenario (F-38)
   }[]
 }
 
@@ -289,6 +299,8 @@ export type SaveBody = {
   dryRun: boolean
   scenario: {
     description?: string
+    skip?: boolean
+    skipReason?: string
     startupTimeoutMs?: number
     quietMs?: number
     stepTimeoutMs?: number

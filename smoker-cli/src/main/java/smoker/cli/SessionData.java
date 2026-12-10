@@ -76,6 +76,10 @@ final class SessionData {
         String build;
         /** {@code started} or {@code connected} for a run in the running application (WP-15). Null for a fresh run. */
         String application;
+        /** The keys of {@code run --only} (F-38). Null for a full run. */
+        List<String> only;
+        /** The number of SKIPPED scenarios (F-38). Null for 0. */
+        Integer skipped;
     }
 
     static final class RunDetail {
@@ -114,6 +118,10 @@ final class SessionData {
             SessionApprove.State approve;
             /** True when the run was stopped before this scenario ran. Null in all other cases. */
             Boolean notRun;
+            /** The number of skipped steps (F-38). Null for 0. */
+            Integer skippedSteps;
+            /** The reason of a SKIPPED scenario (F-38). Null when none. */
+            String skipReason;
         }
     }
 
@@ -223,6 +231,17 @@ final class SessionData {
         RecordPart record;
         /** The running application of the machine, with {@code own} for this session (WP-15). */
         UiApp.AppState app;
+        /** The last delete, rename or duplicate of a scenario that can be taken back (F-38), or null. */
+        FilesUndo scenarioFilesUndo;
+    }
+
+    /** The undo slot of the scenario files of a session (F-38, spec section 9.4). */
+    static final class FilesUndo {
+        /** {@code delete}, {@code rename} or {@code duplicate}. */
+        String what;
+        /** The deleted key, or the new key of a rename or a duplicate. */
+        String key;
+        long at;
     }
 
     /** The {@code record} part of a session detail (WP-13, spec section 8.7). A null field is not in the JSON. */
@@ -242,6 +261,9 @@ final class SessionData {
         int steps;
         boolean golden;
         RunResult.Status lastStatus;
+        /** The scenario has {@code skip: true} (F-38). */
+        boolean skip;
+        String skipReason;
     }
 
     static final class ScenarioDetail {
@@ -252,6 +274,9 @@ final class SessionData {
         long startupTimeoutMs;
         long quietMs;
         long stepTimeoutMs;
+        /** The scenario has {@code skip: true} (F-38). */
+        boolean skip;
+        String skipReason;
         Ignore ignore = new Ignore();
         /** The last change of the scenario that the user can take back, or null (WP-12). */
         SessionUndo.Info undo;
@@ -279,6 +304,9 @@ final class SessionData {
             boolean golden;
             /** The next step is a {@code WAIT_FOR} step. */
             boolean beforeWait;
+            /** The step has {@code skip: true} (F-38). */
+            boolean skip;
+            String skipReason;
         }
     }
 
@@ -462,6 +490,8 @@ final class SessionData {
             o.dir = singleName(js.dir) ? js.dir : null;
             o.steps = jobSteps(js).size();
             o.notRun = notRun(js);
+            o.skippedSteps = js.skippedSteps != null && js.skippedSteps > 0 ? js.skippedSteps : null;
+            o.skipReason = js.skipReason;
             RunResult rr = o.dir == null ? null : reads.runResult(folder, o.dir);
             RunResult.StepResult failed = firstFailedStep(rr);
             if (failed != null) {
@@ -717,8 +747,13 @@ final class SessionData {
             Path dir = firstFolder(d.suite.getAsJsonObject(), s.suite.getParent());
             if (dir != null) d.scenariosDir = dir.toString();
         }
-        for (Path f : keyedFiles(s).values()) {
-            if (!Files.isRegularFile(ScenarioFiles.goldenPath(f))) d.withoutGolden++;
+        Map<String, RunResult.Status> last = lastStatuses(s);
+        for (Map.Entry<String, Path> f : keyedFiles(s).entrySet()) {
+            if (Files.isRegularFile(ScenarioFiles.goldenPath(f.getValue()))) continue;
+            // A skipped scenario needs no golden (F-38): the file says skip, or its newest result is SKIPPED.
+            Scenario sc = readScenario(f.getValue());
+            if ((sc != null && sc.skipped()) || last.get(f.getKey()) == RunResult.Status.SKIPPED) continue;
+            d.withoutGolden++;
         }
         Names n = names(s, null);
         d.names.unnamed = n.counts.unnamed;
@@ -851,6 +886,8 @@ final class SessionData {
                 if (sc.name != null && !sc.name.trim().isEmpty()) o.name = sc.name;
                 o.description = sc.description;
                 o.steps = steps(sc).size();
+                o.skip = sc.skipped();
+                o.skipReason = sc.skipReason;
             }
             o.golden = Files.isRegularFile(ScenarioFiles.goldenPath(e.getValue()));
             o.lastStatus = last.get(o.key);
@@ -887,6 +924,8 @@ final class SessionData {
         d.startupTimeoutMs = sc.startupTimeoutMs;
         d.quietMs = sc.quietMs;
         d.stepTimeoutMs = sc.stepTimeoutMs;
+        d.skip = sc.skipped();
+        d.skipReason = sc.skipReason;
         if (sc.ignore != null) {
             d.ignore.paths = nonNull(sc.ignore.paths);
             d.ignore.attributes = nonNull(sc.ignore.attributes);
@@ -918,6 +957,8 @@ final class SessionData {
             o.golden = st.id != null && golden.containsKey(st.id);
             Step next = i + 1 < all.size() ? all.get(i + 1) : null;
             o.beforeWait = next != null && next.action != null && next.action.type == Action.Type.WAIT_FOR;
+            o.skip = st.skipped();
+            o.skipReason = st.skipReason;
             d.steps.add(o);
         }
         return d;
@@ -1296,6 +1337,7 @@ final class SessionData {
                 r.origin = progress.origin;
                 r.build = progress.build;
                 r.application = progress.application;
+                r.only = progress.only == null || progress.only.isEmpty() ? null : progress.only;
             }
             r.startedAt = startedFromId(r.id);
             if (r.startedAt == 0) {
@@ -1311,6 +1353,8 @@ final class SessionData {
         r.origin = job.origin;
         r.build = job.build;
         r.application = job.application;
+        r.only = job.only == null || job.only.isEmpty() ? null : job.only;
+        r.skipped = job.skipped != null && job.skipped > 0 ? job.skipped : null;
         r.startedAt = job.startedAt;
         r.finishedAt = job.finishedAt;
         if (Boolean.TRUE.equals(job.stopped)) r.stopped = Boolean.TRUE;

@@ -209,4 +209,14 @@ public class MatrixReportWriterTest {
         for (int i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) n++;
         return n;
     }
+
+    @Test
+    public void skippedCellShowsS() throws Exception {
+        String html = pageWithHistory(history(Status.SKIPPED, Status.PASS), new MatrixReportWriter.Header());
+        assertTrue(html, html.contains("<span class='h SKIPPED' title='"));
+        assertTrue(html, html.contains("'>S</span>"));
+        assertTrue(html, html.contains(".SKIPPED{"));
+        String cell = page(job("a", scenario("one", "one", Status.SKIPPED, step("s001", null, Status.SKIPPED))));
+        assertTrue(cell, cell.contains("<td class='SKIPPED'>"));
+    }
 }

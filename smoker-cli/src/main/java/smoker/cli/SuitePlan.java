@@ -45,6 +45,11 @@ final class SuitePlan {
         this.names = new ArrayList<String>(names);
     }
 
+    /** A scenario that the run leaves out (F-38): its verdict is set, so no launch list holds it. */
+    void skip(String name, RunResult verdict) {
+        verdicts.put(name, verdict);
+    }
+
     /** The scenario that waits for its retry first, then the names without a verdict. Counts one application start. */
     List<String> launchList() {
         List<String> list = new ArrayList<String>();

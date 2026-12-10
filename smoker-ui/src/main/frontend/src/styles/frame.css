@@ -52,11 +52,11 @@ span.runctl__why { color: var(--ink-2); }
 .menu { position: absolute; top: calc(100% + var(--sp-1)); right: 0; z-index: 2; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--sp-4))); max-height: 60vh; overflow: auto;
         padding: var(--sp-1) 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--raised); }
 .appbar__menu .menu { right: auto; left: 0; }
-.menu a { display: flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.menu a, .menu button { display: flex; width: 100%; border: 0; background: none; font: inherit; text-align: left; align-items: center; min-height: 30px; padding: 0 var(--sp-3); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
           transition: background-color var(--ease); }
 .menu a.mono { font-size: var(--fs-mono); }
-.menu a:hover, .menu a:focus { background: var(--sel); }
-.menu a:focus-visible { outline-offset: -2px; }
+.menu a:hover, .menu a:focus, .menu button:hover, .menu button:focus { background: var(--sel); }
+.menu a:focus-visible, .menu button:focus-visible { outline-offset: -2px; }
 .menu a[aria-current] { font-weight: 600; }
 
 /* Below 1100 px the word of `Running… 1/3` is hidden; the link keeps it as its name. */
@@ -72,7 +72,7 @@ span.runctl__why { color: var(--ink-2); }
   .sessmenu { max-width: 8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .frame[aria-busy="true"], .menu a, .runctl__live { transition: none; }
+  .frame[aria-busy="true"], .menu a, .menu button, .runctl__live { transition: none; }
 }
 
 /* the build select (R-75): a label and a native select, beside Run and in the two record forms */

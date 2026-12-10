@@ -10,6 +10,8 @@ export type Draft = {
   loaded: ScenarioEdit
   rows: Row[]
   description: string
+  skip: boolean
+  skipReason: string
   limits: { startupTimeoutMs: string; quietMs: string; stepTimeoutMs: string }
   ignore: { paths: string; attributes: string; valuePatterns: string; fields: string }
 }
@@ -29,6 +31,8 @@ export function draftOf(edit: ScenarioEdit): Draft {
     loaded: edit,
     rows: tree.steps.map((step, index) => ({ uid: index, step, origin: index, removed: false })),
     description: typeof tree.description === 'string' ? tree.description : '',
+    skip: tree.skip === true,
+    skipReason: typeof tree.skipReason === 'string' ? tree.skipReason : '',
     limits: {
       startupTimeoutMs: limitOf(tree, 'startupTimeoutMs'),
       quietMs: limitOf(tree, 'quietMs'),
@@ -104,6 +108,8 @@ export function isChanged(d: Draft): boolean {
   const live = d.rows.filter((r) => !r.removed)
   return (
     d.description !== base.description ||
+    d.skip !== base.skip ||
+    d.skipReason !== base.skipReason ||
     !deepEqual(trimmed(d.limits), base.limits) ||
     !deepEqual(splitAll(d.ignore), splitAll(base.ignore)) ||
     live.length !== base.rows.length ||
@@ -163,6 +169,9 @@ export function bodyOf(d: Draft, dryRun: boolean): SaveBody {
   const ignore = splitAll(d.ignore)
   if (!deepEqual(ignore, splitAll(base.ignore))) scenario.ignore = ignore
   if (d.description.trim() !== '') scenario.description = d.description
+  // The server keeps a root field that is absent: a skip that the file has, or that the user changed, goes as `true` or `false`.
+  if (typeof tree.skip === 'boolean' || d.skip !== base.skip) scenario.skip = d.skip
+  if (d.skipReason.trim() !== '' || typeof tree.skipReason === 'string') scenario.skipReason = d.skipReason.trim()
   return { version: d.loaded.version, dryRun, scenario }
 }
 

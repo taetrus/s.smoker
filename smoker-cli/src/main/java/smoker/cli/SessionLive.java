@@ -63,6 +63,7 @@ final class SessionLive {
     /**
      * The state of the run. The scenarios come from the suite as it is now; a suite that is damaged gives fewer scenarios,
      * not an exception. A scenario of the progress file that the suite does not have comes last, so no verdict is lost.
+     * A run with {@code only} (F-38) shows only the named scenarios.
      *
      * @throws SessionData.NotFound without the run folder
      */
@@ -76,7 +77,9 @@ final class SessionLive {
         l.stopRequested = Files.isRegularFile(folder.resolve(SessionRuns.STOP));
         l.startedAt = SessionData.startedFromId(runId);
         Set<String> keys = new HashSet<String>();
+        List<String> only = source == null || source.only == null || source.only.isEmpty() ? null : source.only;
         for (Map.Entry<String, Path> e : SessionData.keyedFiles(s).entrySet()) {
+            if (only != null && !only.contains(e.getKey())) continue; // F-38: a run of some scenarios shows only them
             keys.add(e.getKey());
             Scenario sc = SessionData.readScenario(e.getValue());
             l.scenarios.add(scenario(folder, e.getKey(), sc, entry(source, e.getKey())));

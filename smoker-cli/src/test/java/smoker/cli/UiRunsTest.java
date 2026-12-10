@@ -236,6 +236,28 @@ public class UiRunsTest {
     }
 
     @Test
+    public void onlyIsPassedToTheChild() throws Exception {
+        Files.copy(folder.resolve("scenarios").resolve("a.json"), folder.resolve("scenarios").resolve("b.json"));
+        runs.start(entry("s1"), null, Arrays.asList("a", "b"));
+        List<String> w = starter.commands.get(0);
+        List<String> c = Arrays.asList(ArgCode.decodeArgs(w.subList(w.indexOf("smoker.cli.Main") + 1, w.size()).toArray(new String[0])));
+        assertEquals("a,b", c.get(c.indexOf("--only") + 1));
+    }
+
+    @Test
+    public void anOnlyKeyThatIsNotInTheSuiteGives400WithTheFieldOnly() throws Exception {
+        for (List<String> only : Arrays.asList(Arrays.asList("nope"), Arrays.<String>asList())) {
+            try {
+                runs.start(entry("s1"), null, only);
+                fail("Invalid expected");
+            } catch (UiRecord.Invalid e) {
+                assertEquals("only", e.field);
+            }
+        }
+        assertEquals(0, starter.count());
+    }
+
+    @Test
     public void theChildGetsTheHomeAsOneArgument() throws Exception {
         Path home = root.resolve("h ö me");
         runs = new UiRuns(list, agent, starter, home);

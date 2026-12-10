@@ -26,16 +26,20 @@ public final class JUnitXmlWriter {
             w.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n");
             for (RunResult r : runs) {
                 int failures = 0, errors = 0;
+                int skipped = r.status == RunResult.Status.SKIPPED ? 1 : 0;
                 for (RunResult.StepResult s : r.steps) {
+                    if (s.status == RunResult.Status.SKIPPED || s.status == RunResult.Status.NO_GOLDEN) skipped++;
                     if (s.status == RunResult.Status.FAIL || s.status == RunResult.Status.HANG) failures++;
                     else if (s.status == RunResult.Status.ERROR) errors++;
                 }
                 boolean own = scenarioTestCase(r);
-                boolean ownError = r.status != RunResult.Status.HANG && r.status != RunResult.Status.FAIL;
-                if (own && ownError) errors++;
+                boolean ownSkipped = r.status == RunResult.Status.SKIPPED;
+                boolean ownError = !ownSkipped && r.status != RunResult.Status.HANG && r.status != RunResult.Status.FAIL;
+                if (own && ownSkipped) { /* a skip is no failure */ }
+                else if (own && ownError) errors++;
                 else if (own) failures++;
-                w.write(String.format(Locale.ROOT, "  <testsuite name=\"%s\" tests=\"%d\" failures=\"%d\" errors=\"%d\" time=\"%.3f\">\n",
-                        esc(r.scenarioName), r.steps.size() + (own ? 1 : 0), failures, errors,
+                w.write(String.format(Locale.ROOT, "  <testsuite name=\"%s\" tests=\"%d\" failures=\"%d\" errors=\"%d\" skipped=\"%d\" time=\"%.3f\">\n",
+                        esc(r.scenarioName), r.steps.size() + (own ? 1 : 0), failures, errors, skipped,
                         (r.finishedAt - r.startedAt) / 1000.0));
                 for (RunResult.StepResult s : r.steps) {
                     w.write(String.format(Locale.ROOT, "    <testcase name=\"%s\" classname=\"%s\" time=\"%.3f\">\n",
@@ -53,6 +57,9 @@ public final class JUnitXmlWriter {
                         case ERROR:
                             w.write("      <error message=\"" + esc(firstLine(body)) + "\">" + esc(body.toString()) + "</error>\n");
                             break;
+                        case SKIPPED:
+                            w.write("      <skipped" + (s.skipReason != null ? " message=\"" + esc(s.skipReason) + "\"" : "") + "/>\n");
+                            break;
                         case NO_GOLDEN:
                             w.write("      <skipped message=\"no golden snapshot yet — run approve\"/>\n");
                             break;
@@ -63,8 +70,9 @@ public final class JUnitXmlWriter {
                 }
                 if (own) {
                     String text = r.error != null ? r.error : String.valueOf(r.status);
-                    w.write("    <testcase name=\"" + (r.steps.isEmpty() ? "startup" : "scenario") + "\" classname=\"" + esc(r.scenarioName) + "\">\n");
-                    if (ownError) w.write("      <error message=\"" + esc(firstLine(text)) + "\">" + esc(text) + "</error>\n");
+                    w.write("    <testcase name=\"" + (r.steps.isEmpty() && !ownSkipped ? "startup" : "scenario") + "\" classname=\"" + esc(r.scenarioName) + "\">\n");
+                    if (ownSkipped) w.write("      <skipped" + (r.skipReason != null ? " message=\"" + esc(r.skipReason) + "\"" : "") + "/>\n");
+                    else if (ownError) w.write("      <error message=\"" + esc(firstLine(text)) + "\">" + esc(text) + "</error>\n");
                     else w.write("      <failure message=\"" + esc(r.status + ": " + firstLine(text)) + "\">" + esc(text) + "</failure>\n");
                     w.write("    </testcase>\n");
                 }
@@ -82,7 +90,7 @@ public final class JUnitXmlWriter {
      * (the CLI can add the exit code to the error of the step), or a bad status without a bad step.
      */
     private static boolean scenarioTestCase(RunResult r) {
-        if (r.steps.isEmpty()) return true;
+        if (r.status == RunResult.Status.SKIPPED || r.steps.isEmpty()) return true;
         boolean badStep = false;
         for (RunResult.StepResult s : r.steps) {
             if (!bad(s.status)) continue;

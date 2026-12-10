@@ -71,6 +71,8 @@ export function verdict(run: RunDetail): { text: string; tone: 'fail' | 'warn' |
   const noGolden = ran.filter((e) => e.status === 'NO_GOLDEN').length
   const passed = ran.filter((e) => e.status === 'PASS').length
   const notRun = run.scenarios.length - ran.length
+  // As report.html: each skipped scenario counts once, plus the skipped steps of the other scenarios.
+  const skipped = ran.reduce((n, e) => n + (e.status === 'SKIPPED' ? 1 : (e.skippedSteps ?? 0)), 0)
   // First match (spec section 9.2): no result, stopped, failed, no golden, passed.
   const head: { text: string; tone: 'fail' | 'warn' | 'plain'; shows: 'failed' | 'noGolden' | null } =
     run.summary.status === 'NO_RESULT'
@@ -89,7 +91,9 @@ export function verdict(run: RunDetail): { text: string; tone: 'fail' | 'warn' |
     notRun > 0 ? `${notRun} not run` : '',
     run.summary.finishedAt > 0 ? seconds(run.summary.finishedAt - run.summary.startedAt) : '',
   ]
-  return { text: head.text, tone: head.tone, second: parts.filter((p) => p !== '').join(' · ') }
+  // The skip count comes last; `No result` and `Stopped` have no count.
+  const counted = skipped > 0 && run.summary.status !== 'NO_RESULT' && !run.summary.stopped
+  return { text: counted ? `${head.text}, ${skipped} skipped` : head.text, tone: head.tone, second: parts.filter((p) => p !== '').join(' · ') }
 }
 
 /** The value at the right of a scenario row: where and why it failed, `no golden`, `Not run`, or its step count. */
@@ -106,5 +110,6 @@ export function scenarioValue(e: Entry): string {
     return hits > 0 ? plural(hits, 'log hit') : statusWords[e.status]
   }
   if (e.status === 'NO_GOLDEN') return 'no golden'
-  return plural(e.steps, 'step')
+  if (e.status === 'SKIPPED') return e.skipReason ?? 'skipped'
+  return e.skippedSteps ? `${plural(e.steps, 'step')} · ${e.skippedSteps} skipped` : plural(e.steps, 'step')
 }

@@ -8,9 +8,16 @@ final class SessionWrite {
     /** A write that the server refuses (status 409). The text is for the user. */
     static final class Refused extends IOException {
         private static final long serialVersionUID = 1L;
+        /** The field of the request that the refusal names, or null. */
+        final String field;
 
         Refused(String message) {
+            this(message, null);
+        }
+
+        Refused(String message, String field) {
             super(message);
+            this.field = field;
         }
     }
 

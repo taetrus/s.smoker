@@ -559,6 +559,15 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
               <Field id="edit-description" label="Description">
                 {(p) => <input {...p} type="text" value={draft.description} onChange={(e) => change({ ...draft, description: e.target.value })} />}
               </Field>
+              <div className="checks">
+                <label>
+                  <input type="checkbox" checked={draft.skip} onChange={(e) => change({ ...draft, skip: e.target.checked })} />
+                  Skip this scenario
+                </label>
+              </div>
+              <Field id="edit-skipReason" label="Reason">
+                {(p) => <input {...p} type="text" value={draft.skipReason} onChange={(e) => change({ ...draft, skipReason: e.target.value })} />}
+              </Field>
               {LIMITS.map(({ name: limit, label }) => (
                 <Field key={limit} id={`edit-${limit}`} label={label} error={limitErrors[limit]}>
                   {(p) => (

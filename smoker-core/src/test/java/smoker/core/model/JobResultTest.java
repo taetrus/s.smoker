@@ -147,4 +147,34 @@ public class JobResultTest {
         assertEquals(Boolean.TRUE, back.scenarios.get(1).stopped);
         assertEquals(1, back.version);
     }
+
+    @Test
+    public void skippedStepsAndOnlyAreWritten() throws Exception {
+        RunResult r = new RunResult();
+        r.scenarioName = "A";
+        r.steps.add(step("s001", "a", null, RunResult.Status.SKIPPED));
+        r.steps.add(step("s002", "b", null, RunResult.Status.PASS));
+        RunResult whole = new RunResult();
+        whole.scenarioName = "B";
+        whole.status = RunResult.Status.SKIPPED;
+        whole.skipReason = "ticket 123";
+        JobResult j = JobResult.of(null, Arrays.asList("a", "b"), Arrays.asList(r, whole));
+        assertEquals(Integer.valueOf(1), j.scenarios.get(0).skippedSteps);
+        assertNull(j.scenarios.get(1).skippedSteps);
+        assertEquals("ticket 123", j.scenarios.get(1).skipReason);
+        assertEquals(1, j.skipped());
+        Path f = tmp.getRoot().toPath().resolve("job-result.json");
+        Json.write(f, j);
+        String text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+        assertTrue(!text.contains("\"only\""));
+        assertTrue(text, text.contains("\"skipped\": 1"));
+        assertEquals(Integer.valueOf(1), j.skipped);
+        JobResult none = JobResult.of(null, Arrays.asList("a"), Arrays.asList(r));
+        assertNull(none.skipped);
+        Json.write(f, none);
+        assertTrue(!new String(Files.readAllBytes(f), StandardCharsets.UTF_8).contains("\"skipped\""));
+        j.only = Arrays.asList("a", "b");
+        Json.write(f, j);
+        assertEquals(Arrays.asList("a", "b"), Json.read(f, JobResult.class).only);
+    }
 }

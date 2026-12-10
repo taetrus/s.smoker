@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class HtmlReportWriterTest {
@@ -202,5 +203,73 @@ public class HtmlReportWriterTest {
         Path f = tmp.getRoot().toPath().resolve("report.html");
         HtmlReportWriter.write(f, Collections.singletonList(r));
         return new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+    }
+
+    private String html(smoker.core.model.RunResult... runs) throws Exception {
+        Path f = tmp.getRoot().toPath().resolve("report.html");
+        HtmlReportWriter.write(f, java.util.Arrays.asList(runs));
+        return new String(Files.readAllBytes(f), StandardCharsets.UTF_8);
+    }
+
+    private static smoker.core.model.RunResult.StepResult skipped(String id, String reason) {
+        smoker.core.model.RunResult.StepResult s = new smoker.core.model.RunResult.StepResult();
+        s.stepId = id;
+        s.stepName = "n";
+        s.status = smoker.core.model.RunResult.Status.SKIPPED;
+        s.skipReason = reason;
+        return s;
+    }
+
+    @Test
+    public void skipReasonIsEscaped() throws Exception {
+        RunResult r = new RunResult();
+        r.scenarioName = "a";
+        r.steps.add(skipped("s001", "a<b & \"c\""));
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+        b.skipReason = "x<y";
+        String html = html(r, b);
+        assertTrue(html, html.contains("a&lt;b &amp; &quot;c&quot;"));
+        assertTrue(html, html.contains("x&lt;y"));
+        assertTrue(html, html.contains("Skipped"));
+        assertTrue(html, html.contains(".SKIPPED{"));
+    }
+
+    @Test
+    public void headCountsSkips() throws Exception {
+        RunResult a = new RunResult();
+        a.scenarioName = "a";
+        a.steps.add(skipped("s001", null));
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+        assertTrue(html(a, b).contains("Passed, 2 skipped"));
+        RunResult c = new RunResult();
+        c.scenarioName = "c";
+        c.status = RunResult.Status.FAIL;
+        String failed = html(a, c);
+        assertTrue(failed, failed.contains("1 failed, 1 skipped"));
+        assertFalse(html(c).contains("skipped</p>"));
+    }
+
+    @Test
+    public void headNamesNoGoldenAndCountsTheStepsOfAnAllSkippedScenarioOnce() throws Exception {
+        RunResult n = new RunResult();
+        n.scenarioName = "n";
+        n.status = RunResult.Status.NO_GOLDEN;
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+        String noGolden = html(n, b);
+        assertTrue(noGolden, noGolden.contains("1 no golden, 1 skipped"));
+        assertFalse(noGolden, noGolden.contains("Passed"));
+        RunResult all = new RunResult();
+        all.scenarioName = "all";
+        all.status = RunResult.Status.SKIPPED;
+        all.steps.add(skipped("s001", null));
+        all.steps.add(skipped("s002", null));
+        String once = html(all);
+        assertTrue(once, once.contains("Passed, 1 skipped"));
     }
 }

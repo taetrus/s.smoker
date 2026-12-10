@@ -2,6 +2,7 @@ package smoker.cli;
 
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
+import smoker.core.model.JobResult;
 import smoker.core.model.LintEntry;
 import smoker.core.model.LintFile;
 import smoker.core.model.RunResult;
@@ -48,17 +49,44 @@ final class Lint {
 
     /**
      * The entries of a session (WP-10): first the {@code *.lint.json} files beside the scenario files of the suite,
-     * then the files of the newest run folder that has a result. One entry for each {@link #joinKey}; the first wins.
+     * then the files of the newest run folder that has a result, then the scenarios that it did not run from earlier
+     * runs (F-38, see {@link #sessionFiles}). One entry for each {@link #joinKey}; the first wins.
      */
     static Loaded loadSession(SessionFile session) throws IOException {
+        return join(sessionFiles(session), false);
+    }
+
+    /**
+     * The files of {@link #loadSession}: the lint files beside the scenario files, the files of the newest run folder that
+     * has a result, then (F-38) for each scenario of the suite that this run did not run (a run with {@code only}, or a
+     * skip) the folder of the scenario in the newest earlier run that has a usable, not skipped result for it.
+     */
+    private static List<Path> sessionFiles(SessionFile session) throws IOException {
         List<Path> files = new ArrayList<Path>();
         for (Path scenario : session.scenarioFiles()) {
             Path lint = ScenarioFiles.lintPath(scenario);
             if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
         }
-        Path newest = SessionRuns.newestWithResult(session.runs());
-        if (newest != null) files.addAll(runResultAndLintFiles(newest));
-        return join(files, false);
+        Set<String> keys = SessionData.keyedFiles(session).keySet();
+        Set<String> covered = new HashSet<String>();
+        boolean newest = true;
+        List<Path> folders = SessionRuns.list(session.runs());
+        for (int i = folders.size() - 1; i >= 0 && (newest || covered.size() < keys.size()); i--) {
+            Path run = folders.get(i);
+            if (!Files.isRegularFile(run.resolve(SessionRuns.RESULT))) continue;
+            if (newest) files.addAll(runResultAndLintFiles(run));
+            JobResult job = SessionData.readJob(run);
+            if (job != null) {
+                for (JobResult.Scenario js : job.scenarios) {
+                    if (!SessionData.usableResult(js) || js.status == RunResult.Status.SKIPPED || !keys.contains(js.key) || !covered.add(js.key)) continue;
+                    if (!newest && SessionData.singleName(js.dir) && Files.isDirectory(run.resolve(js.dir))) {
+                        files.addAll(runResultAndLintFiles(run.resolve(js.dir)));
+                    }
+                }
+            }
+            newest = false;
+        }
+        return files;
     }
 
     /**
@@ -68,14 +96,7 @@ final class Lint {
      * @throws IOException for a lint file or run result that cannot be read
      */
     static Loaded loadSessionStrict(SessionFile session) throws IOException {
-        List<Path> files = new ArrayList<Path>();
-        for (Path scenario : session.scenarioFiles()) {
-            Path lint = ScenarioFiles.lintPath(scenario);
-            if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
-        }
-        Path newest = SessionRuns.newestWithResult(session.runs());
-        if (newest != null) files.addAll(runResultAndLintFiles(newest));
-        return join(files, true);
+        return join(sessionFiles(session), true);
     }
 
     private static List<Path> runResultAndLintFiles(Path dir) throws IOException {

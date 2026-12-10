@@ -271,6 +271,14 @@ public class RecorderStepsTest {
     }
 
     @Test
+    public void aSavedScenarioWithoutASkipHasNoSkipKey() throws Exception {
+        addWithSnapshot("a");
+        recorder.save();
+        String text = new String(java.nio.file.Files.readAllBytes(Paths.get(FILE)), java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(text, text.contains("\"skip\""));
+    }
+
+    @Test
     public void changedMakesTheStepPendingAgain() throws Exception {
         final Step a = addWithSnapshot("a");
         final String before = a.action.toString();

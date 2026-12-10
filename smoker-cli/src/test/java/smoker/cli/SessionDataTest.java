@@ -734,4 +734,74 @@ public class SessionDataTest {
         assertEquals("approved s001", SessionData.scenario(session(), "a", i).undo.text);
         assertEquals("approved s001", SessionData.names(session(), i).undo.text);
     }
+
+    @Test
+    public void aSkippedResultIsTheStatusOfTheScenario() throws Exception {
+        scenario(scenarios, "a", "s001");
+        run("r1", job("a", RunResult.Status.PASS, "s001", "PASS"));
+        run("r2", job("a", RunResult.Status.SKIPPED));
+        assertEquals(RunResult.Status.SKIPPED, SessionData.scenarios(session()).get(0).lastStatus);
+    }
+
+    @Test
+    public void aRunWithoutTheScenarioKeepsItsOlderStatus() throws Exception {
+        scenario(scenarios, "a", "s001");
+        scenario(scenarios, "b", "s001");
+        run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
+        run("r2", job("b", RunResult.Status.SKIPPED));
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertEquals(RunResult.Status.FAIL, list.get(0).lastStatus);
+        assertEquals(RunResult.Status.SKIPPED, list.get(1).lastStatus);
+    }
+
+    @Test
+    public void theSummaryAndTheDetailShowTheSkipFields() throws Exception {
+        Path a = scenario(scenarios, "a", "s001", "s002");
+        scenario(scenarios, "b", "s001");
+        Scenario sc = Json.read(a, Scenario.class);
+        sc.skip = true;
+        sc.skipReason = "ticket 1";
+        sc.steps.get(1).skip = true;
+        sc.steps.get(1).skipReason = "later";
+        Json.write(a, sc);
+        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        assertTrue(list.get(0).skip);
+        assertEquals("ticket 1", list.get(0).skipReason);
+        assertFalse(list.get(1).skip);
+        SessionData.ScenarioDetail d = SessionData.scenario(session(), "a", null);
+        assertTrue(d.skip);
+        assertEquals("ticket 1", d.skipReason);
+        assertFalse(d.steps.get(0).skip);
+        assertTrue(d.steps.get(1).skip);
+        assertEquals("later", d.steps.get(1).skipReason);
+    }
+
+    @Test
+    public void theHistoryOfASkippedStepIsSkipped() throws Exception {
+        Path a = scenario(scenarios, "a", "s001");
+        golden(a, "s001", "x");
+        run("r1", job("a", RunResult.Status.PASS, "s001", "SKIPPED"));
+        assertEquals("SKIPPED", SessionData.scenarioStep(session(), "a", "s001").history.get(0).status);
+    }
+
+    @Test
+    public void aSkippedScenarioWithoutAGoldenIsNotWithoutGolden() throws Exception {
+        Path a = scenario(scenarios, "a", "s001");
+        smoker.core.model.Scenario sc = Json.read(a, Scenario.class);
+        sc.skip = true;
+        Json.write(a, sc);
+        Path b = scenario(scenarios, "b", "s001");
+        scenario(scenarios, "c", "s001");
+        Path run = folder.resolve("runs").resolve("20261210-100000");
+        Files.createDirectories(run);
+        smoker.core.model.JobResult j = new smoker.core.model.JobResult();
+        smoker.core.model.JobResult.Scenario js = new smoker.core.model.JobResult.Scenario();
+        js.key = "b";
+        js.dir = "b";
+        js.status = smoker.core.model.RunResult.Status.SKIPPED;
+        j.scenarios.add(js);
+        Json.write(run.resolve(smoker.core.model.JobResult.FILE), j);
+        SessionData.SessionDetail d = detail(entry, Paths.get("cli.jar").toAbsolutePath(), null);
+        assertEquals(1, d.withoutGolden); // only c
+    }
 }

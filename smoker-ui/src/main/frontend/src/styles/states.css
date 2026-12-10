@@ -51,3 +51,8 @@
 .recordstart__form { margin-bottom: var(--sp-4); }
 .recording-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); font-weight: 500; }
 .recording-line > .m { margin-inline: 2px; }
+
+/* the actions of a scenario page (F-38) */
+.scenact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); }
+.scenact__full { flex-basis: 100%; margin: 0; }
+.scenact > .ask { flex-basis: 100%; }

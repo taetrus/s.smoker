@@ -381,3 +381,35 @@ it('the wait line shows on the workplace', async () => {
   const todo = await panel(/Needs action/)
   expect(within(todo).getByText(/1 run waits for this machine/)).toHaveTextContent('p2.product, pipeline 4711, a1b2c3d (since')
 })
+
+it('aSkippedScenarioIsNotInNeedsAction', async () => {
+  const run = runDetail({}, [runScenarioRow('table'), runScenarioRow('old', { status: 'SKIPPED', skipReason: 'flaky' })])
+  workplace(quiet(), [summaryOf(run)], run)
+  const scenarios = await screen.findByRole('navigation', { name: 'Scenarios' })
+  const row = within(scenarios).getByRole('link', { name: /old/ })
+  expect(row).toHaveTextContent('flaky')
+  expect(within(row).getByRole('img', { name: 'Skipped' })).toBeInTheDocument()
+  const todo = await panel(/Needs action/)
+  expect(todo).not.toHaveTextContent('old')
+})
+
+it('after a run of one scenario, Needs action keeps the failures and approves of the newest full run (F-38)', async () => {
+  const OLD = '20240115-090000'
+  const full = failedRun()
+  full.summary = { ...full.summary, id: OLD }
+  const only = runDetail({ summary: { id: RUN_ID, startedAt: longAgo + 60_000, finishedAt: longAgo + 70_000, status: 'PASS', total: 1, failed: 0, only: ['table'] } }, [
+    runScenarioRow('table', { steps: 4 }),
+  ])
+  mockApi({ [SESSION]: () => json(quiet()), [RUNS]: () => json([summaryOf(only), summaryOf(full)]), [`${RUNS}/${RUN_ID}`]: () => json(only), [`${RUNS}/${OLD}`]: () => json(full) })
+  open('/sessions/s')
+  const todo = await panel(/Needs action/)
+  const rows = await within(todo).findAllByRole('link')
+  expect(rows[0]).toHaveAttribute('href', `/sessions/s/runs/${OLD}/greet/s003`)
+  expect(rows[0]).toHaveTextContent('s003 · 1 difference')
+  expect(rows[1]).toHaveAttribute('href', `/sessions/s/runs/${OLD}/locale`)
+  expect(rows[1]).toHaveTextContent('Approve 2 steps')
+  expect(rows).toHaveLength(2)
+  expect(todo).not.toHaveTextContent('Nothing to do.')
+  const last = await panel(/Last run/)
+  expect(within(last).getByText('only table')).toBeInTheDocument()
+})

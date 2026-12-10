@@ -188,6 +188,16 @@ final class UiRuns implements SessionRuns.Running {
      * @throws UiRecord.Invalid (400, field build) for a name that is not in the list, a missing choice or a suite without the token
      */
     synchronized String start(SessionList.Entry e, String buildName) throws IOException {
+        return start(e, buildName, null);
+    }
+
+    /**
+     * As {@link #start(SessionList.Entry, String)}; {@code only} (null for a full run) is the list of scenario keys to run (F-38, R-91).
+     *
+     * @throws UiRecord.Invalid (400, field only) for an empty list or a key that is not in the list of the server
+     */
+    synchronized String start(SessionList.Entry e, String buildName, List<String> only) throws IOException {
+        checkOnly(e, only);
         boolean running = ownApp(e.path);
         if (running && buildName != null && !buildName.isEmpty()) {
             throw new UiRecord.Invalid("run: --build cannot be used with the running application", "build");
@@ -230,6 +240,10 @@ final class UiRuns implements SessionRuns.Running {
         command.add(home.toString());
         command.add("--origin");
         command.add("ui");
+        if (only != null) {
+            command.add("--only");
+            command.add(String.join(",", only));
+        }
         if (running) {
             command.add("--running");
         } else if (build != null) {
@@ -260,6 +274,22 @@ final class UiRuns implements SessionRuns.Running {
         waiter.setDaemon(true);
         waiter.start();
         return id;
+    }
+
+    /** The 400 cases of {@code only}. A session that cannot be read passes: the later test of the session refuses it. */
+    static void checkOnly(SessionList.Entry e, List<String> only) throws UiRecord.Invalid {
+        if (only == null) return;
+        if (only.isEmpty()) throw new UiRecord.Invalid("run: only needs at least one scenario", "only");
+        SessionFile s;
+        try {
+            s = SessionFile.read(Paths.get(e.path).toAbsolutePath().normalize());
+        } catch (IOException | RuntimeException ex) {
+            return;
+        }
+        java.util.Set<String> keys = SessionData.keyedFiles(s).keySet();
+        for (String k : only) {
+            if (!keys.contains(k)) throw new UiRecord.Invalid("run: no scenario " + k + " in the suite", "only");
+        }
     }
 
     /**

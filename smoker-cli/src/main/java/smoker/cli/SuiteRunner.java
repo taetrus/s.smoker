@@ -57,7 +57,11 @@ final class SuiteRunner {
     private final long stopTimeoutMs;
     private final List<String> names = new ArrayList<String>();
     private final Map<String, Path> files = new LinkedHashMap<String, Path>();
-    private final SuitePlan plan;
+    private SuitePlan plan;
+    /** The keys of {@code --only}, or null for a full run. */
+    private List<String> only;
+    /** The scenarios with root {@code skip: true} (F-38): not in a launch list; their result is written at the start of the run. */
+    private final Map<String, RunResult> skipped = new LinkedHashMap<String, RunResult>();
     private boolean cleaned;
     private final AtomicInteger cleanups = new AtomicInteger();
     /** The results that moved to {@code <name>.shared}, by identity: the verdict can be one of them. */
@@ -127,8 +131,43 @@ final class SuiteRunner {
             names.add(name);
             files.put(name, p);
         }
-        this.plan = new SuitePlan(names);
+        buildPlan(null);
         this.commands = new SuiteCommands(suite, out, lock);
+    }
+
+    /** The plan of the names in {@link #names}; a scenario with root {@code skip} true, and not in {@code named}, is left out and has its SKIPPED result (F-38). */
+    private void buildPlan(List<String> named) {
+        names.clear();
+        for (Path p : suite.scenarios) {
+            String name = Main.stripExt(p.getFileName().toString());
+            if (named == null || named.contains(name)) names.add(name);
+        }
+        this.plan = new SuitePlan(names);
+        if (runningApp != null) plan.running();
+        skipped.clear();
+        for (Path p : suite.scenarios) {
+            String name = Main.stripExt(p.getFileName().toString());
+            Scenario sc = suite.parsed.get(p);
+            if (!names.contains(name) || (named != null && named.contains(name)) || sc == null || !sc.skipped()) continue;
+            RunResult r = new RunResult();
+            r.scenarioName = sc.name;
+            r.scenarioFile = p.toString();
+            r.status = RunResult.Status.SKIPPED;
+            r.skipReason = sc.skipReason;
+            skipped.put(name, r);
+            plan.skip(name, r);
+        }
+    }
+
+    /**
+     * Before {@link #run}, before or after {@link #running}: runs only the named scenarios, in the order of the suite (F-38, R-91). A named
+     * scenario with root {@code skip} true runs. A scenario that is not named is not in the run: no result, no row.
+     *
+     * @param keys the scenario keys as the user gave them; the job result shows this list
+     */
+    void only(List<String> keys) {
+        this.only = new ArrayList<String>(keys);
+        buildPlan(keys);
     }
 
     /** For a session run, before {@link #run}: the stop file that the runner and the agent look for, and the progress file. */
@@ -184,7 +223,7 @@ final class SuiteRunner {
     static int exitCode(boolean commandFailed, Collection<RunResult> verdicts, boolean strict) {
         if (commandFailed) return 2;
         for (RunResult r : verdicts) {
-            if (r.status == RunResult.Status.PASS) continue;
+            if (r.status == RunResult.Status.PASS || r.status == RunResult.Status.SKIPPED) continue;
             if (r.status == RunResult.Status.NO_GOLDEN && !strict) continue;
             return 1;
         }
@@ -243,6 +282,7 @@ final class SuiteRunner {
                     deleteTree(out.resolve(n));
                     deleteTree(out.resolve(n + ".shared"));
                 }
+                writeSkipped();
                 if (runningApp != null) {
                     System.out.println("in the running application (" + runningApp.kind + ", pid " + runningApp.pid + ")");
                     runLaunchesRunning();
@@ -266,6 +306,19 @@ final class SuiteRunner {
             } catch (IllegalStateException e) {
                 // the JVM is already in shutdown: the hook runs
             }
+        }
+    }
+
+    /** The result of each skipped scenario goes to its folder, as the result of each other scenario (F-38, R-88). */
+    private void writeSkipped() throws IOException {
+        for (Map.Entry<String, RunResult> e : skipped.entrySet()) {
+            RunResult r = e.getValue();
+            long now = System.currentTimeMillis();
+            r.startedAt = now;
+            r.finishedAt = now;
+            Files.createDirectories(out.resolve(e.getKey()));
+            Json.write(out.resolve(e.getKey()).resolve("run-result.json"), r);
+            System.out.println("[smoker] scenario '" + e.getKey() + "' SKIPPED" + (r.skipReason == null ? "" : " (" + r.skipReason + ")"));
         }
     }
 
@@ -606,6 +659,7 @@ final class SuiteRunner {
         if (runStopped) j.stopped = Boolean.TRUE;
         j.origin = origin;
         j.build = build;
+        j.only = only == null ? null : new ArrayList<String>(only);
         if (runningApp != null) j.application = runningApp.kind;
         for (JobResult.Scenario s : j.scenarios) if (stoppedNames.contains(s.key)) s.stopped = Boolean.TRUE;
         return j;
@@ -821,7 +875,8 @@ final class SuiteRunner {
             System.out.println("== " + r.scenarioName);
             Main.printResult(r);
             if (r.note != null) System.out.println("   note: " + r.note);
-            if (r.status != RunResult.Status.PASS && !(r.status == RunResult.Status.NO_GOLDEN && !strict)) failures++;
+            if (r.status != RunResult.Status.PASS && r.status != RunResult.Status.SKIPPED
+                    && !(r.status == RunResult.Status.NO_GOLDEN && !strict)) failures++;
         }
         System.out.println("\napplication starts: " + plan.applicationStarts());
         System.out.println(verdicts.size() + " scenario(s), " + failures + " failed. Report: " + out.resolve("report.html"));

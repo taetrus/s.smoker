@@ -185,6 +185,20 @@ final class SessionFile {
         return out;
     }
 
+    /** The file of {@code resetScenario} of the suite, or null when there is none or the suite cannot be read. */
+    Path resetScenarioFile() {
+        try {
+            if (!Files.isRegularFile(suite)) return null;
+            JsonElement tree = Json.readTree(suite);
+            if (tree == null || !tree.isJsonObject()) return null;
+            JsonElement rs = tree.getAsJsonObject().get("resetScenario");
+            if (rs == null || !rs.isJsonPrimitive() || !rs.getAsJsonPrimitive().isString()) return null;
+            return suite.getParent().resolve(rs.getAsString()).toAbsolutePath().normalize();
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     private static boolean isNumber(JsonElement e) {
         return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber();
     }

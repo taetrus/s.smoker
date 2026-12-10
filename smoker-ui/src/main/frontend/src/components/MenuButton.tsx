@@ -1,17 +1,21 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
 
-export type MenuEntry = { key: string; label: ReactNode; to: string; current?: boolean; className?: string }
+/** An entry is a link (`to`) or an action (`onSelect`, F-38: the menu `More` of a scenario). */
+export type MenuEntry = { key: string; label: ReactNode; to?: string; onSelect?: () => void; current?: boolean; className?: string }
 
 /**
  * A button that opens a list of links (role `menu`). The first entry gets the focus; the arrow keys, Home and End move it.
  * Escape and a click outside close the list and give the focus back to the button; Tab closes it and moves on.
+ * An action entry closes the list and calls `onSelect`; the focus is then the business of the caller (`buttonRef`).
  */
-export function MenuButton({ label, className, entries, onOpen }: {
+export function MenuButton({ label, className, entries, onOpen, disabled, buttonRef }: {
   label: ReactNode
   className?: string
   entries: MenuEntry[]
   onOpen?: () => void
+  disabled?: boolean
+  buttonRef?: Ref<HTMLButtonElement>
 }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -80,8 +84,13 @@ export function MenuButton({ label, className, entries, onOpen }: {
   return (
     <div className="menubutton" ref={root} onKeyDown={onKeyDown}>
       <button
-        ref={button}
+        ref={(node) => {
+          button.current = node
+          if (typeof buttonRef === 'function') buttonRef(node)
+          else if (buttonRef) (buttonRef as { current: HTMLButtonElement | null }).current = node
+        }}
         id={id}
+        disabled={disabled}
         type="button"
         className={className}
         aria-haspopup="menu"
@@ -94,16 +103,31 @@ export function MenuButton({ label, className, entries, onOpen }: {
         <ul className="menu" role="menu" aria-labelledby={id} ref={list}>
           {entries.map((entry) => (
             <li key={entry.key} role="none">
-              <Link
-                role="menuitem"
-                to={entry.to}
-                tabIndex={-1}
-                className={entry.className}
-                aria-current={entry.current ? 'page' : undefined}
-                onClick={() => setOpen(false)}
-              >
-                {entry.label}
-              </Link>
+              {entry.onSelect ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={entry.className}
+                  onClick={() => {
+                    setOpen(false)
+                    entry.onSelect?.()
+                  }}
+                >
+                  {entry.label}
+                </button>
+              ) : (
+                <Link
+                  role="menuitem"
+                  to={entry.to ?? ''}
+                  tabIndex={-1}
+                  className={entry.className}
+                  aria-current={entry.current ? 'page' : undefined}
+                  onClick={() => setOpen(false)}
+                >
+                  {entry.label}
+                </Link>
+              )}
             </li>
           ))}
         </ul>

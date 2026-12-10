@@ -582,6 +582,22 @@ public class UiServerTest {
         }
     }
 
+    @Test
+    public void theScenarioFilePathsNeedTheTokenAndTheOwnOrigin() throws Exception {
+        byte[] body = "{\"name\":\"n\"}".getBytes(StandardCharsets.UTF_8);
+        String[][] requests = {{"DELETE", "/api/v1/sessions/x/scenarios/a"}, {"POST", "/api/v1/sessions/x/scenarios/a/rename"},
+                {"POST", "/api/v1/sessions/x/scenarios/a/duplicate"}, {"POST", "/api/v1/sessions/x/scenario-files/undo"}};
+        for (String[] q : requests) {
+            String what = q[0] + " " + q[1];
+            sendToken = false;
+            assertEquals(what, 401, request(q[0], q[1], body, json()).status);
+            sendToken = true;
+            assertEquals(what, 403, request(q[0], q[1], body, "Origin: http://example.org", "Content-Type: application/json").status);
+            assertEquals(what, 403, request(q[0], q[1], body, "Content-Type: application/json").status);
+            assertEquals(what, 404, request(q[0], q[1], body, json()).status);
+        }
+    }
+
     // ---- event streams (WP-11, R-55) -----------------------------------------------------------
 
     private static final String RUN = "20240101-000000";
