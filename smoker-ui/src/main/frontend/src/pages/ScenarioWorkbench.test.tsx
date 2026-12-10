@@ -298,7 +298,8 @@ test('aScenarioWithTheKeyEditIsNotEditMode', () => {
       nextUrl: new URL(`http://x${to}`),
       currentParams: { id: 's', key: fromKey },
       nextParams: { id: 's', key: toKey, ...(toStep ? { stepId: toStep } : {}) },
-      defaultShouldRevalidate: true,
+      // The default of the router for a plain move whose own parameters do not change.
+      defaultShouldRevalidate: false,
     }) as unknown as Parameters<typeof reloadScenarios>[0]
   expect(reloadScenarios(args('/sessions/s/scenarios/edit', '/sessions/s/scenarios/edit/s001', 'edit', 'edit', 's001'))).toBe(false)
   expect(reloadScenarios(args('/sessions/s/scenarios/k/edit', '/sessions/s/scenarios/k', 'k', 'k'))).toBe(true)

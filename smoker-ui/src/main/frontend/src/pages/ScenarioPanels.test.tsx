@@ -14,10 +14,10 @@ const body = (key: string, extra: Partial<ScenarioDetail> = {}): ScenarioDetail 
 })
 
 /** The session, a list with the scenario, and its detail. Other answers come from `extra`. */
-function api(detailOf: () => ScenarioDetail | Response, session: SessionDetail = detail(), extra: Record<string, () => Response> = {}) {
+function api(detailOf: () => ScenarioDetail | Response, session: SessionDetail = detail(), extra: Record<string, () => Response | Promise<Response>> = {}) {
   const first = detailOf()
   const key = first instanceof Response ? 'a' : first.key
-  const answers: Record<string, () => Response> = {
+  const answers: Record<string, () => Response | Promise<Response>> = {
     '/api/v1/sessions/s': () => json(session),
     '/api/v1/sessions/s/scenarios': () => json([{ key, name: key, steps: 1, golden: true }]),
     [`/api/v1/sessions/s/scenarios/${encodeURIComponent(key)}`]: () => {
@@ -567,4 +567,79 @@ test('aRunOfAnotherSessionDoesNotDisableTheWrites', async () => {
   open('/sessions/s/scenarios/orders-create')
   expect(await screen.findByRole('button', { name: 'Skip this scenario' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Run this scenario' })).toBeDisabled()
+})
+
+// F-38 fixes: each scenario write loads the session and the list again (items 1 to 4)
+const later = (answer: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(answer), 50))
+const listRow = (key: string) => within(panel1()).getByRole('link', { name: new RegExp(key) })
+
+test('deleteWithAnotherScenarioGoesToItAndShowsTheUndoLine', async () => {
+  let deleted = false
+  const other = { key: 'other', name: 'other', steps: 1, golden: true }
+  api(() => body('orders-create'), detail(), {
+    [`DELETE ${KEY}`]: () => {
+      deleted = true
+      return json({})
+    },
+    // A slow read of the session: the move to the first scenario starts while the reload after the delete is in work.
+    [BASE]: () => (deleted ? later(json(detail({ scenarioFilesUndo: { what: 'delete', key: 'orders-create', at: 1 } }))) : json(detail())),
+    [`${BASE}/scenarios`]: () => json(deleted ? [other] : [other, { key: 'orders-create', name: 'Orders create', steps: 1, golden: true }]),
+    [`${BASE}/scenarios/other`]: () => json(body('other', { name: 'Other' })),
+  })
+  const router = open('/sessions/s/scenarios/orders-create')
+  await openMore('Delete…')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios/other'))
+  expect(await screen.findByText('Deleted "orders-create".')).toBeInTheDocument()
+})
+
+test('renameClosesTheFormAndShowsTheUndoLine', async () => {
+  let renamed = false
+  api(() => body('orders-create'), detail(), {
+    [`POST ${KEY}/rename`]: () => {
+      renamed = true
+      return json({ key: 'orders-new' })
+    },
+    [BASE]: () => json(detail({ scenarioFilesUndo: renamed ? { what: 'rename', key: 'orders-new', at: 1 } : undefined })),
+    [`${BASE}/scenarios`]: () => json([{ key: renamed ? 'orders-new' : 'orders-create', name: 'Orders create', steps: 1, golden: true }]),
+    [`${BASE}/scenarios/orders-new`]: () => json(body('orders-new')),
+  })
+  const router = open('/sessions/s/scenarios/orders-create')
+  await openMore('Rename…')
+  const field = screen.getByLabelText('Name')
+  await userEvent.clear(field)
+  await userEvent.type(field, 'orders-new')
+  await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/scenarios/orders-new'))
+  expect(await screen.findByText('Renamed to "orders-new".')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Name')).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Rename' })).toBeNull()
+})
+
+test('skipChangesTheMarkOfTheListRow', async () => {
+  let skipped = false
+  api(() => body('orders-create', { skip: skipped }), detail(), {
+    [`PUT ${KEY}/skip`]: () => {
+      skipped = true
+      return json(body('orders-create', { skip: true }))
+    },
+    [`${BASE}/scenarios`]: () => json([{ key: 'orders-create', name: 'Orders create', steps: 1, golden: true, lastStatus: 'PASS', skip: skipped }]),
+  })
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Skip this scenario' }))
+  await userEvent.click(within(screen.getByRole('group', { name: /Skip/ })).getByRole('button', { name: 'Skip' }))
+  expect(await screen.findByRole('button', { name: 'Do not skip' })).toBeInTheDocument()
+  await vi.waitFor(() => expect(within(listRow('Orders create')).getByRole('img', { name: 'Skipped' })).toBeInTheDocument())
+})
+
+test('aSkippedScenarioHasTheSkippedMarkInTheListWhateverItsLastStatus', async () => {
+  api(() => body('orders-create', { skip: true }), detail(), {
+    [`${BASE}/scenarios`]: () => json([{ key: 'orders-create', name: 'Orders create', steps: 1, golden: true, lastStatus: 'PASS', skip: true }]),
+  })
+  open('/sessions/s/scenarios/orders-create')
+  await screen.findByRole('heading', { level: 1, name: 'Orders create' })
+  const row = listRow('Orders create')
+  expect(within(row).getByRole('img', { name: 'Skipped' })).toBeInTheDocument()
+  expect(within(row).queryByRole('img', { name: 'Passed' })).toBeNull()
+  expect(row.closest('li')).toHaveClass('r--quiet')
 })
