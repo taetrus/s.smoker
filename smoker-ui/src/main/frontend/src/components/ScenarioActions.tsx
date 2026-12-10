@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useRevalidator } from 'react-router'
 import { ApiFailure, deleteScenario, duplicateScenario, renameScenario, skipScenario, startRun, undoScenarioFiles } from '../api.ts'
 import { useBuildToSend } from '../lib/buildChoice.ts'
@@ -171,6 +171,16 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
       void revalidate()
     }, 'The delete did not go through.')
 
+  /** Enter in a field of a question sends it, as its confirm button does. */
+  const enterSends = (action: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !busy) {
+      e.preventDefault()
+      action()
+    }
+  }
+
+  const confirmSkip = () => void sendSkip(true, text.trim() === '' ? undefined : text.trim())
+
   // A refused name: the `Name` field takes the focus (the busy question had disabled the buttons).
   useEffect(() => {
     if (nameError) nameInput.current?.focus()
@@ -185,12 +195,7 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !busy) {
-              e.preventDefault()
-              void confirmName(question)
-            }
-          }}
+          onKeyDown={enterSends(() => void confirmName(question))}
         />
       )}
     </Field>
@@ -207,11 +212,11 @@ export function ScenarioActions({ scenarioKey, name, skip }: { scenarioKey: stri
         confirmPrimary={false}
         busy={busy}
         error={error}
-        onConfirm={() => void sendSkip(true, text.trim() === '' ? undefined : text.trim())}
+        onConfirm={confirmSkip}
         onCancel={cancel}
       >
         <Field id={fieldId} label="Reason" hint="Optional. The reports show it.">
-          {(p) => <input {...p} type="text" value={text} onChange={(e) => setText(e.target.value)} />}
+          {(p) => <input {...p} type="text" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={enterSends(confirmSkip)} />}
         </Field>
       </Ask>
     )

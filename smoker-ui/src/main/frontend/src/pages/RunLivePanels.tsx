@@ -85,7 +85,8 @@ export function LiveScenarioRows({ live, selectedKey, to }: { live: RunLive; sel
 }
 
 /** The steps of the scenario file for a scenario in work or waiting. The stream has no status for each step, so a done step has no mark. */
-function FileSteps({ s, steps }: { s: LiveScenario; steps: ScenarioDetail['steps'] }) {
+function FileSteps({ s, file }: { s: LiveScenario; file: ScenarioDetail }) {
+  const steps = file.steps
   const done = Math.min(s.doneSteps, steps.length)
   const items: ReactNode[] = []
   let group: string | undefined
@@ -98,8 +99,17 @@ function FileSteps({ s, steps }: { s: LiveScenario; steps: ScenarioDetail['steps
       )
     }
     group = step.group
+    // A step with skip true, or each step of a scenario with skip true, never runs: it shows Skipped, not Waiting (F-38).
     const mark: StatusValue | undefined =
-      step.id === s.firstFailedStep ? 'FAIL' : i < done ? undefined : s.state === 'running' && s.currentStep?.id === step.id ? 'RUNNING' : 'WAITING'
+      step.id === s.firstFailedStep
+        ? 'FAIL'
+        : step.skip || file.skip
+          ? 'SKIPPED'
+          : i < done
+            ? undefined
+            : s.state === 'running' && s.currentStep?.id === step.id
+              ? 'RUNNING'
+              : 'WAITING'
     items.push(
       <Row
         key={step.id}
@@ -166,7 +176,7 @@ function LiveSteps({ s, stepId }: { s: LiveScenario | undefined; stepId: string 
           )}
         </>
       ) : null}
-      {data?.file && s ? <FileSteps s={s} steps={data.file.steps} /> : null}
+      {data?.file && s ? <FileSteps s={s} file={data.file} /> : null}
     </Panel>
   )
 }

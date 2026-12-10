@@ -110,7 +110,8 @@ export function ScenarioWorkbench() {
               <Row
                 key={s.key}
                 to={paths.scenario(summary.id, s.key)}
-                mark={s.lastStatus ?? 'NO_RUN'}
+                // A scenario with skip true in its file shows the skipped mark, whatever its last result (F-38).
+                mark={s.skip ? 'SKIPPED' : (s.lastStatus ?? 'NO_RUN')}
                 markLabel
                 name={nameOf(s.name, s.key)}
                 value={`${plural(s.steps, 'step')}${s.golden || s.skip ? '' : ' · no golden'}`}

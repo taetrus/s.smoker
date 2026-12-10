@@ -52,10 +52,10 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
         id={s.id}
         name={nameOf(s.name, '') !== '' ? s.name : <span className="mono">{s.action}</span>}
         // The step before a WAIT_FOR has no golden of its own: it gets no mark (README, "WAIT_FOR").
-        // A skipped step shows its mark and reason; it is not run, so it needs no golden.
+        // A skipped step shows its mark and reason; it is not run, so it needs no golden. No step of a skipped scenario runs.
         mark={s.skip ? 'SKIPPED' : undefined}
         markLabel={s.skip}
-        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait ? 'no golden' : undefined}
+        value={s.skip ? (nameOf(s.skipReason, '') !== '' ? s.skipReason : 'skipped') : !s.golden && !s.beforeWait && !scenario.skip ? 'no golden' : undefined}
         selected={s.id === stepId}
       />,
     )
@@ -75,6 +75,10 @@ export function ScenarioPanels() {
   const { revalidate } = useRevalidator()
   const navigate = useNavigate()
   const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true
+  // Two undo stores can hold a change of this scenario: only the newest shows, so one line offers one take back.
+  const filesUndo = scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? scenarioFilesUndo : undefined
+  const showFilesUndo = filesUndo !== undefined && (scenario.undo === undefined || filesUndo.at >= scenario.undo.at)
+  const showUndo = scenario.undo !== undefined && !showFilesUndo
   return (
     <>
       <Panel
@@ -93,10 +97,8 @@ export function ScenarioPanels() {
           </>
         }
       >
-        {scenarioFilesUndo && scenarioFilesUndo.what !== 'delete' && scenarioFilesUndo.key === scenario.key ? (
-          <FilesUndoLine key={scenarioFilesUndo.at} what={scenarioFilesUndo.what} scenarioKey={scenario.key} />
-        ) : null}
-        {scenario.undo ? (
+        {showFilesUndo ? <FilesUndoLine key={filesUndo.at} what={filesUndo.what} scenarioKey={scenario.key} /> : null}
+        {showUndo && scenario.undo ? (
           <UndoLine
             key={scenario.undo.at}
             undo={scenario.undo}
@@ -115,7 +117,8 @@ export function ScenarioPanels() {
             }}
           />
         ) : null}
-        <ScenarioActions scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
+        {/* The key: a rename or a duplicate goes to another scenario, and its question and fields start new there. */}
+        <ScenarioActions key={scenario.key} scenarioKey={scenario.key} name={nameOf(scenario.name, scenario.key)} skip={scenario.skip === true} />
         {scenario.skip ? (
           <p className="arow">
             <StatusMark value="SKIPPED" />
