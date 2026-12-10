@@ -120,6 +120,15 @@ it('verdictCountsSkips', () => {
   expect(verdict(runDetail({}, [runScenarioRow('a')])).text).toBe('Passed')
 })
 
+it('verdictCountsSkippedStepsAsTheReportDoes', () => {
+  const rows = [
+    runScenarioRow('a', { steps: 4, skippedSteps: 2 }),
+    runScenarioRow('b', { status: 'SKIPPED', skippedSteps: 3 }),
+    runScenarioRow('c', { status: 'NO_GOLDEN', skippedSteps: 1 }),
+  ]
+  expect(verdict(runDetail({}, rows)).text).toBe('1 no golden, 4 skipped')
+})
+
 it('a skipped scenario shows its reason, else the word, and its skipped steps', () => {
   expect(scenarioValue(runScenarioRow('a', { status: 'SKIPPED', skipReason: 'flaky' }))).toBe('flaky')
   expect(scenarioValue(runScenarioRow('a', { status: 'SKIPPED' }))).toBe('skipped')

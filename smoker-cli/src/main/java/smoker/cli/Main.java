@@ -117,6 +117,7 @@ public final class Main {
      */
     private static String suiteOptionError(Map<String, String> o) {
         for (String k : o.keySet()) {
+            if ("only".equals(k)) return "run: --only needs --session"; // F-38: the session run names its scenarios
             if (!SUITE_OPTIONS.contains(k)) return "run: --" + k + " is not permitted with --suite; put it in the suite file";
         }
         if (o.containsKey("label") && checkLabel(o.get("label")) != null) return checkLabel(o.get("label"));

@@ -156,6 +156,26 @@ public class SuiteRunnerTest {
     }
 
     @Test
+    public void onlyWithSuiteNamesTheSessionOption() throws Exception {
+        PrintStream old = System.err;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(buf, true, "UTF-8"));
+        int code;
+        try {
+            Map<String, String> o = new LinkedHashMap<String, String>();
+            o.put("suite", "s.json");
+            o.put("only", "a");
+            code = Main.run(o);
+        } finally {
+            System.setErr(old);
+        }
+        assertEquals(2, code);
+        String err = buf.toString("UTF-8");
+        assertTrue(err, err.contains("run: --only needs --session"));
+        assertFalse(err, err.contains("put it in the suite file"));
+    }
+
+    @Test
     public void beforeFailureSkipsTheScenariosAndRunsAfter() throws Exception {
         file("a.json", "{\"schemaVersion\": 2, \"name\": \"a\", \"steps\": []}");
         Path marker = tmp.getRoot().toPath().resolve("after.marker");

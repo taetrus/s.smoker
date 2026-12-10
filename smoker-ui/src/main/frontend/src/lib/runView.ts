@@ -71,7 +71,8 @@ export function verdict(run: RunDetail): { text: string; tone: 'fail' | 'warn' |
   const noGolden = ran.filter((e) => e.status === 'NO_GOLDEN').length
   const passed = ran.filter((e) => e.status === 'PASS').length
   const notRun = run.scenarios.length - ran.length
-  const skipped = ran.filter((e) => e.status === 'SKIPPED').length
+  // As report.html: each skipped scenario counts once, plus the skipped steps of the other scenarios.
+  const skipped = ran.reduce((n, e) => n + (e.status === 'SKIPPED' ? 1 : (e.skippedSteps ?? 0)), 0)
   // First match (spec section 9.2): no result, stopped, failed, no golden, passed.
   const head: { text: string; tone: 'fail' | 'warn' | 'plain'; shows: 'failed' | 'noGolden' | null } =
     run.summary.status === 'NO_RESULT'

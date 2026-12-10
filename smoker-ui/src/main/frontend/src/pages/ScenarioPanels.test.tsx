@@ -527,13 +527,13 @@ test('aCancelledQuestionForgetsItsError', async () => {
 })
 
 test('aRefusedNameShowsTheTextOfTheServer', async () => {
-  api(() => body('orders-create'), detail(), { [`POST ${KEY}/rename`]: () => json({ error: 'rename: a scenario with this name exists', field: 'name' }, 409) })
+  api(() => body('orders-create'), detail(), { [`POST ${KEY}/rename`]: () => json({ error: 'rename: the scenario gamma exists', field: 'name' }, 409) })
   open('/sessions/s/scenarios/orders-create')
   await openMore('Rename…')
   await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
   const field = screen.getByLabelText('Name')
   await vi.waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
-  expect(field).toHaveAccessibleDescription(/a scenario with this name exists/)
+  expect(field).toHaveAccessibleDescription('1 to 64 letters, digits, - and _ the scenario gamma exists')
   await vi.waitFor(() => expect(field).toHaveFocus())
 })
 

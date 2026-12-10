@@ -113,18 +113,24 @@ public final class HtmlReportWriter {
     }
 
     /**
-     * The verdict line, only when something was skipped (F-38): the number of skipped scenarios plus skipped steps, after
-     * {@code Passed} or the number of scenarios with a bad status.
+     * The verdict line, only when something was skipped (F-38), with the rule of the run page: {@code <n> failed}, else
+     * {@code <n> no golden}, else {@code Passed}, then the number of skipped scenarios plus the skipped steps of the
+     * other scenarios (a skipped scenario counts once, also when it has skipped steps).
      */
     private static String head(List<RunResult> runs) {
-        int skipped = 0, failed = 0;
+        int skipped = 0, failed = 0, noGolden = 0;
         for (RunResult r : runs) {
-            if (r.status == RunResult.Status.SKIPPED) skipped++;
-            else if (r.status == RunResult.Status.FAIL || r.status == RunResult.Status.HANG || r.status == RunResult.Status.ERROR) failed++;
+            if (r.status == RunResult.Status.SKIPPED) {
+                skipped++;
+                continue;
+            }
+            if (r.status == RunResult.Status.FAIL || r.status == RunResult.Status.HANG || r.status == RunResult.Status.ERROR) failed++;
+            else if (r.status == RunResult.Status.NO_GOLDEN) noGolden++;
             for (RunResult.StepResult s : r.steps) if (s.status == RunResult.Status.SKIPPED) skipped++;
         }
         if (skipped == 0) return null;
-        return (failed == 0 ? "Passed" : failed + " failed") + ", " + skipped + " skipped";
+        String first = failed > 0 ? failed + " failed" : noGolden > 0 ? noGolden + " no golden" : "Passed";
+        return first + ", " + skipped + " skipped";
     }
 
     /** The HTML id of the heading of a scenario. The matrix report links to it. */

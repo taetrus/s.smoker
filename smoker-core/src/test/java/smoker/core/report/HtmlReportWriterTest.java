@@ -252,4 +252,24 @@ public class HtmlReportWriterTest {
         assertTrue(failed, failed.contains("1 failed, 1 skipped"));
         assertFalse(html(c).contains("skipped</p>"));
     }
+
+    @Test
+    public void headNamesNoGoldenAndCountsTheStepsOfAnAllSkippedScenarioOnce() throws Exception {
+        RunResult n = new RunResult();
+        n.scenarioName = "n";
+        n.status = RunResult.Status.NO_GOLDEN;
+        RunResult b = new RunResult();
+        b.scenarioName = "b";
+        b.status = RunResult.Status.SKIPPED;
+        String noGolden = html(n, b);
+        assertTrue(noGolden, noGolden.contains("1 no golden, 1 skipped"));
+        assertFalse(noGolden, noGolden.contains("Passed"));
+        RunResult all = new RunResult();
+        all.scenarioName = "all";
+        all.status = RunResult.Status.SKIPPED;
+        all.steps.add(skipped("s001", null));
+        all.steps.add(skipped("s002", null));
+        String once = html(all);
+        assertTrue(once, once.contains("Passed, 1 skipped"));
+    }
 }
