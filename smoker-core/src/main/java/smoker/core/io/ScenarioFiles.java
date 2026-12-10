@@ -46,6 +46,12 @@ public final class ScenarioFiles {
                 if (step.isJsonObject() && step.getAsJsonObject().has("expected")) throw oldFormat(where);
             }
         }
+        checkSkipTypes(root, null, where);
+        if (steps != null && steps.isJsonArray()) {
+            for (JsonElement step : steps.getAsJsonArray()) {
+                if (step.isJsonObject()) checkSkipTypes(step.getAsJsonObject(), step.getAsJsonObject().get("id"), where);
+            }
+        }
         Scenario sc = Json.fromTree(root, Scenario.class);
         if (!"all".equals(sc.compare) && !"named".equals(sc.compare)) {
             throw new IllegalArgumentException(where + ": compare must be \"all\" or \"named\", not \"" + sc.compare + "\".");
@@ -56,6 +62,19 @@ public final class ScenarioFiles {
             throw new IllegalArgumentException(where + ": " + e.getMessage(), e);
         }
         return sc;
+    }
+
+    /** F-38: Gson reads the text "yes" as false, so the reader checks the types of {@code skip} and {@code skipReason}. */
+    private static void checkSkipTypes(JsonObject o, JsonElement id, Object where) {
+        String at = id != null && id.isJsonPrimitive() ? "step " + id.getAsString() + ": " : "";
+        JsonElement skip = o.get("skip");
+        if (skip != null && !skip.isJsonNull() && !(skip.isJsonPrimitive() && skip.getAsJsonPrimitive().isBoolean())) {
+            throw new IllegalArgumentException(where + ": " + at + "skip must be true or false.");
+        }
+        JsonElement reason = o.get("skipReason");
+        if (reason != null && !reason.isJsonNull() && !(reason.isJsonPrimitive() && reason.getAsJsonPrimitive().isString())) {
+            throw new IllegalArgumentException(where + ": " + at + "skipReason must be a text.");
+        }
     }
 
     /** {@code dir/greet.json} gives {@code dir/greet.golden.json}. */

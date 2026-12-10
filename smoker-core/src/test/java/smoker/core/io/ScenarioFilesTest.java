@@ -252,4 +252,14 @@ public class ScenarioFilesTest {
         assertTrue(sc.steps.get(0).skip);
         assertFalse(ScenarioFiles.readScenario(file("t.json", "{'schemaVersion': 2, 'name': 't', 'steps': []}")).skip);
     }
+
+    @Test
+    public void aSkipThatIsNotABooleanIsAReadError() throws Exception {
+        Path f = file("a.json", "{'schemaVersion': 2, 'name': 'a', 'skip': 'yes', 'steps': []}");
+        String m = refusal(f, false);
+        assertTrue(m, m.contains("skip") && m.contains("true or false"));
+        Path g = file("b.json", "{'schemaVersion': 2, 'name': 'b', 'steps': [{'id': 's001', 'name': 'x', 'skipReason': 5}]}");
+        m = refusal(g, false);
+        assertTrue(m, m.contains("s001") && m.contains("skipReason") && m.contains("text"));
+    }
 }
