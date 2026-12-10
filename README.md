@@ -1279,6 +1279,7 @@ In a Windows contrast theme (`forced-colors: active`) the selected row, the pres
 The root font size is the font size setting of the browser (`100%`), not 16 px. Tested with Vitest (`RowList.test.tsx`, `RunStepDetail.test.tsx`). Seen in Chromium on macOS (2026-12-08): the Tab order of the run workbench, the scenario workbench, the workplace and the editor; the emulated forced colors; a browser font size of 20 px (no horizontal scroll). Not tested: a real Windows contrast theme, a screen reader.
 Load rule (R-72): a page loads its data again when the session or the run changes, when the user comes from another section of the top bar, and after a save, an approve or an undo (the same address).
 A move to another step or scenario of the same run loads only the data of the new step or scenario, and a change of `?tab=` loads nothing.
+Exception (F-38): a move that starts while a reload after a write is in progress loads the data of the session too (a delete goes to the list, and the list goes to its first scenario), so the undo line of the write shows.
 Tested with Vitest (`AppBar.test.tsx`, `SessionMenu.test.tsx`, `reload.test.ts`, `router.test.tsx`). Seen in Chromium on macOS (2026-12-06): the layout at 1280 px and 480 px. Not tested in a browser: the scroll of `main` at each width, the skip link, a width between 480 px and 1280 px except 1024 px.
 
 Run workbench (WP-16, R-68): a finished run shows three panels side by side. Each panel has a head of 36 px and a body that scrolls alone.
