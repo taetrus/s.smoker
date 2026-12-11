@@ -39,15 +39,17 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it('not running shows Start and Connect', async () => {
+it('without a kept application the line says that each job starts its own, with Start and Connect', async () => {
   show(app())
   open('/sessions/s')
-  expect(await line()).toHaveTextContent('Not running')
-  expect(await inLine('Start')).toBeEnabled()
+  expect(await line()).toHaveTextContent('Starts with each run and recording')
+  // the application of a run or of a recording is on the screen then: the line does not say that none runs
+  expect(await line()).not.toHaveTextContent('Not running')
+  expect(await inLine('Start and keep running')).toBeEnabled()
   expect(await inLine('Connect…')).toBeEnabled()
 })
 
-it('Start sends the build of the build choice', async () => {
+it('Start and keep running sends the build of the build choice', async () => {
   const user = userEvent.setup()
   const f = show(app(), {}, {})
   f.mockImplementation((url: string, init?: RequestInit) => {
@@ -58,7 +60,7 @@ it('Start sends the build of the build choice', async () => {
   })
   open('/sessions/s')
   await user.selectOptions(await screen.findByRole('combobox'), 'second')
-  await user.click(await inLine('Start'))
+  await user.click(await inLine('Start and keep running'))
   await waitFor(() => expect(posts(f)).toHaveLength(1))
   expect(posts(f)[0][0]).toBe(`${SESSION}/app/start`)
   expect(JSON.parse(String((posts(f)[0][1] as RequestInit).body))).toEqual({ build: 'second' })
@@ -110,7 +112,7 @@ it('a lock held without a record shows its text, how to leave it, and no button'
   expect(l).toHaveTextContent('Held without a record')
   expect(l).toHaveTextContent('End that application, or run app disconnect --pid <pid> on the command line.')
   expect(within(l).queryAllByRole('button')).toHaveLength(0)
-  expect(within(l).queryByText('Not running')).toBeNull()
+  expect(within(l).queryByText('Starts with each run and recording')).toBeNull()
 })
 
 it('ended shows Clean up, and the click sends close without a question', async () => {
@@ -174,10 +176,29 @@ it('Restart of a connected application names the pid in the question', async () 
 it('the buttons are disabled during a run, with the reason', async () => {
   show(app(), { run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2', runId: 'r1' } } })
   open('/sessions/s')
-  const start = await inLine('Start')
+  const start = await inLine('Start and keep running')
   expect(start).toBeDisabled()
   expect(await inLine('Connect…')).toBeDisabled()
   expect(start).toHaveAccessibleDescription('A run is in progress.')
+})
+
+it('during a run without a kept application the line names the application of the run', async () => {
+  show(app(), { run: { canRun: false, reason: 'active', activeRun: { sessionId: 's', sessionName: 'p2', runId: 'r1' } } })
+  open('/sessions/s')
+  expect(await line()).toHaveTextContent('Started by the run')
+  expect(await line()).not.toHaveTextContent('Starts with each run and recording')
+})
+
+it('during a recording without a kept application the line names the application of the recording', async () => {
+  show(app(), { run: { canRun: false, reason: 'activeRecord' } })
+  open('/sessions/s')
+  expect(await line()).toHaveTextContent('Started by the recording')
+})
+
+it('a job of another starter keeps the text of the line without a kept application', async () => {
+  show(app(), { run: { canRun: false, reason: 'machine' } })
+  open('/sessions/s')
+  expect(await line()).toHaveTextContent('Starts with each run and recording')
 })
 
 it('the buttons are disabled during a recording, with the reason', async () => {

@@ -39,7 +39,7 @@ async function liveAt(path = '/sessions/s', extra: Record<string, () => Response
 }
 
 // Overview.test.tsx: theRunButtonStartsARunAndOpensItsPage
-it('Run starts a run and opens its workbench', async () => {
+it('Run all starts a run and opens its workbench', async () => {
   const user = userEvent.setup()
   const fetchMock = mockApi({
     [SESSION]: () => json(detail()),
@@ -47,7 +47,7 @@ it('Run starts a run and opens its workbench', async () => {
     [RUN]: () => json({ error: 'stop here' }, 500),
   })
   const router = open('/sessions/s')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/sessions/s/runs/${RUN_ID}`))
   expect(posts(fetchMock)).toHaveLength(1)
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
@@ -64,7 +64,7 @@ it('theButtonDoesNotActWhileTheRequestIsOpen', async () => {
     '/api/v1/sessions/s/runs/r1': () => json({ error: 'x' }, 500),
   })
   const router = open('/sessions/s')
-  const button = await inBar('button', { name: 'Run' })
+  const button = await inBar('button', { name: 'Run all' })
   button.click()
   button.click()
   expect(posts(fetchMock)).toHaveLength(1)
@@ -82,12 +82,12 @@ it('a refused start shows its reason', async () => {
     '/api/v1/sessions/s/runs': () => json([]),
   })
   const router = open('/sessions/s')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   expect((await screen.findByRole('alert')).textContent).toBe('a run is in progress')
   expect(router.state.location.pathname).toBe('/sessions/s')
   // The session loads again, so a run that started from a terminal shows in the top bar (final review M-2).
   await vi.waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === SESSION).length).toBeGreaterThanOrEqual(2))
-  const button = within(bar()).getByRole('button', { name: 'Run' })
+  const button = within(bar()).getByRole('button', { name: 'Run all' })
   expect(button).toBeEnabled()
   await user.click(button)
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(2))
@@ -105,7 +105,7 @@ it('a stream that drops keeps the run control in progress', async () => {
   expect(link).toHaveAttribute('title', sign)
   expect(link).toHaveAccessibleDescription(sign)
   expect(link.querySelector('[data-mark]')).toBeNull()
-  expect(screen.queryAllByRole('button', { name: 'Run' }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
+  expect(screen.queryAllByRole('button', { name: 'Run all' }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
 })
 
 it('after ten loads the top bar shows the sign of the run page on another view (final review M-3)', async () => {
@@ -126,16 +126,16 @@ it('after ten loads the top bar shows the sign of the run page on another view (
   expect(link.querySelector('[data-mark]')).toBeNull()
 })
 
-it('Run is the primary button on the workplace only', async () => {
+it('Run all is the primary button on the workplace only', async () => {
   mockApi({
     [SESSION]: () => json(detail()),
     '/api/v1/sessions/s/runs': () => json([]),
   })
   const router = open('/sessions/s')
-  expect(await inBar('button', { name: 'Run' })).toHaveClass('btn--primary')
+  expect(await inBar('button', { name: 'Run all' })).toHaveClass('btn--primary')
   await act(() => router.navigate('/sessions/s/runs'))
   await screen.findByRole('heading', { name: 'Runs' })
-  expect(within(bar()).getByRole('button', { name: 'Run' })).not.toHaveClass('btn--primary')
+  expect(within(bar()).getByRole('button', { name: 'Run all' })).not.toHaveClass('btn--primary')
 })
 
 it('shows Running… 1/3 with a link to the run', async () => {
@@ -144,14 +144,14 @@ it('shows Running… 1/3 with a link to the run', async () => {
   const link = await inBar('link', { name: 'Running… 1/3' })
   expect(link).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
   expect(link.querySelector('[data-mark="ring"].pulse')).not.toBeNull()
-  expect(within(bar()).queryByRole('button', { name: 'Run' })).toBeNull()
+  expect(within(bar()).queryByRole('button', { name: 'Run all' })).toBeNull()
 })
 
 // Overview.test.tsx: aRunOfThisSessionShowsTheLinkAndNoButton. Before the first state the count is not known.
 it('aRunOfThisSessionShowsTheLinkAndNoButton', async () => {
   await liveAt()
   expect(await inBar('link', { name: 'Running…' })).toHaveAttribute('href', `/sessions/s/runs/${RUN_ID}`)
-  expect(within(bar()).queryByRole('button', { name: 'Run' })).toBeNull()
+  expect(within(bar()).queryByRole('button', { name: 'Run all' })).toBeNull()
 })
 
 // RunLive.test.tsx: stopAsksInPlace. The question opens below the control; after `Stop` the focus goes to the link of the run.
@@ -220,7 +220,7 @@ it('noStopButtonAfterEnd', async () => {
 })
 
 // Overview.test.tsx: aRecordingInProgressShowsTheLineAndRunIsNotAvailable
-it('a recording in progress disables Run and shows the text of today', async () => {
+it('a recording in progress disables Run all and shows the text of today', async () => {
   mockApi({
     [SESSION]: () =>
       json(detail({
@@ -229,7 +229,7 @@ it('a recording in progress disables Run and shows the text of today', async () 
       })),
   })
   open('/sessions/s')
-  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(await inBar('button', { name: 'Run all' })).toBeDisabled()
   expect(within(bar()).getByRole('link', { name: 'A recording is in progress.' })).toHaveAttribute('href', '/sessions/s/record')
   expect(streams).toHaveLength(0)
 })
@@ -238,7 +238,7 @@ it('a recording in progress disables Run and shows the text of today', async () 
 it('aRunOfAnotherSessionNamesIt', async () => {
   mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'active', activeRun: { sessionId: 'p1', sessionName: 'p1', runId: 'r7' } } })) })
   open('/sessions/s')
-  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(await inBar('button', { name: 'Run all' })).toBeDisabled()
   expect(within(bar()).getByRole('link', { name: 'A run of p1 is in progress.' })).toHaveAttribute('href', '/sessions/p1/runs/r7')
   expect(streams).toHaveLength(0)
 })
@@ -247,7 +247,7 @@ it('aRunOfAnotherSessionNamesIt', async () => {
 it('withoutAnAgentJarRunIsDisabledWithItsReason', async () => {
   mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'noAgent' } })) })
   open('/sessions/s')
-  const button = await inBar('button', { name: 'Run' })
+  const button = await inBar('button', { name: 'Run all' })
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'The server does not know the agent jar. Start ui with --agent <path of smoker-agent.jar>.')
 })
@@ -255,7 +255,7 @@ it('withoutAnAgentJarRunIsDisabledWithItsReason', async () => {
 it('anInvalidSessionHasADisabledRunWithItsReason', async () => {
   mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'invalid' } })) })
   open('/sessions/s')
-  const button = await inBar('button', { name: 'Run' })
+  const button = await inBar('button', { name: 'Run all' })
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'The session files are not valid.')
 })
@@ -272,40 +272,40 @@ const list = [
   { name: '4712', modifiedAt: 2000 },
 ]
 
-it('Run sends the chosen build', async () => {
+it('Run all sends the chosen build', async () => {
   const user = userEvent.setup()
   const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
   open('/sessions/s')
   await user.selectOptions(await within(await screen.findByRole('banner')).findByLabelText('Build'), '4712')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({ build: '4712' })
 })
 
-it('Run with the default sends no build', async () => {
+it('Run all with the default sends no build', async () => {
   const user = userEvent.setup()
   const fetchMock = mockApi(withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }))
   open('/sessions/s')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
 })
 
-it('no build disables Run with the reason', async () => {
+it('no build disables Run all with the reason', async () => {
   mockApi(withBuilds({ token: true, list: [] }))
   open('/sessions/s')
-  expect(await inBar('button', { name: 'Run' })).toBeDisabled()
+  expect(await inBar('button', { name: 'Run all' })).toBeDisabled()
   expect(within(bar()).getByText('No build: set a build folder in Settings.')).toBeInTheDocument()
 })
 
-it('a 400 with the field build shows its text beside Run', async () => {
+it('a 400 with the field build shows its text beside Run all', async () => {
   const user = userEvent.setup()
   mockApi({
     ...withBuilds({ token: true, default: { name: 'cur', path: 'p', exists: true }, list }),
     'POST /api/v1/sessions/s/runs': () => json({ error: 'run: the build 9 is not in the list', field: 'build' }, 400),
   })
   open('/sessions/s')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   expect((await within(await screen.findByRole('banner')).findByRole('alert')).textContent).toBe('the build 9 is not in the list')
 })
 
@@ -321,7 +321,7 @@ it.each([
   builds = { token: true, ...(def ? { default: def } : {}), list: [list[1]] }
   await act(() => router.revalidate())
   await waitFor(() => expect((within(bar()).getByLabelText('Build') as HTMLSelectElement).value).toBe(def ? '' : '4712'))
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual(expected)
 })
@@ -338,7 +338,7 @@ it.each([
   builds = later
   await act(() => router.revalidate())
   await waitFor(() => expect(within(bar()).queryByLabelText('Build')).toBeNull())
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
 })
@@ -346,7 +346,7 @@ it.each([
 it('the reason machine shows its text', async () => {
   mockApi({ [SESSION]: () => json(detail({ run: { canRun: false, reason: 'machine' } })) })
   open('/sessions/s')
-  const button = await inBar('button', { name: 'Run' })
+  const button = await inBar('button', { name: 'Run all' })
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute('title', 'This machine is in use.')
   expect(within(bar()).getByText('This machine is in use.')).toBeInTheDocument()
@@ -366,7 +366,7 @@ it('an own running application hides the build select and shows In the running a
     [`${SESSION}/builds`]: () => json(APP_BUILDS),
   })
   open('/sessions/s')
-  const run = await inBar('button', { name: 'Run' })
+  const run = await inBar('button', { name: 'Run all' })
   expect(run).toBeEnabled()
   expect(within(bar()).queryByRole('combobox')).toBeNull()
   expect(bar().querySelector('.runctl__app')).toHaveTextContent('In the running application second')
@@ -378,7 +378,7 @@ it('an own running application without a build name shows only In the running ap
     [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
   })
   open('/sessions/s')
-  await inBar('button', { name: 'Run' })
+  await inBar('button', { name: 'Run all' })
   expect(within(bar()).getByText('In the running application')).toBeInTheDocument()
 })
 
@@ -391,32 +391,32 @@ it('a start then sends no build', async () => {
     [RUN]: () => json({ error: 'stop here' }, 500),
   })
   open('/sessions/s')
-  await user.click(await inBar('button', { name: 'Run' }))
+  await user.click(await inBar('button', { name: 'Run all' }))
   await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
   expect(JSON.parse(String((posts(fetchMock)[0][1] as RequestInit).body))).toEqual({})
 })
 
-it('a foreign running application disables Run with the reason An application of the session "walk" is running.', async () => {
+it('a foreign running application disables Run all with the reason An application of the session "walk" is running.', async () => {
   mockApi({
     [SESSION]: () =>
       json(detail({ run: { canRun: false, reason: 'application' }, app: { available: true, state: 'running', kind: 'started', own: false, session: { id: 'w', name: 'walk' } } })),
     [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
   })
   open('/sessions/s')
-  const run = await inBar('button', { name: 'Run' })
+  const run = await inBar('button', { name: 'Run all' })
   expect(run).toBeDisabled()
   const reason = 'An application of the session "walk" is running.'
   expect(run).toHaveAttribute('title', reason)
   expect(within(bar()).getByText(reason)).toBeInTheDocument()
 })
 
-it('a held lock without a record disables Run with its own reason', async () => {
+it('a held lock without a record disables Run all with its own reason', async () => {
   mockApi({
     [SESSION]: () => json(detail({ run: { canRun: false, reason: 'application' }, app: { available: true, state: 'held', own: false } })),
     [`${SESSION}/builds`]: () => json({ token: false, list: [] }),
   })
   open('/sessions/s')
-  const run = await inBar('button', { name: 'Run' })
+  const run = await inBar('button', { name: 'Run all' })
   expect(run).toBeDisabled()
   const reason = 'An application holds the application lock and has no record.'
   expect(run).toHaveAttribute('title', reason)

@@ -248,7 +248,7 @@ test('recordMoreStepsAsksInPlace', async () => {
   expect(ask).toHaveTextContent(
     'The application starts. The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record.',
   )
-  expect(within(ask).getByRole('button', { name: 'Start recording' })).toBeInTheDocument()
+  expect(within(ask).getByRole('button', { name: 'Start application' })).toBeInTheDocument()
   await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('group', { name: 'Record more steps' })).toBeNull()
 })
@@ -259,7 +259,7 @@ test('startRecordingSendsTheKey', async () => {
   const fetchMock = api(() => body(key, { name: 'o', steps: [st('s001')] }), detail(), { 'POST /api/v1/sessions/s/record': () => json({ key }, 201) })
   const router = open(`/sessions/s/scenarios/${encodeURIComponent(key)}`)
   await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Start recording' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Start application' }))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s/record'))
   expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual({ scenario: key })
 })
@@ -352,7 +352,7 @@ test('the form shows the build select and the start sends the chosen build', asy
   await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
   const ask = screen.getByRole('group', { name: 'Record more steps' })
   await userEvent.selectOptions(within(ask).getByLabelText('Build'), '4712')
-  await userEvent.click(within(ask).getByRole('button', { name: 'Start recording' }))
+  await userEvent.click(within(ask).getByRole('button', { name: 'Start application' }))
   await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual({ scenario: 'orders-create', build: '4712' }))
 })
 
@@ -386,8 +386,22 @@ test.each([
   expect(within(form).getByText('In the running application')).toBeInTheDocument()
   expect(within(form).getByText('second')).toBeInTheDocument()
   if (field) await userEvent.type(screen.getByLabelText(field), 'fresh')
-  await userEvent.click(within(form).getByRole('button', { name: 'Start recording' }))
+  // the application runs already: the button names it, and no button says that the recording starts
+  expect(within(form).queryByRole('button', { name: 'Start application' })).toBeNull()
+  await userEvent.click(within(form).getByRole('button', { name: 'Use running application' }))
   await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST', '/api/v1/sessions/s/record')).toEqual(field ? { newScenario: 'fresh' } : { scenario: 'orders-create' }))
+})
+
+// The application runs already: the question does not say that it starts (it would contradict the button `Use running application`).
+test('with an own running application the question of Record more steps names the running application', async () => {
+  api(() => body('orders-create', { steps: [st('s001')] }), OWN)
+  open('/sessions/s/scenarios/orders-create')
+  await userEvent.click(await screen.findByRole('button', { name: 'Record more steps' }))
+  const ask = screen.getByRole('group', { name: 'Record more steps' })
+  expect(ask).toHaveTextContent(
+    'The recording uses the running application. The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record.',
+  )
+  expect(ask).not.toHaveTextContent('The application starts.')
 })
 
 test.each([

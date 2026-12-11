@@ -170,8 +170,8 @@ it('the run command is in the fold Run from a terminal', async () => {
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   await user.click(within(fold).getByRole('button', { name: 'Copy command' }))
   expect(writeText).toHaveBeenCalledWith(d.runCommand)
-  // The button `Run` is in the top bar (spec section 8.3), not in the fold.
-  expect(within(fold).queryByRole('button', { name: 'Run' })).toBeNull()
+  // The button `Run all` is in the top bar (spec section 8.3), not in the fold.
+  expect(within(fold).queryByRole('button', { name: 'Run all' })).toBeNull()
 })
 
 // Overview.test.tsx: aCommandThatAShellCouldChangeIsNotShownAndHasNoCopyButton
@@ -276,7 +276,7 @@ it('a new empty session shows a hint with a link and no alert', async () => {
 // Overview.test.tsx: anInvalidSessionHasADisabledRunButton (spec 8.2: the reason shows in panel 1 too)
 it('an invalid session has a disabled Run and the alert of its error, and no second reason row', async () => {
   workplace(detail({ summary: summary({ state: 'invalid', scenarioCount: 0, error: 'suite: broken' }), run: { canRun: false, reason: 'invalid' } }))
-  expect(await within(await screen.findByRole('banner')).findByRole('button', { name: 'Run' })).toBeDisabled()
+  expect(await within(await screen.findByRole('banner')).findByRole('button', { name: 'Run all' })).toBeDisabled()
   expect(within(await panel('Last run')).getByRole('alert')).toHaveTextContent('suite: broken')
   expect(reasonRow(await panel(/Needs action/))).toBeNull()
 })
@@ -303,7 +303,7 @@ it('a recording in progress shows the line in Needs action and Run is not availa
   const first = todo.querySelector('.pb > :first-child') as HTMLElement
   expect(first).toHaveTextContent('A recording is in progress: p2.product › orders create')
   expect(within(first).getByRole('link', { name: 'Open recording' })).toHaveAttribute('href', '/sessions/s/record')
-  expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Run' })).toBeDisabled()
+  expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Run all' })).toBeDisabled()
 })
 
 // Overview.test.tsx: theLastRunBlockShowsRunningAndStopped

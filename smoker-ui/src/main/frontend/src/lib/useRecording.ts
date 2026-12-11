@@ -83,7 +83,7 @@ export function useRecording(id: string) {
   const listRef = useRef<HTMLDivElement>(null)
   const stepsHead = useRef<HTMLHeadingElement>(null)
   // The session data of the top bar names the recording (`run.reason` `activeRecord`). At the end it loads again one time, so
-  // `Run` is available without a reload of the page (WP-16 browser pass D-4).
+  // `Run all` is available without a reload of the page (WP-16 browser pass D-4).
   const { revalidate } = useRevalidator()
   const reloadSession = useRef(revalidate)
   reloadSession.current = revalidate

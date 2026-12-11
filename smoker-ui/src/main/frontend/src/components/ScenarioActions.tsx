@@ -39,7 +39,7 @@ function writeReason(session: SessionDetail): string | undefined {
 }
 
 /**
- * `Run this scenario` (spec 8.3): a secondary button that starts a run of this one scenario, with the build of the session `Run`.
+ * `Run this scenario` (spec 8.3): a secondary button that starts a run of this one scenario, with the build of the session `Run all`.
  * It is disabled with the reason of the server when the session cannot run. A started run opens its page.
  */
 export function RunThisScenario({ scenarioKey }: { scenarioKey: string }) {
