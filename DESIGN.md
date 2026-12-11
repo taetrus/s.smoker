@@ -233,7 +233,7 @@ Icons are one drawn set of 16 x 16 px, 1.75 px stroke, round caps and joins. An 
 ### Buttons
 - **Shape:** 4 px radius, 1 px `--border`, 30 px high, 12 px side padding, second size, weight 500.
 - **Default:** `--raised` fill, `--ink` text; hover `--sel`. Transition 160 ms ease-out.
-- **Primary:** `--accent` fill and border, `--on-accent` text, weight 600; hover mixes 14 % of `--ink` into the accent. One primary in each state of a view. `Run` in the top bar is primary on the session workplace only.
+- **Primary:** `--accent` fill and border, `--on-accent` text, weight 600; hover mixes 14 % of `--ink` into the accent. One primary in each state of a view. `Run all` in the top bar is primary on the session workplace only.
 - **Danger:** `--fail` fill, `--bg` text. Only for a write that deletes.
 - **Small:** 24 px high, 8 px padding, mono size. **Icon:** 24 px square.
 - **Disabled:** `--raised` fill, `--ink-2` text, `--seam` border.

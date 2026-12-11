@@ -43,10 +43,20 @@ function jobReason(run: SessionDetail['run']): string | undefined {
 
 const mono = (text: string | number) => <span className="mono">{text}</span>
 
+/**
+ * The words of the line without a kept application. A run or a recording then starts and stops its own application, so the
+ * line names that application during the job, and never says that no application runs.
+ */
+function withoutApp(run: SessionDetail['run']): { mark: StatusValue; parts: ReactNode[] } {
+  if (run.reason === 'active') return { mark: 'PASS', parts: ['Started by the run'] }
+  if (run.reason === 'activeRecord') return { mark: 'PASS', parts: ['Started by the recording'] }
+  return { mark: 'NONE', parts: ['Starts with each run and recording'] }
+}
+
 /** The words of the line for the state, as parts that the line joins with ` · `. */
-function words(app: AppState, id: string): { mark: StatusValue; parts: ReactNode[] } {
+function words(app: AppState, id: string, run: SessionDetail['run']): { mark: StatusValue; parts: ReactNode[] } {
   if (app.state === 'working') return { mark: 'RUNNING', parts: [app.busy ? BUSY_TEXT[app.busy] : 'Working…'] }
-  if (app.state === 'none') return { mark: 'NONE', parts: ['Not running'] }
+  if (app.state === 'none') return withoutApp(run)
   if (app.state === 'held') {
     // a process holds the lock and the record is gone (review M-2): no button, the user ends it or leaves it on the command line
     return { mark: 'NO_GOLDEN', parts: ['Held without a record', 'End that application, or run app disconnect --pid <pid> on the command line.'] }
@@ -190,13 +200,13 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
     </button>
   )
 
-  const { mark, parts } = app.available ? words(app, id) : { mark: 'NONE' as StatusValue, parts: ['Not available: the tool needs a JDK, not a JRE.'] }
+  const { mark, parts } = app.available ? words(app, id, session.run) : { mark: 'NONE' as StatusValue, parts: ['Not available: the tool needs a JDK, not a JRE.'] }
   const mine = app.available && (app.state === 'none' || (app.state === 'running' && app.own !== false))
   let controls: ReactNode = null
   if (app.available && app.state === 'none') {
     controls = (
       <>
-        {button('Start', () => void send(() => startApp(id, build), 'The application did not start.'))}
+        {button('Start and keep running', () => void send(() => startApp(id, build), 'The application did not start.'))}
         {button('Connect…', () => {
           focusBack.current = 'Connect…'
           setConnecting(!connecting)

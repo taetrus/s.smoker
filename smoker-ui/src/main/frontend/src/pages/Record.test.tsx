@@ -95,6 +95,41 @@ test('theToggleShowsRecordOrPause', async () => {
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'record' }, { cmd: 'pause' }]))
 })
 
+// The user came here with `Start application`: the recorder is paused, and `Record` is the next step.
+test('in the first state Record is the one primary button, beside the state word', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ recording: false, unsaved: false, steps: [] }))
+  const line = within(await screen.findByTestId('stateline'))
+  const record = await line.findByRole('button', { name: 'Record' })
+  expect(record).toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+  // the toggle is with the state that it changes, not in the tool group of the steps
+  expect(within(screen.getByRole('region', { name: 'Steps' })).queryByRole('button', { name: 'Record' })).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Steps' })).getByRole('button', { name: 'Pick' })).toBeInTheDocument()
+  expect(screen.getByText('No step yet. Nothing is recorded until you click Record.')).toBeInTheDocument()
+})
+
+test('while it records, Pause is not primary and the hint names no button that is gone', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ recording: true, unsaved: false, steps: [] }))
+  const pause = await within(await screen.findByTestId('stateline')).findByRole('button', { name: 'Pause' })
+  expect(pause).not.toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(0)
+  expect(screen.getByText('No step yet. Use the application: each action becomes a step.')).toBeInTheDocument()
+  expect(screen.queryByText('click Record', { exact: false })).toBeNull()
+})
+
+test('with changes that are not saved, Save is the primary button and Record is not', async () => {
+  page()
+  const es = await stream()
+  es.state(recordState({ recording: false, unsaved: true, steps: [recStep('s001')] }))
+  expect(await screen.findByRole('button', { name: 'Save' })).toHaveClass('btn--primary')
+  expect(screen.getByRole('button', { name: 'Record' })).not.toHaveClass('btn--primary')
+  expect(document.querySelectorAll('.btn--primary')).toHaveLength(1)
+})
+
 test('theStatusLineIsAPoliteLiveRegion', async () => {
   page()
   const es = await stream()
@@ -646,7 +681,7 @@ test('shows one state line and one message line', async () => {
   expect(line.getByText('Recording', { selector: '.stateline__phase' })).toBeInTheDocument()
   expect(line.getByText('orders create')).toHaveClass('mono')
   expect(line.getByText('Not saved')).toBeInTheDocument()
-  expect(line.getAllByRole('button').map((b) => b.textContent)).toEqual(['Save', 'End recording'])
+  expect(line.getAllByRole('button').map((b) => b.textContent)).toEqual(['Pause', 'Save', 'End recording'])
   // the message line: the last row of the steps panel, one polite live region, empty without a message
   expect(screen.getAllByTestId('message')).toHaveLength(1)
   expect(messageLine()).toHaveAttribute('role', 'status')
@@ -923,14 +958,14 @@ test('after the end the top bar loads the session again and Run is available', a
   open('/sessions/s/record')
   const es = await stream()
   es.state(recordState())
-  expect(await screen.findByRole('button', { name: 'Run' })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Run all' })).toBeDisabled()
   // the server ends the recording: the session data then names no recording
   sessionNow.run = { canRun: true }
   current.state = ended()
   es.state(ended())
   es.end()
   expect(await screen.findByText('The recording ended.')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Run all' })).toBeEnabled())
   expect(screen.queryByText('A recording is in progress.')).toBeNull()
 })
 
@@ -965,7 +1000,7 @@ test('a text that the page shows already does not show a second time', async () 
   open('/sessions/s/record')
   const es = await stream()
   // the top bar: the disabled Run, and no link to the page that shows
-  expect(await screen.findByRole('button', { name: 'Run' })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Run all' })).toBeDisabled()
   es.state(recordState({ recording: true, status: { n: 1, text: 'recording' } }))
   await screen.findByText('Recording', { selector: '.stateline__phase' })
   expect(screen.queryByText('A recording is in progress.')).toBeNull()

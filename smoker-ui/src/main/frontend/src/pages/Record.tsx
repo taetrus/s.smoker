@@ -282,6 +282,19 @@ export function RecordPage() {
       : view === 'starting' && state.phase === 'resetting'
         ? { text: 'The application resets…', mark: 'WAITING' as StatusValue }
         : PHASES[view]
+  // `Record` or `Pause` is with the state that it changes, apart from the tools of the steps. The recorder starts paused, so
+  // `Record` is the next step of the user: it is the primary button while no question, field, form or unsaved change has that place.
+  const toggle =
+    view === 'ready' ? (
+      <button
+        type="button"
+        className={!state.recording && !unsaved && !asking && !editing && !waitOn ? 'btn btn--primary' : 'btn'}
+        disabled={waitOn}
+        onClick={() => void command('toggle', { cmd: state.recording ? 'pause' : 'record' })}
+      >
+        {state.recording ? 'Pause' : 'Record'}
+      </button>
+    ) : null
   // A recording in the running application (spec 10.3): the application of this session lives, and the recording goes in it.
   const inApp = session.record.running === true
   const linked = !state.newScenario || state.savedAt !== undefined
@@ -302,6 +315,7 @@ export function RecordPage() {
         <span className="stateline__phase" aria-live="polite">
           {phase.text}
         </span>
+        {toggle}
         {inApp ? <span className="stateline__app">In the running application</span> : null}
       </span>
       {view === 'ready' ? (
@@ -372,9 +386,6 @@ export function RecordPage() {
   const modeActions =
     view === 'ready' ? (
       <>
-        <button type="button" className="btn btn--small btn--plain" disabled={waitOn} onClick={() => void command('toggle', { cmd: state.recording ? 'pause' : 'record' })}>
-          {state.recording ? 'Pause' : 'Record'}
-        </button>
         <button type="button" className="btn btn--small btn--plain" aria-pressed={picking === 'pick'} onClick={() => void command('pick', { cmd: 'pick', on: picking !== 'pick' })}>
           Pick
         </button>
@@ -503,7 +514,9 @@ export function RecordPage() {
       ) : null}
       {view === 'starting' ? null : steps.length === 0 ? (
         view === 'ready' ? (
-          <p className="hint pempty">No step yet. Click Record, then use the application.</p>
+          <p className="hint pempty">
+            {state.recording ? 'No step yet. Use the application: each action becomes a step.' : 'No step yet. Nothing is recorded until you click Record.'}
+          </p>
         ) : null
       ) : (
         <RecordStepList ref={listRef} steps={steps} selected={selected} onSelect={select} />

@@ -12,6 +12,12 @@ import { Field } from './Field.tsx'
 import { applicationReason, InApplication } from './RunControl.tsx'
 
 const NO_BUILDS: Builds = { token: false, list: [] }
+/**
+ * The button that starts a recording says what the user sees next: the application starts, or the running application is
+ * used. The recorder starts paused (WP-13), so the label does not say that the recording starts: `Record` of the record page does that.
+ */
+const startLabel = (inApp: boolean) => (inApp ? 'Use running application' : 'Start application')
+const PAUSED_HINT = 'Nothing is recorded until you click Record.'
 const NAME_RULE = '1 to 64 letters, digits, - and _'
 
 const REASONS: Record<Exclude<NonNullable<RecordPart['reason']>, 'application'>, string> = {
@@ -98,9 +104,12 @@ export function RecordNew({ id, record }: { id: string; record: RecordPart }) {
           {withoutPrefix(failure.message)}
         </p>
       ) : null}
+      <p className="ask__extra" id="record-start-hint">
+        {PAUSED_HINT}
+      </p>
       <div className="ask__buttons">
-        <button type="submit" className="btn btn--primary" disabled={working}>
-          Start recording
+        <button type="submit" className="btn btn--primary" aria-describedby="record-start-hint" disabled={working}>
+          {startLabel(record.running === true)}
         </button>
         <button type="button" className="btn btn--plain" disabled={working} onClick={() => setAsking(false)}>
           Cancel
@@ -128,9 +137,9 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
   }
   return (
     <Ask
-      question="The application starts. The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record."
+      question={`${record.running ? 'The recording uses the running application.' : 'The application starts.'} The new steps go to the end of this scenario. Bring the application to the state after the last step before you click Record.`}
       label="Record more steps"
-      confirm="Start recording"
+      confirm={startLabel(record.running === true)}
       cancel="Cancel"
       busy={working}
       error={failure ? withoutPrefix(failure.message) : undefined}

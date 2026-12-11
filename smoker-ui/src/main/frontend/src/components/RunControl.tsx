@@ -30,7 +30,7 @@ export const reasonText = (reason: SessionDetail['run']['reason'], app?: AppStat
 const NO_BUILDS: Builds = { token: false, list: [] }
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? withoutPrefix(error.message) : fallback)
 
-/** The second text beside a disabled `Run`: the run or the recording of today, with a link to it. */
+/** The second text beside a disabled `Run all`: the run or the recording of today, with a link to it. */
 function reasonLink(id: string, run: SessionDetail['run'], app?: AppState): ReactNode {
   if (run.reason === 'active' && run.activeRun && run.activeRun.sessionId !== id) {
     const { sessionId, sessionName, runId } = run.activeRun
@@ -69,7 +69,7 @@ export function InApplication({ app }: { app?: AppState }) {
   )
 }
 
-/** `Run`, or the disabled `Run` and its reason. A second click while the request is open does nothing. */
+/** `Run all` (a run of each scenario of the session; `Run this scenario` is the run of one), or the disabled button and its reason. A second click while the request is open does nothing. */
 function StartControl({ id, run, builds, app }: { id: string; run: SessionDetail['run']; builds: Builds; app?: AppState }) {
   const chosen = useBuildToSend(id, builds)
   // A run in the running application has the build of that application: it sends none (spec 9.1).
@@ -105,7 +105,7 @@ function StartControl({ id, run, builds, app }: { id: string; run: SessionDetail
     return (
       <div className="runctl">
         <button type="button" className="btn" disabled>
-          Run
+          Run all
         </button>
         <span className="runctl__why">No build: set a build folder in Settings.</span>
       </div>
@@ -116,7 +116,7 @@ function StartControl({ id, run, builds, app }: { id: string; run: SessionDetail
     return (
       <div className="runctl">
         <button type="button" className="btn" disabled title={reasonText(run.reason, app)}>
-          Run
+          Run all
         </button>
         {/* the record page of this session is the reason itself: no second text (WP-16 browser pass D-5) */}
         {onOwnRecordPage ? null : reasonLink(id, run, app)}
@@ -127,7 +127,7 @@ function StartControl({ id, run, builds, app }: { id: string; run: SessionDetail
     <div className="runctl">
       {inApp ? <InApplication app={app} /> : <BuildSelect id={id} builds={builds} />}
       <button type="button" className={sectionOf(pathname) === '' ? 'btn btn--primary' : 'btn'} onClick={() => void start()}>
-        Run
+        Run all
       </button>
       {failure !== null ? (
         <p className="runctl__pop runctl__error" role="alert">

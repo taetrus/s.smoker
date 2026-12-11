@@ -67,7 +67,7 @@ it('opens one stream for a session with an active run and none without one', asy
 
   mockApi({ [SESSION]: () => json(detail()) })
   open('/sessions/s')
-  await screen.findByRole('button', { name: 'Run' })
+  await screen.findByRole('button', { name: 'Run all' })
   expect(streams).toHaveLength(1)
 })
 
@@ -97,7 +97,7 @@ it('closes the stream at end and loads the session and the run again', async () 
   expect(runLoads(fetchMock)).toBe(before + 1)
   expect(loads(fetchMock, SESSION)).toBe(sessionBefore + 1)
   expect(streams).toHaveLength(1)
-  expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Run all' })).toBeEnabled()
 })
 
 // RunLive.test.tsx: aRunThatStaysInProgressAfterEndIsLoadedAgainOnlyAFewTimes

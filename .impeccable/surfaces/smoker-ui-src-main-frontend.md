@@ -21,7 +21,7 @@ OWN-WORLD: Graphite ground (`#1b1d21`) with panels divided by one-pixel seams (`
 
 STORY: The user opens a run and sees at once what failed and where. One key or one click goes to the next failure. The difference, the log hit and the approve are in the same view as the list. Each action that writes (approve, save, baseline, undo) stands alone with space around it and says that the user can take it back.
 
-FIRST VIEWPORT: Top bar 44 px: wordmark, navigation, then session and run facts in mono, the theme switch, then `Run`. Below it three panels with 36 px heads. Scenarios, 300 px: the verdict count at 22 px, then the scenarios, failures first. Steps, 420 px: the steps of the selected scenario with duration or status at the right. Detail, flexible: the rows of the difference with golden and run as `-` and `+` lines, the strip of the last 20 runs, and `Approve` alone at the bottom. Under 760 px the panels stack by priority: detail, steps, scenarios.
+FIRST VIEWPORT: Top bar 44 px: wordmark, navigation, then session and run facts in mono, the theme switch, then `Run all`. Below it three panels with 36 px heads. Scenarios, 300 px: the verdict count at 22 px, then the scenarios, failures first. Steps, 420 px: the steps of the selected scenario with duration or status at the right. Detail, flexible: the rows of the difference with golden and run as `-` and `+` lines, the strip of the last 20 runs, and `Approve` alone at the bottom. Under 760 px the panels stack by priority: detail, steps, scenarios.
 
 FORM: Developer Console, the dealt challenger `digital-design-canon-dark-first-developer-console` (verdict competitive), which the owner chose in hand 5 in place of the assigned direction; seed:554d42d3906f0867.
 
