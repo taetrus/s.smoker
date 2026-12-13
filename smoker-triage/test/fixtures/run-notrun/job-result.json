@@ -1,0 +1,4 @@
+{"version":1,"startedAt":1,"finishedAt":2,"scenarios":[
+{"key":"a","dir":"a","name":"a","status":"ERROR","error":"not run: the application did not start"},
+{"key":"b","dir":"b","name":"b","status":"ERROR","error":"not run: the application did not start"},
+{"key":"c","dir":"c","name":"c","status":"ERROR","error":"not run: the application did not start"}]}
