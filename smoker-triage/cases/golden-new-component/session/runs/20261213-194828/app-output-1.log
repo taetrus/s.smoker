@@ -4,5 +4,5 @@
 [smoker] step s003 CLICK #demo.greet
 [smoker] step s004 CLICK #demo.menu.about
 [smoker] step s005 KEY = "ENTER"
-[smoker] scenario 'greet' FAIL (3069 ms)
+[smoker] scenario 'greet' NO_GOLDEN (3587 ms)
 [smoker] stop: closing the windows

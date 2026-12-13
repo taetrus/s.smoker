@@ -1,19 +1,19 @@
-commit 4e5782736328bba6da256f88470a685aab9ece00
+commit 1d17a0d1c1818571b48f77658b963fdeed12b2c2
 Author: t <t@example.org>
-Date:   Sun Dec 13 22:38:14 2026 +0300
-
-    Add the Clear button
-    
-    The top row gets a Clear button that empties the name field and the result.
-
-commit 22ed98bf15dfa3a44c9ef48f28bba9c9c7d40b4a
-Author: t <t@example.org>
-Date:   Sun Dec 13 22:38:14 2026 +0300
+Date:   Sun Dec 13 22:48:37 2026 +0300
 
     Explain the notes panel in its Javadoc
 
-commit 35a9327578073f76890be5c64125d56a513bb0dc
+commit 6c252adae4747d2877542819247e3ebf1dd36dc2
 Author: t <t@example.org>
-Date:   Sun Dec 13 22:38:14 2026 +0300
+Date:   Sun Dec 13 22:48:37 2026 +0300
+
+    Add the Clear button
+    
+    The query row gets a Clear button that empties the name field and the result.
+
+commit 3083a16cfae4e1fcf746ea42563c82304d9b9c99
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:48:37 2026 +0300
 
     Say in DemoInput that the file is read from its end

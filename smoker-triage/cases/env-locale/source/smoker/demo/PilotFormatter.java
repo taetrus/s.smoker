@@ -26,9 +26,9 @@ public class PilotFormatter extends Formatter {
         for (int i = level.length(); i < 5; i++) sb.append(' ');
         sb.append(' ').append(r.getLoggerName()).append(" - ").append(formatMessage(r)).append('\n');
         if (r.getThrown() != null) {
-            StringWriter trace = new StringWriter();
-            r.getThrown().printStackTrace(new PrintWriter(trace));
-            sb.append(trace.toString().replace("\r\n", "\n"));
+            StringWriter sw = new StringWriter();
+            r.getThrown().printStackTrace(new PrintWriter(sw));
+            sb.append(sw.toString().replace("\r\n", "\n"));
         }
         return sb.toString();
     }

@@ -1,8 +1,8 @@
 {
   "scenarioName": "greet",
   "scenarioFile": "/work/golden-new-component/session/scenarios/greet.json",
-  "startedAt": 1797190691332,
-  "finishedAt": 1797190694377,
+  "startedAt": 1797191314038,
+  "finishedAt": 1797191317169,
   "status": "PASS",
   "javaVersion": "21.0.13.1",
   "os": "Mac OS X 27.2.1",
@@ -11,7 +11,7 @@
       "stepId": "startup",
       "stepName": "main window visible",
       "status": "PASS",
-      "durationMs": 847,
+      "durationMs": 856,
       "differences": [],
       "logHits": []
     },
@@ -19,7 +19,7 @@
       "stepId": "s001",
       "stepName": "enter name",
       "status": "PASS",
-      "durationMs": 368,
+      "durationMs": 406,
       "differences": [],
       "logHits": [],
       "actual": {
@@ -73,7 +73,7 @@
       "stepId": "s002",
       "stepName": "choose Turkish",
       "status": "PASS",
-      "durationMs": 391,
+      "durationMs": 371,
       "differences": [],
       "logHits": [],
       "actual": {
@@ -127,7 +127,7 @@
       "stepId": "s003",
       "stepName": "greet",
       "status": "PASS",
-      "durationMs": 434,
+      "durationMs": 476,
       "differences": [],
       "logHits": [],
       "actual": {
@@ -186,7 +186,7 @@
       "stepId": "s004",
       "stepName": "open About",
       "status": "PASS",
-      "durationMs": 511,
+      "durationMs": 514,
       "differences": [],
       "logHits": [],
       "actual": {
@@ -250,7 +250,7 @@
       "stepId": "s005",
       "stepName": "close About with ENTER",
       "status": "PASS",
-      "durationMs": 421,
+      "durationMs": 447,
       "differences": [],
       "logHits": [],
       "actual": {

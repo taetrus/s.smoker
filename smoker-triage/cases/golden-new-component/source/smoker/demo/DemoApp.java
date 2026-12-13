@@ -348,16 +348,6 @@ public class DemoApp {
         top.add(lang);
         top.add(greet);
         top.add(result);
-        JButton clear = new JButton("Clear");
-        clear.setName("demo.clear");
-        clear.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                name.setText("");
-                result.setText("\u2026");
-            }
-        });
-        top.add(clear);
 
         final DefaultTableModel model = new DefaultTableModel(new Object[] {"Name", "Lang"}, 0);
         JTable table = new JTable(model);
@@ -454,6 +444,16 @@ public class DemoApp {
         });
         queryRow.add(query);
         queryRow.add(answer);
+        JButton clear = new JButton("Clear");
+        clear.setName("demo.clear");
+        clear.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                name.setText("");
+                result.setText("\u2026");
+            }
+        });
+        queryRow.add(clear);
         JPanel southAll = new JPanel(new BorderLayout());
         southAll.add(south, BorderLayout.CENTER);
         if (SIM_PORT != null) {

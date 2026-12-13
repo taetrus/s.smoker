@@ -1,17 +1,17 @@
-commit e1c76452a778db8083eeb58f9244acb21f955f00
+commit 6442617e80f47f7a55427f7dc28f7c784344911d
 Author: t <t@example.org>
-Date:   Sun Dec 13 22:40:17 2026 +0300
+Date:   Sun Dec 13 22:48:18 2026 +0300
 
-    Rename a local variable in PilotFormatter
+    Explain the notes panel in its Javadoc
 
-commit 3e1485112a01669f13e6d6acbcba9ba12329272f
+commit 75df223ca530dbaef446a77d23e9ce0d5e6b91f9
 Author: t <t@example.org>
-Date:   Sun Dec 13 22:40:17 2026 +0300
+Date:   Sun Dec 13 22:48:18 2026 +0300
 
     Say in DemoInput that the file is read from its end
 
-commit 31fb45fd92ef21b45b446b844b25e9728aa0b7cd
+commit 34e7fbe705ece80327eb03814b603a56dc745d2f
 Author: t <t@example.org>
-Date:   Sun Dec 13 22:40:17 2026 +0300
+Date:   Sun Dec 13 22:48:18 2026 +0300
 
     Simulator prints how to end it

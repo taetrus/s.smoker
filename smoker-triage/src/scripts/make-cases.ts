@@ -7,7 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyEdit, CaseSpec, CASES, Commit, Edit, GENERATED, orders, RunSpec, scrub } from './case-edits.js';
+import { applyEdit, CaseSpec, CASES, Commit, Edit, GENERATED, machineNames, orders, RunSpec, scrub, stopChild } from './case-edits.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CLI_JAR = path.join(REPO, 'smoker-cli', 'target', 'smoker-cli.jar');
@@ -91,14 +91,6 @@ async function startSimulator(jar: string, port: number): Promise<ChildProcess> 
   throw new CaseError(`the simulator does not listen on ${port}`);
 }
 
-/** Stops only the process that this script started, by its handle. */
-async function stopChild(child: ChildProcess) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const ended = new Promise((r) => child.once('exit', r));
-  child.kill('SIGTERM');
-  await Promise.race([ended, sleep(5000)]);
-}
-
 interface Ctx {
   spec: CaseSpec; work: string; src: string; session: string; home: string; jar: string; port: number;
 }
@@ -140,7 +132,7 @@ async function runOnce(c: Ctx, run: RunSpec): Promise<{ id: string; job: Job }> 
   if (run.before === 'simulator-up') sim = await startSimulator(c.jar, c.port);
   try {
     const r = spawnSync(bin('java'), ['-jar', CLI_JAR, 'run', '--session', c.session, '--agent', AGENT_JAR, '--home', c.home],
-      { cwd: c.session, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 300000 });
+      { cwd: c.session, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 300000, env: { ...process.env, ...(run.env ?? {}) } });
     const id = runIds(c.session).find((n) => !before.has(n));
     const job = id ? readJob(c.session, id) : null;
     if (!id || !job) throw new CaseError(`run: no result (exit ${r.status})\n${r.stdout}${r.stderr}`);
@@ -206,7 +198,7 @@ function allFiles(dir: string): string[] {
     .filter((d) => d.isFile()).map((d) => path.join(d.parentPath, d.name));
 }
 
-const FORBIDDEN = ['/Users/', '/Library/Java', '/private/', '/var/folders', os.homedir()];
+const FORBIDDEN = ['/Users/', '/Library/Java', '/private/', '/var/folders', os.homedir(), ...machineNames()];
 
 function machinePaths(work: string): string[] {
   // A macOS JDK home ends with Contents/Home: the folder above it gives the better name (temurin-21.jdk).

@@ -10,6 +10,7 @@ import java.awt.event.ActionListener;
 
 /**
  * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.
+ * The panel keeps no note: the label shows the last saved text only.
  * With {@code -Ddemo.realNames=true} the constructor adds real names: the test of a name that comes after the golden.
  * The package is not {@code smoker.*}: the agent does not treat that prefix as application code.
  */

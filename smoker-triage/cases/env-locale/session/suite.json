@@ -1,5 +1,5 @@
 {
-  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.localePanel=true -Duser.timezone=UTC -Duser.language=tr -Duser.country=TR -Ddemo.log=\"/work/env-locale/session/demo.log\" -jar \"/work/env-locale/build/demo.jar\"",
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.localePanel=true -Duser.timezone=UTC -Ddemo.log=\"/work/env-locale/session/demo.log\" -jar \"/work/env-locale/build/demo.jar\"",
   "workDir": "/work/env-locale/session",
   "agentConfig": {
     "log": "/work/env-locale/session/demo.log",

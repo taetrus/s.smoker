@@ -1,3 +1,5 @@
+import type { ChildProcess } from 'node:child_process';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Klass } from '../answer.js';
@@ -9,9 +11,12 @@ export interface Commit { message: string; edits: Edit[] }
 /**
  * One run of the session. `jvmArgs` go into the app command. `before`: the script starts a simulator
  * (`simulator-up`) or not (`simulator-down`) before the run. `approveAfter`: approve each scenario
- * with NO_GOLDEN or FAIL after the run.
+ * with NO_GOLDEN after the run. `env`: more environment variables of the run command (not in the suite file), for example
+ * JAVA_TOOL_OPTIONS for a setting of the machine.
  */
-export interface RunSpec { jvmArgs?: string[]; before?: 'simulator-up' | 'simulator-down'; approveAfter?: boolean }
+export interface RunSpec {
+  jvmArgs?: string[]; env?: Record<string, string>; before?: 'simulator-up' | 'simulator-down'; approveAfter?: boolean;
+}
 /**
  * One evaluation case. `scenarios`: a path relative to the repository root (copied with its golden file, if any)
  * or `gen:<name>` (a scenario of GENERATED). `runs`: all runs; the last one runs after the change commits
@@ -43,6 +48,28 @@ export function scrub(text: string, machinePaths: string[]): string {
     out = out.split(p).join(`/work/${name}`);
   }
   return out;
+}
+
+/**
+ * The user name and the host name of this machine: a case file must not hold them. The short host name
+ * (before the first dot) counts too, except for an IP address, whose first part is only a number.
+ */
+export function machineNames(user: string = os.userInfo().username, host: string = os.hostname()): string[] {
+  const out = [user, host];
+  if (net.isIP(host) === 0 && host.includes('.')) out.push(host.split('.')[0]);
+  return [...new Set(out.filter((n) => n.length >= 2))];
+}
+
+/** Stops only the given child process, by its handle: SIGTERM, then SIGKILL after graceMs; waits for its exit. */
+export async function stopChild(child: ChildProcess, graceMs = 5000): Promise<void> {
+  const done = () => child.exitCode !== null || child.signalCode !== null;
+  if (done()) return;
+  const ended = new Promise((r) => child.once('exit', r));
+  child.kill('SIGTERM');
+  await Promise.race([ended, new Promise((r) => setTimeout(r, graceMs))]);
+  if (done()) return;
+  child.kill('SIGKILL');
+  await ended;
 }
 
 /** All orders of n commits; with `lastIsChange`, the commit n-1 (the change) is never first. */
@@ -131,8 +158,10 @@ export const GENERATED: Record<string, unknown> = {
 };
 
 const RECORDER = ['-Ddemo.recorderPanel=true'];
-const EN = ['-Ddemo.localePanel=true', '-Duser.timezone=UTC', '-Duser.language=en', '-Duser.country=US'];
-const TR = ['-Ddemo.localePanel=true', '-Duser.timezone=UTC', '-Duser.language=tr', '-Duser.country=TR'];
+// env-locale: the suite is the same in each run. The language comes from the machine (JAVA_TOOL_OPTIONS), not from the suite.
+const LOCALE_PANEL = ['-Ddemo.localePanel=true', '-Duser.timezone=UTC'];
+const EN = { JAVA_TOOL_OPTIONS: '-Duser.language=en -Duser.country=US' };
+const TR = { JAVA_TOOL_OPTIONS: '-Duser.language=tr -Duser.country=TR' };
 
 export const CASES: CaseSpec[] = [
   {
@@ -223,11 +252,11 @@ export const CASES: CaseSpec[] = [
     base: [],
     noise: [NOISE_INPUT, NOISE_NOTES],
     change: {
-      message: 'Add the Clear button\n\nThe top row gets a Clear button that empties the name field and the result.',
+      message: 'Add the Clear button\n\nThe query row gets a Clear button that empties the name field and the result.',
       edits: [{
         file: APP,
-        find: '        top.add(result);\n',
-        replace: '        top.add(result);\n'
+        find: '        queryRow.add(answer);\n',
+        replace: '        queryRow.add(answer);\n'
           + '        JButton clear = new JButton("Clear");\n'
           + '        clear.setName("demo.clear");\n'
           + '        clear.addActionListener(new ActionListener() {\n'
@@ -237,7 +266,7 @@ export const CASES: CaseSpec[] = [
           + '                result.setText("\\u2026");\n'
           + '            }\n'
           + '        });\n'
-          + '        top.add(clear);\n',
+          + '        queryRow.add(clear);\n',
       }],
     },
     runs: [{ approveAfter: true }, {}, {}],
@@ -288,8 +317,8 @@ export const CASES: CaseSpec[] = [
     expected: { class: 'ENVIRONMENT', keyFiles: ['job-result.json', 'case.md'] },
     scenarios: ['smoker-demo/scenarios-locale/locale.json'],
     base: [],
-    noise: [NOISE_FORMATTER, NOISE_INPUT, NOISE_SIM],
+    noise: [NOISE_NOTES, NOISE_INPUT, NOISE_SIM],
     change: null,
-    runs: [{ jvmArgs: EN, approveAfter: true }, { jvmArgs: EN }, { jvmArgs: TR }],
+    runs: [{ jvmArgs: LOCALE_PANEL, env: EN, approveAfter: true }, { jvmArgs: LOCALE_PANEL, env: EN }, { jvmArgs: LOCALE_PANEL, env: TR }],
   },
 ];

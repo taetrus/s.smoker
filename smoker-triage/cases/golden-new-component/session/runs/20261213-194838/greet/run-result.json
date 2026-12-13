@@ -1,9 +1,9 @@
 {
   "scenarioName": "greet",
   "scenarioFile": "/work/golden-new-component/session/scenarios/greet.json",
-  "startedAt": 1797190686835,
-  "finishedAt": 1797190689853,
-  "status": "NO_GOLDEN",
+  "startedAt": 1797191319062,
+  "finishedAt": 1797191322266,
+  "status": "FAIL",
   "javaVersion": "21.0.13.1",
   "os": "Mac OS X 27.2.1",
   "steps": [
@@ -11,16 +11,16 @@
       "stepId": "startup",
       "stepName": "main window visible",
       "status": "PASS",
-      "durationMs": 868,
+      "durationMs": 890,
       "differences": [],
       "logHits": []
     },
     {
       "stepId": "s001",
       "stepName": "enter name",
-      "status": "NO_GOLDEN",
-      "durationMs": 368,
-      "differences": [],
+      "status": "FAIL",
+      "durationMs": 396,
+      "differences": ["UNEXPECTED [#demo.frame]/#demo.clear"],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -39,6 +39,7 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -72,9 +73,9 @@
     {
       "stepId": "s002",
       "stepName": "choose Turkish",
-      "status": "NO_GOLDEN",
-      "durationMs": 352,
-      "differences": [],
+      "status": "FAIL",
+      "durationMs": 400,
+      "differences": ["UNEXPECTED [#demo.frame]/#demo.clear"],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -93,6 +94,7 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -126,9 +128,9 @@
     {
       "stepId": "s003",
       "stepName": "greet",
-      "status": "NO_GOLDEN",
-      "durationMs": 433,
-      "differences": [],
+      "status": "FAIL",
+      "durationMs": 461,
+      "differences": ["UNEXPECTED [#demo.frame]/#demo.clear"],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -147,6 +149,7 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -185,9 +188,9 @@
     {
       "stepId": "s004",
       "stepName": "open About",
-      "status": "NO_GOLDEN",
-      "durationMs": 501,
-      "differences": [],
+      "status": "FAIL",
+      "durationMs": 553,
+      "differences": ["UNEXPECTED [#demo.frame]/#demo.clear"],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -206,6 +209,7 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -249,9 +253,9 @@
     {
       "stepId": "s005",
       "stepName": "close About with ENTER",
-      "status": "NO_GOLDEN",
-      "durationMs": 417,
-      "differences": [],
+      "status": "FAIL",
+      "durationMs": 442,
+      "differences": ["UNEXPECTED [#demo.frame]/#demo.clear"],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -270,6 +274,7 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {

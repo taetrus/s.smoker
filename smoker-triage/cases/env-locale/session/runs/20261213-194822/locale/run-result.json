@@ -1,8 +1,8 @@
 {
   "scenarioName": "locale",
   "scenarioFile": "/work/env-locale/session/scenarios/locale.json",
-  "startedAt": 1797190819322,
-  "finishedAt": 1797190820572,
+  "startedAt": 1797191302846,
+  "finishedAt": 1797191304108,
   "status": "PASS",
   "javaVersion": "21.0.13.1",
   "os": "Mac OS X 27.2.1",
@@ -11,7 +11,7 @@
       "stepId": "startup",
       "stepName": "main window visible",
       "status": "PASS",
-      "durationMs": 835,
+      "durationMs": 873,
       "differences": [],
       "logHits": []
     },
@@ -19,7 +19,7 @@
       "stepId": "s001",
       "stepName": "enter name",
       "status": "PASS",
-      "durationMs": 407,
+      "durationMs": 380,
       "differences": [],
       "logHits": [],
       "actual": {

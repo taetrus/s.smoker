@@ -1,8 +1,9 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyEdit, CASES, Commit, Edit, orders, scrub } from '../src/scripts/case-edits.js';
+import { applyEdit, CASES, Commit, Edit, machineNames, orders, scrub, stopChild } from '../src/scripts/case-edits.js';
 
 const SRC = path.resolve(import.meta.dirname, '..', '..', 'smoker-demo', 'src', 'main', 'java');
 
@@ -67,5 +68,40 @@ describe('case edits', () => {
       expect(c.scenarios.length, c.id).toBeGreaterThanOrEqual(1);
       expect(c.expected.keyFiles.length, c.id).toBeGreaterThanOrEqual(1);
     }
+  });
+  it('env-locale has the same suite args in each run and the language only in the environment', () => {
+    const c = CASES.find((x) => x.id === 'env-locale')!;
+    const args = c.runs.map((r) => JSON.stringify(r.jvmArgs));
+    expect(new Set(args).size).toBe(1);
+    expect(args[0]).not.toMatch(/user\.(language|country)/);
+    expect(c.runs.map((r) => r.env?.JAVA_TOOL_OPTIONS)).toEqual([
+      '-Duser.language=en -Duser.country=US', '-Duser.language=en -Duser.country=US', '-Duser.language=tr -Duser.country=TR']);
+    expect(c.noise.map((n) => n.message)).not.toContain('Rename a local variable in PilotFormatter');
+  });
+  it('the Clear button comes after the unnamed button in the source', () => {
+    const c = CASES.find((x) => x.id === 'golden-new-component')!;
+    const files = new Map<string, string>();
+    applyAll(files, c.change!.edits);
+    const text = files.get('smoker/demo/DemoApp.java')!;
+    expect(text.indexOf('clear.setName("demo.clear")')).toBeGreaterThan(text.indexOf('bottom.add(unnamed);'));
+  });
+  it('machineNames gives the user, the host and the short host, not the first part of an IP address', () => {
+    expect(machineNames('kim', 'box.example.org')).toEqual(['kim', 'box.example.org', 'box']);
+    expect(machineNames('kim', '192.168.1.5')).toEqual(['kim', '192.168.1.5']);
+    expect(machineNames('kim', 'box')).toEqual(['kim', 'box']);
+    expect(machineNames()).toContain(os.userInfo().username);
+  });
+  it('stopChild kills a child that ignores SIGTERM', async () => {
+    const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)"],
+      { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((r) => child.stdout!.once('data', r));
+    await stopChild(child, 200);
+    expect(child.signalCode).toBe('SIGKILL');
+  });
+  it('stopChild ends a child with SIGTERM when it obeys', async () => {
+    const child = spawn(process.execPath, ['-e', "console.log('up'); setInterval(() => {}, 1000)"], { stdio: ['ignore', 'pipe', 'ignore'] });
+    await new Promise((r) => child.stdout!.once('data', r));
+    await stopChild(child, 5000);
+    expect(child.signalCode).toBe('SIGTERM');
   });
 });

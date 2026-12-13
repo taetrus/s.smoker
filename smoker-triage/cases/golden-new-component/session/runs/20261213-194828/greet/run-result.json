@@ -1,9 +1,9 @@
 {
   "scenarioName": "greet",
   "scenarioFile": "/work/golden-new-component/session/scenarios/greet.json",
-  "startedAt": 1797190696237,
-  "finishedAt": 1797190699306,
-  "status": "FAIL",
+  "startedAt": 1797191308945,
+  "finishedAt": 1797191312532,
+  "status": "NO_GOLDEN",
   "javaVersion": "21.0.13.1",
   "os": "Mac OS X 27.2.1",
   "steps": [
@@ -11,20 +11,16 @@
       "stepId": "startup",
       "stepName": "main window visible",
       "status": "PASS",
-      "durationMs": 900,
+      "durationMs": 908,
       "differences": [],
       "logHits": []
     },
     {
       "stepId": "s001",
       "stepName": "enter name",
-      "status": "FAIL",
-      "durationMs": 371,
-      "differences": [
-        "MISSING [#demo.frame]/JButton[3]",
-        "UNEXPECTED [#demo.frame]/#demo.clear",
-        "UNEXPECTED [#demo.frame]/JButton[4]"
-      ],
+      "status": "NO_GOLDEN",
+      "durationMs": 396,
+      "differences": [],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -43,7 +39,6 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
-          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -67,7 +62,7 @@
             "cells": []
           },
           {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
-          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
           {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
           {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
           {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
@@ -77,13 +72,9 @@
     {
       "stepId": "s002",
       "stepName": "choose Turkish",
-      "status": "FAIL",
-      "durationMs": 367,
-      "differences": [
-        "MISSING [#demo.frame]/JButton[3]",
-        "UNEXPECTED [#demo.frame]/#demo.clear",
-        "UNEXPECTED [#demo.frame]/JButton[4]"
-      ],
+      "status": "NO_GOLDEN",
+      "durationMs": 380,
+      "differences": [],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -102,7 +93,6 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
-          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -126,7 +116,7 @@
             "cells": []
           },
           {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
-          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
           {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
           {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
           {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
@@ -136,13 +126,9 @@
     {
       "stepId": "s003",
       "stepName": "greet",
-      "status": "FAIL",
-      "durationMs": 436,
-      "differences": [
-        "MISSING [#demo.frame]/JButton[3]",
-        "UNEXPECTED [#demo.frame]/#demo.clear",
-        "UNEXPECTED [#demo.frame]/JButton[4]"
-      ],
+      "status": "NO_GOLDEN",
+      "durationMs": 843,
+      "differences": [],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -161,7 +147,6 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
-          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -190,7 +175,7 @@
             "cells": [["Kerem", "tr"]]
           },
           {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
-          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
           {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
           {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
           {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
@@ -200,13 +185,9 @@
     {
       "stepId": "s004",
       "stepName": "open About",
-      "status": "FAIL",
-      "durationMs": 509,
-      "differences": [
-        "MISSING [#demo.frame]/JButton[3]",
-        "UNEXPECTED [#demo.frame]/#demo.clear",
-        "UNEXPECTED [#demo.frame]/JButton[4]"
-      ],
+      "status": "NO_GOLDEN",
+      "durationMs": 529,
+      "differences": [],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -225,7 +206,6 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
-          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -254,7 +234,7 @@
             "cells": [["Kerem", "tr"]]
           },
           {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
-          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
           {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
           {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
           {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"},
@@ -269,13 +249,9 @@
     {
       "stepId": "s005",
       "stepName": "close About with ENTER",
-      "status": "FAIL",
-      "durationMs": 414,
-      "differences": [
-        "MISSING [#demo.frame]/JButton[3]",
-        "UNEXPECTED [#demo.frame]/#demo.clear",
-        "UNEXPECTED [#demo.frame]/JButton[4]"
-      ],
+      "status": "NO_GOLDEN",
+      "durationMs": 467,
+      "differences": [],
       "logHits": [],
       "actual": {
         "nodes": [
@@ -294,7 +270,6 @@
           },
           {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
           {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
-          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
           {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
           {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
           {
@@ -323,7 +298,7 @@
             "cells": [["Kerem", "tr"]]
           },
           {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
-          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
           {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
           {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
           {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
@@ -334,7 +309,7 @@
   "unnamedComponents": [
     "[#demo.frame]/#@NotesPanel.noteField",
     "[#demo.frame]/#@NotesPanel.saveButton",
-    "[#demo.frame]/JButton[4]"
+    "[#demo.frame]/JButton[3]"
   ],
   "duplicateNames": [],
   "lint": [
