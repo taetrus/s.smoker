@@ -47,6 +47,15 @@ describe('startCheck', () => {
     expect(text).toContain('--ignore-unfinished');
   });
 
+  it('a run folder with only job-progress.json refuses and names it', () => {
+    const c = copy();
+    const other = path.join(c.session, 'runs', '20261204-100000');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'job-progress.json'), '{}');
+    const text = refusal(() => startCheck(readRunFolder(c.run), c.out, c.source, false));
+    expect(text).toContain('20261204-100000');
+  });
+
   it('--ignore-unfinished passes another run', () => {
     const c = copy();
     fs.writeFileSync(path.join(c.session, 'runs', '20261203-100000', 'job-progress.json'), '{}');

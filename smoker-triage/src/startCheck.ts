@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { listRuns } from './runFolder.js';
 import { RunFolder, TriageError } from './types.js';
 
 /** Real path of the nearest folder that exists, plus the rest of the path. */
@@ -27,8 +26,10 @@ export function startCheck(run: RunFolder, out: string, source: string, ignoreUn
   }
   const sessionDir = run.session ? run.session.dir : run.dir;
   if (run.session && !ignoreUnfinished) {
-    for (const id of listRuns(run.session)) {
-      if (id !== run.id && fs.existsSync(path.join(run.session.dir, 'runs', id, 'job-progress.json'))) {
+    const runsDir = path.join(run.session.dir, 'runs');
+    const ids = fs.existsSync(runsDir) ? fs.readdirSync(runsDir).sort() : [];
+    for (const id of ids) {
+      if (id !== run.id && fs.existsSync(path.join(runsDir, id, 'job-progress.json'))) {
         throw new TriageError(
           `triage: the run ${id} of the session is in progress (job-progress.json). Use --ignore-unfinished for a run that was killed.`, 2);
       }
