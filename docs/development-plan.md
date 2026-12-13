@@ -184,6 +184,7 @@ The owner has not decided if WP-10 comes before Milestone 1. The field phase sta
 | WP-16 | Web UI: redesign of look, layout and flows | R-67 to R-72 | not estimated | Before WP-14 (decision 11). Direction Developer Console: panels that stay, a dark and a light theme. Functions and the API contract of WP-10 to WP-13 stay; the run data gets three read-only fields, and the server keeps the theme in `<home>/settings.json`. Design: `docs/superpowers/specs/2026-12-05-wp-16-web-ui-redesign-design.md`. |
 | WP-14 | Web UI, part 5: one shared machine for people and pipelines | R-73 to R-77 | not estimated | A machine lock for `run --session` and `record --session` (exit code 3 when busy), `--wait` with wait files, a build folder (`session.json`, token `{build}`, `--build`, build list in the UI), `--origin`, `--copy-to`. No change to the agent for WP-14 (the fix wave of the final review corrected a defect of WP-13 in `Recorder`). Design: `docs/superpowers/specs/2026-12-06-wp-14-shared-machine-design.md` (decision 13). |
 | WP-15 | Web UI, part 6: the running application | R-80 to R-85 | not estimated | A running application for a run and for a recording: the tool starts it, or connects to one that the user started (`agentmain`). A running application holds the machine. Design: `docs/superpowers/specs/2026-12-08-wp-15-running-application-design.md` (decision 14). |
+| WP-17 | Failure triage agent (experiment) | none (an experiment makes no R-number) | not estimated | A separate tool `smoker-triage/` that reads a failed run and proposes a class for each failed scenario, with quotes that the tool verifies. Question: is the Claude Agent SDK useful for the teams. Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`. Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`. |
 
 Total for version 1.0 (WP-01 to WP-05, WP-09): 35 pd. Total for version 1.1 (WP-06, WP-07): 15 pd. WP-08: 10 pd.
 
@@ -595,6 +596,23 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
 11. DONE: a component with a label (`JLabel.setLabelFor`) gets the text of the label when it has no field and no text (source `label`). A labeled text field in a local variable now gets a proposal.
 12. DONE: `record` creates the scenario folder before the application starts. Before, a scenario folder that did not exist gave a stack trace: the CLI could not create `<scenario>.record.log`.
 13. DONE: findings of the Windows check (`docs/wp-09-windows-report.md`, 2026-11-23). The password warning comes at the first key that changes a password field, not at the focus. The toolbar shows `paused` or `RECORDING` in its title, and a save with no steps while paused gives a hint. `README.md` describes the remote desktop workaround (`J2D_D3D=false`, `-Dsun.java2d.d3d=false`).
+
+**WP-17 Failure triage agent (experiment, not estimated)**
+
+Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`. Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`. Tool and its README: `smoker-triage/`. Branch `wp-17-triage-agent`.
+An experiment: no R-number. The question is whether the agent loop is worth its cost, on the same failed runs, against one model turn with no tool.
+
+Completion criterion (home round, Claude Sonnet 5.5). A repeat is right when it gives the expected class and has one or more verified evidence entries. A case is right when 2 of 3 repeats are right.
+
+1. `agent` mode: 6 or more of 8 cases are right.
+2. No repeat of a `REAL_BUG` case gives `GOLDEN_OUTDATED`, in each mode (`UNCLEAR` is permitted).
+3. `agent` mode: 90 % or more of all evidence entries are verified. The table gives the same number for `single`.
+4. The owner checks one `REAL_BUG` report and one `GOLDEN_OUTDATED` report, each in under 2 minutes.
+5. The report `docs/wp-17-triage-experiment-report.md` has the table of `single` against `agent` and one sentence of conclusion: the agent loop is worth its cost when `agent` is right in 2 or more cases where `single` is wrong. If not, one call is sufficient.
+
+The work round (internal model through the gateway, same commands) is a task of the owner at work. Until then: not tested.
+
+State on 2026-12-13: the code (Tasks 1 to 9) and the documents (Task 10) are done. `npx vitest run` in `smoker-triage` gives 14 files, 148 tests, all pass (macOS, Node.js v26.13.1). `make-cases` made the 8 cases (2 for each class). No real model call has run. The evaluation (Task 11, `single` and `agent`, 3 repeats) is not run yet, so no criterion is shown to pass.
 
 ## 5. Risks
 

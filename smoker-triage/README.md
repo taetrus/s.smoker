@@ -1,0 +1,185 @@
+# smoker-triage (WP-17, experiment)
+
+A command-line tool that reads one finished s.smoker run and proposes a class for each failed scenario.
+It uses the Claude Agent SDK. The agent proposes. The person decides.
+The tool is not a module of the Maven build, not in the two jars and not in the Windows workflow.
+Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`.
+Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`.
+
+The tool reads the session folder and the source folder. It writes only under `--out`.
+Branch `wp-17-triage-agent`. Not merged.
+
+## Status
+
+- Built: all code, 8 demo cases, 148 Vitest tests (`npx vitest run`, 14 files).
+- Not tested: each real model call. No call to the SDK has run yet. The option names are checked against the type file of the SDK only.
+- Not run yet: the evaluation (the home round, Task 11).
+
+## Build and test
+
+Node.js v26.13.1 is the version of `smoker-ui`. The Maven build of `smoker-ui` has a copy in `smoker-ui/target/node`.
+
+```bash
+cd smoker-triage
+npm ci
+npm run build      # tsc to dist/
+npm test           # Vitest, no model call, no network
+```
+
+`npm test` is run by hand. It is not in the Windows workflow.
+
+## Command `triage`
+
+```bash
+node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
+     [--since <ref>] [--mode agent|single] [--model <id>]
+     [--max-scenarios 5] [--max-turns 30] [--ignore-unfinished]
+```
+
+| Option | Meaning |
+|---|---|
+| `--run` | A run folder with `job-result.json`. Usually `<session>/runs/<id>`. |
+| `--source` | The product source (a Git checkout). |
+| `--out` | The output folder. It must be outside the session folder and the source folder. |
+| `--since` | The last passing commit. The tool writes `git log` and `git diff` of `<ref>..HEAD` to `<out>/input/`. Without it, the tool has the present source only. |
+| `--mode` | `agent` (default): the model gets tools to read files. `single`: one turn, no tool. |
+| `--model` | The model id. Else the environment variable `ANTHROPIC_MODEL`. The tool refuses to start without a model name. |
+| `--max-scenarios` | At most this number of cases (default 5). The rest goes to `notTriaged` with a reason. |
+| `--max-turns` | The turn limit of the agent (default 30). |
+| `--ignore-unfinished` | Pass a run folder of the session that has `job-progress.json` (a run that was killed). |
+
+Each model call has a time limit of 10 minutes.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | The report exists. |
+| 1 | No case got a valid answer. |
+| 2 | A wrong argument or a refused start. |
+
+The class of a failure does not change the exit code. The tool is advice, not a gate.
+Run with no argument: exit code 2 and the usage text (seen).
+
+The tool refuses to start (exit code 2) when:
+
+- the run folder has no `job-result.json`, or has `job-progress.json`;
+- another run folder of the session has `job-progress.json` (use `--ignore-unfinished`);
+- `record/record.json` exists without `record/record-result.json` (a recording is in progress);
+- `--out` is in the session folder or in the source folder.
+
+### Output
+
+- `<out>/triage.json` and `<out>/triage.md`. The Markdown file comes from the JSON file.
+- `<out>/input/`: `changes.log`, `changes.diff` (with `--since`), and `<case>/case.md` for each case. `case.md` is made from the JSON files of the run with no model. Both modes get the same file.
+- Classes: `REAL_BUG`, `FLAKY`, `GOLDEN_OUTDATED`, `ENVIRONMENT`, `UNCLEAR`. Confidence: `high`, `medium`, `low`.
+- Action kinds: `fix`, `rerun`, `approve`, `ignore-field`, `check-environment`, `investigate`.
+- Each evidence entry is a quote of 8 characters or more, with its file. The tool searches the file for the quote (equal white space; for a `.json` file also in the decoded strings).
+  Found: `verified` true. Else the report marks the entry `not verified`.
+- A scenario with a failed step gets a case. The entry `(application start)` is a case without a folder. All scenarios with the same `not run:` error make one case `(run)`.
+  `PASS`, `NO_GOLDEN`, `SKIPPED` and each scenario of a stopped run are not cases.
+- The report never states or guesses the text of a password field (F-19).
+
+## Command `eval`
+
+```bash
+node dist/cli.js eval [--mode agent|single] [--model <id>] [--case <id>] [--repeat 3] [--cases <folder>] [--out <folder>]
+npm run eval -- --mode single --repeat 3
+```
+
+`eval` runs the cases of `cases/` (default) and scores each repeat. Defaults: `--mode agent`, `--repeat 3`, `--out eval-out/`.
+It writes `eval-table-<mode>.md` and `eval-result-<mode>.json` under `--out`, and prints the table.
+The table has, for each case: expected class, class of each repeat, key file named, verified entries of all entries, turns, seconds and cost.
+The success criterion is in `docs/development-plan.md` (WP-17).
+
+## The 8 demo cases
+
+`cases/<id>/` has `session/`, `source/`, `input/changes.log`, `input/changes.diff` and `expected.json`. The cases are files in Git.
+They hold no absolute path of the machine and no `.png` file (checked with `grep` and `find`).
+
+| Case | Class | How |
+|---|---|---|
+| `bug-total` | `REAL_BUG` | The commit "Tidy the table model" makes `demo.total` wrong. |
+| `bug-exception` | `REAL_BUG` | The commit "Simplify greet" removes a guard. A stack trace in `demo.log` is the log hit. A later step has `ERROR`. |
+| `golden-label` | `GOLDEN_OUTDATED` | The commit "Greet button reads Say hello" changes a `.text`. |
+| `golden-new-component` | `GOLDEN_OUTDATED` | The commit "Add the Clear button" gives an `UNEXPECTED` line. |
+| `flaky-timeout` | `FLAKY` | One build. A random delay near the time limit of a `WAIT_FOR`. History `N P P F P P P P P F`. |
+| `flaky-volatile` | `FLAKY` | A session text with a random number. History `N F F F`. |
+| `env-before` | `ENVIRONMENT` | A `before` command with exit code 1 (the simulator is down). |
+| `env-locale` | `ENVIRONMENT` | A JVM with `tr`/`TR` (through `JAVA_TOOL_OPTIONS`) and no locale keys. History `P P F`. |
+
+Each case has 2 or 3 commits that have no relation to the failure.
+
+### Make the cases again
+
+```bash
+npm run build && npm run make-cases                       # all cases
+node dist/scripts/make-cases.js --case <id> [--out <folder>]
+```
+
+`make-cases` needs a JDK 21 (`SMOKER_JDK`, default a Temurin 21 folder), `javac`, `jar`, Git and the built `smoker-cli.jar` and `smoker-agent.jar`.
+The demo source stays as it is: the script applies each case edit to a copy and builds that copy.
+It runs `run --session` with `--home <work>/home`, so it does not use the machine lock of the user.
+The script needs a display. Tested on macOS (Maven on JDK 27 for the jars). Not tested: Windows.
+
+## Environment
+
+At home (public API, only `smoker-demo` data and source):
+
+```bash
+export ANTHROPIC_API_KEY=<key>
+node dist/cli.js eval --mode single --model claude-sonnet-5-5 --repeat 3
+```
+
+At work (gateway, same commands):
+
+| Variable | Use |
+|---|---|
+| `ANTHROPIC_BASE_URL` | The gateway URL. |
+| `ANTHROPIC_AUTH_TOKEN` | The token of the gateway. |
+| `ANTHROPIC_MODEL` | The model name of the gateway. |
+
+`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY` pass from the caller to the model call.
+The tool sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` always.
+It sets `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` when `ANTHROPIC_BASE_URL` is set.
+The company source goes to the gateway only. Never use the public API with product source of the company.
+
+## Agent settings (SDK 0.3.346)
+
+Option names as installed. The type file of the SDK shows them. No run with a model has shown them.
+
+- `settingSources: []`. Without it, the SDK loads the user, project and local settings (`CLAUDE.md`, hooks, plugins) of the person who runs the tool.
+- `permissionMode: 'dontAsk'`.
+- Agent mode: `tools: ['Read', 'Grep', 'Glob']`. Single mode: `tools: []`, and `Read`, `Grep` and `Glob` are also disallowed.
+- `disallowedTools`: each built-in tool of the SDK except the three read tools (derived from `BUILTIN_TOOL_NAMES`), `Task`, and `mcp__*`.
+- `strictMcpConfig: true`. No MCP server starts.
+- A `PreToolUse` hook with `onFailure: 'block'` denies each `Read`, `Grep` and `Glob` with a path outside the three roots
+  (session folder or run folder, `--source`, `<out>/input`). It also denies a path that starts with `~`, a drive-relative path (`C:foo`), a link out of a root, and a glob that is absolute or has `..`.
+  The hook runs on the machine of the tool: the model cannot change it. Reason: text in logs and source is data, not an instruction.
+- `cwd` is `<out>/input`. The session folder and the source folder are `additionalDirectories`.
+- `outputFormat: { type: 'json_schema', schema }` and `structured_output`. When the field is absent, the tool takes the last JSON object of the answer text (also in a fenced block). One check for both ways.
+- `maxTurns` from `--max-turns`. A system prompt of the tool for each mode (a plain string). `maxBudgetUsd` is a field of the request; the command line gives no option for it.
+
+## Nexus packages
+
+The corporate build is air-gapped behind Nexus. Nexus must serve these npm packages:
+
+- Runtime: `@anthropic-ai/claude-agent-sdk` 0.3.346 (exact version in `package.json`).
+- Its platform packages. The SDK installs the native Claude Code program as an optional package for each platform.
+  `package-lock.json` lists `@anthropic-ai/claude-agent-sdk-darwin-arm64`, `-darwin-x64`, `-linux-arm64`, `-linux-arm64-musl`, `-linux-x64`, `-linux-x64-musl`, `-win32-arm64` and `-win32-x64`.
+  Windows needs `-win32-x64` (or `-win32-arm64`).
+- `@anthropic-ai/sdk` and the other packages of `package-lock.json` (197 entries with `resolved`, counted with `grep`).
+- Dev: `typescript` 7.0.2, `vitest` 5.1.2, `@types/node` 26.6.6 (the versions of `smoker-ui`).
+
+Not tested: Nexus as the package source, `npm ci` behind Nexus, Windows.
+
+## Limits
+
+- No button and no page in the web UI. No Jira call: the issue draft is text in the report. No screenshot as evidence.
+- The tool reads no product log outside the three roots. It does not triage a run in the running application as a tested case.
+- No `p2.product` case. No path outside ASCII.
+- A report is advice. A class without a verified evidence entry is a weak class.
+- The system prompt is a first draft. A change after the first evaluation goes into `docs/wp-17-triage-experiment-report.md`. Eight cases are easy to overfit.
+
+Not tested: Windows; the gateway and the internal model; structured output through the gateway; Nexus; a product of real size;
+a path outside ASCII; a run in the running application; a product log outside the three roots; each real model call.
