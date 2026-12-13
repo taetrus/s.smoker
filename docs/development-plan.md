@@ -613,7 +613,7 @@ Completion criterion (home round, Claude Sonnet 5.5). A repeat is right when it 
 The work round (internal model through the gateway, same commands) is a task of the owner at work. Until then: not tested.
 
 State on 2026-12-13: the code (Tasks 1 to 9) and the documents (Task 10) are done. The fix wave of the final review is done: the session rule with the field `suite`, no class without a verified quote, the roots in the single prompt, the run case heading, `--max-cost`, `persistSession: false` and no auto memory, the endpoint line, one list of failed steps, the check of each path key of the hook, and neutral case ids `c01` to `c08`.
-`npx vitest run` in `smoker-triage` gives 14 files, 187 tests, all pass (macOS, Node.js v26.13.1). `make-cases` made the 8 cases again (2 for each class). No real model call has run. The evaluation (Task 11, `single` and `agent`, 3 repeats) is not run yet, so no criterion is shown to pass.
+`npx vitest run` in `smoker-triage` gives 14 files, 191 tests, all pass (macOS, Node.js v26.13.1). `make-cases` made the 8 cases again (2 for each class). No real model call has run. The evaluation (Task 11, `single` and `agent`, 3 repeats) is not run yet, so no criterion is shown to pass.
 
 ## 5. Risks
 

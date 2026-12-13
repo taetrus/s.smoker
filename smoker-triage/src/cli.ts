@@ -57,6 +57,11 @@ function maxCost(a: Map<string, string>): number {
   return n;
 }
 
+/** The URL without its user and password part (`user:pass@`). */
+function withoutUserInfo(url: string): string {
+  return url.replace(/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#]*@/, '$1');
+}
+
 /** The model call that writes the endpoint line one time, before the first call (the whole environment goes to the SDK child). */
 function withEndpointLine(deps: Deps): ModelCall {
   let said = false;
@@ -64,7 +69,7 @@ function withEndpointLine(deps: Deps): ModelCall {
     if (!said) {
       said = true;
       const url = deps.env.ANTHROPIC_BASE_URL;
-      deps.stderr.write(`triage: model endpoint: ${url ? url : 'the public API (ANTHROPIC_BASE_URL is not set)'}\n`);
+      deps.stderr.write(`triage: model endpoint: ${url ? withoutUserInfo(url) : 'the public API (ANTHROPIC_BASE_URL is not set)'}\n`);
     }
     return deps.call(req);
   };

@@ -42,9 +42,16 @@ export function startCheck(run: RunFolder, out: string, source: string, ignoreUn
     }
   }
   const realOut = realish(out);
-  for (const root of [sessionDir, source]) {
-    if (inside(realOut, realish(root))) {
+  const roots = [sessionDir, source].map(realish);
+  for (const root of roots) {
+    if (inside(realOut, root)) {
       throw new TriageError('triage: --out must be outside the session folder and the source folder', 2);
+    }
+  }
+  // The tool clears parts of <out>/input: a session or source folder below --out could be lost.
+  for (const root of roots) {
+    if (inside(root, realOut)) {
+      throw new TriageError('triage: the session folder and the source folder must be outside --out', 2);
     }
   }
 }

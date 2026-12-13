@@ -2426,7 +2426,7 @@ cd smoker-triage && npm ci && npm test
 node dist/cli.js triage --run <session>/runs/<id> --source <checkout> --out <folder> --model <id>
 ```
 
-Built: the code, 8 demo cases (`c01` to `c08`) and 187 Vitest tests (run on macOS). Not tested: each real model call, Windows, the gateway.
+Built: the code, 8 demo cases (`c01` to `c08`) and 191 Vitest tests (run on macOS). Not tested: each real model call, Windows, the gateway.
 The whole environment of the caller goes to the SDK child process. Before the first model call the tool writes `triage: model endpoint: ...`:
 without `ANTHROPIC_BASE_URL` the call goes to the public API. `--max-cost` (default 1.00 USD) limits each call.
 The evaluation has not run yet. Use, options, environment variables and the Nexus package list: `smoker-triage/README.md`.

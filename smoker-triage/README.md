@@ -12,7 +12,7 @@ Branch `wp-17-triage-agent`. Not merged.
 
 ## Status
 
-- Built: all code, 8 demo cases, 187 Vitest tests (`npx vitest run`, 14 files).
+- Built: all code, 8 demo cases, 191 Vitest tests (`npx vitest run`, 14 files).
 - Not tested: each real model call. No call to the SDK has run yet. The option names are checked against the type file of the SDK only.
 - Not run yet: the evaluation (the home round, Task 11).
 
@@ -52,7 +52,7 @@ node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
 
 Each model call has a time limit of 10 minutes.
 Before the first model call, the tool writes one line to the error output:
-`triage: model endpoint: <ANTHROPIC_BASE_URL>`, or `triage: model endpoint: the public API (ANTHROPIC_BASE_URL is not set)`.
+`triage: model endpoint: <ANTHROPIC_BASE_URL>` (without a `user:password@` part), or `triage: model endpoint: the public API (ANTHROPIC_BASE_URL is not set)`.
 
 Exit codes:
 
@@ -70,7 +70,9 @@ The tool refuses to start (exit code 2) when:
 - the run folder has no `job-result.json`, or has `job-progress.json`;
 - another run folder of the session has `job-progress.json` (use `--ignore-unfinished`);
 - `record/record.json` exists without `record/record-result.json` (a recording is in progress);
-- `--out` is in the session folder or in the source folder.
+- `--out` is in the session folder or in the source folder;
+- the session folder (or the run folder) or the source folder is in `--out` or equal to it: `triage: the session folder and the source folder must be outside --out`;
+- `<out>/input` exists without the marker file `.smoker-triage`: `triage: <out>/input exists and was not made by smoker-triage`. Nothing is deleted.
 
 A run folder is in a session when its parent folder is `runs` and the folder above it has `session.json`.
 The suite file is the field `suite` of `session.json` (default `suite.json`). Each entry of `scenarios` is relative to the folder of the suite file.
@@ -79,7 +81,8 @@ The suite file is the field `suite` of `session.json` (default `suite.json`). Ea
 
 - `<out>/triage.json` and `<out>/triage.md`. The Markdown file comes from the JSON file.
 - `<out>/input/`: `changes.log`, `changes.diff` (with `--since`), and `<case>/case.md` for each case. `case.md` is made from the JSON files of the run with no model. Both modes get the same file.
-  The tool deletes `<out>/input/` first, so that no file of an earlier triage can verify a quote.
+  The tool writes the marker file `<out>/input/.smoker-triage` when it makes the folder. With the marker, a new triage first deletes `changes.log`, `changes.diff` and each folder that holds a `case.md`,
+  so that no file of an earlier triage can verify a quote. It deletes no other file there, and never a folder without the marker.
 - Both prompts name the three roots. The single prompt also names the case file as root `input`, file `<case>/case.md`.
 - Classes: `REAL_BUG`, `FLAKY`, `GOLDEN_OUTDATED`, `ENVIRONMENT`, `UNCLEAR`. Confidence: `high`, `medium`, `low`.
 - Action kinds: `fix`, `rerun`, `approve`, `ignore-field`, `check-environment`, `investigate`.

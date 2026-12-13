@@ -179,13 +179,31 @@ describe('triage', () => {
     expect(r.report.cases[0].failedSteps).toBe(6);
     expect(fs.readFileSync(path.join(out, 'triage.md'), 'utf8')).toContain('(6 failed steps)');
   });
-  it('a stale file in <out>/input is removed before the case files are written', async () => {
+  it('a reused --out clears the old case folders and change files of the tool, and keeps a foreign file', async () => {
     const { o, out } = setup();
+    await triage(o, async () => reply(goodAnswer));
+    expect(fs.existsSync(path.join(out, 'input', '.smoker-triage'))).toBe(true);
     fs.mkdirSync(path.join(out, 'input', 'old'), { recursive: true });
-    fs.writeFileSync(path.join(out, 'input', 'old', 'stale.txt'), 'a stale quote of the old run');
+    fs.writeFileSync(path.join(out, 'input', 'old', 'case.md'), 'a stale quote of the old run');
+    fs.writeFileSync(path.join(out, 'input', 'changes.log'), 'an old log');
+    fs.writeFileSync(path.join(out, 'input', 'notes.txt'), 'foreign');
+    fs.mkdirSync(path.join(out, 'input', 'mine'));
+    fs.writeFileSync(path.join(out, 'input', 'mine', 'keep.txt'), 'foreign');
     await triage(o, async () => reply(goodAnswer));
     expect(fs.existsSync(path.join(out, 'input', 'old'))).toBe(false);
+    expect(fs.existsSync(path.join(out, 'input', 'changes.log'))).toBe(false);
+    expect(fs.readFileSync(path.join(out, 'input', 'notes.txt'), 'utf8')).toBe('foreign');
+    expect(fs.existsSync(path.join(out, 'input', 'mine', 'keep.txt'))).toBe(true);
     expect(fs.existsSync(path.join(out, 'input', 'greet', 'case.md'))).toBe(true);
+  });
+  it('an input folder without the marker is refused and stays as it is', async () => {
+    const { o, out } = setup();
+    fs.mkdirSync(path.join(out, 'input', 'greet'), { recursive: true });
+    fs.writeFileSync(path.join(out, 'input', 'greet', 'case.md'), 'user data');
+    const before = tree(path.join(out, 'input'));
+    await expect(triage(o, async () => reply(goodAnswer))).rejects.toThrow(
+      `triage: ${path.join(out, 'input')} exists and was not made by smoker-triage`);
+    expect(tree(path.join(out, 'input'))).toEqual(before);
   });
   it('in single mode the evidence of the case file verifies with the root-relative path that the prompt names (I-1)', async () => {
     const { o } = setup();
@@ -259,6 +277,13 @@ describe('main', () => {
       expect(await main(['triage', '--run', b.o.run, '--source', b.o.source, '--out', b.o.out, '--model', 'm', '--max-cost', bad],
         { call, env: {}, stdout: x.stdout, stderr: x.stderr }), bad).toBe(2);
     }
+  });
+  it('the endpoint line hides the user and password of the URL', async () => {
+    const a = setup();
+    const x = io();
+    await main(['triage', '--run', a.o.run, '--source', a.o.source, '--out', a.o.out, '--model', 'm'],
+      { call: async () => reply(goodAnswer), env: { ANTHROPIC_BASE_URL: 'https://user:pass@gw.example:8443/v1' }, stdout: x.stdout, stderr: x.stderr });
+    expect(x.err).toBe('triage: model endpoint: https://gw.example:8443/v1\n');
   });
   it('main prints the model endpoint one time, before the first call (I-5)', async () => {
     const a = setup();

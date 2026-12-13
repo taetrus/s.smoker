@@ -119,4 +119,27 @@ describe('startCheck', () => {
     expect(refusal(() => startCheck(readRunFolder(c.run), path.join(c.session, '..x'), c.source, false)))
       .toBe('triage: --out must be outside the session folder and the source folder');
   });
+  it('a session folder inside --out refuses, and the session stays', () => {
+    const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'triage-')));
+    const out = path.join(tmp, 'out');
+    const session = path.join(out, 'input', 'mysession');
+    fs.cpSync(path.resolve('test/fixtures/session-a'), session, { recursive: true });
+    const source = path.join(tmp, 'src');
+    fs.mkdirSync(source);
+    expect(refusal(() => startCheck(readRunFolder(path.join(session, 'runs', '20261203-100000')), out, source, true)))
+      .toBe('triage: the session folder and the source folder must be outside --out');
+    expect(fs.existsSync(path.join(session, 'session.json'))).toBe(true);
+  });
+
+  it('a source folder inside --out refuses', () => {
+    const c = copy();
+    const out = path.dirname(c.source);
+    expect(refusal(() => startCheck(readRunFolder(c.run), out, c.source, false)))
+      .toMatch(/--out must be outside|must be outside --out/);
+    const other = path.join(path.dirname(c.session), 'o2');
+    const src2 = path.join(other, 'input', 'src');
+    fs.mkdirSync(src2, { recursive: true });
+    expect(refusal(() => startCheck(readRunFolder(c.run), other, src2, false)))
+      .toBe('triage: the session folder and the source folder must be outside --out');
+  });
 });

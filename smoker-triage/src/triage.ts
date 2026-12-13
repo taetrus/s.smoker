@@ -12,7 +12,7 @@ import { CaseReport, renderMarkdown, Report } from './report.js';
 import { makeRoots } from './roots.js';
 import { readRunFolder, readRunResult, scenarioFile } from './runFolder.js';
 import { startCheck } from './startCheck.js';
-import type { Status } from './types.js';
+import { TriageError, type Status } from './types.js';
 
 export interface TriageOptions {
   run: string; source: string; since: string | null; out: string; mode: 'agent' | 'single';
@@ -22,6 +22,30 @@ export interface TriageOptions {
   maxCostUsd?: number;
 }
 
+/** The marker file of an input folder that the tool made. */
+export const INPUT_MARKER = '.smoker-triage';
+
+/**
+ * Makes <out>/input, or clears the files that an earlier triage wrote there (a stale file could verify a quote).
+ * It deletes only changes.log, changes.diff and the folders that hold a case.md, and only in a folder with the marker.
+ * A folder without the marker is not the tool's folder: refused, nothing deleted.
+ */
+function prepareInput(input: string): void {
+  if (!fs.existsSync(input)) {
+    fs.mkdirSync(input, { recursive: true });
+    fs.writeFileSync(path.join(input, INPUT_MARKER), 'This folder was made by smoker-triage. It deletes its own case folders here.\n');
+    return;
+  }
+  if (!fs.lstatSync(input).isDirectory() || !fs.existsSync(path.join(input, INPUT_MARKER))) {
+    throw new TriageError(`triage: ${input} exists and was not made by smoker-triage`, 2);
+  }
+  for (const d of fs.readdirSync(input, { withFileTypes: true })) {
+    const p = path.join(input, d.name);
+    if ((d.name === 'changes.log' || d.name === 'changes.diff') && !d.isDirectory()) fs.rmSync(p, { force: true });
+    else if (d.isDirectory() && fs.existsSync(path.join(p, 'case.md'))) fs.rmSync(p, { recursive: true, force: true });
+  }
+}
+
 export async function triage(o: TriageOptions, call: ModelCall): Promise<{ report: Report; exitCode: 0 | 1 }> {
   const run = readRunFolder(o.run);
   startCheck(run, o.out, o.source, o.ignoreUnfinished);
@@ -29,9 +53,7 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
 
   const out = path.resolve(o.out);
   const input = path.join(out, 'input');
-  // A file of an earlier triage could verify a quote: start with an empty input folder.
-  fs.rmSync(input, { recursive: true, force: true });
-  fs.mkdirSync(input, { recursive: true });
+  prepareInput(input);
   let head: string | null = null;
   let changesLog: string | null = null;
   let changesDiff: string | null = null;
