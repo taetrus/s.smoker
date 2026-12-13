@@ -1,6 +1,0 @@
-[smoker] agent started, mode=PLAY, scenario=/work/flaky-timeout/session/scenarios/wait.json
-[smoker] step s001 CLICK #demo.query
-[smoker] step s001: no snapshot, the next step is WAIT_FOR
-[smoker] step s002 WAIT_FOR #demo.answer text ~ "ready \d+"
-[smoker] scenario 'wait' PASS (9464 ms)
-[smoker] stop: closing the windows

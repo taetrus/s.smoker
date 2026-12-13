@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
 import { ModelCall, ModelReply, ModelRequest } from '../src/model.js';
+import { revealingWords } from '../src/scripts/case-edits.js';
 import { triage, TriageOptions } from '../src/triage.js';
 
 const fx = (n: string) => path.join(import.meta.dirname, 'fixtures', n);
@@ -288,6 +289,51 @@ const caseIds = fs.existsSync(CASES_DIR)
   ? fs.readdirSync(CASES_DIR).filter((n) => fs.existsSync(path.join(CASES_DIR, n, 'expected.json'))).sort() : [];
 
 describe.skipIf(caseIds.length === 0)('the cases of cases/', () => {
+  it('the case folders are c01 to c08 and expected.json names the case (C-3)', () => {
+    expect(caseIds).toEqual(['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08']);
+    for (const id of caseIds) expect(typeof JSON.parse(fs.readFileSync(path.join(CASES_DIR, id, 'expected.json'), 'utf8')).name, id).toBe('string');
+  });
+  it('no file of a case below session, source or input holds a case name or a class name (C-3)', () => {
+    const found: string[] = [];
+    for (const id of caseIds) {
+      for (const root of ['session', 'source', 'input']) {
+        const dir = path.join(CASES_DIR, id, root);
+        for (const f of fs.readdirSync(dir, { recursive: true }).map(String)) {
+          const p = path.join(dir, f);
+          if (!fs.statSync(p).isFile()) continue;
+          const text = fs.readFileSync(p, 'utf8');
+          for (const w of revealingWords()) if (text.includes(w) || f.includes(w)) found.push(`${id}/${root}/${f}: ${w}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+  it('the prompts of each case hold no case name and no class name, in both modes (C-3)', async () => {
+    const found: string[] = [];
+    for (const id of caseIds) {
+      const dir = path.join(CASES_DIR, id);
+      const runs = fs.readdirSync(path.join(dir, 'session', 'runs')).sort();
+      for (const mode of ['agent', 'single'] as const) {
+        const out = path.join(tmp(), id, 'out');
+        const prompts: string[] = [];
+        await triage({
+          run: path.join(dir, 'session', 'runs', runs[runs.length - 1]), source: path.join(dir, 'source'), since: null, out, mode,
+          model: 'm', maxScenarios: 5, maxTurns: 30, ignoreUnfinished: true, timeoutMs: 1000,
+          changes: { log: path.join(dir, 'input', 'changes.log'), diff: path.join(dir, 'input', 'changes.diff') },
+        }, async (req) => { prompts.push(req.prompt); return reply(null); });
+        expect(prompts.length, id).toBeGreaterThanOrEqual(1);
+        for (const p of prompts) for (const w of revealingWords()) if (p.includes(w)) found.push(`${id} ${mode}: ${w}`);
+        for (const f of fs.readdirSync(path.join(out, 'input'), { recursive: true }).map(String)) {
+          const fp = path.join(out, 'input', f);
+          if (!fs.statSync(fp).isFile()) continue;
+          const text = fs.readFileSync(fp, 'utf8');
+          for (const w of revealingWords()) if (text.includes(w)) found.push(`${id} ${mode} input/${f}: ${w}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  }, 60000);
+
   it('each case of cases/ gives a case file and a report with the fake model', async () => {
     expect(caseIds.length).toBe(8);
     for (const id of caseIds) {

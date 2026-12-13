@@ -1,0 +1,11 @@
+{
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.localePanel=true -Duser.timezone=UTC -Ddemo.log=\"/work/case/session/demo.log\" -jar \"/work/case/build/demo.jar\"",
+  "workDir": "/work/case/session",
+  "agentConfig": {
+    "log": "/work/case/session/demo.log",
+    "screenshots": "off"
+  },
+  "scenarios": [
+    "scenarios"
+  ]
+}

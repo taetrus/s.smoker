@@ -1,5 +1,0 @@
-Picked up JAVA_TOOL_OPTIONS: -Duser.language=tr -Duser.country=TR
-[smoker] agent started, mode=PLAY, scenario=/work/env-locale/session/scenarios/locale.json
-[smoker] step s001 SET_TEXT #demo.name = "Kerem"
-[smoker] scenario 'locale' FAIL (1323 ms)
-[smoker] stop: closing the windows

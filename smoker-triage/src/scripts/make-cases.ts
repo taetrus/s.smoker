@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Makes the evaluation cases in smoker-triage/cases/ (spec 6.6). Needs the built jars, a display, Git and a JDK.
-// Usage: node dist/scripts/make-cases.js [--case <id>] [--out <folder>]
+// Usage: node dist/scripts/make-cases.js [--case <folder or id>] [--out <folder>]
 import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyEdit, CaseSpec, CASES, Commit, Edit, GENERATED, machineNames, orders, RunSpec, scrub, stopChild } from './case-edits.js';
+import {
+  applyEdit, CaseSpec, CASES, Commit, Edit, GENERATED, machineNames, orders, revealingWords, RunSpec, scrub, SESSION_NAME, stopChild,
+} from './case-edits.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CLI_JAR = path.join(REPO, 'smoker-cli', 'target', 'smoker-cli.jar');
@@ -104,7 +106,7 @@ function writeSuite(c: Ctx, run: RunSpec) {
   const suite: Record<string, unknown> = {
     app, workDir: c.session, agentConfig: { log, screenshots: 'off' }, scenarios: ['scenarios'],
   };
-  if (c.spec.id === 'env-before') {
+  if (c.spec.simulatorBefore) {
     suite.before = [{ command: `${q(bin('java'))} -cp ${q(jarText)} smoker.demo.DemoSimulator --send ${c.port} PING`, timeoutS: 20 }];
   }
   fs.writeFileSync(path.join(c.session, 'suite.json'), JSON.stringify(suite, null, 2) + '\n');
@@ -224,10 +226,17 @@ function scrubCase(dir: string, work: string) {
     const left = [...FORBIDDEN, ...paths].find((p) => text.includes(p));
     if (left) throw new CaseError(`a machine path stays in ${path.relative(dir, f)}: ${left}`);
   }
+  for (const root of ['session', 'source', 'input']) {
+    for (const f of allFiles(path.join(dir, root))) {
+      const text = fs.readFileSync(f, 'utf8');
+      const word = revealingWords().find((w) => text.includes(w));
+      if (word) throw new CaseError(`a case name or class name stays in ${path.relative(dir, f)}: ${word}`);
+    }
+  }
 }
 
 function checkLast(spec: CaseSpec, job: Job) {
-  if (spec.id === 'env-before') {
+  if (spec.simulatorBefore) {
     const ok = job.scenarios.length > 0 && job.scenarios.every((s) => (s.error ?? '').startsWith('not run:'));
     if (!ok) throw new CaseError(`the last run has no 'not run:' errors: ${JSON.stringify(job.scenarios)}`);
     return;
@@ -239,7 +248,8 @@ function checkLast(spec: CaseSpec, job: Job) {
 
 async function makeCase(spec: CaseSpec, workRoot: string, outRoot: string) {
   const t0 = Date.now();
-  const work = path.join(workRoot, spec.id);
+  // The work folder ends with "case": the scrub makes each path of it /work/case/..., with no case name.
+  const work = path.join(workRoot, spec.folder, 'case');
   const src = path.join(work, 'source');
   fs.cpSync(DEMO_SRC, src, { recursive: true });
   git(src, 'init', '-q', '-b', 'main');
@@ -255,12 +265,12 @@ async function makeCase(spec: CaseSpec, workRoot: string, outRoot: string) {
   const session = path.join(work, 'session');
   fs.mkdirSync(session, { recursive: true });
   const c: Ctx = { spec, work, src, session, home: path.join(work, 'home'), jar: buildJar(work, src), port: await freePort() };
-  const sessionJson: Record<string, unknown> = { schemaVersion: 1, name: spec.id, keepRuns: 20 };
+  const sessionJson: Record<string, unknown> = { schemaVersion: 1, name: SESSION_NAME, keepRuns: 20 };
   if (spec.buildToken) sessionJson.build = { default: path.dirname(c.jar) };
   fs.writeFileSync(path.join(session, 'session.json'), JSON.stringify(sessionJson, null, 2) + '\n');
   copyScenarios(c);
 
-  const say = (s: string) => console.log(`[${spec.id}] ${s}`);
+  const say = (s: string) => console.log(`[${spec.folder} ${spec.id}] ${s}`);
   const early = spec.runs.slice(0, -1);
   for (let i = 0; i < early.length; i++) {
     const run = early[i];
@@ -288,14 +298,14 @@ async function makeCase(spec: CaseSpec, workRoot: string, outRoot: string) {
   }
   checkLast(spec, r.job);
 
-  const out = path.join(outRoot, spec.id);
+  const out = path.join(outRoot, spec.folder);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(path.join(out, 'input'), { recursive: true });
   fs.writeFileSync(path.join(out, 'input', 'changes.log'), git(src, 'log', 'base..HEAD'));
   fs.writeFileSync(path.join(out, 'input', 'changes.diff'), git(src, 'diff', 'base..HEAD'));
   copyTree(src, path.join(out, 'source'), (n) => n === '.git');
   copyTree(session, path.join(out, 'session'), SKIP);
-  fs.writeFileSync(path.join(out, 'expected.json'), JSON.stringify(spec.expected, null, 2) + '\n');
+  fs.writeFileSync(path.join(out, 'expected.json'), JSON.stringify({ name: spec.id, ...spec.expected }, null, 2) + '\n');
   scrubCase(out, work);
   say(`history ${history(c)}; last run ${letters(r.job)} as expected; ${Math.round((Date.now() - t0) / 1000)} s`);
 }
@@ -316,7 +326,7 @@ async function main(argv: string[]): Promise<number> {
     console.error(`make-cases: no JDK at ${JDK}: set SMOKER_JDK`);
     return 2;
   }
-  const specs = only ? CASES.filter((c) => c.id === only) : CASES;
+  const specs = only ? CASES.filter((c) => c.id === only || c.folder === only) : CASES;
   if (specs.length === 0) { console.error(`make-cases: no case ${only}`); return 2; }
   const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'make-cases-'));
   console.log(`make-cases: work folder ${workRoot}`);

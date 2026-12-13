@@ -23,10 +23,14 @@ export interface RunSpec {
  * (with `change` null the noise commits come before the first run, so all runs use one build).
  * `untilHistory`: the letters that the history must hold at least, with the last letter as the status of the last run;
  * the script repeats the last run until the history has them (at most 15 runs).
+ * `folder`: the neutral folder name of the case (c01 to c08). The descriptive `id` is only here and in expected.json
+ * (field `name`), never in the session, source or input folder of the case: the model must not read the class from a name.
+ * `simulatorBefore`: the suite has a `before` command that sends PING to the simulator; the last run must fail with `not run:`.
  */
 export interface CaseSpec {
-  id: string; expected: { class: Klass; keyFiles: string[] }; scenarios: string[];
+  id: string; folder: string; expected: { class: Klass; keyFiles: string[] }; scenarios: string[];
   base: Edit[]; noise: Commit[]; change: Commit | null; runs: RunSpec[]; buildToken?: boolean; untilHistory?: string;
+  simulatorBefore?: boolean;
 }
 
 const APP = 'smoker/demo/DemoApp.java';
@@ -166,6 +170,7 @@ const TR = { JAVA_TOOL_OPTIONS: '-Duser.language=tr -Duser.country=TR' };
 export const CASES: CaseSpec[] = [
   {
     id: 'bug-total',
+    folder: 'c02',
     expected: { class: 'REAL_BUG', keyFiles: ['DemoApp.java', 'run-result.json'] },
     scenarios: ['gen:total'],
     base: [],
@@ -192,6 +197,7 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'bug-exception',
+    folder: 'c05',
     expected: { class: 'REAL_BUG', keyFiles: ['DemoApp.java', 'demo.log', 'run-result.json'] },
     scenarios: ['gen:names'],
     // Base: the greet handler logs an error with its trace and shows it in a dialog (a safety net that the base never uses).
@@ -235,6 +241,7 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'golden-label',
+    folder: 'c01',
     expected: { class: 'GOLDEN_OUTDATED', keyFiles: ['changes.log', 'DemoApp.java'] },
     scenarios: ['smoker-demo/scenarios/greet.json'],
     base: [],
@@ -247,6 +254,7 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'golden-new-component',
+    folder: 'c07',
     expected: { class: 'GOLDEN_OUTDATED', keyFiles: ['changes.log', 'DemoApp.java'] },
     scenarios: ['smoker-demo/scenarios/greet.json'],
     base: [],
@@ -273,6 +281,7 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'flaky-timeout',
+    folder: 'c08',
     expected: { class: 'FLAKY', keyFiles: ['run-result.json', 'case.md'] },
     scenarios: ['smoker-demo/scenarios/wait.json'],
     base: [{
@@ -288,6 +297,7 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'flaky-volatile',
+    folder: 'c04',
     expected: { class: 'FLAKY', keyFiles: ['run-result.json'] },
     scenarios: ['smoker-demo/scenarios/greet.json'],
     base: [{
@@ -305,15 +315,18 @@ export const CASES: CaseSpec[] = [
   },
   {
     id: 'env-before',
+    folder: 'c06',
     expected: { class: 'ENVIRONMENT', keyFiles: ['before-1.log', 'suite-result.json'] },
     scenarios: ['smoker-demo/scenarios/greet.json'],
     base: [],
     noise: [NOISE_NOTES, NOISE_ABOUT_COMMENT],
     change: null,
     runs: [{ before: 'simulator-up', approveAfter: true }, { before: 'simulator-up' }, { before: 'simulator-down' }],
+    simulatorBefore: true,
   },
   {
     id: 'env-locale',
+    folder: 'c03',
     expected: { class: 'ENVIRONMENT', keyFiles: ['job-result.json', 'case.md'] },
     scenarios: ['smoker-demo/scenarios-locale/locale.json'],
     base: [],
@@ -322,3 +335,14 @@ export const CASES: CaseSpec[] = [
     runs: [{ jvmArgs: LOCALE_PANEL, env: EN, approveAfter: true }, { jvmArgs: LOCALE_PANEL, env: EN }, { jvmArgs: LOCALE_PANEL, env: TR }],
   },
 ];
+
+/** The session name of each case: neutral, as the folder name. */
+export const SESSION_NAME = 'demo';
+
+/**
+ * The words that no file of a case below session, source or input may hold, and no prompt of a case:
+ * the descriptive case ids and the class names (spec anti-goal: the model must not read the answer from a name).
+ */
+export function revealingWords(): string[] {
+  return [...CASES.map((c) => c.id), 'REAL_BUG', 'FLAKY', 'GOLDEN_OUTDATED', 'ENVIRONMENT', 'UNCLEAR'];
+}

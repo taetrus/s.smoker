@@ -1,0 +1,19 @@
+commit 6b05e2228ddffe954dc3361a6ec6ab0735273fef
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:07 2026 +0300
+
+    Greet button reads Say hello
+    
+    The product team asked for a friendlier label of the greet button.
+
+commit 2bdd9d5132bc4aac32f03996bbb68fb6ef5dc387
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:07 2026 +0300
+
+    Simulator prints how to end it
+
+commit 1c867ac00a7a791f4cd190eec0d6b34ca8cad034
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:07 2026 +0300
+
+    Rename a local variable in PilotFormatter

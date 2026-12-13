@@ -1,0 +1,8 @@
+{
+  "name": "golden-new-component",
+  "class": "GOLDEN_OUTDATED",
+  "keyFiles": [
+    "changes.log",
+    "DemoApp.java"
+  ]
+}

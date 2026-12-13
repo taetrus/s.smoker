@@ -1,0 +1,8 @@
+{
+  "name": "golden-label",
+  "class": "GOLDEN_OUTDATED",
+  "keyFiles": [
+    "changes.log",
+    "DemoApp.java"
+  ]
+}

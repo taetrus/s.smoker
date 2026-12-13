@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyEdit, CASES, Commit, Edit, machineNames, orders, scrub, stopChild } from '../src/scripts/case-edits.js';
+import { applyEdit, CASES, Commit, Edit, machineNames, orders, revealingWords, scrub, stopChild } from '../src/scripts/case-edits.js';
 
 const SRC = path.resolve(import.meta.dirname, '..', '..', 'smoker-demo', 'src', 'main', 'java');
 
@@ -55,6 +55,10 @@ describe('case edits', () => {
     for (const c of CASES) by.set(c.expected.class, (by.get(c.expected.class) ?? 0) + 1);
     expect(Object.fromEntries(by)).toEqual({ REAL_BUG: 2, GOLDEN_OUTDATED: 2, FLAKY: 2, ENVIRONMENT: 2 });
     expect(new Set(CASES.map((c) => c.id)).size).toBe(8);
+  });
+  it('the case folders are c01 to c08 and name no class (C-3)', () => {
+    expect(CASES.map((c) => c.folder).sort()).toEqual(['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08']);
+    expect(revealingWords()).toEqual(expect.arrayContaining(['bug-total', 'env-before', 'REAL_BUG', 'FLAKY', 'GOLDEN_OUTDATED', 'ENVIRONMENT']));
   });
   it('each case has 2 or 3 noise commits', () => {
     for (const c of CASES) {

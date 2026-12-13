@@ -1,5 +1,0 @@
-{
-  "applicationStarts": 1,
-  "scenarios": [{"name": "wait", "status": "PASS", "attempts": 1}],
-  "commandErrors": []
-}

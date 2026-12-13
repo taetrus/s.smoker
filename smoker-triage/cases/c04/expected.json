@@ -1,0 +1,7 @@
+{
+  "name": "flaky-volatile",
+  "class": "FLAKY",
+  "keyFiles": [
+    "run-result.json"
+  ]
+}

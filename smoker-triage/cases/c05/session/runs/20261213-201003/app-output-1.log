@@ -1,0 +1,9 @@
+[smoker] agent started, mode=PLAY, scenario=/work/case/session/scenarios/names.json
+[smoker] step s001 SET_TEXT #demo.name = "Kerem"
+[smoker] step s002 CLICK #demo.greet
+[smoker] step s003 SET_TEXT #demo.name = ""
+[smoker] step s004 CLICK #demo.greet
+[smoker] step s005 SET_TEXT #demo.name = "Ada"
+[smoker] step s006 CLICK #demo.greet
+[smoker] scenario 'names' NO_GOLDEN (3360 ms)
+[smoker] stop: closing the windows
