@@ -1,9 +1,16 @@
-import type { Answer } from './answer.js';
+import path from 'node:path';
+import type { Answer, Klass } from './answer.js';
 import type { NotTriaged } from './cases.js';
 import type { Status } from './types.js';
 
+/**
+ * scenario: the scenario key, or the case id of a run case (run, run-2, ...).
+ * runError and scenarios: only for a run case (the "not run:" text and the keys of its scenarios).
+ * unverifiedClass: the class of an answer that has no verified evidence; such a case has no class and no action.
+ */
 export interface CaseReport extends Partial<Answer> {
-  scenario: string; failedSteps?: number; status: Status | 'NOT_RUN'; turns: number; durationMs: number; costUsd: number | null; error: string | null;
+  scenario: string; failedSteps?: number; status: Status | 'NOT_RUN'; runError?: string; scenarios?: string[];
+  unverifiedClass?: Klass; turns: number; durationMs: number; costUsd: number | null; error: string | null;
 }
 export interface Report {
   version: 1; mode: 'agent' | 'single'; model: string;
@@ -20,7 +27,8 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
   if (r.cases.length === 0) out.push('No failed scenario.', '');
   for (const c of r.cases) {
     if (c.status === 'NOT_RUN') {
-      out.push(`## ${c.scenario} — ${c.error ?? 'not run'}`);
+      out.push(`## ${c.scenario} — ${c.runError ?? 'not run'}`);
+      if (c.scenarios && c.scenarios.length) out.push(`Scenarios: ${c.scenarios.join(', ')}`);
     } else {
       let n = c.failedSteps ?? 0;
       if (c.failedSteps === undefined) {
@@ -30,8 +38,7 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
       out.push(n === 0 ? `## ${c.scenario} — ${c.status}` : `## ${c.scenario} — ${c.status} (${n} failed step${n === 1 ? '' : 's'})`);
     }
     if (c.error !== null && c.class === undefined) {
-      if (c.status !== 'NOT_RUN') out.push(`Error: ${c.error}`);
-      out.push('');
+      out.push(`Error: ${c.error}`, '');
       continue;
     }
     if (c.class === undefined || c.action === undefined) { out.push(''); continue; }
@@ -41,13 +48,13 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
       out.push('Steps:');
       for (const s of c.steps) {
         const info = stepInfo.get(`${c.scenario}/${s.id}`);
-        out.push(`- ${s.id} ${s.status}${info ? ` (${info.action})` : ''}: ${one(s.reading)}`);
+        out.push(`- ${s.id} ${info ? info.status : s.status}${info ? ` (${info.action})` : ''}: ${one(s.reading)}`);
       }
     }
     if (c.evidence && c.evidence.length) {
       out.push('Evidence:');
       c.evidence.forEach((e, i) => {
-        const where = e.root === 'session' ? e.file : `${e.root}/${e.file}`;
+        const where = e.root === 'session' || path.isAbsolute(e.file) ? e.file : `${e.root}/${e.file}`;
         out.push(`${i + 1}. ${where}${e.line !== null ? `:${e.line}` : ''}${e.verified ? '' : ' (not verified)'}`,
           `   > ${one(e.quote)}`, `   ${one(e.says)}`);
       });
@@ -57,7 +64,7 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
   }
   if (r.notTriaged.length) {
     out.push('## Not triaged', '');
-    for (const n of r.notTriaged) out.push(`- ${n.scenario}: ${n.reason}`);
+    for (const n of r.notTriaged) out.push(`- ${n.scenario}${n.scenarios ? ` (${n.scenarios.join(', ')})` : ''}: ${n.reason}`);
     out.push('');
   }
   return out.join('\n');

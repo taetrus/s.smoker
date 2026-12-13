@@ -113,4 +113,8 @@ describe('buildCaseFile', () => {
     const r2 = readRunFolder(fx('session-a/runs/20261202-100000'));
     expect(buildCaseFile(r2, sc(r2), ctx)).toContain(path.join(r2.dir, 'app-output-1.log'));
   });
+  it('a start time of 0 shows a dash', () => {
+    expect(buildCaseFile(tmpRun([fail('s1')], { startedAt: 0 }), { kind: 'scenario', id: 'greet', scenario: { key: 'greet', dir: 'greet', name: 'greet', status: 'FAIL' } }, ctx))
+      .toContain('- started: -\n');
+  });
 });

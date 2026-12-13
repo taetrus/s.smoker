@@ -54,6 +54,14 @@ describe('buildOptions', () => {
     expect(buildOptions(req({ maxBudgetUsd: 2 }), {}, abort()).maxBudgetUsd).toBe(2);
   });
 
+  it('no session is kept on the disk and auto memory is off, in both modes (I-4)', () => {
+    for (const mode of ['agent', 'single'] as const) {
+      const o = buildOptions(req({ mode }), { PATH: '/bin' }, abort());
+      expect(o.persistSession).toBe(false);
+      expect((o.env as Record<string, string>).CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    }
+  });
+
   it('the environment disables nonessential traffic, and betas only with a base URL', () => {
     const a = buildOptions(req(), { PATH: '/bin', ANTHROPIC_API_KEY: 'k' }, abort()).env as Record<string, string>;
     expect(a.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe('1');
@@ -123,6 +131,14 @@ describe('pathGuard', () => {
     expect(denied(await g({ tool_name: 'Read', tool_input: { file_path: 5 } }))).toBe(true);
     expect(denied(await g({ tool_name: 'Read' }))).toBe(true);
   });
+  it('checks each path key: an inside file_path does not let an outside path pass', async () => {
+    const g = pathGuard(roots, roots.input);
+    const inside = path.join(roots.input, 'a.txt');
+    expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', file_path: inside, path: '/etc' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', path: inside, file_path: '/etc/passwd' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', file_path: inside, path: 5 } }))).toBe(true);
+    expect(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', file_path: inside, path: roots.source } })).toEqual({});
+  });
 });
 
 describe('sdkModelCall', () => {
@@ -156,6 +172,12 @@ describe('sdkModelCall', () => {
     expect(r.error).toBe('model: boom');
     expect(r.costUsd).toBe(0.05);
     expect(r.turns).toBe(3);
+  });
+  it('a thrown error after an error result keeps the first error', async () => {
+    const { fn } = fake([ok({ subtype: 'error_max_turns' })], { throwAfter: true });
+    const r = await sdkModelCall(fn, {})(req());
+    expect(r.error).toBe('model: error_max_turns');
+    expect(r.costUsd).toBe(0.05);
   });
   it('a stream with no result message gives an error', async () => {
     const { fn } = fake([{ type: 'assistant' }]);
@@ -201,11 +223,19 @@ describe('prompts', () => {
   it('the agent prompt names the case file and the roots; the single prompt skips absent parts', () => {
     const a = agentPrompt('/x/case.md', roots);
     for (const s of ['/x/case.md', roots.session, roots.source, roots.input]) expect(a).toContain(s);
-    const s1 = singlePrompt('CASE', null, null);
+    const s1 = singlePrompt('CASE', 'greet/case.md', roots, null, null);
     expect(s1).toContain('CASE');
     expect(s1).not.toContain('=== CHANGES');
-    const s2 = singlePrompt('CASE', 'LOG', 'DIFF');
+    const s2 = singlePrompt('CASE', 'greet/case.md', roots, 'LOG', 'DIFF');
     expect(s2).toContain('LOG');
     expect(s2).toContain('DIFF');
+  });
+  it('the single prompt names the roots and the case file below input (I-1)', () => {
+    const s = singlePrompt('CASE', 'greet/case.md', roots, null, null);
+    for (const x of [roots.session, roots.source, roots.input, 'root input, file greet/case.md']) expect(s).toContain(x);
+  });
+  it('both system prompts ask for exactly the failed steps that the case file shows (I-6)', () => {
+    expect(SYSTEM_PROMPT).toContain('exactly the failed steps that the case file shows');
+    expect(SINGLE_SYSTEM_PROMPT).toContain('exactly the failed steps that the case file shows');
   });
 });

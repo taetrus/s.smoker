@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import type { Evidence } from './answer.js';
 import { resolveIn, Roots } from './roots.js';
 
@@ -45,15 +46,41 @@ function findInJsonStrings(text: string, quote: string): number | null {
   return null;
 }
 
+function isFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The real path of the evidence file. The file is relative to its root or absolute inside it.
+ * A file that starts with the root name (input/changes.log) is also tried without that name,
+ * when the path as written is not a file.
+ */
+function locate(roots: Roots, e: Evidence): string | null {
+  const first = resolveIn(roots, e.root, e.file);
+  if (first !== null && isFile(first)) return first;
+  const m = /^([^\\/]+)[\\/]+(.+)$/.exec(e.file);
+  if (m && m[1] === e.root) {
+    const second = resolveIn(roots, e.root, m[2]);
+    if (second !== null && isFile(second)) return second;
+  }
+  return null;
+}
+
+/** Checks the quote in the file. A found file gets its path relative to the root (with "/"). */
 export function verifyEvidence(roots: Roots, e: Evidence): Evidence {
   const out: Evidence = { ...e, verified: false, line: null };
   const quote = typeof e.quote === 'string' ? norm(e.quote) : '';
-  if (quote.length < MIN_QUOTE || typeof e.file !== 'string') return out;
-  const real = resolveIn(roots, e.root, e.file);
+  if (typeof e.file !== 'string') return out;
+  const real = locate(roots, e);
   if (real === null) return out;
+  out.file = path.relative(roots[e.root], real).split(path.sep).join('/');
+  if (quote.length < MIN_QUOTE) return out;
   let text: string;
   try {
-    if (!fs.statSync(real).isFile()) return out;
     text = fs.readFileSync(real, 'utf8');
   } catch { return out; }
   let line = findInLines(text.split(/\r\n|\r|\n/), quote);

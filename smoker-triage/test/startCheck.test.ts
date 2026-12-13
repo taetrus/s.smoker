@@ -93,4 +93,30 @@ describe('startCheck', () => {
     const c = copy();
     refusal(() => startCheck(readRunFolder(c.run), c.source, c.source, false));
   });
+
+  it('--out in a session with a renamed suite file refuses (C-1)', () => {
+    const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'triage-')));
+    const session = path.join(tmp, 'session-renamed');
+    fs.cpSync(path.resolve('test/fixtures/session-renamed'), session, { recursive: true });
+    const run = path.join(session, 'runs', '20261202-100000');
+    expect(refusal(() => startCheck(readRunFolder(run), path.join(session, 'triage-out'), tmp, false)))
+      .toBe('triage: --out must be outside the session folder and the source folder');
+    fs.writeFileSync(path.join(session, 'runs', '20261203-100000', 'job-progress.json'), '{}');
+    expect(refusal(() => startCheck(readRunFolder(run), path.join(tmp, 'out'), path.join(tmp, 'src'), false))).toContain('20261203-100000');
+  });
+
+  it('--out in a run folder outside a session refuses', () => {
+    const c = copy();
+    const lone = path.join(path.dirname(c.session), 'lone-run');
+    fs.cpSync(c.run, lone, { recursive: true });
+    expect(refusal(() => startCheck(readRunFolder(lone), path.join(lone, 'out'), c.source, false)))
+      .toBe('triage: --out must be outside the session folder and the source folder');
+  });
+
+  it('an --out folder named ..x in the session refuses', () => {
+    const c = copy();
+    // A folder "..x" inside the session is inside it; the check must not read "..x" as a parent step.
+    expect(refusal(() => startCheck(readRunFolder(c.run), path.join(c.session, '..x'), c.source, false)))
+      .toBe('triage: --out must be outside the session folder and the source folder');
+  });
 });

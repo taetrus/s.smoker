@@ -16,12 +16,18 @@ function readJson(file: string): unknown | null {
   }
 }
 
+/**
+ * The session of a run folder: the parent folder is `runs` and the folder above it has session.json.
+ * The suite file is the field `suite` of session.json (default suite.json), relative to the session folder.
+ */
 function readSession(runDir: string): Session | null {
   const parent = path.dirname(runDir);
   if (path.basename(parent) !== 'runs') return null;
   const dir = path.dirname(parent);
-  const suiteFile = path.join(dir, 'suite.json');
-  if (!fs.existsSync(path.join(dir, 'session.json')) || !fs.existsSync(suiteFile)) return null;
+  const sessionJson = readJson(path.join(dir, 'session.json'));
+  if (sessionJson === null) return null;
+  const named = sessionJson && typeof sessionJson === 'object' ? (sessionJson as { suite?: unknown }).suite : undefined;
+  const suiteFile = path.resolve(dir, typeof named === 'string' && named !== '' ? named : 'suite.json');
   const suite = readJson(suiteFile) as { scenarios?: unknown } | null | undefined;
   const entries = suite && Array.isArray(suite.scenarios) ? suite.scenarios.filter((e): e is string => typeof e === 'string') : [];
   return { dir, suiteFile, scenarioEntries: entries };
@@ -55,14 +61,24 @@ function isFile(p: string): boolean {
   }
 }
 
+function isDir(p: string): boolean {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The scenario file of a key: each entry of the suite is resolved against the folder of the suite file (as SuiteFile does). */
 export function scenarioFile(run: RunFolder, key: string, fromResult?: string): string | null {
   if (run.session) {
+    const base = path.dirname(run.session.suiteFile);
     for (const entry of run.session.scenarioEntries) {
-      const p = path.resolve(run.session.dir, entry);
-      if (entry.endsWith('.json')) {
-        if (path.basename(p) === `${key}.json` && isFile(p)) return p;
-      } else if (isFile(path.join(p, `${key}.json`))) {
-        return path.join(p, `${key}.json`);
+      const p = path.resolve(base, entry);
+      if (isDir(p)) {
+        if (isFile(path.join(p, `${key}.json`))) return path.join(p, `${key}.json`);
+      } else if (path.basename(p) === `${key}.json` && isFile(p)) {
+        return p;
       }
     }
   }

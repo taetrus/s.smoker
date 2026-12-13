@@ -107,6 +107,100 @@ describe('triage', () => {
     await triage(o, async () => reply(goodAnswer));
     expect([tree(session), tree(source)]).toEqual(before);
   });
+  it('a session with a renamed suite file gives history, scenario file and golden file (C-1)', async () => {
+    const session = path.join(tmp(), 'session');
+    fs.cpSync(fx('session-renamed'), session, { recursive: true });
+    const source = tmp();
+    const out = path.join(tmp(), 'out');
+    await triage({ ...setup().o, run: path.join(session, 'runs', '20261203-100000'), source, out }, async () => reply(goodAnswer));
+    const md = fs.readFileSync(path.join(out, 'input', 'greet', 'case.md'), 'utf8');
+    expect(md).toContain('20261201-100000 P s003=P s004=P');
+    expect(md).toContain(`- scenario file: ${path.join(session, 'scenarios', 'greet.json')}`);
+    expect(md).toContain(`- golden file: ${path.join(session, 'scenarios', 'greet.golden.json')}`);
+  });
+  it('an answer with no evidence gives no class and no action, exit 1 (C-2)', async () => {
+    const { o, out } = setup();
+    const r = await triage(o, async () => reply({ ...goodAnswer, evidence: [] }));
+    expect(r.exitCode).toBe(1);
+    const c = JSON.parse(fs.readFileSync(path.join(out, 'triage.json'), 'utf8')).cases[0];
+    expect(c.error).toBe('answer: no verified evidence');
+    expect(c.class).toBeUndefined();
+    expect(c.action).toBeUndefined();
+    expect(c.unverifiedClass).toBe('GOLDEN_OUTDATED');
+    const md = fs.readFileSync(path.join(out, 'triage.md'), 'utf8');
+    expect(md).toContain('Error: answer: no verified evidence');
+    expect(md).not.toContain('Class:');
+    expect(md).not.toContain('Action:');
+  });
+  it('an answer whose evidence is all not verified gives no class, and keeps the entries (C-2)', async () => {
+    const { o, out } = setup();
+    const r = await triage(o, async () => reply({ ...goodAnswer, evidence: [goodAnswer.evidence[1]] }));
+    expect(r.exitCode).toBe(1);
+    const c = JSON.parse(fs.readFileSync(path.join(out, 'triage.json'), 'utf8')).cases[0];
+    expect(c.error).toBe('answer: no verified evidence');
+    expect(c.class).toBeUndefined();
+    expect(c.unverifiedClass).toBe('GOLDEN_OUTDATED');
+    expect(c.evidence).toHaveLength(1);
+    expect(c.evidence[0].verified).toBe(false);
+    expect(fs.readFileSync(path.join(out, 'triage.md'), 'utf8')).not.toContain('approve');
+  });
+  it('a run case: heading with its id and run error, Scenarios line, Error line; a cut run case names its scenarios (I-2)', async () => {
+    const run = path.join(tmp(), 'run');
+    fs.cpSync(fx('run-notrun'), run, { recursive: true });
+    const rj = path.join(run, 'job-result.json');
+    const job = JSON.parse(fs.readFileSync(rj, 'utf8'));
+    job.scenarios[2].error = 'not run: the before command failed';
+    fs.writeFileSync(rj, JSON.stringify(job));
+    const out = path.join(tmp(), 'out');
+    const o: TriageOptions = { ...setup().o, run, source: tmp(), out };
+    let n = 0;
+    const r = await triage(o, async () => (n++ === 0 ? reply({ ...goodAnswer, class: 'ENVIRONMENT', steps: [], action: { kind: 'check-environment', detail: 'd' }, evidence: [] }) : reply(null)));
+    const md = fs.readFileSync(path.join(out, 'triage.md'), 'utf8');
+    expect(md).toContain('## run — not run: the application did not start\nScenarios: a, b\nError: answer: no verified evidence\n');
+    expect(md).toContain('## run-2 — not run: the before command failed\nScenarios: c\nError: answer: no JSON answer\n');
+    expect(r.report.cases.map((c) => [c.scenario, c.runError, c.scenarios])).toEqual([
+      ['run', 'not run: the application did not start', ['a', 'b']], ['run-2', 'not run: the before command failed', ['c']]]);
+    const cut = await triage({ ...o, out: path.join(tmp(), 'out'), maxScenarios: 1 }, async () => reply(null));
+    expect(cut.report.notTriaged).toEqual([{ scenario: 'run-2', reason: 'more than --max-scenarios', scenarios: ['c'] }]);
+  });
+  it('a sixth real failed step in the answer is dropped and the answer stays valid (I-6)', async () => {
+    const { o, out } = setup();
+    const rr = path.join(o.run, 'greet', 'run-result.json');
+    const res = JSON.parse(fs.readFileSync(rr, 'utf8'));
+    const extra = Array.from({ length: 4 }, (_, i) => ({ stepId: `s10${i}`, stepName: 'x', status: 'FAIL' }));
+    res.steps.push(...extra);
+    fs.writeFileSync(rr, JSON.stringify(res));
+    const ids = res.steps.filter((x: { status: string }) => x.status === 'FAIL').map((x: { stepId: string }) => x.stepId);
+    expect(ids.length).toBe(6);
+    const r = await triage(o, async () => reply({ ...goodAnswer, steps: ids.map((id: string) => ({ id, status: 'FAIL', reading: 'r' })) }));
+    expect(r.report.cases[0].error).toBeNull();
+    expect(r.report.cases[0].steps).toHaveLength(5);
+    expect(r.report.cases[0].failedSteps).toBe(6);
+    expect(fs.readFileSync(path.join(out, 'triage.md'), 'utf8')).toContain('(6 failed steps)');
+  });
+  it('a stale file in <out>/input is removed before the case files are written', async () => {
+    const { o, out } = setup();
+    fs.mkdirSync(path.join(out, 'input', 'old'), { recursive: true });
+    fs.writeFileSync(path.join(out, 'input', 'old', 'stale.txt'), 'a stale quote of the old run');
+    await triage(o, async () => reply(goodAnswer));
+    expect(fs.existsSync(path.join(out, 'input', 'old'))).toBe(false);
+    expect(fs.existsSync(path.join(out, 'input', 'greet', 'case.md'))).toBe(true);
+  });
+  it('in single mode the evidence of the case file verifies with the root-relative path that the prompt names (I-1)', async () => {
+    const { o } = setup();
+    let prompt = '';
+    const ev = [{ root: 'input', file: 'greet/case.md', quote: '## Failed steps', says: 's' },
+      { root: 'input', file: 'input/greet/case.md', quote: '## Failed steps', says: 's' }];
+    const r = await triage({ ...o, mode: 'single' }, async (req) => { prompt = req.prompt; return reply({ ...goodAnswer, evidence: ev }); });
+    expect(prompt).toContain('root input, file greet/case.md');
+    expect(r.report.cases[0].evidence!.map((e) => [e.file, e.verified])).toEqual([['greet/case.md', true], ['greet/case.md', true]]);
+  });
+  it('the cost limit goes to each model call (I-3)', async () => {
+    const { o } = setup();
+    const seen: (number | undefined)[] = [];
+    await triage({ ...o, maxCostUsd: 0.25 }, async (req) => { seen.push(req.maxBudgetUsd); return reply(goodAnswer); });
+    expect(seen).toEqual([0.25]);
+  });
   it('no failed scenario gives exit 0 and the text No failed scenario.', async () => {
     const { o } = setup();
     const rj = path.join(o.run, 'job-result.json');
@@ -149,6 +243,34 @@ describe('main', () => {
     const code = await main(['triage', '--run', o.run, '--source', o.source, '--out', o.out, '--model', 'm', '--max-turns', '0'],
       { call: async () => reply(goodAnswer), env: {}, stdout: x.stdout, stderr: x.stderr });
     expect(code).toBe(2);
+  });
+  it('--max-cost gives maxBudgetUsd, the default is 1.00, and a wrong value gives 2 (I-3)', async () => {
+    const seen: (number | undefined)[] = [];
+    const call: ModelCall = async (req) => { seen.push(req.maxBudgetUsd); return reply(goodAnswer); };
+    const a = setup();
+    expect(await main(['triage', '--run', a.o.run, '--source', a.o.source, '--out', a.o.out, '--model', 'm', '--max-cost', '0.5'],
+      { call, env: {}, ...io() })).toBe(0);
+    const b = setup();
+    expect(await main(['triage', '--run', b.o.run, '--source', b.o.source, '--out', b.o.out, '--model', 'm'], { call, env: {}, ...io() })).toBe(0);
+    expect(seen).toEqual([0.5, 1]);
+    for (const bad of ['0', '-1', 'abc', '1e3', '']) {
+      const x = io();
+      expect(await main(['triage', '--run', b.o.run, '--source', b.o.source, '--out', b.o.out, '--model', 'm', '--max-cost', bad],
+        { call, env: {}, stdout: x.stdout, stderr: x.stderr }), bad).toBe(2);
+    }
+  });
+  it('main prints the model endpoint one time, before the first call (I-5)', async () => {
+    const a = setup();
+    const x = io();
+    let errAtCall = '';
+    await main(['triage', '--run', a.o.run, '--source', a.o.source, '--out', a.o.out, '--model', 'm'],
+      { call: async () => { errAtCall = x.err; return reply(goodAnswer); }, env: { ANTHROPIC_BASE_URL: 'https://gw.example' }, stdout: x.stdout, stderr: x.stderr });
+    expect(errAtCall).toBe('triage: model endpoint: https://gw.example\n');
+    const b = setup();
+    const y = io();
+    await main(['triage', '--run', b.o.run, '--source', b.o.source, '--out', b.o.out, '--model', 'm'],
+      { call: async () => reply(goodAnswer), env: {}, stdout: y.stdout, stderr: y.stderr });
+    expect(y.err).toBe('triage: model endpoint: the public API (ANTHROPIC_BASE_URL is not set)\n');
   });
   it('main prints the paths and one line for each case', async () => {
     const { o } = setup();

@@ -64,4 +64,18 @@ describe('verifyEvidence', () => {
     w('source', 'A.java', 'x\nabcdefghij\n');
     expect(verifyEvidence(roots, ev('source', 'A.java', 'abcdefghij')).line).toBe(2);
   });
+  it('a file that starts with its root name is found, and the stored file is relative to the root (I-1)', () => {
+    fs.mkdirSync(path.join(tmp, 'session', 'runs'));
+    w('session', 'runs/r.log', 'the line of the session log\n');
+    w('input', 'changes.log', 'Greet button reads Say hello\n');
+    expect(verifyEvidence(roots, ev('input', 'input/changes.log', 'Greet button reads'))).toMatchObject({ verified: true, file: 'changes.log', line: 1 });
+    expect(verifyEvidence(roots, ev('session', 'session/runs/r.log', 'line of the session'))).toMatchObject({ verified: true, file: 'runs/r.log' });
+    expect(verifyEvidence(roots, ev('input', path.join(tmp, 'input', 'changes.log'), 'Greet button reads')))
+      .toMatchObject({ verified: true, file: 'changes.log' });
+  });
+  it('a file in a real folder named like the root is taken first', () => {
+    fs.mkdirSync(path.join(tmp, 'input', 'input'));
+    w('input', 'input/changes.log', 'the inner file of the input folder\n');
+    expect(verifyEvidence(roots, ev('input', 'input/changes.log', 'inner file of the input'))).toMatchObject({ verified: true, file: 'input/changes.log' });
+  });
 });

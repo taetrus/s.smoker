@@ -23,7 +23,7 @@ Password rule (F-19): never state or guess the text of a password field. The val
 
 ${tools}
 
-Answer: give one JSON object that follows this schema. Write the steps array for each failed step. Write issueDraft as Markdown only for REAL_BUG. For each other class write null.
+Answer: give one JSON object that follows this schema. Write the steps array with exactly the failed steps that the case file shows, each one time. Write issueDraft as Markdown only for REAL_BUG. For each other class write null.
 
 ${JSON.stringify(ANSWER_SCHEMA)}`;
 }
@@ -33,22 +33,31 @@ export const SYSTEM_PROMPT = systemPrompt(
 export const SINGLE_SYSTEM_PROMPT = systemPrompt(
   'Tools: you have no tools. Use only the text of the case in the prompt. Name only files that the case lists.');
 
+function rootsBlock(roots: Roots): string {
+  return `The three roots:
+- session: ${roots.session}
+- source: ${roots.source}
+- input: ${roots.input}`;
+}
+
 export function agentPrompt(caseFile: string, roots: Roots): string {
   return `Triage the failed scenario in the case file ${caseFile}. Read it first.
 Evidence paths in the case file are absolute. In your answer write each evidence file relative to its root: the root name (session, source or input) and the path below that folder.
-The three roots:
-- session: ${roots.session}
-- source: ${roots.source}
-- input: ${roots.input}
+${rootsBlock(roots)}
 Read more files in these folders when the case file is not sufficient. Then give the JSON answer.`;
 }
 
-export function singlePrompt(caseText: string, changesLog: string | null, diffPartsText: string | null): string {
+/** caseRel: the path of the case file below the input root, for example greet/case.md. */
+export function singlePrompt(caseText: string, caseRel: string, roots: Roots, changesLog: string | null, diffPartsText: string | null): string {
   const parts = [
     'Triage the failed scenario in the case below. You have no tools. Use only this text.',
-    'In your answer write each evidence file relative to its root (session, source or input), as the case lists it.',
-    '=== CASE ===', caseText,
+    'Paths in the case are absolute. In your answer write each evidence file relative to its root: the root name (session, source or input) and the path below that folder.',
+    rootsBlock(roots),
+    `The case below is the file with root input, file ${caseRel}.`,
   ];
+  if (changesLog !== null) parts.push('The part CHANGES is the file with root input, file changes.log.');
+  if (diffPartsText !== null) parts.push('The part DIFF PARTS holds parts of the file with root input, file changes.diff.');
+  parts.push('=== CASE ===', caseText);
   if (changesLog !== null) parts.push('=== CHANGES ===', changesLog);
   if (diffPartsText !== null) parts.push('=== DIFF PARTS ===', diffPartsText);
   parts.push('Give the JSON answer.');

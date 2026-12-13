@@ -105,7 +105,12 @@ function oneOf<T extends string>(o: Obj, key: string, field: string, list: reado
   return (list as readonly string[]).includes(v) ? (v as T) : refuse(field, `"${v}" is not one of ${list.join(', ')}`);
 }
 
-export function checkAnswer(raw: unknown, c: Case, stepIds: string[]): { answer: Answer } | { error: string } {
+/**
+ * stepIds: the failed steps that the case file shows; the answer must name each one time.
+ * otherFailed: the failed steps of the scenario that the case file does not show (over the limit of 5);
+ * the check drops such an entry of the answer and does not refuse it.
+ */
+export function checkAnswer(raw: unknown, c: Case, stepIds: string[], otherFailed: string[] = []): { answer: Answer } | { error: string } {
   try {
     if (!isObj(raw)) return { error: 'answer: the answer is not a JSON object' };
     const klass = oneOf(raw, 'class', 'class', CLASSES);
@@ -116,7 +121,7 @@ export function checkAnswer(raw: unknown, c: Case, stepIds: string[]): { answer:
     const action = { kind: oneOf(act, 'kind', 'action.kind', KINDS), detail: text(act, 'detail', 'action.detail') };
 
     if (!Array.isArray(raw.steps)) refuse('steps', 'missing or not a list');
-    const steps = (raw.steps as unknown[]).map((s, i) => {
+    const all = (raw.steps as unknown[]).map((s, i) => {
       if (!isObj(s)) return refuse(`steps[${i}]`, 'not an object');
       return {
         id: text(s, 'id', `steps[${i}].id`),
@@ -125,6 +130,8 @@ export function checkAnswer(raw: unknown, c: Case, stepIds: string[]): { answer:
       };
     });
     const wanted = c.kind === 'run' ? [] : stepIds;
+    const extra = c.kind === 'run' ? [] : otherFailed;
+    const steps = all.filter((s) => wanted.includes(s.id) || !extra.includes(s.id));
     const seen = steps.map((s) => s.id);
     for (const id of wanted) {
       const n = seen.filter((x) => x === id).length;
@@ -144,8 +151,9 @@ export function checkAnswer(raw: unknown, c: Case, stepIds: string[]): { answer:
       };
     });
 
-    const draft = raw.issueDraft;
+    let draft = raw.issueDraft;
     if (draft !== null && typeof draft !== 'string') refuse('issueDraft', 'missing, or not text or null');
+    if (klass !== 'REAL_BUG' && typeof draft === 'string' && draft.trim() === '') draft = null;
     if (klass === 'REAL_BUG' && (draft === null || draft === undefined || String(draft).trim() === '')) {
       refuse('issueDraft', 'is needed for the class REAL_BUG');
     }

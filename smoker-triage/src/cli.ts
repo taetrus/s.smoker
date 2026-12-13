@@ -16,13 +16,15 @@ export interface Deps {
 const USAGE = `Usage:
   node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
        [--since <ref>] [--mode agent|single] [--model <id>]
-       [--max-scenarios 5] [--max-turns 30] [--ignore-unfinished]
+       [--max-scenarios 5] [--max-turns 30] [--max-cost 1.00] [--ignore-unfinished]
   node dist/cli.js eval [--mode agent|single] [--model <id>] [--case <id>] [--repeat 3] [--cases <folder>] [--out <folder>]
+       [--max-cost 1.00]
   The model comes from --model or the environment variable ANTHROPIC_MODEL.
+  --max-cost is the cost limit of each model call in USD.
   Exit codes: 0 the report exists; 1 no case got a valid answer; 2 a wrong argument or a refused start.
 `;
 
-const VALUE = new Set(['--case', '--repeat', '--cases', '--run', '--source', '--since', '--out', '--mode', '--model', '--max-scenarios', '--max-turns']);
+const VALUE = new Set(['--case', '--repeat', '--cases', '--run', '--source', '--since', '--out', '--mode', '--model', '--max-scenarios', '--max-turns', '--max-cost']);
 const FLAGS = new Set(['--ignore-unfinished']);
 
 function whole(name: string, v: string): number {
@@ -44,6 +46,30 @@ function parse(args: string[]): Map<string, string> {
   return m;
 }
 
+const DEFAULT_MAX_COST = 1;
+
+/** --max-cost: a positive number in USD, for example 0.5 or 2. */
+function maxCost(a: Map<string, string>): number {
+  if (!a.has('--max-cost')) return DEFAULT_MAX_COST;
+  const v = a.get('--max-cost')!;
+  const n = Number(v);
+  if (!/^\d+(\.\d+)?$/.test(v) || !(n > 0)) throw new TriageError(`triage: --max-cost needs a positive number of USD: ${v}`, 2);
+  return n;
+}
+
+/** The model call that writes the endpoint line one time, before the first call (the whole environment goes to the SDK child). */
+function withEndpointLine(deps: Deps): ModelCall {
+  let said = false;
+  return async (req) => {
+    if (!said) {
+      said = true;
+      const url = deps.env.ANTHROPIC_BASE_URL;
+      deps.stderr.write(`triage: model endpoint: ${url ? url : 'the public API (ANTHROPIC_BASE_URL is not set)'}\n`);
+    }
+    return deps.call(req);
+  };
+}
+
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function evalCommand(args: string[], deps: Deps): Promise<number> {
@@ -54,9 +80,11 @@ async function evalCommand(args: string[], deps: Deps): Promise<number> {
   if (!model) throw new TriageError('triage: no model: give --model or set ANTHROPIC_MODEL', 2);
   const repeat = a.has('--repeat') ? whole('--repeat', a.get('--repeat')!) : 3;
   const outDir = path.resolve(a.get('--out') ?? path.join(PACKAGE, 'eval-out'));
+  const maxCostUsd = maxCost(a);
   const r = await runEval({
     casesDir: path.resolve(a.get('--cases') ?? path.join(PACKAGE, 'cases')), outDir, mode, model, repeat, only: a.get('--case'),
-  }, deps.call);
+    maxCostUsd, progress: (line) => deps.stderr.write(`${line}\n`),
+  }, withEndpointLine(deps));
   deps.stdout.write(`${renderTable(r)}\n${path.join(outDir, `eval-table-${mode}.md`)}\n${path.join(outDir, `eval-result-${mode}.json`)}\n`);
   return 0;
 }
@@ -74,13 +102,14 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     if (!model) throw new TriageError('triage: no model: give --model or set ANTHROPIC_MODEL', 2);
     const maxScenarios = a.has('--max-scenarios') ? whole('--max-scenarios', a.get('--max-scenarios')!) : 5;
     const maxTurns = a.has('--max-turns') ? whole('--max-turns', a.get('--max-turns')!) : 30;
+    const maxCostUsd = maxCost(a);
     const out = path.resolve(a.get('--out')!);
     let r;
     try {
       r = await triage({
         run: a.get('--run')!, source: a.get('--source')!, since: a.get('--since') ?? null, out, mode, model,
-        maxScenarios, maxTurns, ignoreUnfinished: a.has('--ignore-unfinished'), timeoutMs: 600000,
-      }, deps.call);
+        maxScenarios, maxTurns, maxCostUsd, ignoreUnfinished: a.has('--ignore-unfinished'), timeoutMs: 600000,
+      }, withEndpointLine(deps));
     } catch (e) {
       if (e instanceof TriageError) { deps.stderr.write(`${e.message}\n`); return e.exitCode; }
       throw e;

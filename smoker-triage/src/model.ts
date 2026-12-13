@@ -32,14 +32,19 @@ function badPattern(p: unknown): boolean {
   return /^([\\/]|[A-Za-z]:|~)/.test(p) || p.split(/[\\/]+/).includes('..');
 }
 
+const PATH_KEYS = ['file_path', 'path', 'notebook_path'];
+
 export function pathGuard(roots: Roots, cwd: string): (input: unknown) => Promise<unknown> {
   return async (input) => {
     const i = input as { tool_name?: unknown; tool_input?: unknown } | null;
     const ti = i?.tool_input;
     if (ti === null || typeof ti !== 'object') return deny;
     const t = ti as Record<string, unknown>;
-    const p = t.file_path ?? t.path;
-    if (p !== undefined && (typeof p !== 'string' || p.startsWith('~') || /^[A-Za-z]:(?![\\/])/.test(p) || !insideRoots(roots, p, cwd))) return deny;
+    // Each path key that is present must be a path inside the roots.
+    for (const key of PATH_KEYS) {
+      const p = t[key];
+      if (p !== undefined && (typeof p !== 'string' || p.startsWith('~') || /^[A-Za-z]:(?![\\/])/.test(p) || !insideRoots(roots, p, cwd))) return deny;
+    }
     // A glob that is absolute or has a ".." segment can leave the roots. (The Grep pattern is a regex: not checked.)
     if (badPattern(t.glob)) return deny;
     if (i?.tool_name === 'Glob' && badPattern(t.pattern)) return deny;
@@ -48,12 +53,15 @@ export function pathGuard(roots: Roots, cwd: string): (input: unknown) => Promis
 }
 
 export function buildOptions(req: ModelRequest, env: NodeJS.ProcessEnv, abort: AbortController): Record<string, unknown> {
-  const e: Record<string, string | undefined> = { ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
+  const e: Record<string, string | undefined> = {
+    ...env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+  };
   if (env.ANTHROPIC_BASE_URL) e.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1';
   const o: Record<string, unknown> = {
     model: req.model,
     systemPrompt: req.mode === 'agent' ? SYSTEM_PROMPT : SINGLE_SYSTEM_PROMPT,
     settingSources: [],
+    persistSession: false,
     permissionMode: 'dontAsk',
     mcpServers: {},
     strictMcpConfig: true,
@@ -105,7 +113,10 @@ export function sdkModelCall(queryFn: QueryFn, env: NodeJS.ProcessEnv): ModelCal
       }
     } catch (err) {
       reply.raw = null;
-      reply.error = abort.signal.aborted ? 'model: timeout' : `model: ${err instanceof Error ? err.message : String(err)}`;
+      // An error result before the throw is the first error: keep it.
+      if (reply.error === null) {
+        reply.error = abort.signal.aborted ? 'model: timeout' : `model: ${err instanceof Error ? err.message : String(err)}`;
+      }
     } finally {
       clearTimeout(timer);
     }

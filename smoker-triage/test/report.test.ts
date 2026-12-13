@@ -60,9 +60,23 @@ describe('renderMarkdown', () => {
     expect(md).toContain('Error: model: timeout');
     expect(md).not.toContain('Class:');
   });
-  it('a run case has the heading (run)', () => {
-    const c: CaseReport = { scenario: '(run)', status: 'NOT_RUN', turns: 0, durationMs: 1, costUsd: null, error: 'not run: before failed' };
-    expect(renderMarkdown({ ...base, cases: [c] }, new Map())).toContain('## (run) — not run: before failed');
+  it('a run case has its id and the run error in the heading, and a Scenarios line (I-2)', () => {
+    const c: CaseReport = { scenario: 'run', status: 'NOT_RUN', runError: 'not run: before failed', scenarios: ['a', 'b'],
+      turns: 0, durationMs: 1, costUsd: null, error: 'answer: no JSON answer' };
+    const md = renderMarkdown({ ...base, cases: [c] }, new Map());
+    expect(md).toContain('## run — not run: before failed\nScenarios: a, b\nError: answer: no JSON answer\n');
+  });
+  it('the step status comes from the run, not from the answer', () => {
+    const c = { ...good, steps: [{ id: 's003', status: 'PASS' as const, reading: 'r' }] };
+    expect(renderMarkdown({ ...base, cases: [c] }, info)).toContain('- s003 FAIL (CLICK demo.greet): r');
+  });
+  it('an evidence path outside its root is shown as written, without the root name', () => {
+    const c = { ...good, evidence: [{ ...good.evidence![1], file: '/abs/x.log', verified: false, line: null }] };
+    expect(renderMarkdown({ ...base, cases: [c] }, info)).toContain('1. /abs/x.log (not verified)');
+  });
+  it('a not triaged run case names its scenarios', () => {
+    const md = renderMarkdown({ ...base, notTriaged: [{ scenario: 'run-2', reason: 'more than --max-scenarios', scenarios: ['x', 'y'] }] }, new Map());
+    expect(md).toContain('- run-2 (x, y): more than --max-scenarios');
   });
   it('no case says No failed scenario.', () => {
     expect(renderMarkdown(base, new Map())).toContain('No failed scenario.');

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { Case } from './cases.js';
 import { listRuns, readRunFolder, readRunResult } from './runFolder.js';
-import { JobScenario, RunFolder, RunResult, Status } from './types.js';
+import { JobScenario, RunFolder, RunResult, Status, StepResult } from './types.js';
 
 const LETTERS: Record<Status, string> = { PASS: 'P', FAIL: 'F', HANG: 'H', ERROR: 'E', NO_GOLDEN: 'N', SKIPPED: 'S' };
 const FAILED = new Set<Status>(['FAIL', 'ERROR', 'HANG']);
@@ -15,8 +15,25 @@ function scenariosOf(run: RunFolder, c: Case): JobScenario[] {
   return keys.map((k) => run.job.scenarios.find((s) => s.key === k)).filter((s): s is JobScenario => !!s);
 }
 
-/** The ids of the steps that failed in the present run, for a scenario case. */
+const MAX_STEPS = 5;
+
+/** The failed steps that the case file shows (FAIL, ERROR, HANG; at most 5). */
+export function failedSteps(rr: RunResult | null): StepResult[] {
+  if (!rr) return [];
+  return rr.steps.filter((s) => FAILED.has(s.status)).slice(0, MAX_STEPS);
+}
+
+/**
+ * The ids of the failed steps that the case file shows, for a scenario case. The case file, the history,
+ * the prompt check and the report use this one list.
+ */
 export function failedStepIds(run: RunFolder, c: Case): string[] {
+  if (c.kind !== 'scenario') return [];
+  return failedSteps(c.scenario.dir ? readRunResult(run, c.scenario.dir) : null).map((s) => s.stepId);
+}
+
+/** The ids of all failed steps of a scenario case (no limit), from run-result.json or else from job-result.json. */
+export function allFailedStepIds(run: RunFolder, c: Case): string[] {
   if (c.kind !== 'scenario') return [];
   const rr = c.scenario.dir ? readRunResult(run, c.scenario.dir) : null;
   const steps = rr ? rr.steps.map((s) => ({ id: s.stepId, status: s.status }))

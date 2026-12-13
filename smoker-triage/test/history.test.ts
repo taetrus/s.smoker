@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Case } from '../src/cases.js';
-import { historyLines } from '../src/history.js';
+import { failedStepIds, historyLines } from '../src/history.js';
 import { readRunFolder } from '../src/runFolder.js';
 import { JobScenario, RunFolder } from '../src/types.js';
 
@@ -54,6 +54,17 @@ describe('historyLines', () => {
     const lines = historyLines(r, caseOf(r));
     expect(lines[0]).toContain('build=second');
     expect(lines[1]).toContain('build=-');
+  });
+  it('the step columns are the failed steps that the case file shows: at most 5 (I-6)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+    mk(root, '20261201-100000', 'FAIL', 0);
+    const rr = path.join(root, 'runs', '20261201-100000', 'greet', 'run-result.json');
+    const steps = Array.from({ length: 7 }, (_, i) => ({ stepId: `s${i + 1}`, stepName: 'n', status: 'FAIL' }));
+    fs.writeFileSync(rr, JSON.stringify({ scenarioName: 'greet', status: 'FAIL', steps }));
+    const r = readRunFolder(path.join(root, 'runs', '20261201-100000'));
+    expect(failedStepIds(r, caseOf(r))).toEqual(['s1', 's2', 's3', 's4', 's5']);
+    expect(historyLines(r, caseOf(r))[0]).toMatch(/ s5=F build=/);
+    expect(historyLines(r, caseOf(r))[0]).not.toContain('s6=');
   });
   it('no session gives no lines', () => {
     const r = readRunFolder(fx('run-cmd'));

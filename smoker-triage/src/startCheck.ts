@@ -17,7 +17,7 @@ function realish(p: string): string {
 
 function inside(child: string, root: string): boolean {
   const rel = path.relative(root, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
 export function startCheck(run: RunFolder, out: string, source: string, ignoreUnfinished: boolean): void {

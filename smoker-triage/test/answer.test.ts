@@ -48,6 +48,20 @@ describe('checkAnswer', () => {
     const b = good(); (b.steps as unknown[]).push({ id: 's009', status: 'FAIL', reading: 'r' });
     expect('error' in checkAnswer(b, sc, IDS)).toBe(true);
   });
+  it('an empty issue draft on a class other than REAL_BUG counts as null', () => {
+    const r = checkAnswer({ ...good(), issueDraft: '' }, sc, IDS);
+    expect('answer' in r && r.answer.issueDraft).toBeNull();
+    const w = checkAnswer({ ...good(), issueDraft: '  \n' }, sc, IDS);
+    expect('answer' in w && w.answer.issueDraft).toBeNull();
+  });
+  it('a real failed step that the case file does not show is dropped, not refused (I-6)', () => {
+    const a = good(); (a.steps as unknown[]).push({ id: 's009', status: 'FAIL', reading: 'r' });
+    const r = checkAnswer(a, sc, IDS, ['s009']);
+    expect('answer' in r && r.answer.steps.map((x) => x.id)).toEqual(['s003', 's004']);
+    expect('error' in checkAnswer(a, sc, IDS, [])).toBe(true);
+    const b = good(); (b.steps as unknown[]).shift();
+    expect(checkAnswer(b, sc, IDS, ['s009'])).toEqual({ error: expect.stringMatching(/s003 is missing/) });
+  });
   it('a run case with steps is refused', () => {
     expect(checkAnswer(good(), runCase, [])).toEqual({ error: expect.stringMatching(/^answer: steps: /) });
     expect('answer' in checkAnswer({ ...good(), steps: [] }, runCase, [])).toBe(true);

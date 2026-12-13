@@ -59,4 +59,22 @@ describe('runFolder', () => {
     const run = readRunFolder(runDir);
     expect(listRuns(run.session!)).toEqual(['20261201-100000', '20261202-100000', '20261203-100000']);
   });
+
+  it('a session with a renamed suite file in a subfolder is a session (C-1)', () => {
+    const renamed = path.resolve('test/fixtures/session-renamed');
+    const run = readRunFolder(path.join(renamed, 'runs', '20261202-100000'));
+    expect(run.session?.dir).toBe(renamed);
+    expect(run.session?.suiteFile).toBe(path.join(renamed, 'conf', 'main-suite.json'));
+    expect(scenarioFile(run, 'greet', '/old/greet.json')).toBe(path.join(renamed, 'scenarios', 'greet.json'));
+    expect(listRuns(run.session!)).toEqual(['20261201-100000', '20261202-100000', '20261203-100000']);
+  });
+
+  it('a session without its suite file is still a session', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-'));
+    fs.cpSync(session, tmp, { recursive: true });
+    fs.rmSync(path.join(tmp, 'suite.json'));
+    const run = readRunFolder(path.join(tmp, 'runs', '20261202-100000'));
+    expect(run.session?.dir).toBe(tmp);
+    expect(run.session?.scenarioEntries).toEqual([]);
+  });
 });

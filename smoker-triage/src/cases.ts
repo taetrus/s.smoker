@@ -3,7 +3,8 @@ import { JobScenario, RunFolder } from './types.js';
 export interface ScenarioCase { kind: 'scenario'; id: string; scenario: JobScenario }
 export interface RunCase { kind: 'run'; id: string; error: string; scenarios: JobScenario[] }
 export type Case = ScenarioCase | RunCase;
-export interface NotTriaged { scenario: string; reason: string }
+/** scenarios: the scenario keys of a run case that was not triaged. */
+export interface NotTriaged { scenario: string; reason: string; scenarios?: string[] }
 
 export function caseId(key: string): string {
   if (key === '(application start)') return 'application-start';
@@ -32,9 +33,8 @@ export function selectCases(run: RunFolder, maxScenarios: number): { cases: Case
   }
   all.push(...runCases.values());
   const cases = all.slice(0, maxScenarios);
-  const notTriaged = all.slice(maxScenarios).map((c) => ({
-    scenario: c.kind === 'scenario' ? c.scenario.key : c.id,
-    reason: 'more than --max-scenarios',
-  }));
+  const notTriaged = all.slice(maxScenarios).map((c): NotTriaged => (c.kind === 'scenario'
+    ? { scenario: c.scenario.key, reason: 'more than --max-scenarios' }
+    : { scenario: c.id, reason: 'more than --max-scenarios', scenarios: c.scenarios.map((s) => s.key) }));
   return { cases, notTriaged };
 }

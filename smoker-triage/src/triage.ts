@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkAnswer } from './answer.js';
-import { actionHead, buildCaseFile, failedSteps } from './caseFile.js';
+import { actionHead, buildCaseFile } from './caseFile.js';
+import { allFailedStepIds, failedSteps } from './history.js';
 import { selectCases } from './cases.js';
 import { diffParts, termsOf, writeChanges } from './changes.js';
 import { verifyEvidence } from './evidence.js';
@@ -17,6 +18,8 @@ export interface TriageOptions {
   run: string; source: string; since: string | null; out: string; mode: 'agent' | 'single';
   model: string; maxScenarios: number; maxTurns: number; ignoreUnfinished: boolean; timeoutMs: number;
   changes?: { log: string; diff: string };
+  /** The cost limit of each model call in USD (maxBudgetUsd of the SDK). */
+  maxCostUsd?: number;
 }
 
 export async function triage(o: TriageOptions, call: ModelCall): Promise<{ report: Report; exitCode: 0 | 1 }> {
@@ -26,6 +29,8 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
 
   const out = path.resolve(o.out);
   const input = path.join(out, 'input');
+  // A file of an earlier triage could verify a quote: start with an empty input folder.
+  fs.rmSync(input, { recursive: true, force: true });
   fs.mkdirSync(input, { recursive: true });
   let head: string | null = null;
   let changesLog: string | null = null;
@@ -49,18 +54,19 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
   const reports: CaseReport[] = [];
   let valid = 0;
   for (const c of cases) {
-    const name = c.kind === 'scenario' ? c.scenario.key : '(run)';
+    const name = c.kind === 'scenario' ? c.scenario.key : c.id;
     const status: Status | 'NOT_RUN' = c.kind === 'scenario' ? c.scenario.status : 'NOT_RUN';
     let stepIds: string[] = [];
+    let otherFailed: string[] = [];
     let failedCount = 0;
     if (c.kind === 'scenario') {
       const rr = c.scenario.dir ? readRunResult(run, c.scenario.dir) : null;
       const file = scenarioFile(run, c.scenario.key, rr?.scenarioFile);
       const failed = failedSteps(rr);
-      const isFailed = (st: Status) => st === 'FAIL' || st === 'ERROR' || st === 'HANG';
-      failedCount = rr ? rr.steps.filter((s) => isFailed(s.status)).length
-        : (c.scenario.steps ?? []).filter((s) => isFailed(s.status)).length;
+      const all = allFailedStepIds(run, c);
+      failedCount = all.length;
       stepIds = failed.map((s) => s.stepId);
+      otherFailed = all.filter((id) => !stepIds.includes(id));
       for (const s of failed) stepInfo.set(`${name}/${s.stepId}`, { status: s.status, action: actionHead(file, s.stepId) });
     }
     const caseText = buildCaseFile(run, c, ctx);
@@ -70,21 +76,35 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
     fs.writeFileSync(caseFile, caseText);
     const prompt = o.mode === 'agent'
       ? agentPrompt(caseFile, roots)
-      : singlePrompt(caseText, changesLog, changesDiff !== null ? diffParts(changesDiff, termsOf(caseText)) : null);
+      : singlePrompt(caseText, `${c.id}/case.md`, roots, changesLog, changesDiff !== null ? diffParts(changesDiff, termsOf(caseText)) : null);
 
-    const rep: CaseReport = { scenario: name, ...(c.kind === 'scenario' ? { failedSteps: failedCount } : {}), status, turns: 0, durationMs: 0, costUsd: null, error: null };
+    const rep: CaseReport = {
+      scenario: name, ...(c.kind === 'scenario' ? { failedSteps: failedCount } : { runError: c.error, scenarios: c.scenarios.map((s) => s.key) }),
+      status, turns: 0, durationMs: 0, costUsd: null, error: null,
+    };
     try {
-      const reply = await call({ mode: o.mode, model: o.model, prompt, roots, cwd: input, maxTurns: o.maxTurns, timeoutMs: o.timeoutMs });
+      const reply = await call({
+        mode: o.mode, model: o.model, prompt, roots, cwd: input, maxTurns: o.maxTurns, timeoutMs: o.timeoutMs,
+        ...(o.maxCostUsd !== undefined ? { maxBudgetUsd: o.maxCostUsd } : {}),
+      });
       rep.turns = reply.turns; rep.durationMs = reply.durationMs; rep.costUsd = reply.costUsd;
       if (reply.error !== null) rep.error = reply.error;
       else if (reply.raw === null) rep.error = 'answer: no JSON answer';
       else {
-        const checked = checkAnswer(reply.raw, c, stepIds);
+        const checked = checkAnswer(reply.raw, c, stepIds, otherFailed);
         if ('error' in checked) rep.error = checked.error;
         else {
           const a = checked.answer;
-          Object.assign(rep, a, { evidence: a.evidence.map((e) => verifyEvidence(roots, e)) });
-          valid++;
+          const evidence = a.evidence.map((e) => verifyEvidence(roots, e));
+          if (evidence.some((e) => e.verified)) {
+            Object.assign(rep, a, { evidence });
+            valid++;
+          } else {
+            // Spec anti-goal 3: no class and no action without a verified quote.
+            rep.error = 'answer: no verified evidence';
+            rep.unverifiedClass = a.class;
+            rep.evidence = evidence;
+          }
         }
       }
     } catch (e) {

@@ -2,10 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Case } from './cases.js';
 import { appOutputs, goldenFile, readRunResult, scenarioFile } from './runFolder.js';
-import { historyLines, letter } from './history.js';
+import { failedSteps, historyLines, letter } from './history.js';
 import { JobScenario, LogHit, RunFolder, RunResult, StepResult } from './types.js';
 
-const MAX_STEPS = 5;
 const MAX_DIFFS = 40;
 const MAX_HIT_LINES = 50;
 const MAX_DUMP_LINES = 60;
@@ -25,7 +24,7 @@ function lastPart(p: string | null | undefined): string {
 }
 
 function date(ms: number | undefined): string {
-  return typeof ms === 'number' ? new Date(ms).toISOString() : '-';
+  return typeof ms === 'number' && ms > 0 ? new Date(ms).toISOString() : '-';
 }
 
 interface FileStep { id?: string; action?: { type?: string; locator?: { name?: string; text?: string }; value?: unknown } }
@@ -48,12 +47,6 @@ function actionOf(file: string | null, stepId: string): string {
 export function actionHead(file: string | null, stepId: string): string {
   const parts = actionOf(file, stepId).split(' ');
   return parts.length >= 2 && parts[1] !== '-' ? `${parts[0]} ${parts[1]}` : parts[0];
-}
-
-/** The failed steps that the case file shows (FAIL, ERROR, HANG; at most 5). */
-export function failedSteps(rr: RunResult | null): StepResult[] {
-  if (!rr) return [];
-  return rr.steps.filter((s) => s.status === 'FAIL' || s.status === 'ERROR' || s.status === 'HANG').slice(0, MAX_STEPS);
 }
 
 function fenced(lines: string[]): string[] {
@@ -118,7 +111,8 @@ export function buildCaseFile(run: RunFolder, c: Case, ctx: CaseContext): string
       const failed = rr.steps.filter((s) => s.status === 'FAIL' || s.status === 'ERROR' || s.status === 'HANG');
       if (failed.length === 0) L.push('-', '');
       for (const s of failedSteps(rr)) L.push(...stepLines(s, file));
-      if (failed.length > MAX_STEPS) L.push(`(${failed.length - MAX_STEPS} more not shown)`, '');
+      const shown = failedSteps(rr).length;
+      if (failed.length > shown) L.push(`(${failed.length - shown} more not shown)`, '');
     }
   } else {
     L.push('## Run failure', '', `- error: ${dash(c.error)}`, '- scenarios:');

@@ -61,7 +61,9 @@ describe('eval', () => {
     const s = setup();
     const r = await runEval(opts(s, 1), fake([answer('GOLDEN_OUTDATED', false)]));
     const rep = r.cases[0].repeats[0];
-    expect(rep.class).toBe('GOLDEN_OUTDATED');
+    expect(rep.class).toBeNull();
+    expect(rep.unverifiedClass).toBe('GOLDEN_OUTDATED');
+    expect(rep.error).toBe('answer: no verified evidence');
     expect(rep.verified).toBe(0);
     expect(rep.entries).toBe(1);
     expect(rep.right).toBe(false);
@@ -111,6 +113,46 @@ describe('eval', () => {
   });
 });
 
+describe('eval progress and partial results', () => {
+  it('prints one progress line for each repeat', async () => {
+    const s = setup(undefined, ['c01']);
+    const lines: string[] = [];
+    await runEval({ ...opts(s, 2), progress: (l) => lines.push(l) }, fake([answer('GOLDEN_OUTDATED'), { nope: 1 }]));
+    expect(lines).toEqual(['eval: c01 1/2 GOLDEN_OUTDATED', 'eval: c01 2/2 ERROR']);
+  });
+  it('the result files hold each finished case before the next case starts', async () => {
+    const s = setup(undefined, ['c01', 'c02']);
+    let seenAtSecond: unknown = null;
+    let n = 0;
+    await runEval(opts(s, 1), async () => {
+      if (n++ === 1) seenAtSecond = JSON.parse(fs.readFileSync(path.join(s.outDir, 'eval-result-agent.json'), 'utf8'));
+      return reply(answer('GOLDEN_OUTDATED'));
+    });
+    expect((seenAtSecond as { cases: { id: string }[] }).cases.map((c) => c.id)).toEqual(['c01']);
+    expect(fs.readFileSync(path.join(s.outDir, 'eval-table-agent.md'), 'utf8')).toContain('| c02 ');
+  });
+  it('a refused triage of one case is an error repeat, and the next case runs', async () => {
+    const s = setup(undefined, ['c01', 'c02']);
+    fs.rmSync(path.join(s.casesDir, 'c01', 'session', 'runs'), { recursive: true });
+    const r = await runEval(opts(s, 1), fake([answer('GOLDEN_OUTDATED')]));
+    expect(r.cases[0].repeats[0]).toMatchObject({ class: null, right: false });
+    expect(r.cases[0].repeats[0].error).toContain('no run folder');
+    expect(r.cases[1].right).toBe(true);
+  });
+  it('the table shows the name of expected.json beside the neutral id', async () => {
+    const s = setup({ class: 'GOLDEN_OUTDATED', keyFiles: ['run-result.json'], name: 'golden-label' }, ['c01']);
+    const r = await runEval(opts(s, 1), fake([answer('GOLDEN_OUTDATED')]));
+    expect(r.cases[0].name).toBe('golden-label');
+    expect(renderTable(r)).toMatch(/^\| c01 \| golden-label \| GOLDEN_OUTDATED \|/m);
+  });
+  it('the cost limit goes to each call', async () => {
+    const s = setup(undefined, ['c01']);
+    const seen: (number | undefined)[] = [];
+    await runEval({ ...opts(s, 2), maxCostUsd: 0.3 }, async (req) => { seen.push(req.maxBudgetUsd); return reply(answer('GOLDEN_OUTDATED')); });
+    expect(seen).toEqual([0.3, 0.3]);
+  });
+});
+
 describe('eval command', () => {
   const io = () => {
     let out = ''; let err = '';
@@ -130,5 +172,12 @@ describe('eval command', () => {
     expect(code).toBe(0);
     expect(d.out).toContain('Right cases: 1 of 1');
     expect(fs.existsSync(path.join(s.outDir, 'eval-table-single.md'))).toBe(true);
+  });
+  it('eval prints the endpoint line and the progress lines', async () => {
+    const s = setup(); const d = io();
+    await main(['eval', '--cases', s.casesDir, '--out', s.outDir, '--model', 'm', '--repeat', '1', '--max-cost', '2'],
+      { call: fake([answer('GOLDEN_OUTDATED')]), env: {}, ...d });
+    expect(d.err).toContain('triage: model endpoint: the public API (ANTHROPIC_BASE_URL is not set)');
+    expect(d.err).toContain('eval: sample 1/1 GOLDEN_OUTDATED');
   });
 });
