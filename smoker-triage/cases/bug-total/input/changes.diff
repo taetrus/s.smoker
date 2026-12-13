@@ -1,0 +1,54 @@
+diff --git a/demo/notes/NotesPanel.java b/demo/notes/NotesPanel.java
+index 42325d0..9fc2c0b 100644
+--- a/demo/notes/NotesPanel.java
++++ b/demo/notes/NotesPanel.java
+@@ -10,6 +10,7 @@ import java.awt.event.ActionListener;
+ 
+ /**
+  * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.
++ * The panel keeps no note: the label shows the last saved text only.
+  * With {@code -Ddemo.realNames=true} the constructor adds real names: the test of a name that comes after the golden.
+  * The package is not {@code smoker.*}: the agent does not treat that prefix as application code.
+  */
+diff --git a/smoker/demo/DemoApp.java b/smoker/demo/DemoApp.java
+index 270669d..8325420 100644
+--- a/smoker/demo/DemoApp.java
++++ b/smoker/demo/DemoApp.java
+@@ -194,7 +194,8 @@ public class DemoApp {
+             @Override
+             public void tableChanged(TableModelEvent e) {
+                 int sum = 0;
+-                for (int r = 0; r < items.getRowCount(); r++) sum += ((Integer) items.getValueAt(r, 1)).intValue();
++                final int last = items.getRowCount() - 1;
++                for (int r = 0; r < last; r++) sum += qty(items, r);
+                 total.setText("total " + sum);
+             }
+         });
+@@ -227,6 +228,10 @@ public class DemoApp {
+         return p;
+     }
+ 
++    private static int qty(DefaultTableModel m, int row) {
++        return ((Integer) m.getValueAt(row, 1)).intValue();
++    }
++
+     private static JPanel logPanel() {
+         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT));
+         p.setName("demo.logPanel");
+diff --git a/smoker/demo/PilotFormatter.java b/smoker/demo/PilotFormatter.java
+index e30de17..7c75f2c 100644
+--- a/smoker/demo/PilotFormatter.java
++++ b/smoker/demo/PilotFormatter.java
+@@ -26,9 +26,9 @@ public class PilotFormatter extends Formatter {
+         for (int i = level.length(); i < 5; i++) sb.append(' ');
+         sb.append(' ').append(r.getLoggerName()).append(" - ").append(formatMessage(r)).append('\n');
+         if (r.getThrown() != null) {
+-            StringWriter sw = new StringWriter();
+-            r.getThrown().printStackTrace(new PrintWriter(sw));
+-            sb.append(sw.toString().replace("\r\n", "\n"));
++            StringWriter trace = new StringWriter();
++            r.getThrown().printStackTrace(new PrintWriter(trace));
++            sb.append(trace.toString().replace("\r\n", "\n"));
+         }
+         return sb.toString();
+     }

@@ -1,0 +1,5 @@
+{
+  "applicationStarts": 1,
+  "scenarios": [{"name": "names", "status": "NO_GOLDEN", "attempts": 1}],
+  "commandErrors": []
+}

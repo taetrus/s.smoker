@@ -1,0 +1,17 @@
+commit e1c76452a778db8083eeb58f9244acb21f955f00
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:40:17 2026 +0300
+
+    Rename a local variable in PilotFormatter
+
+commit 3e1485112a01669f13e6d6acbcba9ba12329272f
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:40:17 2026 +0300
+
+    Say in DemoInput that the file is read from its end
+
+commit 31fb45fd92ef21b45b446b844b25e9728aa0b7cd
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:40:17 2026 +0300
+
+    Simulator prints how to end it

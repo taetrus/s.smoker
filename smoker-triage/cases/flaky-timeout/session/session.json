@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "flaky-timeout",
+  "keepRuns": 20,
+  "build": {
+    "default": "/work/flaky-timeout/build"
+  }
+}

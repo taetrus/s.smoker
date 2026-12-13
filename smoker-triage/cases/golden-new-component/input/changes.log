@@ -1,0 +1,19 @@
+commit 4e5782736328bba6da256f88470a685aab9ece00
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:38:14 2026 +0300
+
+    Add the Clear button
+    
+    The top row gets a Clear button that empties the name field and the result.
+
+commit 22ed98bf15dfa3a44c9ef48f28bba9c9c7d40b4a
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:38:14 2026 +0300
+
+    Explain the notes panel in its Javadoc
+
+commit 35a9327578073f76890be5c64125d56a513bb0dc
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:38:14 2026 +0300
+
+    Say in DemoInput that the file is read from its end

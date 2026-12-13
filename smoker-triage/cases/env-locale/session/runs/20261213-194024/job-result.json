@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "startedAt": 1797190824540,
+  "finishedAt": 1797190825781,
+  "javaVersion": "21.0.13.1",
+  "os": "Mac OS X 27.2.1",
+  "locale": "tr-TR",
+  "timeZone": "UTC",
+  "lookAndFeel": "com.apple.laf.AquaLookAndFeel",
+  "scenarios": [
+    {
+      "key": "locale",
+      "dir": "locale",
+      "name": "locale",
+      "status": "FAIL",
+      "warnings": [],
+      "steps": [
+        {"id": "startup", "name": "main window visible", "status": "PASS"},
+        {"id": "s001", "name": "enter name", "status": "FAIL"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+commit 0a1a7af5e97540a58ab5e1e1324662d73a231005
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:39:27 2026 +0300
+
+    Simplify greet
+    
+    The name always starts with a capital letter; the old empty-name branch is not needed.
+
+commit b958fdda4777673c8701dca8f7c3664603664cfb
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:39:27 2026 +0300
+
+    Comment on the About dialog
+
+commit 87d86960f9159bcdbeccea3a78f25fb826391bf7
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:39:27 2026 +0300
+
+    Simulator prints how to end it
+
+commit 5b9dca1a976fb32e540fe72ca510e2c3fa796fc1
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:39:27 2026 +0300
+
+    Explain the notes panel in its Javadoc

@@ -1,0 +1,11 @@
+{
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.log=\"/work/flaky-timeout/session/demo.log\" -jar \"{build}/demo.jar\"",
+  "workDir": "/work/flaky-timeout/session",
+  "agentConfig": {
+    "log": "/work/flaky-timeout/session/demo.log",
+    "screenshots": "off"
+  },
+  "scenarios": [
+    "scenarios"
+  ]
+}

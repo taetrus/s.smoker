@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "startedAt": 0,
+  "finishedAt": 0,
+  "scenarios": [
+    {
+      "key": "greet",
+      "name": "greet",
+      "status": "ERROR",
+      "error": "not run: a before command failed",
+      "warnings": [],
+      "steps": []
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "startedAt": 1797190785785,
+  "finishedAt": 1797190788779,
+  "javaVersion": "21.0.13.1",
+  "os": "Mac OS X 27.2.1",
+  "locale": "en-TR",
+  "timeZone": "Europe/Istanbul",
+  "lookAndFeel": "com.apple.laf.AquaLookAndFeel",
+  "build": "/work/flaky-volatile/build",
+  "scenarios": [
+    {
+      "key": "greet",
+      "dir": "greet",
+      "name": "greet",
+      "status": "NO_GOLDEN",
+      "warnings": [],
+      "steps": [
+        {"id": "startup", "name": "main window visible", "status": "PASS"},
+        {"id": "s001", "name": "enter name", "status": "NO_GOLDEN"},
+        {"id": "s002", "name": "choose Turkish", "status": "NO_GOLDEN"},
+        {"id": "s003", "name": "greet", "status": "NO_GOLDEN"},
+        {"id": "s004", "name": "open About", "status": "NO_GOLDEN"},
+        {"id": "s005", "name": "close About with ENTER", "status": "NO_GOLDEN"}
+      ]
+    }
+  ]
+}

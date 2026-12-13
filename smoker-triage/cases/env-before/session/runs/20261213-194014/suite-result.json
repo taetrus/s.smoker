@@ -1,0 +1,5 @@
+{
+  "applicationStarts": 0,
+  "scenarios": [{"name": "greet", "status": "ERROR", "attempts": 0}],
+  "commandErrors": ["before[1]: exit code 1; see before-1.log"]
+}

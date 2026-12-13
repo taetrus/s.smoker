@@ -1,0 +1,45 @@
+22:39:20.247 [AWT-EventQueue-0] INFO  demo - demo started
+22:39:21.081 [AWT-EventQueue-0] INFO  demo - greeted Kerem
+22:39:21.903 [AWT-EventQueue-0] INFO  demo - greet called with empty name
+22:39:22.691 [AWT-EventQueue-0] INFO  demo - greeted Ada
+22:39:25.018 [AWT-EventQueue-0] INFO  demo - demo started
+22:39:25.847 [AWT-EventQueue-0] INFO  demo - greeted Kerem
+22:39:26.634 [AWT-EventQueue-0] INFO  demo - greet called with empty name
+22:39:27.455 [AWT-EventQueue-0] INFO  demo - greeted Ada
+22:39:30.179 [AWT-EventQueue-0] INFO  demo - demo started
+22:39:31.010 [AWT-EventQueue-0] INFO  demo - greeted Kerem
+22:39:31.863 [AWT-EventQueue-0] ERROR demo - greet failed
+java.lang.StringIndexOutOfBoundsException: Range [0, 1) out of bounds for length 0
+	at java.base/jdk.internal.util.Preconditions$1.apply(Preconditions.java:55)
+	at java.base/jdk.internal.util.Preconditions$1.apply(Preconditions.java:52)
+	at java.base/jdk.internal.util.Preconditions$4.apply(Preconditions.java:213)
+	at java.base/jdk.internal.util.Preconditions$4.apply(Preconditions.java:210)
+	at java.base/jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:98)
+	at java.base/jdk.internal.util.Preconditions.outOfBoundsCheckFromToIndex(Preconditions.java:112)
+	at java.base/jdk.internal.util.Preconditions.checkFromToIndex(Preconditions.java:349)
+	at java.base/java.lang.String.checkBoundsBeginEnd(String.java:4855)
+	at java.base/java.lang.String.substring(String.java:2823)
+	at smoker.demo.DemoApp$14.greet(DemoApp.java:370)
+	at smoker.demo.DemoApp$14.actionPerformed(DemoApp.java:361)
+	at java.desktop/javax.swing.AbstractButton.fireActionPerformed(AbstractButton.java:1972)
+	at java.desktop/javax.swing.AbstractButton$Handler.actionPerformed(AbstractButton.java:2314)
+	at java.desktop/javax.swing.DefaultButtonModel.fireActionPerformed(DefaultButtonModel.java:407)
+	at java.desktop/javax.swing.DefaultButtonModel.setPressed(DefaultButtonModel.java:262)
+	at java.desktop/javax.swing.AbstractButton.doClick(AbstractButton.java:374)
+	at java.desktop/javax.swing.AbstractButton.doClick(AbstractButton.java:354)
+	at smoker.agent.ActionExecutor.click(ActionExecutor.java:79)
+	at smoker.agent.ActionExecutor.execute(ActionExecutor.java:44)
+	at smoker.agent.Player$5.run(Player.java:695)
+	at java.desktop/java.awt.event.InvocationEvent.dispatch(InvocationEvent.java:318)
+	at java.desktop/java.awt.EventQueue.dispatchEventImpl(EventQueue.java:773)
+	at java.desktop/java.awt.EventQueue$4.run(EventQueue.java:720)
+	at java.desktop/java.awt.EventQueue$4.run(EventQueue.java:714)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:400)
+	at java.base/java.security.ProtectionDomain$JavaSecurityAccessImpl.doIntersectionPrivilege(ProtectionDomain.java:87)
+	at java.desktop/java.awt.EventQueue.dispatchEvent(EventQueue.java:742)
+	at java.desktop/java.awt.EventDispatchThread.pumpOneEventForFilters(EventDispatchThread.java:203)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForFilter(EventDispatchThread.java:124)
+	at java.desktop/java.awt.EventDispatchThread.pumpEventsForHierarchy(EventDispatchThread.java:113)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:109)
+	at java.desktop/java.awt.EventDispatchThread.pumpEvents(EventDispatchThread.java:101)
+	at java.desktop/java.awt.EventDispatchThread.run(EventDispatchThread.java:90)

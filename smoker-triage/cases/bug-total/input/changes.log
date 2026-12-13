@@ -1,0 +1,19 @@
+commit fef9fe7928fcf181106996e35642ca7a894aa126
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:37:29 2026 +0300
+
+    Rename a local variable in PilotFormatter
+
+commit e1b0e231decc07832600b1f2e82a625dbb007c9c
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:37:29 2026 +0300
+
+    Tidy the table model
+    
+    Move the quantity read into a helper. No change of behavior.
+
+commit 5ef3751346953c93d1ef464318bea777d644d449
+Author: t <t@example.org>
+Date:   Sun Dec 13 22:37:29 2026 +0300
+
+    Explain the notes panel in its Javadoc

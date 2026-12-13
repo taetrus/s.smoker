@@ -1,0 +1,372 @@
+{
+  "scenarioName": "greet",
+  "scenarioFile": "/work/golden-new-component/session/scenarios/greet.json",
+  "startedAt": 1797190696237,
+  "finishedAt": 1797190699306,
+  "status": "FAIL",
+  "javaVersion": "21.0.13.1",
+  "os": "Mac OS X 27.2.1",
+  "steps": [
+    {
+      "stepId": "startup",
+      "stepName": "main window visible",
+      "status": "PASS",
+      "durationMs": 900,
+      "differences": [],
+      "logHits": []
+    },
+    {
+      "stepId": "s001",
+      "stepName": "enter name",
+      "status": "FAIL",
+      "durationMs": 371,
+      "differences": [
+        "MISSING [#demo.frame]/JButton[3]",
+        "UNEXPECTED [#demo.frame]/#demo.clear",
+        "UNEXPECTED [#demo.frame]/JButton[4]"
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "en",
+            "itemCount": 3,
+            "selectedIndex": 0
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": "Kerem"},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {"path": "[#demo.frame]/#demo.result", "type": "JLabel", "name": "demo.result", "text": "…"},
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 0,
+            "selectedIndex": -1,
+            "cells": []
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
+        ]
+      }
+    },
+    {
+      "stepId": "s002",
+      "stepName": "choose Turkish",
+      "status": "FAIL",
+      "durationMs": 367,
+      "differences": [
+        "MISSING [#demo.frame]/JButton[3]",
+        "UNEXPECTED [#demo.frame]/#demo.clear",
+        "UNEXPECTED [#demo.frame]/JButton[4]"
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "tr",
+            "itemCount": 3,
+            "selectedIndex": 1
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": "Kerem"},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {"path": "[#demo.frame]/#demo.result", "type": "JLabel", "name": "demo.result", "text": "…"},
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 0,
+            "selectedIndex": -1,
+            "cells": []
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
+        ]
+      }
+    },
+    {
+      "stepId": "s003",
+      "stepName": "greet",
+      "status": "FAIL",
+      "durationMs": 436,
+      "differences": [
+        "MISSING [#demo.frame]/JButton[3]",
+        "UNEXPECTED [#demo.frame]/#demo.clear",
+        "UNEXPECTED [#demo.frame]/JButton[4]"
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "tr",
+            "itemCount": 3,
+            "selectedIndex": 1
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": "Kerem"},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {
+            "path": "[#demo.frame]/#demo.result",
+            "type": "JLabel",
+            "name": "demo.result",
+            "text": "Merhaba Kerem"
+          },
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 1,
+            "selectedIndex": -1,
+            "cells": [["Kerem", "tr"]]
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
+        ]
+      }
+    },
+    {
+      "stepId": "s004",
+      "stepName": "open About",
+      "status": "FAIL",
+      "durationMs": 509,
+      "differences": [
+        "MISSING [#demo.frame]/JButton[3]",
+        "UNEXPECTED [#demo.frame]/#demo.clear",
+        "UNEXPECTED [#demo.frame]/JButton[4]"
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "tr",
+            "itemCount": 3,
+            "selectedIndex": 1
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": "Kerem"},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {
+            "path": "[#demo.frame]/#demo.result",
+            "type": "JLabel",
+            "name": "demo.result",
+            "text": "Merhaba Kerem"
+          },
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 1,
+            "selectedIndex": -1,
+            "cells": [["Kerem", "tr"]]
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"},
+          {"path": "[About]", "type": "JDialog", "title": "About"},
+          {"path": "[About]/JButton[0]", "type": "JButton", "text": "OK"},
+          {"path": "[About]/JLabel[0]", "type": "JLabel"},
+          {"path": "[About]/JLabel[1]", "type": "JLabel", "text": "Smoker Demo 0.1"},
+          {"path": "[About]/JOptionPane[0]", "type": "JOptionPane"}
+        ]
+      }
+    },
+    {
+      "stepId": "s005",
+      "stepName": "close About with ENTER",
+      "status": "FAIL",
+      "durationMs": 414,
+      "differences": [
+        "MISSING [#demo.frame]/JButton[3]",
+        "UNEXPECTED [#demo.frame]/#demo.clear",
+        "UNEXPECTED [#demo.frame]/JButton[4]"
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "-"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.clear", "type": "JButton", "name": "demo.clear", "text": "Clear"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "tr",
+            "itemCount": 3,
+            "selectedIndex": 1
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": "Kerem"},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {
+            "path": "[#demo.frame]/#demo.result",
+            "type": "JLabel",
+            "name": "demo.result",
+            "text": "Merhaba Kerem"
+          },
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 1,
+            "selectedIndex": -1,
+            "cells": [["Kerem", "tr"]]
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[4]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
+        ]
+      }
+    }
+  ],
+  "unnamedComponents": [
+    "[#demo.frame]/#@NotesPanel.noteField",
+    "[#demo.frame]/#@NotesPanel.saveButton",
+    "[#demo.frame]/JButton[4]"
+  ],
+  "duplicateNames": [],
+  "lint": [
+    {"window": "[#demo.frame]", "type": "JButton", "text": "I have no name"},
+    {
+      "window": "[#demo.frame]",
+      "runtimeClass": "demo.notes.NotesPanel",
+      "declaringClass": "demo.notes.NotesPanel",
+      "field": "noteField",
+      "type": "JTextField",
+      "autoName": "@NotesPanel.noteField",
+      "proposedName": "notes.txt.note",
+      "source": "field"
+    },
+    {
+      "window": "[#demo.frame]",
+      "runtimeClass": "demo.notes.NotesPanel",
+      "declaringClass": "demo.notes.NotesPanel",
+      "field": "saveButton",
+      "type": "JButton",
+      "text": "Save",
+      "autoName": "@NotesPanel.saveButton",
+      "proposedName": "notes.btn.save",
+      "source": "field"
+    }
+  ],
+  "autoNames": ["@NotesPanel.noteField", "@NotesPanel.saveButton"],
+  "compare": "all",
+  "sharedJvm": false,
+  "locale": "en-TR",
+  "timeZone": "Europe/Istanbul",
+  "lookAndFeel": "com.apple.laf.AquaLookAndFeel",
+  "windowSize": "640x400",
+  "warnings": []
+}

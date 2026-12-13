@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "name": "names",
+  "description": "Greet a name, then greet with an empty name: the result asks for a name. Then greet another name.",
+  "startupTimeoutMs": 30000,
+  "quietMs": 300,
+  "stepTimeoutMs": 10000,
+  "ignore": {
+    "paths": [],
+    "attributes": [],
+    "valuePatterns": []
+  },
+  "steps": [
+    {
+      "id": "s001",
+      "name": "enter name",
+      "action": {
+        "type": "SET_TEXT",
+        "locator": {
+          "name": "demo.name"
+        },
+        "value": "Kerem"
+      }
+    },
+    {
+      "id": "s002",
+      "name": "greet",
+      "action": {
+        "type": "CLICK",
+        "locator": {
+          "name": "demo.greet"
+        }
+      }
+    },
+    {
+      "id": "s003",
+      "name": "clear name",
+      "action": {
+        "type": "SET_TEXT",
+        "locator": {
+          "name": "demo.name"
+        },
+        "value": ""
+      }
+    },
+    {
+      "id": "s004",
+      "name": "greet with empty name",
+      "action": {
+        "type": "CLICK",
+        "locator": {
+          "name": "demo.greet"
+        }
+      }
+    },
+    {
+      "id": "s005",
+      "name": "enter second name",
+      "action": {
+        "type": "SET_TEXT",
+        "locator": {
+          "name": "demo.name"
+        },
+        "value": "Ada"
+      }
+    },
+    {
+      "id": "s006",
+      "name": "greet again",
+      "action": {
+        "type": "CLICK",
+        "locator": {
+          "name": "demo.greet"
+        }
+      }
+    }
+  ]
+}

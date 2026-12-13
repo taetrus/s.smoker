@@ -1,0 +1,122 @@
+{
+  "scenarioName": "wait",
+  "scenarioFile": "/work/flaky-timeout/session/scenarios/wait.json",
+  "startedAt": 1797190946494,
+  "finishedAt": 1797190958186,
+  "status": "FAIL",
+  "javaVersion": "21.0.13.1",
+  "os": "Mac OS X 27.2.1",
+  "steps": [
+    {
+      "stepId": "startup",
+      "stepName": "main window visible",
+      "status": "PASS",
+      "durationMs": 847,
+      "differences": [],
+      "logHits": []
+    },
+    {
+      "stepId": "s001",
+      "stepName": "query",
+      "status": "PASS",
+      "durationMs": 425,
+      "differences": [],
+      "logHits": []
+    },
+    {
+      "stepId": "s002",
+      "stepName": "wait for the answer",
+      "status": "FAIL",
+      "durationMs": 10407,
+      "differences": [
+        "WAIT_FOR #demo.answer text did not match \"ready \\d+\" within 10000 ms; last value: \"waiting…\"",
+        "CHANGED [#demo.frame]/#demo.answer .text: expected=\"ready 42\" actual=\"waiting…\""
+      ],
+      "logHits": [],
+      "actual": {
+        "nodes": [
+          {"path": "[#demo.frame]", "type": "JFrame", "name": "demo.frame", "title": "Smoker Demo"},
+          {
+            "path": "[#demo.frame]/#@NotesPanel.noteField",
+            "type": "JTextField",
+            "name": "@NotesPanel.noteField",
+            "text": ""
+          },
+          {
+            "path": "[#demo.frame]/#@NotesPanel.saveButton",
+            "type": "JButton",
+            "name": "@NotesPanel.saveButton",
+            "text": "Save"
+          },
+          {"path": "[#demo.frame]/#demo.answer", "type": "JLabel", "name": "demo.answer", "text": "waiting…"},
+          {"path": "[#demo.frame]/#demo.boom", "type": "JButton", "name": "demo.boom", "text": "Throw on EDT"},
+          {"path": "[#demo.frame]/#demo.greet", "type": "JButton", "name": "demo.greet", "text": "Greet"},
+          {"path": "[#demo.frame]/#demo.hang", "type": "JButton", "name": "demo.hang", "text": "Hang EDT 8s"},
+          {
+            "path": "[#demo.frame]/#demo.lang",
+            "type": "JComboBox",
+            "name": "demo.lang",
+            "text": "en",
+            "itemCount": 3,
+            "selectedIndex": 0
+          },
+          {"path": "[#demo.frame]/#demo.menu.help", "type": "JMenu", "name": "demo.menu.help", "text": "Help"},
+          {"path": "[#demo.frame]/#demo.name", "type": "JTextField", "name": "demo.name", "text": ""},
+          {"path": "[#demo.frame]/#demo.query", "type": "JButton", "name": "demo.query", "text": "Query"},
+          {"path": "[#demo.frame]/#demo.result", "type": "JLabel", "name": "demo.result", "text": "…"},
+          {
+            "path": "[#demo.frame]/#demo.table",
+            "type": "JTable",
+            "name": "demo.table",
+            "rowCount": 0,
+            "selectedIndex": -1,
+            "cells": []
+          },
+          {"path": "[#demo.frame]/#notes.saved", "type": "JLabel", "name": "notes.saved", "text": "-"},
+          {"path": "[#demo.frame]/JButton[3]", "type": "JButton", "text": "I have no name"},
+          {"path": "[#demo.frame]/JLabel[0]", "type": "JLabel", "text": "Name:"},
+          {"path": "[#demo.frame]/JMenuBar[0]", "type": "JMenuBar"},
+          {"path": "[#demo.frame]/JTableHeader[0]", "type": "JTableHeader"}
+        ]
+      }
+    }
+  ],
+  "unnamedComponents": [
+    "[#demo.frame]/#@NotesPanel.noteField",
+    "[#demo.frame]/#@NotesPanel.saveButton",
+    "[#demo.frame]/JButton[3]"
+  ],
+  "duplicateNames": [],
+  "lint": [
+    {"window": "[#demo.frame]", "type": "JButton", "text": "I have no name"},
+    {
+      "window": "[#demo.frame]",
+      "runtimeClass": "demo.notes.NotesPanel",
+      "declaringClass": "demo.notes.NotesPanel",
+      "field": "noteField",
+      "type": "JTextField",
+      "autoName": "@NotesPanel.noteField",
+      "proposedName": "notes.txt.note",
+      "source": "field"
+    },
+    {
+      "window": "[#demo.frame]",
+      "runtimeClass": "demo.notes.NotesPanel",
+      "declaringClass": "demo.notes.NotesPanel",
+      "field": "saveButton",
+      "type": "JButton",
+      "text": "Save",
+      "autoName": "@NotesPanel.saveButton",
+      "proposedName": "notes.btn.save",
+      "source": "field"
+    }
+  ],
+  "autoNames": ["@NotesPanel.noteField", "@NotesPanel.saveButton"],
+  "compare": "all",
+  "sharedJvm": false,
+  "locale": "en-TR",
+  "timeZone": "Europe/Istanbul",
+  "lookAndFeel": "com.apple.laf.AquaLookAndFeel",
+  "windowSize": "640x400",
+  "warnings": []
+}

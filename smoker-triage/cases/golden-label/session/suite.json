@@ -1,0 +1,11 @@
+{
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.log=\"/work/golden-label/session/demo.log\" -jar \"/work/golden-label/build/demo.jar\"",
+  "workDir": "/work/golden-label/session",
+  "agentConfig": {
+    "log": "/work/golden-label/session/demo.log",
+    "screenshots": "off"
+  },
+  "scenarios": [
+    "scenarios"
+  ]
+}

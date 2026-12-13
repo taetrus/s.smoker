@@ -1,0 +1,7 @@
+{
+  "class": "REAL_BUG",
+  "keyFiles": [
+    "DemoApp.java",
+    "run-result.json"
+  ]
+}

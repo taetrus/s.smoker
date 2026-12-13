@@ -1,0 +1,30 @@
+diff --git a/smoker/demo/DemoInput.java b/smoker/demo/DemoInput.java
+index acd7104..fd041da 100644
+--- a/smoker/demo/DemoInput.java
++++ b/smoker/demo/DemoInput.java
+@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
+ 
+ /**
+  * Test input of the demo application (WP-13, R-64): {@code -Ddemo.inputFile=<file>}.
+- * A daemon thread reads the file every 100 ms. It acts only on complete lines (UTF-8, tab-separated):
++ * A daemon thread reads the file every 100 ms, from the last read position. It acts only on complete lines (UTF-8, tab-separated):
+  * {@code click<TAB>name} and {@code type<TAB>name<TAB>text}. A click goes to the system event queue; the events of
+  * {@code type} are given to the component on the EDT. The recorder of the agent sees both as input of a user.
+  */
+diff --git a/smoker/demo/PilotFormatter.java b/smoker/demo/PilotFormatter.java
+index e30de17..7c75f2c 100644
+--- a/smoker/demo/PilotFormatter.java
++++ b/smoker/demo/PilotFormatter.java
+@@ -26,9 +26,9 @@ public class PilotFormatter extends Formatter {
+         for (int i = level.length(); i < 5; i++) sb.append(' ');
+         sb.append(' ').append(r.getLoggerName()).append(" - ").append(formatMessage(r)).append('\n');
+         if (r.getThrown() != null) {
+-            StringWriter sw = new StringWriter();
+-            r.getThrown().printStackTrace(new PrintWriter(sw));
+-            sb.append(sw.toString().replace("\r\n", "\n"));
++            StringWriter trace = new StringWriter();
++            r.getThrown().printStackTrace(new PrintWriter(trace));
++            sb.append(trace.toString().replace("\r\n", "\n"));
+         }
+         return sb.toString();
+     }

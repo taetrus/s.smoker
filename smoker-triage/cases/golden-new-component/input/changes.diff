@@ -1,0 +1,46 @@
+diff --git a/demo/notes/NotesPanel.java b/demo/notes/NotesPanel.java
+index 42325d0..9fc2c0b 100644
+--- a/demo/notes/NotesPanel.java
++++ b/demo/notes/NotesPanel.java
+@@ -10,6 +10,7 @@ import java.awt.event.ActionListener;
+ 
+ /**
+  * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.
++ * The panel keeps no note: the label shows the last saved text only.
+  * With {@code -Ddemo.realNames=true} the constructor adds real names: the test of a name that comes after the golden.
+  * The package is not {@code smoker.*}: the agent does not treat that prefix as application code.
+  */
+diff --git a/smoker/demo/DemoApp.java b/smoker/demo/DemoApp.java
+index 270669d..f1ff253 100644
+--- a/smoker/demo/DemoApp.java
++++ b/smoker/demo/DemoApp.java
+@@ -348,6 +348,16 @@ public class DemoApp {
+         top.add(lang);
+         top.add(greet);
+         top.add(result);
++        JButton clear = new JButton("Clear");
++        clear.setName("demo.clear");
++        clear.addActionListener(new ActionListener() {
++            @Override
++            public void actionPerformed(ActionEvent e) {
++                name.setText("");
++                result.setText("\u2026");
++            }
++        });
++        top.add(clear);
+ 
+         final DefaultTableModel model = new DefaultTableModel(new Object[] {"Name", "Lang"}, 0);
+         JTable table = new JTable(model);
+diff --git a/smoker/demo/DemoInput.java b/smoker/demo/DemoInput.java
+index acd7104..fd041da 100644
+--- a/smoker/demo/DemoInput.java
++++ b/smoker/demo/DemoInput.java
+@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
+ 
+ /**
+  * Test input of the demo application (WP-13, R-64): {@code -Ddemo.inputFile=<file>}.
+- * A daemon thread reads the file every 100 ms. It acts only on complete lines (UTF-8, tab-separated):
++ * A daemon thread reads the file every 100 ms, from the last read position. It acts only on complete lines (UTF-8, tab-separated):
+  * {@code click<TAB>name} and {@code type<TAB>name<TAB>text}. A click goes to the system event queue; the events of
+  * {@code type} are given to the component on the EDT. The recorder of the agent sees both as input of a user.
+  */

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "startedAt": 1797190651530,
+  "finishedAt": 1797190653907,
+  "javaVersion": "21.0.13.1",
+  "os": "Mac OS X 27.2.1",
+  "locale": "en-TR",
+  "timeZone": "Europe/Istanbul",
+  "lookAndFeel": "com.apple.laf.AquaLookAndFeel",
+  "scenarios": [
+    {
+      "key": "total",
+      "dir": "total",
+      "name": "total",
+      "status": "FAIL",
+      "warnings": [],
+      "steps": [
+        {"id": "startup", "name": "main window visible", "status": "PASS"},
+        {"id": "s001", "name": "select Main.java", "status": "PASS"},
+        {"id": "s002", "name": "quantity 7", "group": "Table", "status": "FAIL"},
+        {"id": "s003", "name": "nut quantity 4", "status": "FAIL"},
+        {"id": "s004", "name": "nut done", "status": "FAIL"}
+      ]
+    }
+  ]
+}

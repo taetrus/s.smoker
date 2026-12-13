@@ -1,0 +1,7 @@
+[smoker] agent started, mode=PLAY, scenario=/work/bug-total/session/scenarios/total.json
+[smoker] step s001 SELECT #demo.tree [Root/src/Main.java]
+[smoker] step s002 SET_CELL #demo.items [row 0, Qty] = "7"
+[smoker] step s003 SET_CELL #demo.items [row 1, Qty] = "4"
+[smoker] step s004 SET_CELL #demo.items [row 1, Done] = "true"
+[smoker] scenario 'total' PASS (2459 ms)
+[smoker] stop: closing the windows

@@ -1,0 +1,11 @@
+{
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.log=\"/work/bug-exception/session/demo.log\" -jar \"/work/bug-exception/build/demo.jar\"",
+  "workDir": "/work/bug-exception/session",
+  "agentConfig": {
+    "log": "/work/bug-exception/session/demo.log",
+    "screenshots": "off"
+  },
+  "scenarios": [
+    "scenarios"
+  ]
+}
