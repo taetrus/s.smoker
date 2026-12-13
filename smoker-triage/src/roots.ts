@@ -5,11 +5,12 @@ export type RootName = 'session' | 'source' | 'input';
 export type Roots = Record<RootName, string>;
 
 /**
- * Real path of p. A part that does not exist is kept as written. A ".." is applied to the
+ * Real path of p. A relative p is joined to cwd as text, with no normalizing, so the walk sees each
+ * ".." after the link before it. A part that does not exist is kept as written. A ".." is applied to the
  * real path that came before it, as the file system does, never to the written text.
  */
 function realResolve(p: string, cwd: string): string {
-  const abs = path.isAbsolute(p) ? p : path.join(cwd, p);
+  const abs = path.isAbsolute(p) ? p : cwd + path.sep + p;
   const parsed = path.parse(abs);
   let cur = parsed.root;
   try { cur = fs.realpathSync(cur); } catch { /* keep the root as written */ }

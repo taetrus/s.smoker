@@ -33,6 +33,11 @@ describe('insideRoots', () => {
     expect(insideRoots(roots, tmp + '/session/link/../x.txt', tmp)).toBe(false);
     expect(resolveIn(roots, 'session', 'link/secret.txt')).toBeNull();
   });
+  it('a relative dot-dot after a link is resolved through the link', () => {
+    fs.symlinkSync(path.join(tmp, 'outside'), path.join(tmp, 'session', 'link'));
+    expect(insideRoots(roots, 'link/../x.txt', path.join(tmp, 'session'))).toBe(false);
+    expect(resolveIn(roots, 'session', 'link/../x.txt')).toBeNull();
+  });
   it('a prefix that is not a parent is outside', () => {
     expect(insideRoots(roots, path.join(tmp, 'source2', 'x'), tmp)).toBe(false);
   });
