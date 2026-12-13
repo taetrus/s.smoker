@@ -67,6 +67,34 @@ describe('historyLines', () => {
     expect(lines).toHaveLength(20);
     expect(lines[0]).toMatch(/^20261206-/);
   });
+  it('a damaged older run gives a damaged line and the triage goes on', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+    mk(root, '20261201-100000', 'PASS', 0);
+    mk(root, '20261202-100000', 'PASS', 0);
+    fs.writeFileSync(path.join(root, 'runs', '20261201-100000', 'job-result.json'), '{not json');
+    const r = readRunFolder(path.join(root, 'runs', '20261202-100000'));
+    const lines = historyLines(r, caseOf(r));
+    expect(lines[0]).toBe('20261201-100000 (damaged job-result.json)');
+    expect(lines[1]).toContain('(this run)');
+  });
+  it('an older run without scenarios gives dashes', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+    mk(root, '20261201-100000', 'PASS', 0);
+    mk(root, '20261202-100000', 'FAIL', 0);
+    fs.writeFileSync(path.join(root, 'runs', '20261201-100000', 'job-result.json'), '{"version":1,"startedAt":1,"finishedAt":2}');
+    const r = readRunFolder(path.join(root, 'runs', '20261202-100000'));
+    const lines = historyLines(r, caseOf(r));
+    expect(lines[0]).toMatch(/^20261201-100000 - s1=- /);
+  });
+  it('the window ends at the present run', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hist-'));
+    for (let i = 1; i <= 25; i++) mk(root, `202612${String(i).padStart(2, '0')}-100000`, 'PASS', 0);
+    const r = readRunFolder(path.join(root, 'runs', '20261222-100000'));
+    const lines = historyLines(r, caseOf(r));
+    expect(lines).toHaveLength(20);
+    expect(lines[0]).toMatch(/^20261203-/);
+    expect(lines[19]).toMatch(/^20261222-.*\(this run\)$/);
+  });
 });
 
 export function mk(root: string, id: string, status: string, diffs: number, build: string | null = null): void {

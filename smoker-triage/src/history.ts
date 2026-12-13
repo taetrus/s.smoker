@@ -32,16 +32,23 @@ function buildPart(build: string | null | undefined): string {
 
 export function historyLines(run: RunFolder, c: Case): string[] {
   if (!run.session) return [];
-  const ids = listRuns(run.session).slice(-MAX_RUNS);
+  const ids = listRuns(run.session).filter((id) => id <= run.id).slice(-MAX_RUNS);
   const stepIds = failedStepIds(run, c);
   const lines: string[] = [];
   for (const id of ids) {
-    const f = id === run.id ? run : readRunFolder(path.join(run.session.dir, 'runs', id));
+    let f: RunFolder;
+    try {
+      f = id === run.id ? run : readRunFolder(path.join(run.session.dir, 'runs', id));
+    } catch {
+      lines.push(`${id} (damaged job-result.json)`);
+      continue;
+    }
+    const scenarios = Array.isArray(f.job.scenarios) ? f.job.scenarios : [];
     const j = f.job;
     const parts: string[] = [id];
     const diffs: string[] = [];
     if (c.kind === 'scenario') {
-      const s = j.scenarios.find((x) => x.key === c.scenario.key);
+      const s = scenarios.find((x) => x.key === c.scenario.key);
       parts.push(letter(s?.status));
       const rr: RunResult | null = s?.dir ? readRunResult(f, s.dir) : null;
       for (const sid of stepIds) {
@@ -51,7 +58,7 @@ export function historyLines(run: RunFolder, c: Case): string[] {
         if (st && FAILED.has(st.status)) diffs.push(...(st.differences ?? []));
       }
     } else {
-      for (const s of c.scenarios) parts.push(`${s.key}=${letter(j.scenarios.find((x) => x.key === s.key)?.status)}`);
+      for (const s of c.scenarios) parts.push(`${s.key}=${letter(scenarios.find((x) => x.key === s.key)?.status)}`);
     }
     parts.push(`build=${buildPart(j.build)}`, `locale=${j.locale ?? '-'}`, `timeZone=${j.timeZone ?? '-'}`, `java=${j.javaVersion ?? '-'}`);
     if (id === run.id) parts.push('(this run)');
