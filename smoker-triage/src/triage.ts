@@ -52,10 +52,14 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
     const name = c.kind === 'scenario' ? c.scenario.key : '(run)';
     const status: Status | 'NOT_RUN' = c.kind === 'scenario' ? c.scenario.status : 'NOT_RUN';
     let stepIds: string[] = [];
+    let failedCount = 0;
     if (c.kind === 'scenario') {
       const rr = c.scenario.dir ? readRunResult(run, c.scenario.dir) : null;
       const file = scenarioFile(run, c.scenario.key, rr?.scenarioFile);
       const failed = failedSteps(rr);
+      const isFailed = (st: Status) => st === 'FAIL' || st === 'ERROR' || st === 'HANG';
+      failedCount = rr ? rr.steps.filter((s) => isFailed(s.status)).length
+        : (c.scenario.steps ?? []).filter((s) => isFailed(s.status)).length;
       stepIds = failed.map((s) => s.stepId);
       for (const s of failed) stepInfo.set(`${name}/${s.stepId}`, { status: s.status, action: actionHead(file, s.stepId) });
     }
@@ -68,7 +72,7 @@ export async function triage(o: TriageOptions, call: ModelCall): Promise<{ repor
       ? agentPrompt(caseFile, roots)
       : singlePrompt(caseText, changesLog, changesDiff !== null ? diffParts(changesDiff, termsOf(caseText)) : null);
 
-    const rep: CaseReport = { scenario: name, status, turns: 0, durationMs: 0, costUsd: null, error: null };
+    const rep: CaseReport = { scenario: name, ...(c.kind === 'scenario' ? { failedSteps: failedCount } : {}), status, turns: 0, durationMs: 0, costUsd: null, error: null };
     try {
       const reply = await call({ mode: o.mode, model: o.model, prompt, roots, cwd: input, maxTurns: o.maxTurns, timeoutMs: o.timeoutMs });
       rep.turns = reply.turns; rep.durationMs = reply.durationMs; rep.costUsd = reply.costUsd;

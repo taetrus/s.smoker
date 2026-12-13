@@ -3,7 +3,7 @@ import type { NotTriaged } from './cases.js';
 import type { Status } from './types.js';
 
 export interface CaseReport extends Partial<Answer> {
-  scenario: string; status: Status | 'NOT_RUN'; turns: number; durationMs: number; costUsd: number | null; error: string | null;
+  scenario: string; failedSteps?: number; status: Status | 'NOT_RUN'; turns: number; durationMs: number; costUsd: number | null; error: string | null;
 }
 export interface Report {
   version: 1; mode: 'agent' | 'single'; model: string;
@@ -22,10 +22,12 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
     if (c.status === 'NOT_RUN') {
       out.push(`## ${c.scenario} — ${c.error ?? 'not run'}`);
     } else {
-      let n = 0;
-      for (const k of stepInfo.keys()) if (k.startsWith(`${c.scenario}/`)) n++;
-      if (n === 0) n = c.steps?.length ?? 0;
-      out.push(`## ${c.scenario} — ${c.status} (${n} failed step${n === 1 ? '' : 's'})`);
+      let n = c.failedSteps ?? 0;
+      if (c.failedSteps === undefined) {
+        for (const k of stepInfo.keys()) if (k.startsWith(`${c.scenario}/`)) n++;
+        if (n === 0) n = c.steps?.length ?? 0;
+      }
+      out.push(n === 0 ? `## ${c.scenario} — ${c.status}` : `## ${c.scenario} — ${c.status} (${n} failed step${n === 1 ? '' : 's'})`);
     }
     if (c.error !== null && c.class === undefined) {
       if (c.status !== 'NOT_RUN') out.push(`Error: ${c.error}`);
@@ -50,6 +52,7 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
           `   > ${one(e.quote)}`, `   ${one(e.says)}`);
       });
     }
+    if (c.issueDraft) out.push('Issue draft:', c.issueDraft.replace(/\s+$/, ''));
     out.push('');
   }
   if (r.notTriaged.length) {

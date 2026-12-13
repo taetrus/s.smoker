@@ -67,4 +67,19 @@ describe('renderMarkdown', () => {
   it('no case says No failed scenario.', () => {
     expect(renderMarkdown(base, new Map())).toContain('No failed scenario.');
   });
+  it('a REAL_BUG case shows the issue draft', () => {
+    const c: CaseReport = { ...good, class: 'REAL_BUG', issueDraft: '### Summary\nThe greeting is wrong.' };
+    const md = renderMarkdown({ ...base, cases: [c] }, info);
+    expect(md).toContain('Issue draft:\n### Summary\nThe greeting is wrong.\n');
+    expect(md.indexOf('Issue draft:')).toBeGreaterThan(md.indexOf('2. input/changes.log'));
+    expect(renderMarkdown({ ...base, cases: [good] }, info)).not.toContain('Issue draft:');
+  });
+  it('the heading uses the true count of failed steps', () => {
+    expect(renderMarkdown({ ...base, cases: [{ ...good, failedSteps: 8 }] }, info)).toContain('## greet — FAIL (8 failed steps)');
+    expect(renderMarkdown({ ...base, cases: [{ ...good, failedSteps: 1 }] }, info)).toContain('## greet — FAIL (1 failed step)\n');
+  });
+  it('an application start case has no parenthesis', () => {
+    const c: CaseReport = { scenario: '(application start)', status: 'ERROR', failedSteps: 0, turns: 0, durationMs: 1, costUsd: null, error: 'x' };
+    expect(renderMarkdown({ ...base, cases: [c] }, new Map())).toContain('## (application start) — ERROR\n');
+  });
 });
