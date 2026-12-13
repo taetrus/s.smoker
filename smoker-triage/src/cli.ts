@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import { renderTable, runEval } from './eval.js';
 import { ModelCall, sdkModelCall } from './model.js';
 import { triage } from './triage.js';
 import { TriageError } from './types.js';
@@ -16,11 +17,12 @@ const USAGE = `Usage:
   node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
        [--since <ref>] [--mode agent|single] [--model <id>]
        [--max-scenarios 5] [--max-turns 30] [--ignore-unfinished]
+  node dist/cli.js eval [--mode agent|single] [--model <id>] [--case <id>] [--repeat 3] [--cases <folder>] [--out <folder>]
   The model comes from --model or the environment variable ANTHROPIC_MODEL.
   Exit codes: 0 the report exists; 1 no case got a valid answer; 2 a wrong argument or a refused start.
 `;
 
-const VALUE = new Set(['--run', '--source', '--since', '--out', '--mode', '--model', '--max-scenarios', '--max-turns']);
+const VALUE = new Set(['--case', '--repeat', '--cases', '--run', '--source', '--since', '--out', '--mode', '--model', '--max-scenarios', '--max-turns']);
 const FLAGS = new Set(['--ignore-unfinished']);
 
 function whole(name: string, v: string): number {
@@ -42,10 +44,27 @@ function parse(args: string[]): Map<string, string> {
   return m;
 }
 
+const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+async function evalCommand(args: string[], deps: Deps): Promise<number> {
+  const a = parse(args);
+  const mode = a.get('--mode') ?? 'agent';
+  if (mode !== 'agent' && mode !== 'single') throw new TriageError(`triage: --mode must be agent or single: ${mode}`, 2);
+  const model = a.get('--model') ?? deps.env.ANTHROPIC_MODEL;
+  if (!model) throw new TriageError('triage: no model: give --model or set ANTHROPIC_MODEL', 2);
+  const repeat = a.has('--repeat') ? whole('--repeat', a.get('--repeat')!) : 3;
+  const outDir = path.resolve(a.get('--out') ?? path.join(PACKAGE, 'eval-out'));
+  const r = await runEval({
+    casesDir: path.resolve(a.get('--cases') ?? path.join(PACKAGE, 'cases')), outDir, mode, model, repeat, only: a.get('--case'),
+  }, deps.call);
+  deps.stdout.write(`${renderTable(r)}\n${path.join(outDir, `eval-table-${mode}.md`)}\n${path.join(outDir, `eval-result-${mode}.json`)}\n`);
+  return 0;
+}
+
 export async function main(argv: string[], deps: Deps): Promise<number> {
   try {
     const [cmd, ...rest] = argv;
-    if (cmd === 'eval') throw new TriageError('triage: the command eval is not built yet', 2);
+    if (cmd === 'eval') return await evalCommand(rest, deps);
     if (cmd !== 'triage') throw new TriageError(cmd === undefined ? 'triage: no command' : `triage: unknown command ${cmd}`, 2);
     const a = parse(rest);
     for (const k of ['--run', '--source', '--out']) if (!a.has(k)) throw new TriageError(`triage: ${k} is missing`, 2);

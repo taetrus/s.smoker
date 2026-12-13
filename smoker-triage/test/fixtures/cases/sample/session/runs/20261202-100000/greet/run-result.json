@@ -1,0 +1,29 @@
+{
+  "scenarioName": "greet",
+  "scenarioFile": "/work/session-a/scenarios/greet.json",
+  "startedAt": 1796205600000,
+  "finishedAt": 1796205609000,
+  "status": "FAIL",
+  "steps": [
+    {
+      "stepId": "s003",
+      "stepName": "greet",
+      "status": "FAIL",
+      "durationMs": 300,
+      "differences": [
+        "CHANGED [#demo.frame]/#demo.result .text: expected=\"Merhaba Kerem\" actual=\"Hello Kerem\""
+      ],
+      "logHits": []
+    },
+    {
+      "stepId": "s004",
+      "stepName": "open About",
+      "status": "FAIL",
+      "durationMs": 300,
+      "differences": [
+        "REMOVED [#demo.frame]/#demo.about"
+      ],
+      "logHits": []
+    }
+  ]
+}
