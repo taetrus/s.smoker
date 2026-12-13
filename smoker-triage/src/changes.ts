@@ -14,9 +14,10 @@ function git(source: string, args: string[]): string {
 }
 
 export function writeChanges(source: string, since: string, inputDir: string): { log: string; diff: string; head: string } {
+  if (since === '' || since.startsWith('-')) throw new TriageError(`triage: --since is not a Git ref: ${since}`, 2);
   const range = `${since}..HEAD`;
-  const log = git(source, ['log', range]);
-  const diff = git(source, ['diff', range]);
+  const log = git(source, ['log', '--no-color', range]);
+  const diff = git(source, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', range]);
   const head = git(source, ['rev-parse', 'HEAD']).trim();
   fs.mkdirSync(inputDir, { recursive: true });
   const logPath = path.join(inputDir, 'changes.log');

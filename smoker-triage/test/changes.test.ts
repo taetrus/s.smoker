@@ -31,6 +31,37 @@ describe('writeChanges', () => {
     expect(r.head).toBe(git(dir, 'rev-parse', 'HEAD').trim());
     expect(path.dirname(r.log)).toBe(input);
   });
+  it('a since that starts with a dash is refused and writes nothing', () => {
+    const { dir } = repo();
+    const input = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-in-'));
+    const out = path.join(dir, 'x');
+    for (const bad of [`--output=${out}`, '']) {
+      try {
+        writeChanges(dir, bad, input);
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(TriageError);
+        expect((e as TriageError).exitCode).toBe(2);
+        expect((e as TriageError).message).toBe(`triage: --since is not a Git ref: ${bad}`);
+      }
+    }
+    expect(fs.existsSync(out)).toBe(false);
+    expect(fs.existsSync(path.join(input, 'changes.diff'))).toBe(false);
+  });
+  it('an external diff driver in the repo config does not run', () => {
+    const { dir, first } = repo();
+    const marker = path.join(dir, 'marker');
+    const script = path.join(dir, 'drv.sh');
+    fs.writeFileSync(script, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    git(dir, 'config', 'diff.external', script);
+    git(dir, 'config', 'color.ui', 'always');
+    const input = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-in-'));
+    const r = writeChanges(dir, first, input);
+    expect(fs.existsSync(marker)).toBe(false);
+    const d = fs.readFileSync(r.diff, 'utf8');
+    expect(d).toContain('+two changed line');
+    expect(d).not.toContain('\x1b');
+  });
   it('a wrong ref gives exit code 2 with the git text', () => {
     const { dir } = repo();
     const input = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-in-'));
