@@ -1,6 +1,6 @@
-import type { query } from '@anthropic-ai/claude-agent-sdk';
+import { BUILTIN_TOOL_NAMES, type query } from '@anthropic-ai/claude-agent-sdk';
 import { ANSWER_SCHEMA, lastJsonObject } from './answer.js';
-import { SYSTEM_PROMPT } from './prompt.js';
+import { SINGLE_SYSTEM_PROMPT, SYSTEM_PROMPT } from './prompt.js';
 import { insideRoots, type Roots } from './roots.js';
 
 export interface ModelRequest {
@@ -13,14 +13,13 @@ export interface ModelReply {
 export type ModelCall = (req: ModelRequest) => Promise<ModelReply>;
 export type QueryFn = typeof query;
 
-/** Each built-in tool of the installed SDK (BUILTIN_TOOL_NAMES) that writes, runs a command, uses the network or starts an agent. */
-export const DISALLOWED_TOOLS = [
-  'Write', 'Edit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch',
-  'Agent', 'Task', 'Workflow', 'Skill', 'LSP',
-  'SendMessage', 'SendUserFile', 'SendUserMessage', 'SendFeedback', 'PushNotification', 'RemoteTrigger',
-  'CronCreate', 'CronDelete', 'ScheduleWakeup', 'EnterWorktree', 'ExitWorktree',
-  'TaskCreate', 'TaskUpdate', 'TaskStop', 'TodoWrite', 'Artifact', 'ClaudeDesign', 'Projects',
-  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'ReadMcpResourceDirTool',
+const READ_TOOLS = ['Read', 'Grep', 'Glob'];
+/**
+ * Each built-in tool of the installed SDK except the read tools (so a tool that a later SDK adds is denied too),
+ * `Task` (the old name of `Agent`) and each MCP tool.
+ */
+export const DISALLOWED_TOOLS: string[] = [
+  ...BUILTIN_TOOL_NAMES.filter((n) => !READ_TOOLS.includes(n)), 'Task', 'mcp__*',
 ];
 
 const DENY_REASON = 'triage: the path is outside the session, source and input folders';
@@ -30,7 +29,7 @@ const deny = {
 
 function badPattern(p: unknown): boolean {
   if (typeof p !== 'string') return false;
-  return /^([\\/]|[A-Za-z]:)/.test(p) || p.split(/[\\/]+/).includes('..');
+  return /^([\\/]|[A-Za-z]:|~)/.test(p) || p.split(/[\\/]+/).includes('..');
 }
 
 export function pathGuard(roots: Roots, cwd: string): (input: unknown) => Promise<unknown> {
@@ -40,7 +39,7 @@ export function pathGuard(roots: Roots, cwd: string): (input: unknown) => Promis
     if (ti === null || typeof ti !== 'object') return deny;
     const t = ti as Record<string, unknown>;
     const p = t.file_path ?? t.path;
-    if (p !== undefined && (typeof p !== 'string' || !insideRoots(roots, p, cwd))) return deny;
+    if (p !== undefined && (typeof p !== 'string' || p.startsWith('~') || /^[A-Za-z]:(?![\\/])/.test(p) || !insideRoots(roots, p, cwd))) return deny;
     // A glob that is absolute or has a ".." segment can leave the roots. (The Grep pattern is a regex: not checked.)
     if (badPattern(t.glob)) return deny;
     if (i?.tool_name === 'Glob' && badPattern(t.pattern)) return deny;
@@ -53,10 +52,11 @@ export function buildOptions(req: ModelRequest, env: NodeJS.ProcessEnv, abort: A
   if (env.ANTHROPIC_BASE_URL) e.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1';
   const o: Record<string, unknown> = {
     model: req.model,
-    systemPrompt: SYSTEM_PROMPT,
+    systemPrompt: req.mode === 'agent' ? SYSTEM_PROMPT : SINGLE_SYSTEM_PROMPT,
     settingSources: [],
     permissionMode: 'dontAsk',
     mcpServers: {},
+    strictMcpConfig: true,
     cwd: req.cwd,
     outputFormat: { type: 'json_schema', schema: ANSWER_SCHEMA },
     abortController: abort,
@@ -64,7 +64,8 @@ export function buildOptions(req: ModelRequest, env: NodeJS.ProcessEnv, abort: A
   };
   if (req.maxBudgetUsd !== undefined) o.maxBudgetUsd = req.maxBudgetUsd;
   if (req.mode === 'agent') {
-    o.allowedTools = ['Read', 'Grep', 'Glob'];
+    o.allowedTools = READ_TOOLS;
+    o.tools = READ_TOOLS;
     o.disallowedTools = DISALLOWED_TOOLS;
     o.additionalDirectories = [req.roots.session, req.roots.source];
     o.maxTurns = req.maxTurns;
@@ -74,7 +75,7 @@ export function buildOptions(req: ModelRequest, env: NodeJS.ProcessEnv, abort: A
   } else {
     o.allowedTools = [];
     o.tools = [];
-    o.disallowedTools = [...DISALLOWED_TOOLS, 'Read', 'Grep', 'Glob'];
+    o.disallowedTools = [...DISALLOWED_TOOLS, ...READ_TOOLS];
     o.maxTurns = 1;
   }
   return o;
@@ -85,6 +86,7 @@ export function sdkModelCall(queryFn: QueryFn, env: NodeJS.ProcessEnv): ModelCal
     const abort = new AbortController();
     const started = Date.now();
     const timer = setTimeout(() => abort.abort(), req.timeoutMs);
+    let gotResult = false;
     const reply: ModelReply = { raw: null, text: '', turns: 0, durationMs: 0, costUsd: null, error: null };
     try {
       const options = buildOptions(req, env, abort);
@@ -92,6 +94,7 @@ export function sdkModelCall(queryFn: QueryFn, env: NodeJS.ProcessEnv): ModelCal
         { prompt: req.prompt, options });
       for await (const m of stream) {
         if (m.type !== 'result') continue;
+        gotResult = true;
         reply.turns = typeof m.num_turns === 'number' ? m.num_turns : 0;
         reply.durationMs = typeof m.duration_ms === 'number' ? m.duration_ms : 0;
         reply.costUsd = typeof m.total_cost_usd === 'number' ? m.total_cost_usd : null;
@@ -106,6 +109,7 @@ export function sdkModelCall(queryFn: QueryFn, env: NodeJS.ProcessEnv): ModelCal
     } finally {
       clearTimeout(timer);
     }
+    if (!gotResult && reply.error === null) reply.error = abort.signal.aborted ? 'model: timeout' : 'model: no result';
     if (reply.durationMs === 0) reply.durationMs = Date.now() - started;
     return reply;
   };

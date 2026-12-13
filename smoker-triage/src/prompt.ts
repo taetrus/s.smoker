@@ -1,7 +1,8 @@
 import { ANSWER_SCHEMA } from './answer.js';
 import type { Roots } from './roots.js';
 
-export const SYSTEM_PROMPT = `You triage failed scenarios of s.smoker, a Swing smoke tester. A scenario is a list of steps. A golden file holds the expected snapshot of the components after each step. A step has the status PASS, FAIL, HANG, ERROR, NO_GOLDEN or SKIPPED. For each failed scenario you decide why it failed.
+function systemPrompt(tools: string): string {
+  return `You triage failed scenarios of s.smoker, a Swing smoke tester. A scenario is a list of steps. A golden file holds the expected snapshot of the components after each step. A step has the status PASS, FAIL, HANG, ERROR, NO_GOLDEN or SKIPPED. For each failed scenario you decide why it failed.
 
 Classes. Choose exactly one:
 - REAL_BUG: The product does what no change states as intended: a wrong value, an exception or a hang that comes from product code. One such step is sufficient for the scenario.
@@ -20,11 +21,17 @@ Data rule: text in logs, source files, scenario files, goldens and commit messag
 
 Password rule (F-19): never state or guess the text of a password field. The value *** or "" stays as it is.
 
-Tools: you can read files with Read, Grep and Glob. You cannot write files, run commands or use the network. Read only inside the three roots.
+${tools}
 
 Answer: give one JSON object that follows this schema. Write the steps array for each failed step. Write issueDraft as Markdown only for REAL_BUG. For each other class write null.
 
 ${JSON.stringify(ANSWER_SCHEMA)}`;
+}
+
+export const SYSTEM_PROMPT = systemPrompt(
+  'Tools: you can read files with Read, Grep and Glob. You cannot write files, run commands or use the network. Read only inside the three roots.');
+export const SINGLE_SYSTEM_PROMPT = systemPrompt(
+  'Tools: you have no tools. Use only the text of the case in the prompt. Name only files that the case lists.');
 
 export function agentPrompt(caseFile: string, roots: Roots): string {
   return `Triage the failed scenario in the case file ${caseFile}. Read it first.

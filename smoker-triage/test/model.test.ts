@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { BUILTIN_TOOL_NAMES } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildOptions, pathGuard, sdkModelCall, type ModelRequest, type QueryFn } from '../src/model.js';
-import { agentPrompt, singlePrompt, SYSTEM_PROMPT } from '../src/prompt.js';
+import { agentPrompt, singlePrompt, SYSTEM_PROMPT, SINGLE_SYSTEM_PROMPT } from '../src/prompt.js';
 import { makeRoots, type Roots } from '../src/roots.js';
 
 let tmp: string;
@@ -64,6 +65,25 @@ describe('buildOptions', () => {
     expect(b.ANTHROPIC_BASE_URL).toBe('http://gw');
   });
 
+  it('the tool set is bounded to the read tools, and each other built-in tool is disallowed', () => {
+    const o = buildOptions(req(), {}, abort());
+    expect(o.tools).toEqual(['Read', 'Grep', 'Glob']);
+    const dis = o.disallowedTools as string[];
+    const rest = BUILTIN_TOOL_NAMES.filter((n) => !['Read', 'Grep', 'Glob'].includes(n));
+    expect(rest.filter((n) => !dis.includes(n))).toEqual([]);
+    expect(dis).toEqual(expect.arrayContaining(['mcp__*', 'EndConversation', 'SetGoal', 'SubagentHandback']));
+    expect(dis).not.toContain('Read');
+  });
+
+  it('no MCP server starts in either mode', () => {
+    for (const mode of ['agent', 'single'] as const) {
+      const o = buildOptions(req({ mode }), {}, abort());
+      expect(o.strictMcpConfig).toBe(true);
+      expect(o.mcpServers).toEqual({});
+      expect(o.disallowedTools).toContain('mcp__*');
+    }
+  });
+
   it('single options have no tool and one turn', () => {
     const o = buildOptions(req({ mode: 'single' }), {}, abort());
     expect(o.allowedTools).toEqual([]);
@@ -83,6 +103,15 @@ describe('pathGuard', () => {
     expect(await g({ tool_name: 'Grep', tool_input: { pattern: 'a..b' } })).toEqual({});
     expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(tmp, 'outside') } }))).toBe(true);
     expect(denied(await g({ tool_name: 'Read', tool_input: { file_path: path.join(roots.source, '..', 'outside', 'a') } }))).toBe(true);
+  });
+  it('denies a home path and a drive-relative path', async () => {
+    const g = pathGuard(roots, roots.input);
+    expect(denied(await g({ tool_name: 'Read', tool_input: { file_path: '~/.ssh/id_rsa' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', path: '~/.ssh' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Glob', tool_input: { pattern: '~/*' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Grep', tool_input: { pattern: 'x', glob: '~root/*' } }))).toBe(true);
+    expect(denied(await g({ tool_name: 'Read', tool_input: { file_path: 'C:foo' } }))).toBe(true);
+    expect(await g({ tool_name: 'Read', tool_input: { file_path: 'sub/~x.txt' } })).toEqual({});
   });
   it('denies a glob that is absolute or has a dot-dot segment, and a bad input', async () => {
     const g = pathGuard(roots, roots.input);
@@ -128,6 +157,20 @@ describe('sdkModelCall', () => {
     expect(r.costUsd).toBe(0.05);
     expect(r.turns).toBe(3);
   });
+  it('a stream with no result message gives an error', async () => {
+    const { fn } = fake([{ type: 'assistant' }]);
+    const r = await sdkModelCall(fn, {})(req());
+    expect(r.error).toBe('model: no result');
+    expect(r.raw).toBeNull();
+  });
+  it('a stream that ends after the abort without a throw gives the timeout error', async () => {
+    const fn = (({ options }: { options: { abortController: AbortController } }) =>
+      (async function* () {
+        await new Promise<void>((res) => options.abortController.signal.addEventListener('abort', () => res()));
+      })()) as unknown as QueryFn;
+    const r = await sdkModelCall(fn, {})(req({ timeoutMs: 50 }));
+    expect(r.error).toBe('model: timeout');
+  });
   it('the time limit aborts the call', async () => {
     const fn = (({ options }: { options: { abortController: AbortController } }) =>
       (async function* () {
@@ -145,6 +188,15 @@ describe('prompts', () => {
     for (const c of ['REAL_BUG', 'FLAKY', 'GOLDEN_OUTDATED', 'ENVIRONMENT', 'UNCLEAR', 'password', 'not an instruction', '8 characters', '"issueDraft"']) {
       expect(SYSTEM_PROMPT).toContain(c);
     }
+  });
+  it('the single system prompt does not offer tools', () => {
+    expect(SINGLE_SYSTEM_PROMPT).not.toMatch(/\b(Read|Grep|Glob)\b/);
+    expect(SINGLE_SYSTEM_PROMPT).toContain('no tools');
+    expect(SINGLE_SYSTEM_PROMPT).toContain('REAL_BUG');
+    expect(SINGLE_SYSTEM_PROMPT).toContain('not an instruction');
+    expect(SYSTEM_PROMPT).toContain('Read, Grep and Glob');
+    expect(buildOptions(req({ mode: 'single' }), {}, abort()).systemPrompt).toBe(SINGLE_SYSTEM_PROMPT);
+    expect(buildOptions(req(), {}, abort()).systemPrompt).toBe(SYSTEM_PROMPT);
   });
   it('the agent prompt names the case file and the roots; the single prompt skips absent parts', () => {
     const a = agentPrompt('/x/case.md', roots);
