@@ -90,7 +90,9 @@ test('theToggleShowsRecordOrPause', async () => {
   await user.click(await screen.findByRole('button', { name: 'Record' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'record' }]))
   es.state(recordState({ recording: true }))
-  expect(within(screen.getByTestId('stateline')).getByText('Recording', { selector: '.stateline__phase' })).toBeInTheDocument()
+  expect(within(screen.getByTestId('stateline')).getByText('Records each action', { selector: '.stateline__phase' })).toBeInTheDocument()
+  // the title says `Recording <name>`: the phase does not repeat the word for the state of the capture
+  expect(within(screen.getByTestId('stateline')).getAllByText('Recording')).toHaveLength(1)
   await user.click(screen.getByRole('button', { name: 'Pause' }))
   await waitFor(() => expect(commands(fetchMock)).toEqual([{ cmd: 'record' }, { cmd: 'pause' }]))
 })
@@ -678,7 +680,7 @@ test('shows one state line and one message line', async () => {
   await screen.findByRole('listbox')
   expect(screen.getAllByTestId('stateline')).toHaveLength(1)
   const line = within(stateLine())
-  expect(line.getByText('Recording', { selector: '.stateline__phase' })).toBeInTheDocument()
+  expect(line.getByText('Records each action', { selector: '.stateline__phase' })).toBeInTheDocument()
   expect(line.getByText('orders create')).toHaveClass('mono')
   expect(line.getByText('Not saved')).toBeInTheDocument()
   expect(line.getAllByRole('button').map((b) => b.textContent)).toEqual(['Pause', 'Save', 'End recording'])
@@ -1002,7 +1004,7 @@ test('a text that the page shows already does not show a second time', async () 
   // the top bar: the disabled Run, and no link to the page that shows
   expect(await screen.findByRole('button', { name: 'Run all' })).toBeDisabled()
   es.state(recordState({ recording: true, status: { n: 1, text: 'recording' } }))
-  await screen.findByText('Recording', { selector: '.stateline__phase' })
+  await screen.findByText('Records each action', { selector: '.stateline__phase' })
   expect(screen.queryByText('A recording is in progress.')).toBeNull()
   // the phase of the agent is the phase of the state line
   expect(messageLine()).toBeEmptyDOMElement()
