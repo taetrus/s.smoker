@@ -1,0 +1,20 @@
+{
+  "name": "smoker-triage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "vitest run",
+    "eval": "node dist/cli.js eval",
+    "make-cases": "node dist/scripts/make-cases.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.346"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
