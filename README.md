@@ -2419,14 +2419,16 @@ The next scenario starts a fresh JVM.
 `smoker-triage/` is a separate TypeScript tool. It reads one finished run and proposes a class for each failed scenario
 (`REAL_BUG`, `FLAKY`, `GOLDEN_OUTDATED`, `ENVIRONMENT`, `UNCLEAR`) with evidence that the tool finds again in a file.
 It uses the Claude Agent SDK. It is not in the Maven build, not in the two jars and not in the Windows workflow.
-It only reads the session folder and the source folder, and writes under `--out`.
+It only reads the session folder and the source folder, and writes under `--out` (from the code; not tested with a real model call).
 
 ```bash
 cd smoker-triage && npm ci && npm test
 node dist/cli.js triage --run <session>/runs/<id> --source <checkout> --out <folder> --model <id>
 ```
 
-Built: the code, 8 demo cases and 148 Vitest tests (run on macOS). Not tested: each real model call, Windows, the gateway.
+Built: the code, 8 demo cases (`c01` to `c08`) and 187 Vitest tests (run on macOS). Not tested: each real model call, Windows, the gateway.
+The whole environment of the caller goes to the SDK child process. Before the first model call the tool writes `triage: model endpoint: ...`:
+without `ANTHROPIC_BASE_URL` the call goes to the public API. `--max-cost` (default 1.00 USD) limits each call.
 The evaluation has not run yet. Use, options, environment variables and the Nexus package list: `smoker-triage/README.md`.
 
 ## CI

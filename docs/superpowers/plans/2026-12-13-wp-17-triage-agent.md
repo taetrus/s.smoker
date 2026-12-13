@@ -58,13 +58,13 @@ smoker-triage/
     triage.ts       The triage command as a function (dependencies injected).
     cli.ts          Argument parse, exit codes, the commands triage and eval.
     eval.ts         The evaluation run and the table (§6.6).
-  scripts/
-    make-cases.ts   Makes cases/<id>/ again (§6.6).
-    case-edits.ts   The source edits and runs of each case, as data.
+    scripts/
+      make-cases.ts   Makes cases/<id>/ again (§6.6).
+      case-edits.ts   The source edits and runs of each case, as data.
   test/
     fixtures/       Small run folders and sessions (hand-written JSON).
     *.test.ts
-  cases/<id>/       session/, source/, input/changes.log, input/changes.diff, expected.json (made by make-cases, in Git)
+  cases/<id>/       session/, source/, input/changes.log, input/changes.diff, expected.json (made by make-cases, in Git; <id> is c01 to c08)
 ```
 
 ---
@@ -339,9 +339,9 @@ smoker-triage/
 ### Task 9: The 8 demo cases (`make-cases`)
 
 **Files:**
-- Create: `smoker-triage/scripts/make-cases.ts`, `scripts/case-edits.ts`, `test/caseEdits.test.ts`
+- Create: `smoker-triage/src/scripts/make-cases.ts`, `src/scripts/case-edits.ts`, `test/caseEdits.test.ts`
 - Create (output, in Git): `smoker-triage/cases/<id>/` for the 8 ids of §6.6
-- Modify: `smoker-triage/tsconfig.json` (include `scripts/`)
+- `smoker-triage/tsconfig.json` does not change: `rootDir` is `src`, so `src/scripts/` builds to `dist/scripts/` (Ruling 1)
 
 **Interfaces:**
 - Consumes: the built jars `smoker-cli/target/smoker-cli.jar`, `smoker-agent/target/smoker-agent.jar`, the source `smoker-demo/src/main/java/` (no change of `smoker-demo`).
@@ -421,3 +421,4 @@ Needs `ANTHROPIC_API_KEY` in the environment of the owner and costs money: ask t
 
 - Spec coverage: §6.1 Task 7; §6.2 steps 1 to 7 Tasks 1 to 7; §6.3 Task 6; §6.4 Task 7; §6.5 Task 6 (prompt); §6.6 Tasks 8 and 9; §7 Tasks 8 and 11; §8 Tasks 1 to 8; §10 Task 10; §11.1 to §11.5 Tasks 7, 9 and 11; §11.6: no `smoker-demo` change, so no Maven verify.
 - Changes against the text of the design (calls of the builder, §9): the case behaviors are source edits in `make-cases`, not new switches of `smoker-demo`; `flaky-timeout` uses a random delay in the case source and a history target (at least 2 `P`, 2 `F`, last `F`) in place of the fixed `P F P P F`; `eval` passes the ready change files of a case (`TriageOptions.changes`), because a case folder in Git cannot hold a nested Git repository.
+- Changes of the final review fix wave (2026-12-13): the case folders are `c01` to `c08` and the session name is `demo` (the descriptive id is in `case-edits.ts` and in the field `name` of `expected.json` only), so that no name tells the model the class; a run case has the id `run`, `run-2`, ... in its heading (not `(run)`), with a line `Scenarios:`; an answer without a verified quote gets no class (`answer: no verified evidence`).

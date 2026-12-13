@@ -6,12 +6,13 @@ The tool is not a module of the Maven build, not in the two jars and not in the 
 Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`.
 Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`.
 
-The tool reads the session folder and the source folder. It writes only under `--out`.
+The tool reads the session folder and the source folder. It writes only under `--out` (from the code; not tested with a real model call).
+The SDK keeps no session on the disk (`persistSession: false`).
 Branch `wp-17-triage-agent`. Not merged.
 
 ## Status
 
-- Built: all code, 8 demo cases, 148 Vitest tests (`npx vitest run`, 14 files).
+- Built: all code, 8 demo cases, 187 Vitest tests (`npx vitest run`, 14 files).
 - Not tested: each real model call. No call to the SDK has run yet. The option names are checked against the type file of the SDK only.
 - Not run yet: the evaluation (the home round, Task 11).
 
@@ -33,7 +34,7 @@ npm test           # Vitest, no model call, no network
 ```bash
 node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
      [--since <ref>] [--mode agent|single] [--model <id>]
-     [--max-scenarios 5] [--max-turns 30] [--ignore-unfinished]
+     [--max-scenarios 5] [--max-turns 30] [--max-cost 1.00] [--ignore-unfinished]
 ```
 
 | Option | Meaning |
@@ -46,9 +47,12 @@ node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
 | `--model` | The model id. Else the environment variable `ANTHROPIC_MODEL`. The tool refuses to start without a model name. |
 | `--max-scenarios` | At most this number of cases (default 5). The rest goes to `notTriaged` with a reason. |
 | `--max-turns` | The turn limit of the agent (default 30). |
+| `--max-cost` | The cost limit of each model call in USD (default 1.00). A positive number. The tool gives it to the SDK as `maxBudgetUsd`. |
 | `--ignore-unfinished` | Pass a run folder of the session that has `job-progress.json` (a run that was killed). |
 
 Each model call has a time limit of 10 minutes.
+Before the first model call, the tool writes one line to the error output:
+`triage: model endpoint: <ANTHROPIC_BASE_URL>`, or `triage: model endpoint: the public API (ANTHROPIC_BASE_URL is not set)`.
 
 Exit codes:
 
@@ -68,15 +72,27 @@ The tool refuses to start (exit code 2) when:
 - `record/record.json` exists without `record/record-result.json` (a recording is in progress);
 - `--out` is in the session folder or in the source folder.
 
+A run folder is in a session when its parent folder is `runs` and the folder above it has `session.json`.
+The suite file is the field `suite` of `session.json` (default `suite.json`). Each entry of `scenarios` is relative to the folder of the suite file.
+
 ### Output
 
 - `<out>/triage.json` and `<out>/triage.md`. The Markdown file comes from the JSON file.
 - `<out>/input/`: `changes.log`, `changes.diff` (with `--since`), and `<case>/case.md` for each case. `case.md` is made from the JSON files of the run with no model. Both modes get the same file.
+  The tool deletes `<out>/input/` first, so that no file of an earlier triage can verify a quote.
+- Both prompts name the three roots. The single prompt also names the case file as root `input`, file `<case>/case.md`.
 - Classes: `REAL_BUG`, `FLAKY`, `GOLDEN_OUTDATED`, `ENVIRONMENT`, `UNCLEAR`. Confidence: `high`, `medium`, `low`.
 - Action kinds: `fix`, `rerun`, `approve`, `ignore-field`, `check-environment`, `investigate`.
 - Each evidence entry is a quote of 8 characters or more, with its file. The tool searches the file for the quote (equal white space; for a `.json` file also in the decoded strings).
   Found: `verified` true. Else the report marks the entry `not verified`.
-- A scenario with a failed step gets a case. The entry `(application start)` is a case without a folder. All scenarios with the same `not run:` error make one case `(run)`.
+  A file that starts with its root name (`input/changes.log`) is also found. The report keeps the file path relative to its root.
+- An answer with no verified evidence entry gets no class and no action in `triage.md` and `triage.json`.
+  The case has the error `answer: no verified evidence`. `triage.json` keeps the class of the model as `unverifiedClass` and the entries with `verified` false.
+  Such a case counts as a case without a valid answer for the exit code.
+- The case file shows at most 5 failed steps. The answer must name each of them. The tool drops an answer step that is a real failed step of the scenario but not in the case file.
+  The history uses the same steps. The step status in `triage.md` comes from the run, not from the answer.
+- A scenario with a failed step gets a case. The entry `(application start)` is a case without a folder. All scenarios with the same `not run:` error make one run case: `run`, then `run-2` and so on.
+  Its heading has the case id and the `not run:` text, then a line `Scenarios:` with the scenario keys. A run case in `notTriaged` also names its scenario keys.
   `PASS`, `NO_GOLDEN`, `SKIPPED` and each scenario of a stopped run are not cases.
 - The report never states or guesses the text of a password field (F-19).
 
@@ -84,29 +100,36 @@ The tool refuses to start (exit code 2) when:
 
 ```bash
 node dist/cli.js eval [--mode agent|single] [--model <id>] [--case <id>] [--repeat 3] [--cases <folder>] [--out <folder>]
+     [--max-cost 1.00]
 npm run eval -- --mode single --repeat 3
 ```
 
 `eval` runs the cases of `cases/` (default) and scores each repeat. Defaults: `--mode agent`, `--repeat 3`, `--out eval-out/`.
-It writes `eval-table-<mode>.md` and `eval-result-<mode>.json` under `--out`, and prints the table.
-The table has, for each case: expected class, class of each repeat, key file named, verified entries of all entries, turns, seconds and cost.
+It writes `eval-table-<mode>.md` and `eval-result-<mode>.json` under `--out` after each case, and prints the table at the end.
+So a part result stays when the evaluation stops. After each repeat it writes one line to the error output: `eval: <case> <k>/<n> <class or ERROR>`.
+A refused start of one repeat (exit code 2 of `triage`) is an error repeat of that case; the next repeat runs.
+The table has, for each case: the case id, the name of `expected.json`, expected class, class of each repeat, key file named, verified entries of all entries, turns, seconds and cost.
 The success criterion is in `docs/development-plan.md` (WP-17).
 
 ## The 8 demo cases
 
 `cases/<id>/` has `session/`, `source/`, `input/changes.log`, `input/changes.diff` and `expected.json`. The cases are files in Git.
-They hold no absolute path of the machine and no `.png` file (checked with `grep` and `find`).
+The case ids are neutral (`c01` to `c08`), the session name is `demo`, and each path of the work folder is `/work/case/...`.
+Reason: the model sees the folder names in the paths and in the prompt; a name like `flaky-timeout` tells it the class.
+The descriptive name is only in `src/scripts/case-edits.ts` and in the field `name` of `expected.json` (outside the three roots).
+`make-cases` and a test refuse a file below `session/`, `source/` or `input/` that holds a case name or a class name; a test checks the prompts too.
+The cases hold no absolute path of the machine and no `.png` file (checked with `grep` and `find`).
 
-| Case | Class | How |
-|---|---|---|
-| `bug-total` | `REAL_BUG` | The commit "Tidy the table model" makes `demo.total` wrong. |
-| `bug-exception` | `REAL_BUG` | The commit "Simplify greet" removes a guard. A stack trace in `demo.log` is the log hit. A later step has `ERROR`. |
-| `golden-label` | `GOLDEN_OUTDATED` | The commit "Greet button reads Say hello" changes a `.text`. |
-| `golden-new-component` | `GOLDEN_OUTDATED` | The commit "Add the Clear button" gives an `UNEXPECTED` line. |
-| `flaky-timeout` | `FLAKY` | One build. A random delay near the time limit of a `WAIT_FOR`. History `N P P F P P P P P F`. |
-| `flaky-volatile` | `FLAKY` | A session text with a random number. History `N F F F`. |
-| `env-before` | `ENVIRONMENT` | A `before` command with exit code 1 (the simulator is down). |
-| `env-locale` | `ENVIRONMENT` | A JVM with `tr`/`TR` (through `JAVA_TOOL_OPTIONS`) and no locale keys. History `P P F`. |
+| Case | Name | Class | How |
+|---|---|---|---|
+| `c02` | `bug-total` | `REAL_BUG` | The commit "Tidy the table model" makes `demo.total` wrong. History `N P F`. |
+| `c05` | `bug-exception` | `REAL_BUG` | The commit "Simplify greet" removes a guard. A stack trace in `demo.log` is the log hit. A later step has `ERROR`. History `N P E`. |
+| `c01` | `golden-label` | `GOLDEN_OUTDATED` | The commit "Greet button reads Say hello" changes a `.text`. History `N P F`. |
+| `c07` | `golden-new-component` | `GOLDEN_OUTDATED` | The commit "Add the Clear button" gives an `UNEXPECTED` line. History `N P F`. |
+| `c08` | `flaky-timeout` | `FLAKY` | One build. A random delay near the time limit of a `WAIT_FOR`. History `N F P P P P F`. |
+| `c04` | `flaky-volatile` | `FLAKY` | A session text with a random number. History `N F F F`. |
+| `c06` | `env-before` | `ENVIRONMENT` | A `before` command with exit code 1 (the simulator is down). History `N P E`. |
+| `c03` | `env-locale` | `ENVIRONMENT` | A JVM with `tr`/`TR` (through `JAVA_TOOL_OPTIONS`) and no locale keys. History `P P F`. |
 
 Each case has 2 or 3 commits that have no relation to the failure.
 
@@ -114,7 +137,7 @@ Each case has 2 or 3 commits that have no relation to the failure.
 
 ```bash
 npm run build && npm run make-cases                       # all cases
-node dist/scripts/make-cases.js --case <id> [--out <folder>]
+node dist/scripts/make-cases.js --case <c01 to c08, or the name> [--out <folder>]
 ```
 
 `make-cases` needs a JDK 21 (`SMOKER_JDK`, default a Temurin 21 folder), `javac`, `jar`, Git and the built `smoker-cli.jar` and `smoker-agent.jar`.
@@ -139,8 +162,10 @@ At work (gateway, same commands):
 | `ANTHROPIC_AUTH_TOKEN` | The token of the gateway. |
 | `ANTHROPIC_MODEL` | The model name of the gateway. |
 
-`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY` pass from the caller to the model call.
+The whole environment of the caller passes to the child process of the SDK, with `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY`.
+Without `ANTHROPIC_BASE_URL` the call goes to the public API. The endpoint line before the first call shows which one.
 The tool sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` always.
+It sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` always: without it, the auto memory of the user goes into the system prompt also with `settingSources: []`.
 It sets `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` when `ANTHROPIC_BASE_URL` is set.
 The company source goes to the gateway only. Never use the public API with product source of the company.
 
@@ -150,15 +175,17 @@ Option names as installed. The type file of the SDK shows them. No run with a mo
 
 - `settingSources: []`. Without it, the SDK loads the user, project and local settings (`CLAUDE.md`, hooks, plugins) of the person who runs the tool.
 - `permissionMode: 'dontAsk'`.
+- `persistSession: false`. Without it, the SDK writes a transcript with the case text and source to `~/.claude/projects/`.
 - Agent mode: `tools: ['Read', 'Grep', 'Glob']`. Single mode: `tools: []`, and `Read`, `Grep` and `Glob` are also disallowed.
 - `disallowedTools`: each built-in tool of the SDK except the three read tools (derived from `BUILTIN_TOOL_NAMES`), `Task`, and `mcp__*`.
 - `strictMcpConfig: true`. No MCP server starts.
 - A `PreToolUse` hook with `onFailure: 'block'` denies each `Read`, `Grep` and `Glob` with a path outside the three roots
-  (session folder or run folder, `--source`, `<out>/input`). It also denies a path that starts with `~`, a drive-relative path (`C:foo`), a link out of a root, and a glob that is absolute or has `..`.
+  (session folder or run folder, `--source`, `<out>/input`). It checks each path key that is present (`file_path`, `path`, `notebook_path`). It also denies a path that starts with `~`, a drive-relative path (`C:foo`), a link out of a root, and a glob that is absolute or has `..`.
   The hook runs on the machine of the tool: the model cannot change it. Reason: text in logs and source is data, not an instruction.
 - `cwd` is `<out>/input`. The session folder and the source folder are `additionalDirectories`.
 - `outputFormat: { type: 'json_schema', schema }` and `structured_output`. When the field is absent, the tool takes the last JSON object of the answer text (also in a fenced block). One check for both ways.
-- `maxTurns` from `--max-turns`. A system prompt of the tool for each mode (a plain string). `maxBudgetUsd` is a field of the request; the command line gives no option for it.
+- `maxTurns` from `--max-turns`, `maxBudgetUsd` from `--max-cost`. A system prompt of the tool for each mode (a plain string).
+- When the SDK throws after a result with an error subtype, the case keeps that first error (for example `model: error_max_turns`).
 
 ## Nexus packages
 
@@ -178,7 +205,7 @@ Not tested: Nexus as the package source, `npm ci` behind Nexus, Windows.
 - No button and no page in the web UI. No Jira call: the issue draft is text in the report. No screenshot as evidence.
 - The tool reads no product log outside the three roots. It does not triage a run in the running application as a tested case.
 - No `p2.product` case. No path outside ASCII.
-- A report is advice. A class without a verified evidence entry is a weak class.
+- A report is advice. A case without a verified evidence entry gets no class (see Output).
 - The system prompt is a first draft. A change after the first evaluation goes into `docs/wp-17-triage-experiment-report.md`. Eight cases are easy to overfit.
 
 Not tested: Windows; the gateway and the internal model; structured output through the gateway; Nexus; a product of real size;

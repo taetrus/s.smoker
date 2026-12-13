@@ -315,9 +315,11 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 
 ## 3d. Failure triage tool (WP-17, experiment)
 
-`smoker-triage/` is a TypeScript tool outside the Maven build and outside the two jars. It reads a finished run folder, the session folder and the product source, and writes only under its `--out` folder.
+`smoker-triage/` is a TypeScript tool outside the Maven build and outside the two jars. It reads a finished run folder, the session folder and the product source, and writes only under its `--out` folder (from the code; not tested with a real model call).
+A run folder is in a session when its parent is `runs` and the folder above it has `session.json`; the suite file is the field `suite` of `session.json`.
 It calls a model through the Claude Agent SDK. The wrapper makes a case file from the JSON files of the run with no model, then limits the agent to `Read`, `Grep` and `Glob` in three roots with a `PreToolUse` hook.
-It checks each quote of the answer against the files. It changes no Java module and no file of a session. Details: `smoker-triage/README.md` and the design `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`.
+The SDK keeps no session on the disk (`persistSession: false`) and loads no auto memory (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`). Before the first call the tool writes the model endpoint. `--max-cost` limits the cost of each call.
+It checks each quote of the answer against the files. An answer without a verified quote gets no class and no action. It changes no Java module and no file of a session. Details: `smoker-triage/README.md` and the design `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`.
 
 ## 4. Observing logs inside OSGi (R-10, R-15)
 
