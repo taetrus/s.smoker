@@ -160,3 +160,44 @@ describe('main', () => {
     expect(x.out).toContain('greet GOLDEN_OUTDATED (1/2 evidence verified)');
   });
 });
+
+const CASES_DIR = path.join(import.meta.dirname, '..', 'cases');
+const caseIds = fs.existsSync(CASES_DIR)
+  ? fs.readdirSync(CASES_DIR).filter((n) => fs.existsSync(path.join(CASES_DIR, n, 'expected.json'))).sort() : [];
+
+describe.skipIf(caseIds.length === 0)('the cases of cases/', () => {
+  it('each case of cases/ gives a case file and a report with the fake model', async () => {
+    expect(caseIds.length).toBe(8);
+    for (const id of caseIds) {
+      const dir = path.join(CASES_DIR, id);
+      const expected = JSON.parse(fs.readFileSync(path.join(dir, 'expected.json'), 'utf8'));
+      const runs = fs.readdirSync(path.join(dir, 'session', 'runs')).sort();
+      const runId = runs[runs.length - 1];
+      const jobText = fs.readFileSync(path.join(dir, 'session', 'runs', runId, 'job-result.json'), 'utf8');
+      const quote = jobText.split('\n').map((l) => l.trim()).find((l) => l.length >= 12)!;
+      const job = JSON.parse(jobText) as { scenarios: { steps?: { id: string; status: string }[] }[] };
+      const steps = (job.scenarios[0].steps ?? []).filter((s) => ['FAIL', 'ERROR', 'HANG'].includes(s.status))
+        .map((s) => ({ id: s.id, status: s.status, reading: 'r' }));
+      const answer = {
+        class: expected.class, confidence: 'high', cause: 'c', action: { kind: 'investigate', detail: 'd' }, steps,
+        evidence: [{ root: 'session', file: `runs/${runId}/job-result.json`, quote, says: 's' }],
+        issueDraft: expected.class === 'REAL_BUG' ? 'Issue.' : null,
+      };
+      const out = path.join(tmp(), 'out');
+      const sessionBefore = tree(path.join(dir, 'session'));
+      const r = await triage({
+        run: path.join(dir, 'session', 'runs', runId), source: path.join(dir, 'source'), since: null, out, mode: 'single',
+        model: 'm', maxScenarios: 5, maxTurns: 30, ignoreUnfinished: true, timeoutMs: 1000,
+        changes: { log: path.join(dir, 'input', 'changes.log'), diff: path.join(dir, 'input', 'changes.diff') },
+      }, async () => reply(answer));
+      expect(r.exitCode, `${id}: ${r.report.cases.map((c) => c.error).join(", ")}`).toBe(0);
+      expect(r.report.cases.length, id).toBeGreaterThanOrEqual(1);
+      expect(r.report.cases[0].class, id).toBe(expected.class);
+      expect(r.report.cases[0].evidence?.[0].verified, id).toBe(true);
+      expect(fs.existsSync(path.join(out, 'triage.md')), id).toBe(true);
+      const caseFiles = fs.readdirSync(path.join(out, 'input'), { recursive: true }).map(String).filter((f) => f.endsWith('case.md'));
+      expect(caseFiles.length, id).toBeGreaterThanOrEqual(1);
+      expect(tree(path.join(dir, 'session')), id).toEqual(sessionBefore);
+    }
+  }, 60000);
+});

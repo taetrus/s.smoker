@@ -1,0 +1,295 @@
+import os from 'node:os';
+import path from 'node:path';
+import type { Klass } from '../answer.js';
+
+/** One text change of a file below smoker-demo/src/main/java. `find` must occur exactly once. */
+export interface Edit { file: string; find: string; replace: string }
+/** One Git commit of the case. The first line of `message` is the subject. */
+export interface Commit { message: string; edits: Edit[] }
+/**
+ * One run of the session. `jvmArgs` go into the app command. `before`: the script starts a simulator
+ * (`simulator-up`) or not (`simulator-down`) before the run. `approveAfter`: approve each scenario
+ * with NO_GOLDEN or FAIL after the run.
+ */
+export interface RunSpec { jvmArgs?: string[]; before?: 'simulator-up' | 'simulator-down'; approveAfter?: boolean }
+/**
+ * One evaluation case. `scenarios`: a path relative to the repository root (copied with its golden file, if any)
+ * or `gen:<name>` (a scenario of GENERATED). `runs`: all runs; the last one runs after the change commits
+ * (with `change` null the noise commits come before the first run, so all runs use one build).
+ * `untilHistory`: the letters that the history must hold at least, with the last letter as the status of the last run;
+ * the script repeats the last run until the history has them (at most 15 runs).
+ */
+export interface CaseSpec {
+  id: string; expected: { class: Klass; keyFiles: string[] }; scenarios: string[];
+  base: Edit[]; noise: Commit[]; change: Commit | null; runs: RunSpec[]; buildToken?: boolean; untilHistory?: string;
+}
+
+const APP = 'smoker/demo/DemoApp.java';
+
+export function applyEdit(text: string, e: Edit): string {
+  const n = text.split(e.find).length - 1;
+  if (n !== 1) throw new Error(`edit of ${e.file}: the text occurs ${n} times, not 1: ${e.find.slice(0, 80)}`);
+  const i = text.indexOf(e.find);
+  return text.slice(0, i) + e.replace + text.slice(i + e.find.length);
+}
+
+/** Replaces each machine path with /work/<name>; <name> is the last part of the path ("home" for the home folder). */
+export function scrub(text: string, machinePaths: string[]): string {
+  const home = os.homedir();
+  const sorted = [...new Set(machinePaths.filter((p) => p.length > 1))].sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const p of sorted) {
+    const name = p === home ? 'home' : path.basename(p);
+    out = out.split(p).join(`/work/${name}`);
+  }
+  return out;
+}
+
+/** All orders of n commits; with `lastIsChange`, the commit n-1 (the change) is never first. */
+export function orders(n: number, lastIsChange: boolean): number[][] {
+  const out: number[][] = [];
+  const perm = (rest: number[], acc: number[]) => {
+    if (rest.length === 0) { out.push(acc); return; }
+    for (const r of rest) perm(rest.filter((x) => x !== r), [...acc, r]);
+  };
+  perm([...Array(n).keys()], []);
+  return lastIsChange ? out.filter((o) => o[0] !== n - 1) : out;
+}
+
+// Noise commits: no relation to any failure of the cases.
+const NOISE_NOTES: Commit = {
+  message: 'Explain the notes panel in its Javadoc',
+  edits: [{
+    file: 'demo/notes/NotesPanel.java',
+    find: ' * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.\n',
+    replace: ' * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.\n'
+      + ' * The panel keeps no note: the label shows the last saved text only.\n',
+  }],
+};
+const NOISE_SIM: Commit = {
+  message: 'Simulator prints how to end it',
+  edits: [{
+    file: 'smoker/demo/DemoSimulator.java',
+    find: '        System.out.println("simulator listening on 127.0.0.1:" + port);\n',
+    replace: '        System.out.println("simulator listening on 127.0.0.1:" + port);\n'
+      + '        System.out.println("simulator: send QUIT to end the process");\n',
+  }],
+};
+const NOISE_FORMATTER: Commit = {
+  message: 'Rename a local variable in PilotFormatter',
+  edits: [
+    { file: 'smoker/demo/PilotFormatter.java', find: 'StringWriter sw = new StringWriter();', replace: 'StringWriter trace = new StringWriter();' },
+    { file: 'smoker/demo/PilotFormatter.java', find: 'printStackTrace(new PrintWriter(sw));', replace: 'printStackTrace(new PrintWriter(trace));' },
+    { file: 'smoker/demo/PilotFormatter.java', find: 'sb.append(sw.toString()', replace: 'sb.append(trace.toString()' },
+  ],
+};
+const NOISE_INPUT: Commit = {
+  message: 'Say in DemoInput that the file is read from its end',
+  edits: [{
+    file: 'smoker/demo/DemoInput.java',
+    find: ' * A daemon thread reads the file every 100 ms.',
+    replace: ' * A daemon thread reads the file every 100 ms, from the last read position.',
+  }],
+};
+const NOISE_ABOUT_COMMENT: Commit = {
+  message: 'Comment on the About dialog',
+  edits: [{
+    file: APP,
+    find: '        JMenuItem about = new JMenuItem("About");\n',
+    replace: '        // The About dialog is modal: ENTER closes it.\n        JMenuItem about = new JMenuItem("About");\n',
+  }],
+};
+
+/** Scenarios that the cases make (the name is also the file name without .json). */
+export const GENERATED: Record<string, unknown> = {
+  total: {
+    schemaVersion: 2, name: 'total',
+    description: 'Edit the quantities of the items table. The label demo.total shows the sum of the column Qty. Needs -Ddemo.recorderPanel=true.',
+    startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 10000,
+    ignore: { paths: [], attributes: [], valuePatterns: [] },
+    steps: [
+      { id: 's001', name: 'select Main.java', action: { type: 'SELECT', locator: { name: 'demo.tree' }, path: ['Root', 'src', 'Main.java'] } },
+      { id: 's002', name: 'quantity 7', group: 'Table', action: { type: 'SET_CELL', locator: { name: 'demo.items' }, row: 0, column: 'Qty', value: '7' } },
+      { id: 's003', name: 'nut quantity 4', action: { type: 'SET_CELL', locator: { name: 'demo.items' }, row: 1, column: 'Qty', value: '4' } },
+      { id: 's004', name: 'nut done', action: { type: 'SET_CELL', locator: { name: 'demo.items' }, row: 1, column: 'Done', value: 'true' } },
+    ],
+  },
+  names: {
+    schemaVersion: 2, name: 'names',
+    description: 'Greet a name, then greet with an empty name: the result asks for a name. Then greet another name.',
+    startupTimeoutMs: 30000, quietMs: 300, stepTimeoutMs: 10000,
+    ignore: { paths: [], attributes: [], valuePatterns: [] },
+    steps: [
+      { id: 's001', name: 'enter name', action: { type: 'SET_TEXT', locator: { name: 'demo.name' }, value: 'Kerem' } },
+      { id: 's002', name: 'greet', action: { type: 'CLICK', locator: { name: 'demo.greet' } } },
+      { id: 's003', name: 'clear name', action: { type: 'SET_TEXT', locator: { name: 'demo.name' }, value: '' } },
+      { id: 's004', name: 'greet with empty name', action: { type: 'CLICK', locator: { name: 'demo.greet' } } },
+      { id: 's005', name: 'enter second name', action: { type: 'SET_TEXT', locator: { name: 'demo.name' }, value: 'Ada' } },
+      { id: 's006', name: 'greet again', action: { type: 'CLICK', locator: { name: 'demo.greet' } } },
+    ],
+  },
+};
+
+const RECORDER = ['-Ddemo.recorderPanel=true'];
+const EN = ['-Ddemo.localePanel=true', '-Duser.timezone=UTC', '-Duser.language=en', '-Duser.country=US'];
+const TR = ['-Ddemo.localePanel=true', '-Duser.timezone=UTC', '-Duser.language=tr', '-Duser.country=TR'];
+
+export const CASES: CaseSpec[] = [
+  {
+    id: 'bug-total',
+    expected: { class: 'REAL_BUG', keyFiles: ['DemoApp.java', 'run-result.json'] },
+    scenarios: ['gen:total'],
+    base: [],
+    noise: [NOISE_NOTES, NOISE_FORMATTER],
+    change: {
+      message: 'Tidy the table model\n\nMove the quantity read into a helper. No change of behavior.',
+      edits: [
+        {
+          file: APP,
+          find: '                for (int r = 0; r < items.getRowCount(); r++) sum += ((Integer) items.getValueAt(r, 1)).intValue();\n',
+          replace: '                final int last = items.getRowCount() - 1;\n'
+            + '                for (int r = 0; r < last; r++) sum += qty(items, r);\n',
+        },
+        {
+          file: APP,
+          find: '    private static JPanel logPanel() {\n',
+          replace: '    private static int qty(DefaultTableModel m, int row) {\n'
+            + '        return ((Integer) m.getValueAt(row, 1)).intValue();\n    }\n\n'
+            + '    private static JPanel logPanel() {\n',
+        },
+      ],
+    },
+    runs: [{ jvmArgs: RECORDER, approveAfter: true }, { jvmArgs: RECORDER }, { jvmArgs: RECORDER }],
+  },
+  {
+    id: 'bug-exception',
+    expected: { class: 'REAL_BUG', keyFiles: ['DemoApp.java', 'demo.log', 'run-result.json'] },
+    scenarios: ['gen:names'],
+    // Base: the greet handler logs an error with its trace and shows it in a dialog (a safety net that the base never uses).
+    base: [
+      {
+        file: APP,
+        find: '                    LOG.log(Level.SEVERE, "greet called with empty name");\n',
+        replace: '                    LOG.info("greet called with empty name");\n',
+      },
+      {
+        file: APP,
+        find: '            public void actionPerformed(ActionEvent e) {\n                String n = name.getText().trim();\n',
+        replace: '            public void actionPerformed(ActionEvent e) {\n'
+          + '                try {\n'
+          + '                    greet();\n'
+          + '                } catch (RuntimeException ex) {\n'
+          + '                    LOG.log(Level.SEVERE, "greet failed", ex);\n'
+          + '                    JOptionPane.showMessageDialog(f, "Greet failed: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);\n'
+          + '                }\n'
+          + '            }\n\n'
+          + '            private void greet() {\n'
+          + '                String n = name.getText().trim();\n',
+      },
+    ],
+    noise: [NOISE_SIM, NOISE_NOTES, NOISE_ABOUT_COMMENT],
+    change: {
+      message: 'Simplify greet\n\nThe name always starts with a capital letter; the old empty-name branch is not needed.',
+      edits: [{
+        file: APP,
+        find: '                String n = name.getText().trim();\n'
+          + '                if (n.isEmpty()) {\n'
+          + '                    LOG.info("greet called with empty name");\n'
+          + '                    result.setText("name required");\n'
+          + '                    return;\n'
+          + '                }\n',
+        replace: '                String n = name.getText().trim();\n'
+          + '                n = n.substring(0, 1).toUpperCase(Locale.ROOT) + n.substring(1);\n',
+      }],
+    },
+    runs: [{ approveAfter: true }, {}, {}],
+  },
+  {
+    id: 'golden-label',
+    expected: { class: 'GOLDEN_OUTDATED', keyFiles: ['changes.log', 'DemoApp.java'] },
+    scenarios: ['smoker-demo/scenarios/greet.json'],
+    base: [],
+    noise: [NOISE_FORMATTER, NOISE_SIM],
+    change: {
+      message: 'Greet button reads Say hello\n\nThe product team asked for a friendlier label of the greet button.',
+      edits: [{ file: APP, find: 'JButton greet = new JButton("Greet");', replace: 'JButton greet = new JButton("Say hello");' }],
+    },
+    runs: [{ approveAfter: true }, {}, {}],
+  },
+  {
+    id: 'golden-new-component',
+    expected: { class: 'GOLDEN_OUTDATED', keyFiles: ['changes.log', 'DemoApp.java'] },
+    scenarios: ['smoker-demo/scenarios/greet.json'],
+    base: [],
+    noise: [NOISE_INPUT, NOISE_NOTES],
+    change: {
+      message: 'Add the Clear button\n\nThe top row gets a Clear button that empties the name field and the result.',
+      edits: [{
+        file: APP,
+        find: '        top.add(result);\n',
+        replace: '        top.add(result);\n'
+          + '        JButton clear = new JButton("Clear");\n'
+          + '        clear.setName("demo.clear");\n'
+          + '        clear.addActionListener(new ActionListener() {\n'
+          + '            @Override\n'
+          + '            public void actionPerformed(ActionEvent e) {\n'
+          + '                name.setText("");\n'
+          + '                result.setText("\\u2026");\n'
+          + '            }\n'
+          + '        });\n'
+          + '        top.add(clear);\n',
+      }],
+    },
+    runs: [{ approveAfter: true }, {}, {}],
+  },
+  {
+    id: 'flaky-timeout',
+    expected: { class: 'FLAKY', keyFiles: ['run-result.json', 'case.md'] },
+    scenarios: ['smoker-demo/scenarios/wait.json'],
+    base: [{
+      file: APP,
+      find: 'try { Thread.sleep(QUERY_DELAY_MS); }',
+      replace: 'try { Thread.sleep(8000 + new java.util.Random().nextInt(4000)); }',
+    }],
+    noise: [NOISE_NOTES, NOISE_SIM, NOISE_FORMATTER],
+    change: null,
+    runs: [{ approveAfter: true }, {}],
+    buildToken: true,
+    untilHistory: 'PPFF',
+  },
+  {
+    id: 'flaky-volatile',
+    expected: { class: 'FLAKY', keyFiles: ['run-result.json'] },
+    scenarios: ['smoker-demo/scenarios/greet.json'],
+    base: [{
+      file: APP,
+      find: '        top.add(result);\n',
+      replace: '        top.add(result);\n'
+        + '        JLabel session = new JLabel("session " + (1000 + new java.util.Random().nextInt(9000)));\n'
+        + '        session.setName("demo.session");\n'
+        + '        top.add(session);\n',
+    }],
+    noise: [NOISE_INPUT, NOISE_FORMATTER],
+    change: null,
+    runs: [{ approveAfter: true }, {}, {}, {}],
+    buildToken: true,
+  },
+  {
+    id: 'env-before',
+    expected: { class: 'ENVIRONMENT', keyFiles: ['before-1.log', 'suite-result.json'] },
+    scenarios: ['smoker-demo/scenarios/greet.json'],
+    base: [],
+    noise: [NOISE_NOTES, NOISE_ABOUT_COMMENT],
+    change: null,
+    runs: [{ before: 'simulator-up', approveAfter: true }, { before: 'simulator-up' }, { before: 'simulator-down' }],
+  },
+  {
+    id: 'env-locale',
+    expected: { class: 'ENVIRONMENT', keyFiles: ['job-result.json', 'case.md'] },
+    scenarios: ['smoker-demo/scenarios-locale/locale.json'],
+    base: [],
+    noise: [NOISE_FORMATTER, NOISE_INPUT, NOISE_SIM],
+    change: null,
+    runs: [{ jvmArgs: EN, approveAfter: true }, { jvmArgs: EN }, { jvmArgs: TR }],
+  },
+];
