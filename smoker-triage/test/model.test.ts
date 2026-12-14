@@ -92,11 +92,11 @@ describe('buildOptions', () => {
     }
   });
 
-  it('single options have no tool and one turn', () => {
+  it('single options have no read tool and two turns', () => {
     const o = buildOptions(req({ mode: 'single' }), {}, abort());
     expect(o.allowedTools).toEqual([]);
     expect(o.tools).toEqual([]);
-    expect(o.maxTurns).toBe(1);
+    expect(o.maxTurns).toBe(2); // the StructuredOutput call needs a second turn
     expect(o.hooks).toBeUndefined();
     expect(o.settingSources).toEqual([]);
   });

@@ -84,7 +84,7 @@ export function buildOptions(req: ModelRequest, env: NodeJS.ProcessEnv, abort: A
     o.allowedTools = [];
     o.tools = [];
     o.disallowedTools = [...DISALLOWED_TOOLS, ...READ_TOOLS];
-    o.maxTurns = 1;
+    o.maxTurns = 2; // one answer turn; the SDK returns structured output through a tool call that needs a second turn
   }
   return o;
 }
