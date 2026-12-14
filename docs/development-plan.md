@@ -613,7 +613,7 @@ Completion criterion (home round, Claude Sonnet 5.5). A repeat is right when it 
 The work round (internal model through the gateway, same commands) is a task of the owner at work. Until then: not tested.
 
 State on 2026-12-13: the code (Tasks 1 to 9) and the documents (Task 10) are done. The fix wave of the final review is done: the session rule with the field `suite`, no class without a verified quote, the roots in the single prompt, the run case heading, `--max-cost`, `persistSession: false` and no auto memory, the endpoint line, one list of failed steps, the check of each path key of the hook, and neutral case ids `c01` to `c08`.
-`npx vitest run` in `smoker-triage` gives 14 files, 191 tests, all pass (macOS, Node.js v26.13.1). `make-cases` made the 8 cases again (2 for each class). No real model call has run. The evaluation (Task 11, `single` and `agent`, 3 repeats) is not run yet, so no criterion is shown to pass.
+`npx vitest run` in `smoker-triage` gives 14 files, 191 tests, all pass (macOS, Node.js v26.13.1). `make-cases` made the 8 cases again (2 for each class). State on 2026-12-14: Home round 2026-12-14 (`claude-sonnet-5-5`, subscription login): `single` 8 of 8 cases right, `agent` 8 of 8; no `REAL_BUG` as `GOLDEN_OUTDATED`; verified evidence 94.4 % (single) and 93.3 % (agent). Report: `docs/wp-17-triage-experiment-report.md`. Criteria 1, 2, 3 and 5 pass; criterion 4 (the owner check of two reports) is open. The conclusion: `agent` is right in no case where `single` is wrong, so one call is sufficient on these 8 demo cases. The first real call needed `maxTurns: 2` for `single` (commit 060e3cb).
 
 ## 5. Risks
 

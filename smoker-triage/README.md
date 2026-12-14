@@ -6,15 +6,15 @@ The tool is not a module of the Maven build, not in the two jars and not in the 
 Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`.
 Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`.
 
-The tool reads the session folder and the source folder. It writes only under `--out` (from the code; not tested with a real model call).
+The tool reads the session folder and the source folder. It writes only under `--out` (seen in the home round of 2026-12-14: the case files did not change).
 The SDK keeps no session on the disk (`persistSession: false`).
 Branch `wp-17-triage-agent`. Not merged.
 
 ## Status
 
 - Built: all code, 8 demo cases, 191 Vitest tests (`npx vitest run`, 14 files).
-- Not tested: each real model call. No call to the SDK has run yet. The option names are checked against the type file of the SDK only.
-- Not run yet: the evaluation (the home round, Task 11).
+- Home round 2026-12-14 (`claude-sonnet-5-5`, subscription login): `single` 8 of 8 cases right, `agent` 8 of 8; no `REAL_BUG` as `GOLDEN_OUTDATED`; verified evidence 94.4 % (single) and 93.3 % (agent). Report: `docs/wp-17-triage-experiment-report.md`.
+- Not tested: `ANTHROPIC_API_KEY` as the login, the gateway, Windows.
 
 ## Build and test
 
@@ -43,7 +43,7 @@ node dist/cli.js triage --run <run folder> --source <checkout> --out <folder>
 | `--source` | The product source (a Git checkout). |
 | `--out` | The output folder. It must be outside the session folder and the source folder. |
 | `--since` | The last passing commit. The tool writes `git log` and `git diff` of `<ref>..HEAD` to `<out>/input/`. Without it, the tool has the present source only. |
-| `--mode` | `agent` (default): the model gets tools to read files. `single`: one turn, no tool. |
+| `--mode` | `agent` (default): the model gets tools to read files. `single`: one answer, no read tool (2 turns: the SDK gives the structured output through a tool call). |
 | `--model` | The model id. Else the environment variable `ANTHROPIC_MODEL`. The tool refuses to start without a model name. |
 | `--max-scenarios` | At most this number of cases (default 5). The rest goes to `notTriaged` with a reason. |
 | `--max-turns` | The turn limit of the agent (default 30). |
@@ -156,6 +156,9 @@ At home (public API, only `smoker-demo` data and source):
 export ANTHROPIC_API_KEY=<key>
 node dist/cli.js eval --mode single --model claude-sonnet-5-5 --repeat 3
 ```
+
+Without `ANTHROPIC_API_KEY` the SDK child uses the Claude Code login of the user (a Claude subscription). The home round of 2026-12-14 used this login. The cost column is then an estimate of the SDK; the subscription charges no money.
+Not tested: `ANTHROPIC_API_KEY`.
 
 At work (gateway, same commands):
 
