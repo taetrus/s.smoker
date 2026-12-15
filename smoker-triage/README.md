@@ -215,4 +215,4 @@ Not tested: Nexus as the package source, `npm ci` behind Nexus, Windows.
 - The system prompt is a first draft. A change after the first evaluation goes into `docs/wp-17-triage-experiment-report.md`. Eight cases are easy to overfit.
 
 Not tested: Windows; the gateway and the internal model; structured output through the gateway; Nexus; a product of real size;
-a path outside ASCII; a run in the running application; a product log outside the three roots; each real model call.
+a path outside ASCII; a run in the running application; a product log outside the three roots; `ANTHROPIC_API_KEY` as the login (the home round used the subscription login).
