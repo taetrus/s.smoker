@@ -37,7 +37,7 @@ describe('runFolder', () => {
 
   it('the scenario file comes from the suite layout before scenarioFile', () => {
     const run = readRunFolder(runDir);
-    expect(scenarioFile(run, 'greet', '/old/greet.json')?.endsWith('session-a/scenarios/greet.json')).toBe(true);
+    expect(scenarioFile(run, 'greet', '/old/greet.json')?.endsWith(path.join('session-a', 'scenarios', 'greet.json'))).toBe(true);
     expect(scenarioFile(run, 'nope', '/old/greet.json')).toBeNull();
     const fromResult = readRunResult(run, 'greet')!.scenarioFile!;
     expect(fromResult).toContain('/work/');

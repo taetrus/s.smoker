@@ -26,7 +26,7 @@ describe('insideRoots', () => {
     expect(insideRoots(roots, 'source/../../.ssh/id_rsa', tmp)).toBe(false);
   });
   it('a link out of the root is outside', () => {
-    fs.symlinkSync(path.join(tmp, 'outside'), path.join(tmp, 'session', 'link'));
+    fs.symlinkSync(path.join(tmp, 'outside'), path.join(tmp, 'session', 'link'), 'junction'); // a junction on Windows needs no extra right; the type is ignored elsewhere
     expect(insideRoots(roots, path.join(tmp, 'session', 'link', 'secret.txt'), tmp)).toBe(false);
     expect(insideRoots(roots, path.join(tmp, 'session', 'link', 'later.txt'), tmp)).toBe(false);
     // dot-dot after a link goes up from the link target, not from the link
@@ -34,7 +34,7 @@ describe('insideRoots', () => {
     expect(resolveIn(roots, 'session', 'link/secret.txt')).toBeNull();
   });
   it('a relative dot-dot after a link is resolved through the link', () => {
-    fs.symlinkSync(path.join(tmp, 'outside'), path.join(tmp, 'session', 'link'));
+    fs.symlinkSync(path.join(tmp, 'outside'), path.join(tmp, 'session', 'link'), 'junction'); // a junction on Windows needs no extra right; the type is ignored elsewhere
     expect(insideRoots(roots, 'link/../x.txt', path.join(tmp, 'session'))).toBe(false);
     expect(resolveIn(roots, 'session', 'link/../x.txt')).toBeNull();
   });

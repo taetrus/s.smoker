@@ -82,6 +82,11 @@ describe('case edits', () => {
       '-Duser.language=en -Duser.country=US', '-Duser.language=en -Duser.country=US', '-Duser.language=tr -Duser.country=TR']);
     expect(c.noise.map((n) => n.message)).not.toContain('Rename a local variable in PilotFormatter');
   });
+  it('an edit finds its text in a file with CRLF line ends and keeps CRLF', () => {
+    const text = 'class A {\r\n  int a;\r\n  int b;\r\n}\r\n';
+    const out = applyEdit(text, { file: 'A.java', find: '  int a;\n  int b;', replace: '  int a;\n  int c;' });
+    expect(out).toBe('class A {\r\n  int a;\r\n  int c;\r\n}\r\n');
+  });
   it('the Clear button comes after the unnamed button in the source', () => {
     const c = CASES.find((x) => x.id === 'golden-new-component')!;
     const files = new Map<string, string>();
@@ -95,7 +100,8 @@ describe('case edits', () => {
     expect(machineNames('kim', 'box')).toEqual(['kim', 'box']);
     expect(machineNames()).toContain(os.userInfo().username);
   });
-  it('stopChild kills a child that ignores SIGTERM', async () => {
+  // Windows has no signals: kill() ends the process at once (TerminateProcess), so no SIGKILL can follow.
+  it.skipIf(process.platform === 'win32')('stopChild kills a child that ignores SIGTERM', async () => {
     const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)"],
       { stdio: ['ignore', 'pipe', 'ignore'] });
     await new Promise((r) => child.stdout!.once('data', r));

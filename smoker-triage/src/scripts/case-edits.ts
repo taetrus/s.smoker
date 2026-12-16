@@ -36,10 +36,13 @@ export interface CaseSpec {
 const APP = 'smoker/demo/DemoApp.java';
 
 export function applyEdit(text: string, e: Edit): string {
-  const n = text.split(e.find).length - 1;
+  // A Git checkout on Windows can give the source CRLF line ends; the edits are written with LF.
+  const eol = (s: string): string => (text.includes('\r\n') ? s.replace(/\r?\n/g, '\r\n') : s);
+  const find = eol(e.find);
+  const n = text.split(find).length - 1;
   if (n !== 1) throw new Error(`edit of ${e.file}: the text occurs ${n} times, not 1: ${e.find.slice(0, 80)}`);
-  const i = text.indexOf(e.find);
-  return text.slice(0, i) + e.replace + text.slice(i + e.find.length);
+  const i = text.indexOf(find);
+  return text.slice(0, i) + eol(e.replace) + text.slice(i + find.length);
 }
 
 /** Replaces each machine path with /work/<name>; <name> is the last part of the path ("home" for the home folder). */
