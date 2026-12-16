@@ -1,0 +1,25 @@
+{
+  "key": "a",
+  "name": "Name",
+  "file": "/work/s1/scenarios/a.json",
+  "startupTimeoutMs": 60000,
+  "quietMs": 400,
+  "stepTimeoutMs": 15000,
+  "skip": false,
+  "ignore": {
+    "paths": [],
+    "attributes": [],
+    "valuePatterns": [],
+    "fields": []
+  },
+  "steps": [
+    {
+      "id": "s001",
+      "name": "step s001",
+      "action": "CLICK #demo.go",
+      "golden": false,
+      "beforeWait": false,
+      "skip": false
+    }
+  ]
+}

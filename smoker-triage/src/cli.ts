@@ -109,7 +109,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     const maxTurns = a.has('--max-turns') ? whole('--max-turns', a.get('--max-turns')!) : 30;
     const maxCostUsd = maxCost(a);
     const out = path.resolve(a.get('--out')!);
-    let r;
+    let r: Awaited<ReturnType<typeof triage>>;
     try {
       r = await triage({
         run: a.get('--run')!, source: a.get('--source')!, since: a.get('--since') ?? null, out, mode, model,

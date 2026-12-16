@@ -1,0 +1,22 @@
+{
+  "key": "a",
+  "name": "a",
+  "status": "PASS",
+  "warnings": [],
+  "hasDetails": true,
+  "approve": {
+    "state": "none"
+  },
+  "steps": [
+    {
+      "id": "s001",
+      "name": "step s001",
+      "action": "CLICK #demo.go",
+      "status": "PASS",
+      "durationMs": 0,
+      "differences": 0,
+      "logHits": 0,
+      "needsApprove": false
+    }
+  ]
+}

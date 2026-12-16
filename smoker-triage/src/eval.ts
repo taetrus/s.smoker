@@ -69,7 +69,7 @@ export async function runEval(o: EvalOptions, call: ModelCall): Promise<EvalResu
 }
 
 async function oneRepeat(o: EvalOptions, dir: string, id: string, k: number, exp: Expected, call: ModelCall): Promise<RepeatResult> {
-  let report;
+  let report: Awaited<ReturnType<typeof triage>>['report'];
   try {
     ({ report } = await triage({
       run: newestRun(dir, id), source: path.join(dir, 'source'), since: null, out: path.join(o.outDir, o.mode, id, String(k)),

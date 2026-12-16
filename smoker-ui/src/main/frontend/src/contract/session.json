@@ -1,0 +1,56 @@
+{
+  "summary": {
+    "id": "s1",
+    "name": "S1",
+    "path": "/work/s1",
+    "state": "ok",
+    "scenarioCount": 4,
+    "lastRun": {
+      "id": "r 1",
+      "startedAt": 1000,
+      "finishedAt": 1500,
+      "status": "PASS",
+      "total": 4,
+      "failed": 0
+    }
+  },
+  "session": {
+    "name": "S1",
+    "suite": "suite.json",
+    "keepRuns": 20,
+    "lintBaseline": "lint-baseline.json"
+  },
+  "suite": {
+    "app": "java -jar app.jar",
+    "workDir": "/work/s1",
+    "scenarios": [
+      "scenarios"
+    ]
+  },
+  "basic": {
+    "app": "java -jar app.jar",
+    "workDir": "/work/s1",
+    "log": [],
+    "failLevel": ""
+  },
+  "runCommand": "java -jar \"/cli/cli.jar\" run --session \"/work/s1\" --agent \"<path of smoker-agent.jar>\"",
+  "scenariosDir": "/work/s1/scenarios",
+  "withoutGolden": 4,
+  "names": {
+    "unnamed": 0,
+    "newCount": 0
+  },
+  "run": {
+    "canRun": false,
+    "reason": "noAgent"
+  },
+  "record": {
+    "canRecord": false,
+    "reason": "noAgent"
+  },
+  "app": {
+    "available": false,
+    "state": "none",
+    "own": false
+  }
+}

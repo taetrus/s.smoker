@@ -1,0 +1,34 @@
+[
+  {
+    "key": "(application start)",
+    "name": "Name",
+    "steps": 1,
+    "golden": false,
+    "lastStatus": "PASS",
+    "skip": false
+  },
+  {
+    "key": "a b#c%",
+    "name": "Name",
+    "steps": 1,
+    "golden": false,
+    "lastStatus": "PASS",
+    "skip": false
+  },
+  {
+    "key": "a+b",
+    "name": "Name",
+    "steps": 1,
+    "golden": false,
+    "lastStatus": "PASS",
+    "skip": false
+  },
+  {
+    "key": "a",
+    "name": "Name",
+    "steps": 1,
+    "golden": false,
+    "lastStatus": "PASS",
+    "skip": false
+  }
+]

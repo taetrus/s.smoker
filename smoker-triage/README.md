@@ -25,10 +25,12 @@ Node.js v26.13.1 is the version of `smoker-ui`. The Maven build of `smoker-ui` h
 cd smoker-triage
 npm ci
 npm run build      # tsc to dist/
+npm run typecheck  # tsc of src and test (tsconfig.test.json), no output
+npm run lint       # Biome, lint rules only (biome.json: the style group is off)
 npm test           # Vitest, no model call, no network
 ```
 
-`npm test` is run by hand. It is not in the Windows workflow.
+`.github/workflows/checks.yml` runs `typecheck`, `lint`, `build` and `test` on Ubuntu for each pull request. The Windows workflow does not run them.
 
 ## Command `triage`
 
@@ -203,8 +205,8 @@ The corporate build is air-gapped behind Nexus. Nexus must serve these npm packa
 - Its platform packages. The SDK installs the native Claude Code program as an optional package for each platform.
   `package-lock.json` lists `@anthropic-ai/claude-agent-sdk-darwin-arm64`, `-darwin-x64`, `-linux-arm64`, `-linux-arm64-musl`, `-linux-x64`, `-linux-x64-musl`, `-win32-arm64` and `-win32-x64`.
   Windows needs `-win32-x64` (or `-win32-arm64`).
-- `@anthropic-ai/sdk` and the other packages of `package-lock.json` (197 entries with `resolved`, counted with `grep`).
-- Dev: `typescript` 7.0.2, `vitest` 5.1.2, `@types/node` 26.6.6 (the versions of `smoker-ui`).
+- `@anthropic-ai/sdk` and the other packages of `package-lock.json` (208 entries with `resolved`, counted with `grep`).
+- Dev: `typescript` 7.0.2, `vitest` 5.1.2, `@types/node` 26.6.6 (the versions of `smoker-ui`), `@biomejs/biome` 2.6.11 and its platform package (for Windows `@biomejs/cli-win32-x64`).
 
 Not tested: Nexus as the package source, `npm ci` behind Nexus. `npm ci` on Windows from the public registry passed (2026-12-16).
 

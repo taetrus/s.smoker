@@ -1,0 +1,17 @@
+[
+  {
+    "id": "s1",
+    "name": "S1",
+    "path": "/work/s1",
+    "state": "ok",
+    "scenarioCount": 4,
+    "lastRun": {
+      "id": "r 1",
+      "startedAt": 1000,
+      "finishedAt": 1500,
+      "status": "PASS",
+      "total": 4,
+      "failed": 0
+    }
+  }
+]

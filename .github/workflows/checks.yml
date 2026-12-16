@@ -1,0 +1,51 @@
+# Fast checks on a GitHub-hosted Ubuntu runner: smoker-triage (not a Maven module) and the documents.
+# The Windows builds (windows.yml) run the Maven modules; this workflow runs for each pull request.
+
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: ['hosted-check/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    name: smoker-triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: smoker-triage
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: smoker-triage/package-lock.json
+
+      - run: npm ci
+      - name: Type check (src and test)
+        run: npm run typecheck
+      - name: Lint (Biome, no format rules)
+        run: npm run lint
+      - run: npm run build
+      - run: npm test
+
+  docs:
+    name: documents
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Links, headings and paths
+        run: python3 scripts/check_docs.py

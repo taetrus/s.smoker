@@ -108,7 +108,7 @@ describe('historyLines', () => {
   });
 });
 
-export function mk(root: string, id: string, status: string, diffs: number, build: string | null = null): void {
+function mk(root: string, id: string, status: string, diffs: number, build: string | null = null): void {
   const dir = path.join(root, 'runs', id);
   fs.mkdirSync(path.join(dir, 'greet'), { recursive: true });
   fs.writeFileSync(path.join(root, 'session.json'), '{}');

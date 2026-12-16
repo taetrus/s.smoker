@@ -489,7 +489,7 @@ Each section describes the state at its date: a later section can replace it. Th
   PR #8 (merged 2026-11-19) makes the `[smoker]` texts ASCII and documents this in `README.md`.
   Windows record session: the record log has no non-ASCII byte (PR #8 comment).
 - Windows CI (PR #9, merged 2026-11-19): `.github/workflows/windows.yml`. It used a self-hosted runner until 2026-11-29 (see above).
-  Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning).
+  Follow-up: move `actions/checkout@v4` to v5 (Node.js 20 warning). Done 2026-12-17: checkout v7 and the other actions (project review, PR 4).
 - Pilot goldens approved again on Windows on 2026-11-16 (`docs/wp-01-handoff.md` section 5).
 - Decision 6 (2026-11-15): test reports go into `docs/` on GitHub, not Confluence.
 - Open findings: F-02 fixed in the tool, untested on a product with the simulator. F-08, F-09, F-22, F-24 are closed (WP-04).

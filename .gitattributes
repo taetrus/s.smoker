@@ -1,0 +1,4 @@
+# Line ends: the work tree has LF on each OS. A CRLF checkout on Windows changed the bytes of test files (WP-17).
+* text=auto eol=lf
+# cmd.exe needs CRLF in a batch file.
+*.bat text eol=crlf

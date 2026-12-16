@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Case } from './cases.js';
 import { appOutputs, goldenFile, readRunResult, scenarioFile } from './runFolder.js';
 import { failedSteps, historyLines, letter } from './history.js';
-import { JobScenario, LogHit, RunFolder, RunResult, StepResult } from './types.js';
+import { JobScenario, LogHit, RunFolder, StepResult } from './types.js';
 
 const MAX_DIFFS = 40;
 const MAX_HIT_LINES = 50;
@@ -103,7 +103,7 @@ export function buildCaseFile(run: RunFolder, c: Case, ctx: CaseContext): string
     const attempts = run.suite?.scenarios?.find((x) => x.name === sc!.key)?.attempts;
     const shared = path.join(run.dir, `${sc.key}.shared`);
     L.push('## Scenario', '', `- key: ${sc.key}`, `- status: ${sc.status}`, `- error: ${dash(sc.error)}`, `- note: ${dash(sc.note)}`,
-      `- warnings: ${sc.warnings && sc.warnings.length ? sc.warnings.join('; ') : '-'}`, `- attempts: ${dash(attempts)}`,
+      `- warnings: ${sc.warnings?.length ? sc.warnings.join('; ') : '-'}`, `- attempts: ${dash(attempts)}`,
       `- dir: ${dash(sc.dir)}`, `- shared folder: ${fs.existsSync(shared) ? shared : '-'}`, '');
     L.push('## Failed steps', '');
     if (!rr) L.push('-', '');
