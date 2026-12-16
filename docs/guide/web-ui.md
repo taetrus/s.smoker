@@ -326,7 +326,8 @@ The server writes the lint baseline of a session and takes back its last change 
 
 - After `Cancel` or Escape in a question, the focus goes back to the button that opened it (F-55). For a question without
   such a button (`Drop the changes of this page?`), it goes back to the element that had the focus before, when that element
-  is still on the page. Limit: after the 409 `needs no approve` of `Approve`, the page loads again and the focus is not moved.
+  is still on the page. Safari and Firefox on macOS do not give the focus to a clicked button or link, so there this
+  fallback works only after keyboard use (from the browser rules, not tested). Limit: after the 409 `needs no approve` of `Approve`, the page loads again and the focus is not moved.
 - In the scenario editor the focus goes to the first field with a problem only after a save that failed; an edit does not move it (F-54).
 - A refusal shows without the prefix of the server (for example `session: `) in the baseline question, `Remove from the
   list` and the runs list of the workplace (F-56). The new session page and the settings page still show it.
