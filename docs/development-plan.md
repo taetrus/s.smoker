@@ -317,9 +317,9 @@ Design: `docs/superpowers/specs/2026-11-29-wp-10-web-ui-sessions-design.md`. Pla
 9. DONE: the check on the Windows PC with `p2.product` (2026-11-30): `docs/wp-10-windows-report.md`. Claude Code did the steps through Rex. The owner made a third run and looked at the pages.
 
 State (2026-11-30): complete. Merged to `master` in PR #29 (commit 61160c5).
-On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `CLAUDE.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
+On macOS, `mvn -B verify` and `mvn -B verify -Plocale-tr` pass (Maven on JDK 27; the test counts are from the build after the third fix round, 2026-11-30, see `docs/history.md`): `smoker-core` 128, `smoker-agent` 417 (7 skipped), `smoker-cli` 428 (3 skipped),
 `smoker-ui` 262, `smoker-it` 22. Not tested: Linux, a build behind Nexus, the GitLab image, other browsers than Chromium.
-Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `CLAUDE.md` has the counts.
+Windows CI on PR #29 (commit 951dc9b, run 46351612196): `default`, `locale-tr` and `locale-tr-jre8` pass, with 22 IT in each job. `docs/history.md` has the counts.
 The completion criterion passed. Follow-ups, done: F-27 (PR #32), the card of a session whose `session.json` cannot be read, and two runs of the same minute on the page `Runs`.
 
 Completion criterion: `mvn -B verify` and `mvn -B verify -Plocale-tr` pass on macOS, and the three jobs of the Windows workflow pass.
@@ -337,7 +337,7 @@ Design: `docs/superpowers/specs/2026-11-30-wp-11-run-from-ui-design.md`. Plan: `
 3. DONE: the live state of a run from its files, and the event stream (R-55).
 4. DONE: start and stop from the server (`UiRuns`), `Run` on the Overview, the live page with `Stop run` (R-54, R-55, R-56).
 5. DONE: `SelfTestIT` checks the chain with the demo application (`uiStartsARunShowsItLiveAndStopsIt`).
-6. DONE, in part: the audit of the Overview and of the run page by the author (Playwright, measured contrast, `impeccable detect` `[]` on the changed source and on two pages): no P0 and no P1 finding. The scores are the judgment of the auditor; no scored report of the tool was saved. `CLAUDE.md` lists the open P2 and P3 findings and what was not done.
+6. DONE, in part: the audit of the Overview and of the run page by the author (Playwright, measured contrast, `impeccable detect` `[]` on the changed source and on two pages): no P0 and no P1 finding. The scores are the judgment of the auditor; no scored report of the tool was saved. `docs/history.md` lists the open P2 and P3 findings and what was not done.
 7. DONE: the three jobs of the Windows workflow pass (PR #37, run 46612996721, commit da019d5; the first run failed in three tests that are corrected since).
 8. DONE: `docs/wp-11-windows-report.md` (2026-12-01, commit 9a3983d, scripted, then runs of the owner). V-1 to V-7 and V-9 to V-12 pass (V-12 with a JDK 25). V-8 gave F-31, accepted. The owner clicked `Run` and `Stop run` on the Windows PC (run `20261201-154056` is `Stopped`). The row of the live page changed by itself (owner).
 
@@ -494,7 +494,7 @@ Design: `docs/superpowers/specs/2026-12-07-f-35-field-ignore-rule-design.md`. Pl
 7. DONE: the check of `SelfTestIT#greetScenarioGivesNoGoldenThenPassThenFailAfterAChange`, and the documents (README, this plan, `CLAUDE.md`) and `docs/f-35-windows-check.md`.
 8. DONE: the check on `p2.product` passed on 2026-12-07 (commit 81e8a80, `docs/f-35-windows-report.md`): A-1 to A-7 pass. Findings P-1 (the line problem of the editor stayed below the visible part of the panel) and P-2 (the undo line of the step page had no left padding) are fixed on 2026-12-07, merged in PR #59 (commit c91de70): the first problem of the editor scrolls its whole field box (with the problem text) into view; the ignore undo line of the step page is in its own padded section (`write write--undo`). Vitest (`ScenarioEditPanels.test.tsx`, `RunStepDetail.test.tsx`, both failed on the old code) and a check in Chromium (Playwright, 1920 x 700 and 1920 x 1080, light theme). Not checked on Windows.
 
-State on 2026-12-07: items 1 to 8 are done; F-35 is complete, merged in PR #58. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). The final review fix wave adds `canIgnore` to the step data of a run; the page shows the button from it (design section 14). Test counts of the full build: see `CLAUDE.md`. The Windows check passed on 2026-12-07 (Chrome, real clicks).
+State on 2026-12-07: items 1 to 8 are done; F-35 is complete, merged in PR #58. Change during the build: the ignore request does not refuse a scenario that changed after the run (design section 14). The final review fix wave adds `canIgnore` to the step data of a run; the page shows the button from it (design section 14). Test counts of the full build: see `docs/history.md`. The Windows check passed on 2026-12-07 (Chrome, real clicks).
 
 **F-36 Paths outside ASCII on Windows (R-86, R-87)**
 
@@ -562,7 +562,7 @@ Design: `docs/superpowers/specs/2026-12-10-f-38-scenario-management-design.md` (
 11. Windows CI and the pull request.
 12. PARTLY DONE: the check on Windows (`docs/f-38-windows-check.md`), scripted round on 2026-12-10 (`docs/f-38-windows-report.md`): K-2 to K-13 pass, K-1 fails. Not done: the pages in a browser.
 
-State on 2026-12-10: items 1 to 11 are done, item 12 partly; F-38 is merged. Test counts: see `CLAUDE.md`.
+State on 2026-12-10: items 1 to 11 are done, item 12 partly; F-38 is merged. Test counts: see `docs/history.md`.
 
 **WP-08 Extensions (10 pd)**
 

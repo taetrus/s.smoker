@@ -15,7 +15,7 @@ Read when the work needs it:
 
 - `docs/history.md` — the state of each finished work package: what was built, tests, known limits, open minor points, what is not tested.
   Search it before you report a defect: it can be a known and accepted limit.
-- `docs/superpowers/specs/` and `docs/superpowers/plans/` — the designs and plans, one pair for each work package from WP-10.
+- `docs/superpowers/specs/` and `docs/superpowers/plans/` — the designs and plans of the work packages and findings.
 - `docs/<item>-windows-check.md` — check procedures for the owner. `docs/<item>-windows-report.md` — their results. Reports stay in `docs/` (decision 6).
   `docs/wp-01-handoff.md` and `docs/wp-01-pilot-report.md` — the first pilot and the commands that operated on Windows.
 - `smoker-triage/README.md`, `docs/wp-17-triage-experiment-report.md` and `docs/wp-17-work-check.md` — the failure triage agent (WP-17).

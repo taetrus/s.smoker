@@ -201,7 +201,7 @@ Put the browser (Chrome) on the second monitor. The application runs on the firs
     - For each failed check: the first lines of the output and the paths `$SesF\runs`, `$Work\app` and `C:\smoke\f36`.
     - "Not tested": code page 1254, a Windows user with a name outside ASCII, a path with a surrogate pair, a jar in a folder with `ğ` through the UI, a launcher that is not `java.exe`, the Windows setting "Use Unicode UTF-8".
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-14. In `CLAUDE.md`, section "State on 2026-12-09 (F-36)", write the result and a link to the report. If all checks pass, change F-36 from "code complete" to "complete" in `CLAUDE.md`, `docs/development-plan.md` (item 12 and the row F-36) and the README.
+14. In `docs/history.md`, section "State on 2026-12-09 (F-36)", write the result and a link to the report. If all checks pass, change F-36 from "code complete" to "complete" in `CLAUDE.md`, `docs/development-plan.md` (item 12 and the row F-36) and the README.
 
 ## Clean up
 

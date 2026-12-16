@@ -597,7 +597,7 @@ What you must know:
 - A change that is not saved is lost when the application ends.
 - For one monitor, or for a recording without a session, the command `record` and its toolbar stay.
 
-Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The WP-13 pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `CLAUDE.md`).
+Tested: Vitest (`Record.test.tsx`, `RecordStepList.test.tsx`, `RecordWaitForm.test.tsx`, `router.test.tsx`) with a test `EventSource` and a mocked API. The WP-13 pages were checked in Chromium on macOS with a real recording of the demo application (audit of 2026-12-03, see `docs/history.md`).
 Not tested: the WP-16 layout of this page in a browser (the widths 1100 px and 760 px, the focus ring, the contrast, the live region with a screen reader); Windows, a browser other than Chromium, a screen reader.
 The integration test `SelfTestIT#uiRecordsAScenarioAndItsRunPasses` drives a real recording of the demo application through the requests of "Record from the UI" (no browser). On 2026-12-03 (macOS) it passed alone and in `mvn -B verify` and `mvn -B verify -Plocale-tr`. The `type` input of the demo needs a screen that is not locked.
 

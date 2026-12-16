@@ -240,7 +240,7 @@ Put the browser on the second monitor. The application runs full screen and alwa
     - For each failed check: the first lines of the output, and the paths `$Session\record` and `C:\smoke\wp13`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), one monitor, and a product with the hardware simulator.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-19. In `CLAUDE.md`, section "State on 2026-12-03 (WP-13)", write the result and a link to the report.
+19. In `docs/history.md`, section "State on 2026-12-03 (WP-13)", write the result and a link to the report.
 
 ## Clean up
 

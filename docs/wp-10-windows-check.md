@@ -215,7 +215,7 @@ The browser steps (5.1 to 5.3, 5.5, 8, 9.1) need no PowerShell window.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     - Junctions in `runs\`: the tests of `SessionRunsTest` for junctions run on Windows with `mvn -B verify`. Write their result.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-13. In `CLAUDE.md`, section "State on 2026-11-30 (WP-10)", write the result and a link to the report (done for the check of 2026-11-30).
+13. In `docs/history.md`, section "State on 2026-11-30 (WP-10)", write the result and a link to the report (done for the check of 2026-11-30).
 14. In window A, commit the report on a new branch, push it, and open a pull request:
     ```powershell
     Set-Location $Repo

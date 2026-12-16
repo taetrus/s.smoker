@@ -9,7 +9,8 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PATH_DOCS = ("CLAUDE.md", "README.md", "docs/architecture.md", "docs/development-plan.md", "docs/guide/")
+PATH_DOCS = ("CLAUDE.md", "README.md", "docs/architecture.md", "docs/development-plan.md", "docs/guide/",
+             "docs/history.md", "docs/integration-test.md")
 
 
 def prose(text):
@@ -37,6 +38,10 @@ def anchors(text):
     return out
 
 
+# Local files that Git does not hold: the design audits of impeccable (".impeccable/audit/.gitignore" has "*").
+LOCAL = (".impeccable/audit/",)
+
+
 def main():
     os.chdir(ROOT)
     files = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "*.md"]).decode("utf-8").split("\n")
@@ -58,8 +63,8 @@ def main():
             elif anchor and full in texts and anchor not in anchors(texts[full]):
                 problems.append("%s: no heading %s" % (name, target))
         if name.startswith(PATH_DOCS):
-            for path in sorted(set(re.findall(r"`((?:docs|scripts|smoker-[a-z]+|\.impeccable|\.github)/[A-Za-z0-9_./-]+)`", text))):
-                if not os.path.exists(path) and "/target/" not in path:
+            for path in sorted(set(re.findall(r"`((?:docs|scripts|smoker-[a-z]+|\.impeccable|\.github)/[A-Za-z0-9_./-]+|PRODUCT\.md|DESIGN\.md|pom\.xml)`", text))):
+                if not os.path.exists(path) and "/target/" not in path and not path.startswith(LOCAL):
                     problems.append("%s: no path %s" % (name, path))
     for p in problems:
         print(p)

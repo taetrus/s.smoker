@@ -272,7 +272,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
     - For each failed check: the first lines of the output, and the paths `$Session\runs`, `$HomeUi\app` and `C:\smoke\wp15`.
     - "Not tested": a runner that operates as a Windows service (Session 0), a real GitLab runner, an application on Java 21 (its warning), a native launcher that starts the JVM as a child, Linux, a browser other than Chrome.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-19. In `CLAUDE.md`, section "State on 2026-12-08 (WP-15)", write the result and a link to the report. If all checks pass, change WP-15 from "code complete" to "complete" in `CLAUDE.md`, `docs/development-plan.md` and `README.md`.
+19. In `docs/history.md`, section "State on 2026-12-08 (WP-15)", write the result and a link to the report. If all checks pass, change WP-15 from "code complete" to "complete" in `CLAUDE.md`, `docs/development-plan.md` and `README.md`.
 
 ## Clean up
 

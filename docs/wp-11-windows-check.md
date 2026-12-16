@@ -227,7 +227,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
     - For each failed check: the first lines of the output, and the path `C:\smoke\wp11`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-15. In `CLAUDE.md`, section "State on 2026-12-01 (WP-11)", write the result and a link to the report.
+15. In `docs/history.md`, section "State on 2026-12-01 (WP-11)", write the result and a link to the report.
 16. Give the table of step 14 to the person who asked for the check.
 
 ## Clean up

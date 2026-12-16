@@ -91,7 +91,7 @@ java -jar smoker-cli.jar run --agent smoker-agent.jar --app "java -jar myapp.jar
 
 ## Reference
 
-The reference is in `docs/guide/`. A text that names a section of this README means the section in this table.
+The reference is in `docs/guide/`. A text that names a section of this README means the section in this table, or a term in the guide.
 
 | Guide | Sections |
 |---|---|
