@@ -316,6 +316,8 @@ it('strictModeKeepsOneOpenStreamAndTheUnmountClosesIt', async () => {
   liveApi()
   const { unmount } = openStrict(`/sessions/s/runs/${RUN_ID}`)
   await screen.findByText('Starting…')
+  // The stream opens in an effect after the first render: wait for it (a slow Windows runner failed here).
+  await waitFor(() => expect(streams.filter((s) => !s.closed)).toHaveLength(1))
   expect(streams.filter((s) => !s.closed)).toHaveLength(1)
   unmount()
   expect(streams.filter((s) => !s.closed)).toHaveLength(0)
