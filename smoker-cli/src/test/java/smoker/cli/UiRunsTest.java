@@ -257,6 +257,20 @@ public class UiRunsTest {
         assertEquals(0, starter.count());
     }
 
+    /** F-53: the child gets the keys as one text with commas, so a key with a comma would become two keys. */
+    @Test
+    public void anOnlyKeyWithACommaGives400() throws Exception {
+        Files.copy(folder.resolve("scenarios").resolve("a.json"), folder.resolve("scenarios").resolve("x,y.json"));
+        try {
+            runs.start(entry("s1"), null, Arrays.asList("x,y"));
+            fail("Invalid expected");
+        } catch (UiRecord.Invalid e) {
+            assertEquals("only", e.field);
+            assertEquals("run: the scenario key x,y has a comma; rename the scenario to run it alone", e.getMessage());
+        }
+        assertEquals(0, starter.count());
+    }
+
     @Test
     public void theChildGetsTheHomeAsOneArgument() throws Exception {
         Path home = root.resolve("h ö me");

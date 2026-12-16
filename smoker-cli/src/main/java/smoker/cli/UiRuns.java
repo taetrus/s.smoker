@@ -280,6 +280,11 @@ final class UiRuns implements SessionRuns.Running {
     static void checkOnly(SessionList.Entry e, List<String> only) throws UiRecord.Invalid {
         if (only == null) return;
         if (only.isEmpty()) throw new UiRecord.Invalid("run: only needs at least one scenario", "only");
+        for (String k : only) {
+            if (k.indexOf(',') >= 0) { // the child gets the keys as one text with commas (F-53)
+                throw new UiRecord.Invalid("run: the scenario key " + k + " has a comma; rename the scenario to run it alone", "only");
+            }
+        }
         SessionFile s;
         try {
             s = SessionFile.read(Paths.get(e.path).toAbsolutePath().normalize());

@@ -317,7 +317,7 @@ final class SuiteRunner {
             r.startedAt = now;
             r.finishedAt = now;
             Files.createDirectories(out.resolve(e.getKey()));
-            Json.write(out.resolve(e.getKey()).resolve("run-result.json"), r);
+            Json.writeAtomic(out.resolve(e.getKey()).resolve("run-result.json"), r);
             System.out.println("[smoker] scenario '" + e.getKey() + "' SKIPPED" + (r.skipReason == null ? "" : " (" + r.skipReason + ")"));
         }
     }
@@ -867,8 +867,8 @@ final class SuiteRunner {
         sr.commandErrors.addAll(commands.errors());
         JUnitXmlWriter.write(out.resolve("junit.xml"), verdicts);
         HtmlReportWriter.write(out.resolve("report.html"), verdicts);
-        Json.write(out.resolve("suite-result.json"), sr);
-        Json.write(out.resolve(JobResult.FILE), jobResult(keys, dirs, verdicts));
+        Json.writeAtomic(out.resolve("suite-result.json"), sr);
+        Json.writeAtomic(out.resolve(JobResult.FILE), jobResult(keys, dirs, verdicts));
         deleteProgress();
         int failures = 0;
         for (RunResult r : verdicts) {

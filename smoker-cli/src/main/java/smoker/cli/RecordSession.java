@@ -178,6 +178,7 @@ final class RecordSession {
             if (!NAME.matcher(key).matches()) {
                 return error("record: the name \"" + key + "\" is not valid: use 1 to 64 letters, digits, - and _");
             }
+            if (SessionRuns.isReserved(key)) return error("record: the name \"" + key + "\" is reserved: a run folder uses it");
             if (newScenarioFolder(session) == null) {
                 return error("record: the suite names each scenario file. Add a folder to \"scenarios\" in suite.json, then record.");
             }

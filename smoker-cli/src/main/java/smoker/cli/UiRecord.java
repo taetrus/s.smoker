@@ -181,6 +181,9 @@ final class UiRecord {
             if (!RecordSession.NAME.matcher(key).matches()) {
                 throw new Invalid("record: the name \"" + key + "\" is not valid: use 1 to 64 letters, digits, - and _", "newScenario");
             }
+            if (SessionRuns.isReserved(key)) {
+                throw new Invalid("record: the name \"" + key + "\" is reserved: a run folder uses it", "newScenario");
+            }
         } else if (keyed.get(key) == null) {
             throw new SessionData.NotFound("record: no scenario " + key);
         }

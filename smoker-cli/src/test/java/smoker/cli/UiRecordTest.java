@@ -208,6 +208,17 @@ public class UiRecordTest {
         assertEquals(0, starter.count());
     }
 
+    /** F-49: a scenario name that a run folder uses for its own files. */
+    @Test
+    public void aReservedNewNameGives400() throws Exception {
+        invalid("record: the name \"stop-request\" is reserved: a run folder uses it", new Call() {
+            public void call() throws Exception {
+                record.start(entry("s1"), null, "stop-request");
+            }
+        });
+        assertEquals(0, starter.count());
+    }
+
     @Test
     public void aNewNameThatExistsInOtherCaseGives400() throws Exception {
         invalid("record: the scenario A exists", new Call() {

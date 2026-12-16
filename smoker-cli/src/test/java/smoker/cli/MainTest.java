@@ -814,6 +814,88 @@ public class MainTest {
         assertFalse(Files.exists(home.resolve("machine.lock")));
     }
 
+    /** F-52: an unknown option gave no error: a typing error changed nothing and the run went on. */
+    @Test
+    public void anUnknownOptionGivesExitCode2() throws Exception {
+        String[] commands = {"run", "record", "approve", "lint"};
+        Map<String, Map<String, String>> valid = new LinkedHashMap<String, Map<String, String>>();
+        valid.put("run", options("agent", "a.jar", "app", "x", "scenarios", "s"));
+        valid.put("record", options("agent", "a.jar", "app", "x", "scenario", "s"));
+        valid.put("approve", options("run", "r", "scenario", "s"));
+        valid.put("lint", options("run", "r"));
+        for (String c : commands) {
+            err.reset();
+            Map<String, String> o = valid.get(c);
+            o.put("bogus", "1");
+            int code = "run".equals(c) ? Main.run(o) : "record".equals(c) ? Main.record(o) : "approve".equals(c) ? Main.approve(o) : Main.lint(o);
+            assertEquals(c, 2, code);
+            assertTrue(err(), err().contains(c + ": unknown option --bogus"));
+        }
+    }
+
+    @Test
+    public void aTimeoutThatIsNotANumberGivesExitCode2() throws Exception {
+        err.reset();
+        assertEquals(2, Main.run(options("agent", "a.jar", "app", "x", "scenarios", "s", "timeout", "abc")));
+        assertTrue(err(), err().contains("run: --timeout must be a whole number of seconds"));
+    }
+
+    @Test
+    public void aWordWithoutAnOptionIsRefused() {
+        try {
+            Main.parse(new String[] {"--out", "dir", "extra"});
+            fail("IllegalArgumentException expected");
+        } catch (IllegalArgumentException e) {
+            assertEquals("unexpected word: extra (each value needs an option --<name> before it)", e.getMessage());
+        }
+        assertEquals("true", Main.parse(new String[] {"--strict", "--out", "dir"}).get("strict"));
+    }
+
+    /** F-51: the time limit of {@code run --scenarios} stops the children of the application too (Java 9 or later). */
+    @Test(timeout = 60_000)
+    public void theTimeLimitStopsTheChildrenOfTheApplication() throws Exception {
+        org.junit.Assume.assumeTrue("needs ProcessHandle", javaNineOrLater());
+        Path beat = tmp.getRoot().toPath().resolve("beat");
+        String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        StringBuilder app = new StringBuilder();
+        for (String w : Arrays.asList(java, "-cp", System.getProperty("java.class.path"), TreeChild.class.getName(), "parent", beat.toString())) {
+            app.append('"').append(w).append("\" ");
+        }
+        app.append("{agent}");   // the agent option is an argument of TreeChild: no agent runs
+        long end = System.currentTimeMillis() + 10_000;
+        int exit = Main.launch(app.toString(), tmp.getRoot().toPath().resolve("agent.jar"), tmp.getRoot().toPath().resolve("agent.cfg"),
+                null, tmp.getRoot().toPath().resolve("app-output.log"), 3000);
+        assertEquals(-999, exit);
+        assertTrue("the leaf started", Files.exists(beat));
+        Thread.sleep(500);
+        long size = Files.size(beat);
+        Thread.sleep(1000);
+        assertEquals("the leaf stopped with its parent", size, Files.size(beat));
+        assertTrue(System.currentTimeMillis() < end + 10_000);
+    }
+
+    private static boolean javaNineOrLater() {
+        try {
+            Class.forName("java.lang.ProcessHandle");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** F-49: each name of the files that the CLI writes at the top of a run folder. */
+    @Test
+    public void eachFileNameOfARunFolderIsReserved() {
+        for (String n : new String[] {"run.lock", "stop-request", "job-progress.json", "cli-output.log", "job-result.json",
+                "cli-alive", "agent-end-1", "agent-12.cfg", "ack-3.json", "app-output-2.log", "app-output.log", "agent.cfg",
+                "ack.json", "junit.xml", "report.html", "suite-result.json", "STOP-REQUEST"}) {
+            assertTrue(n, SessionRuns.isReserved(n));
+        }
+        for (String n : new String[] {"stop", "agent-end", "agent-end-x", "cli-alive2", "greet", "report"}) {
+            assertFalse(n, SessionRuns.isReserved(n));
+        }
+    }
+
     @Test
     public void aReservedScenarioNameIsRefusedBeforeAFolderIsMade() throws Exception {
         for (String name : new String[] {"run.lock", "Stop-Request", "job-progress", "cli-output"}) {

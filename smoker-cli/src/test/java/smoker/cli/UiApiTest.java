@@ -1202,6 +1202,32 @@ public class UiApiTest {
         assertTrue(Files.isRegularFile(folder.resolve("scenarios").resolve("a.golden.json")));
     }
 
+    /** F-50: the session settings (suite file, session.json) are a write of the session too. */
+    @Test
+    public void aChangeOfTheSessionDuringARunGives409() throws Exception {
+        byte[] before = Files.readAllBytes(folder.resolve("suite.json"));
+        Path run = Files.createDirectories(folder.resolve("runs").resolve("20240101-000000"));
+        java.io.Closeable lock = SessionRuns.lock(run, 0);
+        try {
+            UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"app\":\"java -jar other.jar\"}"));
+            assertEquals(409, r.status);
+            assertEquals("session: a run of this session is in progress", errorOf(r));
+        } finally {
+            lock.close();
+        }
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("suite.json"))));
+    }
+
+    @Test
+    public void aChangeOfTheSessionDuringARecordingGives409() throws Exception {
+        byte[] before = Files.readAllBytes(folder.resolve("suite.json"));
+        otherRecording("a");
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"app\":\"java -jar other.jar\"}"));
+        assertEquals(409, r.status);
+        assertEquals("session: a recording of this session is in progress", errorOf(r));
+        assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("suite.json"))));
+    }
+
     // ---- editor (WP-12, R-60) ----
 
     @Test

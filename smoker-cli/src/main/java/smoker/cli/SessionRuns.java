@@ -35,10 +35,21 @@ final class SessionRuns {
     static final String CLI_OUTPUT = "cli-output.log";
     static final String RESULT = smoker.core.model.JobResult.FILE;
 
-    /** True when a scenario name is one of the four file names of a run folder, without regard to case. */
+    /** The names of the files that the CLI writes at the top of a run folder, besides the folder of each scenario. */
+    private static final java.util.Set<String> FILES = new java.util.HashSet<String>(java.util.Arrays.asList(LOCK, STOP,
+            PROGRESS, CLI_OUTPUT, RESULT, "cli-alive", "agent.cfg", "ack.json", "app-output.log", "junit.xml", "report.html",
+            "suite-result.json"));
+    /** The numbered files of a shared JVM: one for each application start (SuiteRunner). */
+    private static final java.util.regex.Pattern NUMBERED =
+            java.util.regex.Pattern.compile("agent-end-[0-9]+|agent-[0-9]+\\.cfg|ack-[0-9]+\\.json|app-output-[0-9]+\\.log");
+
+    /**
+     * True when a scenario name is the name of a file at the top of a run folder, without regard to case. The result
+     * folder of the scenario would have that name (F-49: {@code stop-request} stopped each later run).
+     */
     static boolean isReserved(String scenarioName) {
         String n = scenarioName.toLowerCase(Locale.ROOT);
-        return LOCK.equals(n) || STOP.equals(n) || PROGRESS.equals(n) || CLI_OUTPUT.equals(n);
+        return FILES.contains(n) || NUMBERED.matcher(n).matches();
     }
 
     private SessionRuns() {
