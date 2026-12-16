@@ -1,5 +1,7 @@
 package smoker.agent;
 
+import smoker.core.model.Action;
+
 import javax.swing.JComboBox;
 import javax.swing.JPasswordField;
 import javax.swing.JTable;
@@ -32,6 +34,39 @@ final class CellEditTracker {
             this.column = column;
             this.value = value;
             this.password = password;
+        }
+    }
+
+    /** An Enter or Tab key of a cell edit, and the lead cell of its table before the table processed the key. */
+    static final class EndKey {
+        final Action key;
+        final JTable table;
+        final int row;
+        final int column;
+
+        private EndKey(Action key, JTable table) {
+            this.key = key;
+            this.table = table;
+            this.row = table.getSelectionModel().getLeadSelectionIndex();
+            this.column = table.getColumnModel().getSelectionModel().getLeadSelectionIndex();
+        }
+
+        /** The KEY step for a KEY_PRESSED of Enter or Tab in a table, else null. Must run on the EDT. */
+        static EndKey of(AWTEvent event, Component src) {
+            if (event.getID() != KeyEvent.KEY_PRESSED) return null;
+            KeyEvent k = (KeyEvent) event;
+            if (k.getKeyCode() != KeyEvent.VK_ENTER && k.getKeyCode() != KeyEvent.VK_TAB) return null;
+            JTable t = src instanceof JTable ? (JTable) src : (JTable) SwingUtilities.getAncestorOfClass(JTable.class, src);
+            if (t == null) return null;
+            Action a = Action.key(Recorder.vkName(k.getKeyCode()), k.getModifiersEx());
+            a.locator = Locators.nameOf(t) != null ? Locators.resolve(t) : null;   // the rule of onKey
+            return new EndKey(a, t);
+        }
+
+        /** True if the key moved the lead cell, as JTable does for Enter and Tab with the focus on the table. */
+        boolean moved() {
+            return table.getSelectionModel().getLeadSelectionIndex() != row
+                    || table.getColumnModel().getSelectionModel().getLeadSelectionIndex() != column;
         }
     }
 
@@ -73,7 +108,7 @@ final class CellEditTracker {
     }
 
     private boolean inEdit(Component src) {
-        JComboBox<?> combo = Recorder.comboOf(src);
+        JComboBox<?> combo = SelectionGestures.comboOf(src);
         if (editor != null && (SwingUtilities.isDescendingFrom(src, editor) || combo == editor)) return true;
         Component c = combo != null ? combo : src;
         JTable t = c instanceof JTable ? (JTable) c : (JTable) SwingUtilities.getAncestorOfClass(JTable.class, c);

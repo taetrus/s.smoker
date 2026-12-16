@@ -513,7 +513,7 @@ final class RecorderToolbar extends JFrame implements Recorder.Listener, WaitFor
     public void selected(final Locator l, Component c) {
         final JDialog d = new JDialog(this, "Wait for", true);
         d.setName("smoker.waitfor");
-        final JComboBox<String> attribute = new JComboBox<String>(WaitCondition.ATTRIBUTES.toArray(new String[0]));
+        final JComboBox<String> attribute = new JComboBox<String>(Action.WAIT_FOR_ATTRIBUTES.toArray(new String[0]));
         attribute.setSelectedItem("text");
         final JTextField regex = new JTextField(currentValueRegex(l, "text"), 24);
         SmokerAgent.log("Wait for: dialog for " + l + ", attribute text, regex " + regex.getText());

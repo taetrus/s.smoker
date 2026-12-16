@@ -13,7 +13,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,9 +47,6 @@ public final class ScenarioCheck {
             return (step != null ? step : "#" + index) + " " + field + ": " + message;
         }
     }
-
-    private static final List<String> ATTRIBUTES = Arrays.asList(
-            "text", "title", "visible", "enabled", "selected", "rowCount", "itemCount", "selectedIndex");
 
     /** The path of Gson for a field of the root: {@code $.ignore} at the end of the message. */
     private static final Pattern TOP_FIELD = Pattern.compile("path \\$\\.([A-Za-z]+)$");
@@ -319,8 +315,8 @@ public final class ScenarioCheck {
                 break;
             case WAIT_FOR:
                 String attr = text(a.get("attribute"));
-                if (attr == null || !ATTRIBUTES.contains(attr)) {
-                    c.add("attribute", "attribute must be one of " + String.join(", ", ATTRIBUTES));
+                if (attr == null || !Action.WAIT_FOR_ATTRIBUTES.contains(attr)) {
+                    c.add("attribute", "attribute must be one of " + String.join(", ", Action.WAIT_FOR_ATTRIBUTES));
                 }
                 String m = text(a.get("matches"));
                 if (m == null) c.add("matches", "WAIT_FOR needs \"matches\"");

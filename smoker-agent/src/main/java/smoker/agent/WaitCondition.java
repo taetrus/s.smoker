@@ -6,8 +6,6 @@ import smoker.core.model.NodeSnapshot;
 
 import java.awt.Component;
 import java.awt.Window;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -21,10 +19,6 @@ import java.util.regex.PatternSyntaxException;
  * The player thread polls. Each read runs on the EDT; the player thread never blocks the EDT.
  */
 final class WaitCondition {
-
-    /** The attributes that WAIT_FOR can read. */
-    static final List<String> ATTRIBUTES = Collections.unmodifiableList(Arrays.asList(
-            "text", "title", "visible", "enabled", "selected", "rowCount", "itemCount", "selectedIndex"));
 
     /** The value of an attribute when no component has the locator. It never matches. */
     static final String NOT_FOUND = "<component not found>";
@@ -53,9 +47,9 @@ final class WaitCondition {
     /** @return the compiled {@code matches} pattern @throws IllegalArgumentException when the action is not valid */
     static Pattern validate(Action a) {
         if (a.locator == null) throw new IllegalArgumentException("WAIT_FOR needs a locator");
-        if (a.attribute == null || !ATTRIBUTES.contains(a.attribute)) {
+        if (a.attribute == null || !Action.WAIT_FOR_ATTRIBUTES.contains(a.attribute)) {
             throw new IllegalArgumentException("WAIT_FOR attribute \"" + a.attribute + "\" is not known; allowed: "
-                    + join(ATTRIBUTES));
+                    + join(Action.WAIT_FOR_ATTRIBUTES));
         }
         if (a.matches == null) throw new IllegalArgumentException("WAIT_FOR needs \"matches\"");
         try {
