@@ -1,0 +1,105 @@
+{
+  "summary": {
+    "id": "r 1",
+    "startedAt": 1000,
+    "finishedAt": 1500,
+    "status": "PASS",
+    "total": 4,
+    "failed": 0
+  },
+  "commandErrors": [],
+  "scenarios": [
+    {
+      "key": "a",
+      "name": "a",
+      "status": "PASS",
+      "warnings": [],
+      "dir": "d-61",
+      "steps": 0,
+      "stepList": [
+        {
+          "id": "s001",
+          "name": "step s001",
+          "action": "CLICK #demo.go",
+          "status": "PASS",
+          "durationMs": 0,
+          "differences": 0,
+          "logHits": 0,
+          "needsApprove": false
+        }
+      ],
+      "approve": {
+        "state": "none"
+      }
+    },
+    {
+      "key": "(application start)",
+      "name": "(application start)",
+      "status": "PASS",
+      "warnings": [],
+      "dir": "d-494ed6ff",
+      "steps": 0,
+      "stepList": [
+        {
+          "id": "s001",
+          "name": "step s001",
+          "action": "CLICK #demo.go",
+          "status": "PASS",
+          "durationMs": 0,
+          "differences": 0,
+          "logHits": 0,
+          "needsApprove": false
+        }
+      ],
+      "approve": {
+        "state": "none"
+      }
+    },
+    {
+      "key": "a b#c%",
+      "name": "a b#c%",
+      "status": "PASS",
+      "warnings": [],
+      "dir": "d-a7762042",
+      "steps": 0,
+      "stepList": [
+        {
+          "id": "s001",
+          "name": "step s001",
+          "action": "CLICK #demo.go",
+          "status": "PASS",
+          "durationMs": 0,
+          "differences": 0,
+          "logHits": 0,
+          "needsApprove": false
+        }
+      ],
+      "approve": {
+        "state": "none"
+      }
+    },
+    {
+      "key": "a+b",
+      "name": "a+b",
+      "status": "PASS",
+      "warnings": [],
+      "dir": "d-171b8",
+      "steps": 0,
+      "stepList": [
+        {
+          "id": "s001",
+          "name": "step s001",
+          "action": "CLICK #demo.go",
+          "status": "PASS",
+          "durationMs": 0,
+          "differences": 0,
+          "logHits": 0,
+          "needsApprove": false
+        }
+      ],
+      "approve": {
+        "state": "none"
+      }
+    }
+  ]
+}

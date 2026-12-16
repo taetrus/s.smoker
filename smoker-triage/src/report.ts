@@ -28,7 +28,7 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
   for (const c of r.cases) {
     if (c.status === 'NOT_RUN') {
       out.push(`## ${c.scenario} — ${c.runError ?? 'not run'}`);
-      if (c.scenarios && c.scenarios.length) out.push(`Scenarios: ${c.scenarios.join(', ')}`);
+      if (c.scenarios?.length) out.push(`Scenarios: ${c.scenarios.join(', ')}`);
     } else {
       let n = c.failedSteps ?? 0;
       if (c.failedSteps === undefined) {
@@ -44,14 +44,14 @@ export function renderMarkdown(r: Report, stepInfo: Map<string, { status: Status
     if (c.class === undefined || c.action === undefined) { out.push(''); continue; }
     out.push(`Class:  ${c.class} (confidence ${c.confidence})`, `Cause:  ${one(c.cause ?? '')}`,
       `Action: ${c.action.kind} — ${one(c.action.detail)}`);
-    if (c.steps && c.steps.length) {
+    if (c.steps?.length) {
       out.push('Steps:');
       for (const s of c.steps) {
         const info = stepInfo.get(`${c.scenario}/${s.id}`);
         out.push(`- ${s.id} ${info ? info.status : s.status}${info ? ` (${info.action})` : ''}: ${one(s.reading)}`);
       }
     }
-    if (c.evidence && c.evidence.length) {
+    if (c.evidence?.length) {
       out.push('Evidence:');
       c.evidence.forEach((e, i) => {
         const where = e.root === 'session' || path.isAbsolute(e.file) ? e.file : `${e.root}/${e.file}`;

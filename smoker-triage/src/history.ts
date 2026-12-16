@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { Case } from './cases.js';
 import { listRuns, readRunFolder, readRunResult } from './runFolder.js';
-import { JobScenario, RunFolder, RunResult, Status, StepResult } from './types.js';
+import { RunFolder, RunResult, Status, StepResult } from './types.js';
 
 const LETTERS: Record<Status, string> = { PASS: 'P', FAIL: 'F', HANG: 'H', ERROR: 'E', NO_GOLDEN: 'N', SKIPPED: 'S' };
 const FAILED = new Set<Status>(['FAIL', 'ERROR', 'HANG']);
@@ -9,11 +9,6 @@ const MAX_RUNS = 20;
 const MAX_DIFFS = 5;
 
 export const letter = (s: Status | undefined | null): string => (s ? LETTERS[s] ?? '-' : '-');
-
-function scenariosOf(run: RunFolder, c: Case): JobScenario[] {
-  const keys = c.kind === 'scenario' ? [c.scenario.key] : c.scenarios.map((s) => s.key);
-  return keys.map((k) => run.job.scenarios.find((s) => s.key === k)).filter((s): s is JobScenario => !!s);
-}
 
 const MAX_STEPS = 5;
 

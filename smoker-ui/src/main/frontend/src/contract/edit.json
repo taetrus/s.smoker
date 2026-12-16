@@ -1,0 +1,34 @@
+{
+  "version": "5334e822ef7de43d5e9575153932f62314ce6c502933ca8c54b7eb0229a2d13d",
+  "scenario": {
+    "schemaVersion": 2,
+    "name": "Name",
+    "startupTimeoutMs": 60000,
+    "quietMs": 400,
+    "stepTimeoutMs": 15000,
+    "compare": "all",
+    "maxRows": 20,
+    "windowKeys": [],
+    "autoNames": true,
+    "ignore": {
+      "paths": [],
+      "attributes": [],
+      "valuePatterns": [],
+      "fields": []
+    },
+    "steps": [
+      {
+        "id": "s001",
+        "name": "step s001",
+        "action": {
+          "type": "CLICK",
+          "locator": {
+            "name": "demo.go"
+          }
+        }
+      }
+    ]
+  },
+  "golden": [],
+  "canSave": true
+}

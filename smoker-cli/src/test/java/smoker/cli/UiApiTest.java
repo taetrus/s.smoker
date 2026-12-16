@@ -92,6 +92,78 @@ public class UiApiTest {
         api = new UiApi(list, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, home), new SessionUndo(home));
     }
 
+    /**
+     * The contract of the web UI (PR 4): the answers of the main GET routes have the shape of the samples in the frontend
+     * ({@code src/contract}). The shape is the keys and the value types, recursively; values are not compared. The frontend
+     * renders its pages with the same samples ({@code contract.test.tsx}). After an intended change of an answer, write
+     * the samples again: {@code mvn -pl smoker-cli test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples -Dcontract.write=true}.
+     */
+    @Test
+    public void theAnswersHaveTheShapeOfTheContractSamples() throws Exception {
+        Path dir = Paths.get("..", "smoker-ui", "src", "main", "frontend", "src", "contract").toAbsolutePath().normalize();
+        boolean write = Boolean.getBoolean("contract.write");
+        String[][] routes = {
+                {"sessions", "/sessions"},
+                {"session", "/sessions/s1"},
+                {"runs", "/sessions/s1/runs"},
+                {"run", "/sessions/s1/runs/r%201"},
+                {"runScenario", "/sessions/s1/runs/r%201/scenarios/a"},
+                {"scenarios", "/sessions/s1/scenarios"},
+                {"scenario", "/sessions/s1/scenarios/a"},
+                {"edit", "/sessions/s1/scenarios/a/edit"},
+        };
+        StringBuilder problems = new StringBuilder();
+        for (String[] r : routes) {
+            String body = new String(ok(get(r[1])).body, StandardCharsets.UTF_8);
+            Path file = dir.resolve(r[0] + ".json");
+            if (write) {
+                // The folder of the test and the module folder (the path of cli.jar) are not facts of the contract.
+                String module = Paths.get("").toAbsolutePath().toString();
+                String text = body.replace(esc(root.toString()), "/work").replace(root.toString(), "/work")
+                        .replace(esc(module), "/cli").replace(module, "/cli");
+                JsonElement pretty = JsonParser.parseString(text);
+                Files.createDirectories(dir);
+                Files.write(file, (new com.google.gson.GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls()
+                        .create().toJson(pretty) + "\n").getBytes(StandardCharsets.UTF_8));
+                continue;
+            }
+            if (!Files.isRegularFile(file)) {
+                problems.append(r[0]).append(": no sample ").append(file).append('\n');
+                continue;
+            }
+            String expected = shape(JsonParser.parseString(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)));
+            String actual = shape(JsonParser.parseString(body));
+            if (!expected.equals(actual)) {
+                problems.append(r[0]).append(" (").append(r[1]).append("):\n  sample: ").append(expected)
+                        .append("\n  server: ").append(actual).append('\n');
+            }
+        }
+        assertEquals("The answers changed: update the frontend types and write the samples again (see the Javadoc).\n" + problems,
+                "", problems.toString());
+    }
+
+    /** The keys and value types of a JSON tree, keys sorted; the elements of an array give one merged shape. */
+    static String shape(JsonElement e) {
+        if (e == null || e.isJsonNull()) return "null";
+        if (e.isJsonPrimitive()) {
+            com.google.gson.JsonPrimitive p = e.getAsJsonPrimitive();
+            return p.isBoolean() ? "boolean" : p.isNumber() ? "number" : "string";
+        }
+        if (e.isJsonArray()) {
+            java.util.TreeSet<String> elements = new java.util.TreeSet<String>();
+            for (JsonElement x : e.getAsJsonArray()) elements.add(shape(x));
+            return "[" + String.join("|", elements) + "]";
+        }
+        java.util.TreeMap<String, String> keys = new java.util.TreeMap<String, String>();
+        for (java.util.Map.Entry<String, JsonElement> x : e.getAsJsonObject().entrySet()) keys.put(x.getKey(), shape(x.getValue()));
+        StringBuilder b = new StringBuilder("{");
+        for (java.util.Map.Entry<String, String> x : keys.entrySet()) {
+            if (b.length() > 1) b.append(',');
+            b.append(x.getKey()).append(':').append(x.getValue());
+        }
+        return b.append('}').toString();
+    }
+
     private static String esc(String s) {
         return s.replace("\\", "\\\\");
     }

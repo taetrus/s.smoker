@@ -333,6 +333,16 @@ The server writes the lint baseline of a session and takes back its last change 
   list` and the runs list of the workplace (F-56). The new session page and the settings page still show it.
 - Tested: Vitest (`Ask`, `UndoLine`, `ScenarioEditPanels`, `Names`, `Home`, `Workplace`). Not tested: a browser, a screen reader.
 
+### API contract
+
+- `smoker-ui/src/main/frontend/src/contract/` holds real answers of 8 GET routes (the session list, a session, the runs,
+  a run, a scenario of a run, the scenario list, a scenario, the editor data), made from the fixture of `UiApiTest`.
+- `UiApiTest.theAnswersHaveTheShapeOfTheContractSamples` fails when an answer gets another shape (keys and value types).
+  `contract.test.tsx` renders the pages from the samples. A renamed key fails a test on one of the two sides (tested by hand
+  with a renamed key, 2026-12-17).
+- After an intended change of an answer, update `types.ts` and write the samples again:
+  `mvn -B -pl smoker-cli test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples -Dcontract.write=true`.
+
 ### Editor requests
 
 The server gives the data of the scenario editor and saves a scenario file (WP-12, R-60). Each path needs the token. `PUT` needs the own `Origin` and `Content-Type: application/json`.

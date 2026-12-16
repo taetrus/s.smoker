@@ -58,7 +58,7 @@ mvn -B package                         # build all modules, run the unit tests
 mvn -B verify                          # also the integration test smoker-it (macOS / Windows / Linux with a display)
 xvfb-run -a mvn -B verify              # Linux, no display
 mvn -B verify -Plocale-tr              # all tests in tr_TR (F-16)
-(cd smoker-ui/src/main/frontend && npm run build)   # UI only: type check, Vitest, Vite build (needs Node.js on the PATH; the Maven build has its own copy in smoker-ui/target/node)
+(cd smoker-ui/src/main/frontend && npm run build)   # UI only: type check, Biome lint, Vitest, Vite build (needs Node.js on the PATH; the Maven build has its own copy in smoker-ui/target/node)
 java -jar smoker-cli/target/smoker-cli.jar ui --no-open --port 0 --home <folder> [--session <folder>]   # the UI server; Ctrl+C ends it
 java -jar smoker-cli/target/smoker-cli.jar app start|connect|close|disconnect|restart|list --home <folder> ...   # the running application (WP-15; needs a JDK 17 or later)
 java -jar smoker-cli/target/smoker-cli.jar run --session <folder> --agent <jar> --running   # a job in it; also record --session ... --running
@@ -88,7 +88,8 @@ after every change to `smoker-agent` or `smoker-core`.
 - WP-09 (naming assistant) follows WP-01.
 - Development continues before Milestone 1 (decision 8, 2026-11-24). A work package without its field tasks is "code complete", not complete.
 - The JRE matrix is JRE 8 and JRE 21 (decision 9, 2026-11-24). No JRE 11 or JRE 17 jobs or runners.
-- The Windows workflow has two jobs, `default` (JDK 21, `en`) and `locale-tr-jre8` (JRE 8, `tr_TR`), and one run for each commit: the pull request, or a push to `hosted-check/**` when no pull request exists. A push to `master` and a change only to `**.md`, `docs/**`, `.impeccable/**` or `.claude/**` run no build (decision 12, 2026-12-06). A Windows CI pass means these two jobs.
+- The Windows workflow has two jobs, `default` (JDK 21, `en`) and `locale-tr-jre8` (JRE 8, `tr_TR`), and one run for each commit: the pull request, or a push to `hosted-check/**` when no pull request exists. A push to `master` and a change only to `**.md`, `docs/**`, `.impeccable/**`, `.claude/**`, `smoker-triage/**` or `.github/workflows/checks.yml` run no build (decision 12, 2026-12-06). A Windows CI pass means these two jobs.
+  `checks.yml` (Ubuntu) tests `smoker-triage` and the documents for each pull request.
 - Open: number of developers.
 
 ## Working rules
