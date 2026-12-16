@@ -35,7 +35,7 @@ Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`. Tool R
 
 ## Procedure
 
-1. Set the variables and get the code. Use `master` when PR #75 is merged.
+1. Set the variables and get the code (`master` holds WP-17 since PR #75).
    ```powershell
    $Repo = '<your clone of s.smoker>'
    $Work = 'C:\smoke\wp17'          # output folders; not in a session, not in a source folder

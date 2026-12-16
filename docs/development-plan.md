@@ -599,7 +599,7 @@ Follow-up (2026-11-22), so that a team can use the naming assistant before versi
 
 **WP-17 Failure triage agent (experiment, not estimated)**
 
-Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`. Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`. Tool and its README: `smoker-triage/`. Branch `wp-17-triage-agent`.
+Design: `docs/superpowers/specs/2026-12-13-wp-17-triage-agent-design.md`. Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`. Tool and its README: `smoker-triage/`. Merged to `master` in PR #75 (commit 40d75e2, 2026-12-16).
 An experiment: no R-number. The question is whether the agent loop is worth its cost, on the same failed runs, against one model turn with no tool.
 
 Completion criterion (home round, Claude Sonnet 5.5). A repeat is right when it gives the expected class and has one or more verified evidence entries. A case is right when 2 of 3 repeats are right.
