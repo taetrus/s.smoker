@@ -151,34 +151,44 @@ final class Locators {
 
     /** The component of the locator, or null. Must run on the EDT. */
     static Component find(Locator l) {
-        List<Component> matches = new ArrayList<Component>();
+        List<Component> found = candidates(l, frontWindow());
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /**
+     * The components that the locator can mean, the best one first. Must run on the EDT.
+     *
+     * <p>A named locator gives each component with the name; the ones in {@code front} come first. An unnamed locator
+     * with a window title gives at most one component for each window with this key, {@code front} first: the index
+     * counts inside one window, as in {@link #resolve} (F-40). Without a window title the index counts over all windows.
+     */
+    static List<Component> candidates(Locator l, Window front) {
+        List<Component> out = new ArrayList<Component>();
         boolean automatic = l.isNamed() && l.name.startsWith("@");
+        boolean perWindow = !l.isNamed() && l.windowTitle != null;
+        int want = l.index == null ? 0 : l.index;
         for (Window w : Window.getWindows()) {
             if (!w.isShowing()) continue;
-            if (l.windowTitle != null && !l.isNamed() && !eq(keyOf(w), l.windowTitle)) continue;
+            if (perWindow && !eq(keyOf(w), l.windowTitle)) continue;
+            List<Component> here = new ArrayList<Component>();
             for (Component c : allComponents(w)) {
                 if (l.isNamed()) {
                     // An automatic name also matches after the component got a real name (WP-09, spec goal 5).
                     // Only an automatic locator pays for the field walk: find visits every component.
-                    if (l.name.equals(c.getName()) || (automatic && l.name.equals(AutoNames.nameIgnoringRealName(c)))) {
-                        matches.add(c);
-                    }
-                } else {
-                    if (!classNameOf(c).equals(l.className)) continue;
-                    if (!eq(textOf(c), l.text)) continue;
-                    matches.add(c);
+                    if (l.name.equals(c.getName()) || (automatic && l.name.equals(AutoNames.nameIgnoringRealName(c)))) here.add(c);
+                } else if (classNameOf(c).equals(l.className) && eq(textOf(c), l.text)) {
+                    here.add(c);
                 }
             }
+            if (perWindow) here = want < here.size() ? here.subList(want, want + 1) : new ArrayList<Component>();
+            if (w == front && (perWindow || l.isNamed())) {
+                out.addAll(0, here);
+            } else {
+                out.addAll(here);
+            }
         }
-        if (matches.isEmpty()) return null;
-        if (l.isNamed()) {
-            // prefer the one in the front-most window
-            Window front = frontWindow();
-            for (Component c : matches) if (windowOf(c) == front) return c;
-            return matches.get(0);
-        }
-        int want = l.index == null ? 0 : l.index;
-        return want < matches.size() ? matches.get(want) : null;
+        if (perWindow || l.isNamed()) return out;
+        return want < out.size() ? out.subList(want, want + 1) : new ArrayList<Component>();
     }
 
     static Window frontWindow() {
@@ -191,6 +201,14 @@ final class Locators {
             else if (best == null) best = w;
         }
         return best;
+    }
+
+    /** True for a component in a window of the tool, also in a popup or a tool tip with a window of its own (F-46). */
+    static boolean isSmokerUi(Component c) {
+        for (Window w = logicalWindowOf(c); w != null; w = w.getOwner()) {
+            if (w.getName() != null && w.getName().startsWith(SnapshotTaker.SMOKER_WINDOW_PREFIX)) return true;
+        }
+        return false;
     }
 
     static List<Component> allComponents(Container root) {

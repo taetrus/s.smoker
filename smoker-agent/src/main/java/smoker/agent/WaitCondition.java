@@ -4,15 +4,13 @@ import smoker.core.model.Action;
 import smoker.core.model.Locator;
 import smoker.core.model.NodeSnapshot;
 
-import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Window;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
@@ -119,25 +117,21 @@ final class WaitCondition {
         String last = null;
         while (true) {
             if (stop != null && stop.getAsBoolean()) return new Outcome(Kind.STOPPED, last);
-            FutureTask<String> task = new FutureTask<String>(new Callable<String>() {
-                @Override
-                public String call() {
-                    return read(a.locator, a.attribute);
-                }
-            });
-            SwingUtilities.invokeLater(task);
             try {
-                last = task.get(READ_LIMIT_MS, TimeUnit.MILLISECONDS);
+                last = Quiescence.onEdt(new Callable<String>() {
+                    @Override
+                    public String call() {
+                        return read(a.locator, a.attribute);
+                    }
+                }, READ_LIMIT_MS);
                 if (matches(p, last)) return new Outcome(Kind.MATCHED, last);
             } catch (TimeoutException e) {
-                task.cancel(false);
                 if (hangDetected.getAsBoolean()) return new Outcome(Kind.HANG, last);
             } catch (InterruptedException e) {
-                task.cancel(false);
                 Thread.currentThread().interrupt();
                 return new Outcome(Kind.TIMEOUT, last);
-            } catch (Exception e) { // the read threw
-                task.cancel(false);
+            } catch (ExecutionException e) {
+                // the read threw: the next poll tries again
             }
             if (System.currentTimeMillis() >= deadline) return new Outcome(Kind.TIMEOUT, last);
             try {

@@ -72,7 +72,7 @@ final class SnapshotTaker {
         Set<String> taken = new HashSet<String>();
         for (Window w : Window.getWindows()) {
             if (!w.isShowing()) continue;
-            if (w.getName() != null && w.getName().startsWith(SMOKER_WINDOW_PREFIX)) continue;
+            if (Locators.isSmokerUi(w)) continue;
             if (onlyToolTips(w)) continue;   // a tool tip across the frame edge has its own window
             String title = Locators.titleOf(w);
             String name = Locators.realName(w);   // a window has no automatic name

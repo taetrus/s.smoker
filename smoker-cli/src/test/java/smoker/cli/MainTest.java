@@ -9,6 +9,7 @@ import org.junit.rules.TemporaryFolder;
 import smoker.core.io.ConfigFile;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
+import smoker.core.model.Action;
 import smoker.core.model.LintEntry;
 import smoker.core.model.LintFile;
 import smoker.core.model.NodeSnapshot;
@@ -394,6 +395,21 @@ public class MainTest {
         long old = sc.startupTimeoutMs + (sc.steps.size() + 1) * (sc.stepTimeoutMs + 2000) + 10_000;
         assertEquals(old + 20000, Main.budgetMs(sc));
         assertTrue(base > 0);
+    }
+
+    /** A WAIT runs in the player and can be longer than the time limit of a step (F-41). */
+    @Test
+    public void budgetCountsTheTimeOfAWait() {
+        Scenario sc = new Scenario();
+        Action a = new Action();
+        a.type = Action.Type.WAIT;
+        a.value = "0";
+        sc.steps.add(new Step("s001", "wait", a));
+        long base = Main.budgetMs(sc);
+        a.value = "60000";
+        assertEquals(base + 60_000, Main.budgetMs(sc));
+        a.value = "soon";
+        assertEquals(base, Main.budgetMs(sc));
     }
 
     // ---- WP-04: unfinished results, log options, approve without a result ---------------------

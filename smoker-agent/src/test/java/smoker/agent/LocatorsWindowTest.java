@@ -138,6 +138,51 @@ public class LocatorsWindowTest {
         assertNull(find(l));
     }
 
+    /** F-40: resolve counts the index in one window, so find must count in one window too. */
+    @Test
+    public void theIndexCountsInsideOneWindowWhenTwoWindowsHaveOneKey() throws Exception {
+        final JFrame[] second = new JFrame[1];
+        final JButton[] ok = new JButton[2];
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                second[0] = new JFrame("Orders");
+                JPanel p = new JPanel();
+                for (int i = 0; i < 2; i++) p.add(ok[i] = new JButton("OK"));
+                second[0].getContentPane().add(p);
+                second[0].pack();
+                second[0].setVisible(true);
+                return null;
+            }
+        });
+        try {
+            Locator l = onEdt(new Callable<Locator>() {
+                public Locator call() {
+                    return Locators.resolve(ok[1]);
+                }
+            });
+            assertEquals(Integer.valueOf(1), l.index);
+            assertEquals("the front window first", Arrays.<Component>asList(ok[1], ok1), candidates(l, second[0]));
+            assertEquals("the front window first", Arrays.<Component>asList(ok1, ok[1]), candidates(l, frame));
+            l.index = 2;
+            assertNull("three buttons of two windows are not one list", find(l));
+        } finally {
+            onEdt(new Callable<Void>() {
+                public Void call() {
+                    second[0].dispose();
+                    return null;
+                }
+            });
+        }
+    }
+
+    private static java.util.List<Component> candidates(final Locator l, final Window front) throws Exception {
+        return onEdt(new Callable<java.util.List<Component>>() {
+            public java.util.List<Component> call() {
+                return Locators.candidates(l, front);
+            }
+        });
+    }
+
     @Test
     public void textFieldLocatorDoesNotFindThePasswordFieldInFrontOfIt() throws Exception {
         Locator l = onEdt(new Callable<Locator>() {

@@ -4,6 +4,10 @@ import javax.swing.SwingUtilities;
 import java.awt.EventQueue;
 import java.awt.Toolkit;
 import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Waits until the UI is "settled" (R-23): the EDT answers promptly and the system event queue has been
@@ -64,7 +68,25 @@ final class Quiescence {
         }
     }
 
-    /** Runs on the EDT and rethrows any exception. */
+    /**
+     * Runs on the EDT and waits at most {@code maxWaitMs}. A call that did not start in that time never runs.
+     * Not for a caller on the EDT.
+     *
+     * @throws TimeoutException the EDT gave no answer in time
+     * @throws ExecutionException the call threw; the cause is its exception
+     */
+    static <T> T onEdt(java.util.concurrent.Callable<T> c, long maxWaitMs)
+            throws InterruptedException, TimeoutException, ExecutionException {
+        FutureTask<T> task = new FutureTask<T>(c);
+        SwingUtilities.invokeLater(task);
+        try {
+            return task.get(maxWaitMs, TimeUnit.MILLISECONDS);
+        } finally {
+            task.cancel(false);   // no effect on a call that ended
+        }
+    }
+
+    /** Runs on the EDT without a time limit and rethrows any exception. */
     static <T> T onEdt(final java.util.concurrent.Callable<T> c) throws Exception {
         if (SwingUtilities.isEventDispatchThread()) return c.call();
         final Object[] result = new Object[1];

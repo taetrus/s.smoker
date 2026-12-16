@@ -49,6 +49,39 @@ public class DialogCloserTest {
         });
     }
 
+    /** F-45: an exception of the application in dispose() is not "the EDT does not answer". */
+    @Test
+    public void aDialogThatThrowsInDisposeIsNotASilentEdt() throws Exception {
+        final boolean[] broken = {true};
+        final JDialog d = Quiescence.onEdt(new Callable<JDialog>() {
+            @Override
+            public JDialog call() {
+                JDialog x = new JDialog((java.awt.Frame) null, "Broken") {
+                    @Override
+                    public void dispose() {
+                        if (broken[0]) throw new IllegalStateException("dispose failed");
+                        super.dispose();
+                    }
+                };
+                x.setSize(100, 50);
+                x.setVisible(true);
+                return x;
+            }
+        });
+        try {
+            assertEquals("Broken", DialogCloser.closeAll(2));
+        } finally {
+            broken[0] = false;
+            Quiescence.onEdt(new Callable<Void>() {
+                @Override
+                public Void call() {
+                    d.dispose();
+                    return null;
+                }
+            });
+        }
+    }
+
     @Test
     public void closesAModalOptionPane() throws Exception {
         SwingUtilities.invokeLater(new Runnable() {

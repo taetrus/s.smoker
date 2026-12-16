@@ -64,7 +64,7 @@ final class Screenshots {
         List<Window> windows = new ArrayList<Window>();
         for (Window w : Window.getWindows()) {
             if (!w.isShowing()) continue;
-            if (w.getName() != null && w.getName().startsWith(SnapshotTaker.SMOKER_WINDOW_PREFIX)) continue;
+            if (Locators.isSmokerUi(w)) continue;
             if (w instanceof Frame && (((Frame) w).getExtendedState() & Frame.ICONIFIED) != 0) continue;
             windows.add(w);
             area = area == null ? w.getBounds() : area.union(w.getBounds());

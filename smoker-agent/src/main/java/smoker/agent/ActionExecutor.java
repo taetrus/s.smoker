@@ -46,7 +46,7 @@ final class ActionExecutor {
             case SELECT: select(require(a.locator), a); break;
             case SET_CELL: setCell(require(a.locator), a); break;
             case KEY: key(a); break;
-            case WAIT: Thread.sleep(Long.parseLong(a.value)); break;
+            case WAIT: throw new IllegalStateException("WAIT runs in the player");
             case CLOSE_WINDOW: closeWindow(a.locator); break;
             case WAIT_FOR: throw new IllegalStateException("WAIT_FOR runs in the player");
             default: throw new IllegalArgumentException("unknown action " + a.type);
@@ -54,7 +54,11 @@ final class ActionExecutor {
     }
 
     private static Component require(Locator l) {
-        Component c = Locators.find(l);
+        java.util.List<Component> found = Locators.candidates(l, Locators.frontWindow());
+        Component c = found.isEmpty() ? null : found.get(0);
+        if (found.size() > 1 && !l.isNamed()) {
+            SmokerAgent.log(found.size() + " windows have the component " + l + "; the step uses the first one, the front window if it has it");
+        }
         if (c == null) throw new IllegalStateException("component not found: " + l);
         ModalGuard.check(c);
         return c;

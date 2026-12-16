@@ -178,6 +178,41 @@ public class RecorderWindowTest {
         });
     }
 
+    /** F-46: a popup that does not fit into its window gets a window of its own. Of a tool window, it is the tool's too. */
+    @Test
+    public void aHeavyweightPopupOfAToolWindowBelongsToTheTool() throws Exception {
+        final javax.swing.JDialog[] d = new javax.swing.JDialog[1];
+        final java.awt.Component[] list = new java.awt.Component[1];
+        try {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                public void run() {
+                    javax.swing.JComboBox<String> cb = new javax.swing.JComboBox<String>(new String[] {"text", "visible", "enabled"});
+                    cb.setLightWeightPopupEnabled(false);
+                    d[0] = new javax.swing.JDialog((java.awt.Frame) null, "Wait for");
+                    d[0].setName(SnapshotTaker.SMOKER_WINDOW_PREFIX + "waitfor");
+                    d[0].getContentPane().add(cb);
+                    d[0].pack();
+                    d[0].setVisible(true);
+                    cb.showPopup();
+                    javax.swing.plaf.basic.ComboPopup popup =
+                            (javax.swing.plaf.basic.ComboPopup) cb.getUI().getAccessibleChild(cb, 0);
+                    list[0] = popup.getList();
+                    org.junit.Assert.assertNotSame("the popup has its own window", d[0], SwingUtilities.getWindowAncestor(list[0]));
+                    org.junit.Assert.assertTrue(Recorder.isSmokerUi(list[0]));
+                    for (smoker.core.model.NodeSnapshot n : new SnapshotTaker(10, false).take().nodes) {
+                        org.junit.Assert.assertFalse(n.path, n.path.contains("Window"));
+                    }
+                }
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                public void run() {
+                    if (d[0] != null) d[0].dispose();
+                }
+            });
+        }
+    }
+
     @Test
     public void clickThatOpensAModalDialogIsRecordedOnce() throws Exception {
         // AWT sends no MOUSE_CLICKED here: the modal dialog blocks the frame, or the button is gone.

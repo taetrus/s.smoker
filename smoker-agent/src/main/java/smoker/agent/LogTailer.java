@@ -2,10 +2,12 @@ package smoker.agent;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 /**
  * Framework-agnostic log observation (R-10): tails a file and gives its lines to an {@link EventJoiner}.
@@ -72,20 +74,27 @@ final class LogTailer extends Thread {
         }
     }
 
+    /**
+     * Opens the log file for one read. On Windows a {@code RandomAccessFile} refuses a rename or a delete of the open
+     * file, so a rollover of the application during the read fails; a channel of NIO allows both (F-47).
+     */
+    static FileChannel open(Path file) throws IOException {
+        return FileChannel.open(file, StandardOpenOption.READ);
+    }
+
     /** Caller holds {@link #lock}. */
     private void readToEnd() throws IOException {
         if (!Files.exists(file)) return;
-        RandomAccessFile raf = new RandomAccessFile(file.toFile(), "r");
+        FileChannel in = open(file);
         try {
-            long len = raf.length();
+            long len = in.size();
             if (len < pos) {                      // rotated/truncated
                 pos = 0;
                 partial.reset();
             }
             byte[] buf = new byte[1 << 16];
-            raf.seek(pos);
             while (pos < len) {
-                int n = raf.read(buf, 0, (int) Math.min(len - pos, buf.length));
+                int n = in.read(ByteBuffer.wrap(buf, 0, (int) Math.min(len - pos, buf.length)), pos);
                 if (n <= 0) break;
                 pos += n;
                 long now = System.currentTimeMillis();
@@ -99,7 +108,7 @@ final class LogTailer extends Thread {
                 }
             }
         } finally {
-            raf.close();
+            in.close();
         }
     }
 

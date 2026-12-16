@@ -249,8 +249,8 @@ final class Recorder implements AWTEventListener {
             }
         }
         try {
-            Json.write(cfg.scenarios.get(0), scenario);
-            ScenarioFiles.writeGolden(cfg.scenarios.get(0), scenario.name, golden);
+            Json.writeAtomic(cfg.scenarios.get(0), scenario);
+            ScenarioFiles.writeGoldenAtomic(cfg.scenarios.get(0), scenario.name, golden);
         } catch (Exception | Error e) {
             unsaved = true;
             throw e;
@@ -263,7 +263,7 @@ final class Recorder implements AWTEventListener {
         Integer lintCount = null;
         try {
             LintFile lint = lint();
-            Json.write(lintFile, lint);
+            Json.writeAtomic(lintFile, lint);
             lintCount = lint.lint.size();
             message = saved + "; " + lint.lint.size() + " component(s) without a real name in " + lintFile + hint;
         } catch (Exception e) {
@@ -438,6 +438,7 @@ final class Recorder implements AWTEventListener {
         }
         synchronized (pendingSnapshots) {
             changeCount.remove(s.id);
+            pendingSnapshots.remove(s);   // else the snapshot thread stores a golden for a step that is gone (F-44)
         }
     }
 
@@ -1170,8 +1171,7 @@ final class Recorder implements AWTEventListener {
     }
 
     static boolean isSmokerUi(Component c) {
-        Window w = Locators.windowOf(c);
-        return w != null && w.getName() != null && w.getName().startsWith(SnapshotTaker.SMOKER_WINDOW_PREFIX);
+        return Locators.isSmokerUi(c);
     }
 
     // ---- steps -------------------------------------------------------------------------------
@@ -1331,7 +1331,7 @@ final class Recorder implements AWTEventListener {
      * Waits until the condition of a WAIT_FOR step matches, so that its snapshot shows the awaited state. On a time-out
      * the step keeps its place and gets the snapshot of the current state. Runs on the snapshot thread.
      */
-    private void awaitCondition(Step s) {
+    private void awaitCondition(final Step s) {
         Pattern p;
         try {
             p = WaitCondition.validate(s.action);
@@ -1339,7 +1339,12 @@ final class Recorder implements AWTEventListener {
             say("WAIT_FOR is not valid: " + e.getMessage());
             return;
         }
-        WaitCondition.Outcome o = WaitCondition.await(s.action, p, NO_HANG);
+        WaitCondition.Outcome o = WaitCondition.await(s.action, p, NO_HANG, new BooleanSupplier() {
+            @Override
+            public boolean getAsBoolean() {
+                return closed || !isPending(s);   // the step has its snapshot or is gone: do not hold the next steps (F-43)
+            }
+        });
         boolean pending;
         synchronized (pendingSnapshots) {
             pending = pendingSnapshots.contains(s);

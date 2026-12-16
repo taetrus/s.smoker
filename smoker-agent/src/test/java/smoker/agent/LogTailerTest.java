@@ -52,6 +52,21 @@ public class LogTailerTest {
         return obs.takeHits(Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
+    /** F-47: Logback renames the log file at a rollover. On Windows a file that is open for a read can refuse that. */
+    @Test
+    public void theApplicationCanRenameTheFileDuringARead() throws Exception {
+        append("a line\n", StandardCharsets.UTF_8);
+        Path rolled = file.resolveSibling("app.1.log");
+        java.nio.channels.FileChannel in = LogTailer.open(file);
+        try {
+            assertTrue("rename", file.toFile().renameTo(rolled.toFile()));
+            assertEquals(7, in.size());
+        } finally {
+            in.close();
+        }
+        assertFalse(Files.exists(file));
+    }
+
     @Test(timeout = 20000)
     public void r10aHundredRepetitions() throws Exception {
         append("", StandardCharsets.UTF_8);
