@@ -8,7 +8,7 @@ Plan: `docs/superpowers/plans/2026-12-13-wp-17-triage-agent.md`.
 
 The tool reads the session folder and the source folder. It writes only under `--out` (seen in the home round of 2026-12-14: the case files did not change).
 The SDK keeps no session on the disk (`persistSession: false`).
-Branch `wp-17-triage-agent`, PR #75. Not merged.
+Merged to `master` in PR #75 (commit 40d75e2, 2026-12-16).
 
 ## Status
 
