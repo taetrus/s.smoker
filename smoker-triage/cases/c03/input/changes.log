@@ -1,0 +1,17 @@
+commit 1b35b29386413553e2d0d836fb09d4be4af2fe0b
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:30 2026 +0300
+
+    Simulator prints how to end it
+
+commit bff3ecbe47b85e4180927bd294807f850ec25e7f
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:30 2026 +0300
+
+    Say in DemoInput that the file is read from its end
+
+commit 1d87120ffda0f5c467330bfa19d40e3727b5ddd0
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:09:30 2026 +0300
+
+    Explain the notes panel in its Javadoc

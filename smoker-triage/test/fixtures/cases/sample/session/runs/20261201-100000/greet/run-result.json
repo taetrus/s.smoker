@@ -1,0 +1,25 @@
+{
+  "scenarioName": "greet",
+  "scenarioFile": "/work/session-a/scenarios/greet.json",
+  "startedAt": 1796119200000,
+  "finishedAt": 1796119209000,
+  "status": "PASS",
+  "steps": [
+    {
+      "stepId": "s003",
+      "stepName": "greet",
+      "status": "PASS",
+      "durationMs": 300,
+      "differences": [],
+      "logHits": []
+    },
+    {
+      "stepId": "s004",
+      "stepName": "open About",
+      "status": "PASS",
+      "durationMs": 300,
+      "differences": [],
+      "logHits": []
+    }
+  ]
+}

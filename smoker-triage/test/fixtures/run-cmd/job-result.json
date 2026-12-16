@@ -1,0 +1,2 @@
+{"version":1,"startedAt":1796292000000,"finishedAt":1796292001000,"javaVersion":"21.0.13.1","os":"Windows 11","locale":"en-US","timeZone":"UTC","build":"D:\\builds\\second",
+ "scenarios":[{"key":"a","dir":null,"name":"a","status":"ERROR","error":"not run: before command failed"},{"key":"b","dir":null,"name":"b","status":"ERROR","error":"not run: before command failed"}]}

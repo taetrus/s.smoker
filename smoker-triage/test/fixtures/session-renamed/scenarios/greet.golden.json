@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 2,
+  "scenario": "greet",
+  "steps": [
+    {
+      "id": "s003",
+      "full": [
+        {
+          "path": "[#demo.frame]",
+          "type": "JFrame",
+          "name": "demo.frame",
+          "title": "Smoker Demo"
+        },
+        {
+          "path": "[#demo.frame]/#demo.name",
+          "type": "JTextField",
+          "name": "demo.name",
+          "text": "Kerem"
+        },
+        {
+          "path": "[#demo.frame]/#demo.result",
+          "type": "JLabel",
+          "name": "demo.result",
+          "text": "Merhaba Kerem"
+        }
+      ]
+    },
+    {
+      "id": "s004",
+      "full": [
+        {
+          "path": "[#demo.frame]",
+          "type": "JFrame",
+          "name": "demo.frame",
+          "title": "Smoker Demo"
+        },
+        {
+          "path": "[#demo.frame]/#demo.name",
+          "type": "JTextField",
+          "name": "demo.name",
+          "text": "Kerem"
+        },
+        {
+          "path": "[#demo.frame]/#demo.result",
+          "type": "JLabel",
+          "name": "demo.result",
+          "text": "Merhaba Kerem"
+        }
+      ]
+    }
+  ]
+}

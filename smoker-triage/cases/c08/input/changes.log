@@ -1,0 +1,17 @@
+commit 49d3948192d2ce6aab842a3c99b657b1c081a61b
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:10:53 2026 +0300
+
+    Explain the notes panel in its Javadoc
+
+commit 4e1d287b5afab5ac606e1af0b44754d8bffc1d76
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:10:53 2026 +0300
+
+    Simulator prints how to end it
+
+commit 83c7e0b91a8a809ef33619391833800de493fd81
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:10:53 2026 +0300
+
+    Rename a local variable in PilotFormatter

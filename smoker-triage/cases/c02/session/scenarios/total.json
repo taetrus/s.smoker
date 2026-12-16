@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "name": "total",
+  "description": "Edit the quantities of the items table. The label demo.total shows the sum of the column Qty. Needs -Ddemo.recorderPanel=true.",
+  "startupTimeoutMs": 30000,
+  "quietMs": 300,
+  "stepTimeoutMs": 10000,
+  "ignore": {
+    "paths": [],
+    "attributes": [],
+    "valuePatterns": []
+  },
+  "steps": [
+    {
+      "id": "s001",
+      "name": "select Main.java",
+      "action": {
+        "type": "SELECT",
+        "locator": {
+          "name": "demo.tree"
+        },
+        "path": [
+          "Root",
+          "src",
+          "Main.java"
+        ]
+      }
+    },
+    {
+      "id": "s002",
+      "name": "quantity 7",
+      "group": "Table",
+      "action": {
+        "type": "SET_CELL",
+        "locator": {
+          "name": "demo.items"
+        },
+        "row": 0,
+        "column": "Qty",
+        "value": "7"
+      }
+    },
+    {
+      "id": "s003",
+      "name": "nut quantity 4",
+      "action": {
+        "type": "SET_CELL",
+        "locator": {
+          "name": "demo.items"
+        },
+        "row": 1,
+        "column": "Qty",
+        "value": "4"
+      }
+    },
+    {
+      "id": "s004",
+      "name": "nut done",
+      "action": {
+        "type": "SET_CELL",
+        "locator": {
+          "name": "demo.items"
+        },
+        "row": 1,
+        "column": "Done",
+        "value": "true"
+      }
+    }
+  ]
+}

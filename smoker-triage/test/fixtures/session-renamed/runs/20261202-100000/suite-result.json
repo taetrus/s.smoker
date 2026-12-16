@@ -1,0 +1,11 @@
+{
+  "applicationStarts": 1,
+  "scenarios": [
+    {
+      "name": "greet",
+      "status": "FAIL",
+      "attempts": 2
+    }
+  ],
+  "commandErrors": []
+}

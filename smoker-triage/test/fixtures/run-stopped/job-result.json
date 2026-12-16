@@ -1,0 +1,3 @@
+{"version":1,"startedAt":1,"finishedAt":2,"stopped":true,"scenarios":[
+{"key":"a","dir":"a","name":"a","status":"FAIL"},
+{"key":"b","dir":"b","name":"b","status":"ERROR","error":"run stopped by the user","stopped":true}]}

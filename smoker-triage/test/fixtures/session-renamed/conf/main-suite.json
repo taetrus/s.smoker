@@ -1,0 +1,7 @@
+{
+  "app": "java -jar /work/smoker-demo.jar",
+  "workDir": "/work/session-renamed",
+  "scenarios": [
+    "../scenarios"
+  ]
+}

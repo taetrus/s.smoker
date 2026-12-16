@@ -1,0 +1,8 @@
+{
+  "name": "flaky-timeout",
+  "class": "FLAKY",
+  "keyFiles": [
+    "run-result.json",
+    "case.md"
+  ]
+}

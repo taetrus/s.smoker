@@ -1,0 +1,11 @@
+commit c452ee93c325b20ca4a8d353b7d5069b10af5676
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:10:17 2026 +0300
+
+    Explain the notes panel in its Javadoc
+
+commit 367ebcd62b11b1cb41b9a166d52c6ada41b1209a
+Author: t <t@example.org>
+Date:   Sun Dec 13 23:10:17 2026 +0300
+
+    Comment on the About dialog

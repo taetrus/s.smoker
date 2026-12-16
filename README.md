@@ -2414,6 +2414,23 @@ The next scenario starts a fresh JVM.
 - For an application that saves settings or controls hardware, use a simulator, or save and restore the settings with
   the `before`, `reset` and `after` commands of the suite. Do not put a step such as `Save` or `Send` into a first recording.
 
+### Failure triage (experiment, WP-17)
+
+`smoker-triage/` is a separate TypeScript tool. It reads one finished run and proposes a class for each failed scenario
+(`REAL_BUG`, `FLAKY`, `GOLDEN_OUTDATED`, `ENVIRONMENT`, `UNCLEAR`) with evidence that the tool finds again in a file.
+It uses the Claude Agent SDK. It is not in the Maven build, not in the two jars and not in the Windows workflow.
+It only reads the session folder and the source folder, and writes under `--out` (seen in the home round of 2026-12-14).
+
+```bash
+cd smoker-triage && npm ci && npm test
+node dist/cli.js triage --run <session>/runs/<id> --source <checkout> --out <folder> --model <id>
+```
+
+Built: the code, 8 demo cases (`c01` to `c08`) and 192 Vitest tests (run on macOS; on Windows 191 pass and 1 is skipped). Real calls on Windows passed (2026-12-16). Not tested: the gateway, Nexus. Procedure of the work round: `docs/wp-17-work-check.md`.
+The whole environment of the caller goes to the SDK child process. Before the first model call the tool writes `triage: model endpoint: ...`:
+without `ANTHROPIC_BASE_URL` the call goes to the public API. `--max-cost` (default 1.00 USD) limits each call.
+Home round 2026-12-14 (`claude-sonnet-5-5`, subscription login): `single` 8 of 8 cases right, `agent` 8 of 8; no `REAL_BUG` as `GOLDEN_OUTDATED`; verified evidence 94.4 % (single) and 93.3 % (agent). Report: `docs/wp-17-triage-experiment-report.md`. Use, options, environment variables and the Nexus package list: `smoker-triage/README.md`.
+
 ## CI
 
 See `.gitlab-ci.yml`. It builds on a JDK 21 image (`maven:3.9-eclipse-temurin-21`; the image name in the Nexus Docker proxy is not tested) and passes the two Nexus properties of the build. Linux runners: `xvfb-run -a`. Windows runners: run the GitLab runner as a

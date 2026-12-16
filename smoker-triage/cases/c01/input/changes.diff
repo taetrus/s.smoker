@@ -1,0 +1,42 @@
+diff --git a/smoker/demo/DemoApp.java b/smoker/demo/DemoApp.java
+index 270669d..af5047d 100644
+--- a/smoker/demo/DemoApp.java
++++ b/smoker/demo/DemoApp.java
+@@ -337,7 +337,7 @@ public class DemoApp {
+         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
+         final JTextField name = new JTextField(12);
+         name.setName("demo.name");
+-        JButton greet = new JButton("Greet");
++        JButton greet = new JButton("Say hello");
+         greet.setName("demo.greet");
+         final JLabel result = new JLabel("…");
+         result.setName("demo.result");
+diff --git a/smoker/demo/DemoSimulator.java b/smoker/demo/DemoSimulator.java
+index f387f76..c856008 100644
+--- a/smoker/demo/DemoSimulator.java
++++ b/smoker/demo/DemoSimulator.java
+@@ -72,6 +72,7 @@ public final class DemoSimulator {
+     private static void serve(int port) throws IOException {
+         final ServerSocket server = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));
+         System.out.println("simulator listening on 127.0.0.1:" + port);
++        System.out.println("simulator: send QUIT to end the process");
+         while (true) {
+             final Socket s = server.accept();
+             Thread t = new Thread(new Runnable() {
+diff --git a/smoker/demo/PilotFormatter.java b/smoker/demo/PilotFormatter.java
+index e30de17..7c75f2c 100644
+--- a/smoker/demo/PilotFormatter.java
++++ b/smoker/demo/PilotFormatter.java
+@@ -26,9 +26,9 @@ public class PilotFormatter extends Formatter {
+         for (int i = level.length(); i < 5; i++) sb.append(' ');
+         sb.append(' ').append(r.getLoggerName()).append(" - ").append(formatMessage(r)).append('\n');
+         if (r.getThrown() != null) {
+-            StringWriter sw = new StringWriter();
+-            r.getThrown().printStackTrace(new PrintWriter(sw));
+-            sb.append(sw.toString().replace("\r\n", "\n"));
++            StringWriter trace = new StringWriter();
++            r.getThrown().printStackTrace(new PrintWriter(trace));
++            sb.append(trace.toString().replace("\r\n", "\n"));
+         }
+         return sb.toString();
+     }

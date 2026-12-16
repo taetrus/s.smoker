@@ -1,0 +1,8 @@
+{
+  "name": "env-locale",
+  "class": "ENVIRONMENT",
+  "keyFiles": [
+    "job-result.json",
+    "case.md"
+  ]
+}

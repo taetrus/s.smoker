@@ -1,0 +1,24 @@
+diff --git a/demo/notes/NotesPanel.java b/demo/notes/NotesPanel.java
+index 42325d0..9fc2c0b 100644
+--- a/demo/notes/NotesPanel.java
++++ b/demo/notes/NotesPanel.java
+@@ -10,6 +10,7 @@ import java.awt.event.ActionListener;
+ 
+ /**
+  * Demo panel for the automatic names (WP-09). Its components are in private fields and have no name.
++ * The panel keeps no note: the label shows the last saved text only.
+  * With {@code -Ddemo.realNames=true} the constructor adds real names: the test of a name that comes after the golden.
+  * The package is not {@code smoker.*}: the agent does not treat that prefix as application code.
+  */
+diff --git a/smoker/demo/DemoApp.java b/smoker/demo/DemoApp.java
+index 270669d..b9026e8 100644
+--- a/smoker/demo/DemoApp.java
++++ b/smoker/demo/DemoApp.java
+@@ -322,6 +322,7 @@ public class DemoApp {
+         JMenuBar mb = new JMenuBar();
+         JMenu help = new JMenu("Help");
+         help.setName("demo.menu.help");
++        // The About dialog is modal: ENTER closes it.
+         JMenuItem about = new JMenuItem("About");
+         about.setName("demo.menu.about");
+         about.addActionListener(new ActionListener() {

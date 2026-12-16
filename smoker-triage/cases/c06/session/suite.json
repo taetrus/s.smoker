@@ -1,0 +1,17 @@
+{
+  "app": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -Ddemo.log=\"/work/case/session/demo.log\" -jar \"/work/case/build/demo.jar\"",
+  "workDir": "/work/case/session",
+  "agentConfig": {
+    "log": "/work/case/session/demo.log",
+    "screenshots": "off"
+  },
+  "scenarios": [
+    "scenarios"
+  ],
+  "before": [
+    {
+      "command": "\"/work/temurin-21.jdk/Contents/Home/bin/java\" -cp \"/work/case/build/demo.jar\" smoker.demo.DemoSimulator --send 63131 PING",
+      "timeoutS": 20
+    }
+  ]
+}

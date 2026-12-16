@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "name": "renamed",
+  "suite": "conf/main-suite.json",
+  "keepRuns": 20
+}

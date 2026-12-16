@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "demo",
+  "keepRuns": 20,
+  "build": {
+    "default": "/work/case/build"
+  }
+}

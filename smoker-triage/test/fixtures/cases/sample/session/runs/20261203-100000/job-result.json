@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "startedAt": 1796292000000,
+  "finishedAt": 1796292009000,
+  "javaVersion": "21.0.13.1",
+  "os": "Windows 11",
+  "locale": "en-US",
+  "timeZone": "UTC",
+  "origin": "ui",
+  "scenarios": [
+    {
+      "key": "greet",
+      "dir": "greet",
+      "name": "greet",
+      "status": "FAIL",
+      "warnings": [],
+      "steps": [
+        {
+          "id": "s003",
+          "name": "greet",
+          "status": "FAIL"
+        },
+        {
+          "id": "s004",
+          "name": "open About",
+          "status": "FAIL"
+        }
+      ]
+    }
+  ]
+}

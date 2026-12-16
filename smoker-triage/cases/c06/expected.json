@@ -1,0 +1,8 @@
+{
+  "name": "env-before",
+  "class": "ENVIRONMENT",
+  "keyFiles": [
+    "before-1.log",
+    "suite-result.json"
+  ]
+}

@@ -1,0 +1,6 @@
+diff --git a/Main.java b/Main.java
+--- a/Main.java
++++ b/Main.java
+@@ -1 +1 @@
+-class Main {}
++class Main { }
