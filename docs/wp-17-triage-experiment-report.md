@@ -154,9 +154,15 @@ Evidence:
 
 Read times of the owner: not done yet.
 
-## 8. Not done and not tested
+## 8. Windows at home (2026-12-16)
+
+Windows 11 at home (2026-12-16, head 691acf1, Node.js v26.13.1): `npm ci` from the public registry, the build, 191 tests pass and 1 is skipped (POSIX signals); `eval` with real calls gave the right class for `c01` (single and agent) and `c05` (agent), all quotes verified, no changed file in the clone.
+The first run found 6 failed tests: 5 test defects (symbolic links need an extra right, a `/` in a path, no signals on Windows) and one defect of `make-cases` (an edit did not match a file with CRLF line ends). Commit 691acf1 corrects them.
+PowerShell 5.1 shows `—` of `triage.md` as `â€”` unless `Get-Content -Encoding UTF8` reads it.
+
+## 9. Not done and not tested
 
 - Plan Task 11 step 3: one use by hand of `triage` on a new failed run with `--source` in Git and `--since`. Not done.
 - The owner check of criterion 4. Not done.
-- `ANTHROPIC_API_KEY` as the login, the gateway (`ANTHROPIC_BASE_URL`), the internal model, structured output through a gateway, Windows, Nexus as the package source, a product of real size: not tested.
+- `ANTHROPIC_API_KEY` as the login, the gateway (`ANTHROPIC_BASE_URL`), the internal model, structured output through a gateway, Nexus as the package source, a product of real size: not tested.
 - The work round (internal model through the gateway, the same commands): a task of the owner at work. Not tested.

@@ -12,9 +12,10 @@ Branch `wp-17-triage-agent`, PR #75. Not merged.
 
 ## Status
 
-- Built: all code, 8 demo cases, 191 Vitest tests (`npx vitest run`, 14 files).
+- Built: all code, 8 demo cases, 192 Vitest tests (`npx vitest run`, 14 files; on Windows 191 pass and 1 is skipped).
 - Home round 2026-12-14 (`claude-sonnet-5-5`, subscription login): `single` 8 of 8 cases right, `agent` 8 of 8; no `REAL_BUG` as `GOLDEN_OUTDATED`; verified evidence 94.4 % (single) and 93.3 % (agent). Report: `docs/wp-17-triage-experiment-report.md`.
-- Not tested: `ANTHROPIC_API_KEY` as the login, the gateway, Windows.
+- Windows 11 at home (2026-12-16, head 691acf1, Node.js v26.13.1): `npm ci` from the public registry, the build, 191 tests pass and 1 is skipped (POSIX signals); `eval` with real calls gave the right class for `c01` (single and agent) and `c05` (agent), all quotes verified, no changed file in the clone.
+- Not tested: `ANTHROPIC_API_KEY` as the login, the gateway, Nexus. The procedure of the work round: `docs/wp-17-work-check.md`.
 
 ## Build and test
 
@@ -146,7 +147,7 @@ node dist/scripts/make-cases.js --case <c01 to c08, or the name> [--out <folder>
 `make-cases` needs a JDK 21 (`SMOKER_JDK`, default a Temurin 21 folder), `javac`, `jar`, Git and the built `smoker-cli.jar` and `smoker-agent.jar`.
 The demo source stays as it is: the script applies each case edit to a copy and builds that copy.
 It runs `run --session` with `--home <work>/home`, so it does not use the machine lock of the user.
-The script needs a display. Tested on macOS (Maven on JDK 27 for the jars). Not tested: Windows.
+The script needs a display. Tested on macOS (Maven on JDK 27 for the jars). Not tested: Windows (the unit tests of its edits pass there, also on a checkout with CRLF line ends).
 
 ## Environment
 
@@ -204,7 +205,7 @@ The corporate build is air-gapped behind Nexus. Nexus must serve these npm packa
 - `@anthropic-ai/sdk` and the other packages of `package-lock.json` (197 entries with `resolved`, counted with `grep`).
 - Dev: `typescript` 7.0.2, `vitest` 5.1.2, `@types/node` 26.6.6 (the versions of `smoker-ui`).
 
-Not tested: Nexus as the package source, `npm ci` behind Nexus, Windows.
+Not tested: Nexus as the package source, `npm ci` behind Nexus. `npm ci` on Windows from the public registry passed (2026-12-16).
 
 ## Limits
 
@@ -214,5 +215,5 @@ Not tested: Nexus as the package source, `npm ci` behind Nexus, Windows.
 - A report is advice. A case without a verified evidence entry gets no class (see Output).
 - The system prompt is a first draft. A change after the first evaluation goes into `docs/wp-17-triage-experiment-report.md`. Eight cases are easy to overfit.
 
-Not tested: Windows; the gateway and the internal model; structured output through the gateway; Nexus; a product of real size;
+Not tested: the gateway and the internal model; structured output through the gateway; Nexus; a product of real size;
 a path outside ASCII; a run in the running application; a product log outside the three roots; `ANTHROPIC_API_KEY` as the login (the home round used the subscription login).

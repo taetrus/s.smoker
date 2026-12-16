@@ -2426,7 +2426,7 @@ cd smoker-triage && npm ci && npm test
 node dist/cli.js triage --run <session>/runs/<id> --source <checkout> --out <folder> --model <id>
 ```
 
-Built: the code, 8 demo cases (`c01` to `c08`) and 191 Vitest tests (run on macOS). Not tested: Windows, the gateway.
+Built: the code, 8 demo cases (`c01` to `c08`) and 192 Vitest tests (run on macOS; on Windows 191 pass and 1 is skipped). Real calls on Windows passed (2026-12-16). Not tested: the gateway, Nexus. Procedure of the work round: `docs/wp-17-work-check.md`.
 The whole environment of the caller goes to the SDK child process. Before the first model call the tool writes `triage: model endpoint: ...`:
 without `ANTHROPIC_BASE_URL` the call goes to the public API. `--max-cost` (default 1.00 USD) limits each call.
 Home round 2026-12-14 (`claude-sonnet-5-5`, subscription login): `single` 8 of 8 cases right, `agent` 8 of 8; no `REAL_BUG` as `GOLDEN_OUTDATED`; verified evidence 94.4 % (single) and 93.3 % (agent). Report: `docs/wp-17-triage-experiment-report.md`. Use, options, environment variables and the Nexus package list: `smoker-triage/README.md`.
