@@ -235,7 +235,13 @@ Rules:
 - The CLI puts the agent option at the token `{agent}` in `app`, or after the first word. A fixed `-javaagent` line
   in `eclipse.ini` does not operate with `run`: each application start has its own configuration file.
   For a launcher, write `myapp.exe -vmargs {agent}`.
-- `--timeout <s>` replaces the time limit of each scenario (the time limit of the stop is added).
+- `--timeout <s>` replaces the time limit of each scenario (the time limit of the stop is added). A value that is not a
+  whole number gives `run: --timeout must be a whole number of seconds` and exit code 2.
+- `run --scenarios`, `record` (without `--session`), `approve` and `lint` refuse an option that they do not know:
+  `<command>: unknown option --<option>` and exit code 2 (F-52). Before, the CLI ignored it. A word without an option in front
+  of it gives `unexpected word: <word> (each value needs an option --<name> before it)` and exit code 2.
+- At the time limit of `run --scenarios`, the CLI stops the application and its child processes (F-51; Java 9 or later;
+  Java 8 stops the application only).
 
 Sequence:
 

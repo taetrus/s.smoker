@@ -199,7 +199,7 @@ start (`<out>/agent-<k>.cfg`) with the launch list (`scenario.1`, `scenario.2`, 
 
 - **Session folder (R-50).** One folder holds `session.json`, `suite.json`, the scenarios and `runs/<run-id>/`. `session.json` is a separate file,
   because `SuiteFile.read` rejects an unknown field. `runs/` belongs to the tool and must be a plain folder. The UI writes a `.gitignore` with `runs/` when it creates a session.
-- **`run --session` (R-51, R-54).** It reads `session.json`, checks the options, the suite file and the scenario names (`run.lock`, `stop-request`, `job-progress.json`, `cli-output.log` are reserved), makes the run id (`--run-id <id>` names it; the folder can exist before),
+- **`run --session` (R-51, R-54).** It reads `session.json`, checks the options, the suite file and the scenario names (each name of a file at the top of a run folder is reserved: `SessionRuns.isReserved`, F-49), makes the run id (`--run-id <id>` names it; the folder can exist before),
   makes the folder and takes the exclusive lock of `runs/<id>/run.lock` (`SessionRuns.lock`; `isRunning` tests it from another process), checks again that `job-result.json` is absent, runs `run --suite` with `--out <session>/runs/<id>`, and deletes the oldest run folders until `keepRuns` remain. It releases the lock after that delete, also when the run throws; `prune` skips a run in progress.
   A folder that the call made and that holds only `run.lock` is deleted at the end.
   It deletes and counts only plain folders whose name has the form of a run id (`yyyyMMdd-HHmmss`, optional `-n`; R17), and only when `runs/<id>/job-result.json` exists.

@@ -80,7 +80,7 @@ public class SessionBaselineTest {
         lintFile(lint("okButton", "main.ok"), lint("saveButton", "main.save"));
         write();
         Path other = root.resolve("other").resolve("b.json");
-        assertEquals(0, Main.lint(Main.parse(new String[] {"lint", "--session", folder.toString(), "--write-baseline", other.toString()})));
+        assertEquals(0, Main.lint(Main.parse(new String[] {"--session", folder.toString(), "--write-baseline", other.toString()})));
         assertArrayEquals(Files.readAllBytes(other), Files.readAllBytes(session.lintBaseline));
     }
 

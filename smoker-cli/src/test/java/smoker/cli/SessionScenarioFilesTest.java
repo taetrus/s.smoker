@@ -241,6 +241,28 @@ public class SessionScenarioFilesTest {
         }
     }
 
+    /** F-49: a scenario name that a run folder uses for its own files breaks each later run. */
+    @Test
+    public void aReservedNameGives400() throws Exception {
+        Map<String, String> before = snapshot();
+        for (String name : new String[] {"stop-request", "Cli-Alive", "agent-end-2"}) {
+            try {
+                rename("a", name);
+                fail("400 expected for " + name);
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("name", e.field);
+                assertEquals("rename: the name \"" + name + "\" is reserved: a run folder uses it", e.getMessage());
+            }
+            try {
+                duplicate("a", name);
+                fail("400 expected for " + name);
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("name", e.field);
+            }
+        }
+        assertEquals(before, snapshot());
+    }
+
     @Test
     public void aWrongNameGives400() throws Exception {
         Map<String, String> before = snapshot();

@@ -100,6 +100,20 @@ test('missingFolderShowsThePathAndRemove', async () => {
   expect(fetchMock).toHaveBeenCalledWith('/api/v1/sessions/s', expect.objectContaining({ method: 'DELETE' }))
 })
 
+// F-56: a refusal showed the prefix of the server (`session: `).
+test('aRefusedRemoveShowsTheTextWithoutTheServerPrefix', async () => {
+  const user = userEvent.setup()
+  mockApi({
+    '/api/v1/sessions': () => json([summary({ state: 'missing', scenarioCount: 0 })]),
+    'DELETE /api/v1/sessions/s': () => json({ error: 'session: a run of this session is in progress' }, 409),
+  })
+  open('/')
+  const card = (await screen.findByRole('heading', { name: 'p2.product' })).closest('li') as HTMLElement
+  await user.click(within(card).getByRole('button', { name: 'Remove from the list' }))
+  await user.click(within(card).getByRole('button', { name: 'Remove' }))
+  expect(await within(card).findByRole('alert')).toHaveTextContent(/^a run of this session is in progress$/)
+})
+
 test('invalidSessionWithoutScenarioShowsAHint', async () => {
   home([summary({ state: 'invalid', scenarioCount: 0, noScenario: true, error: "suite: 'scenarios' has no scenario" })])
   open('/')

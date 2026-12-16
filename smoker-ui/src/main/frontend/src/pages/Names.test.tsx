@@ -234,6 +234,6 @@ test('a409ShowsTheTextOfTheServer', async () => {
   writable(() => json({ error: 'names: a run of this session is in progress' }, 409))
   await userEvent.click(await screen.findByRole('button', { name: 'Write baseline' }))
   await userEvent.click(screen.getByRole('button', { name: 'Write' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('names: a run of this session is in progress')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^a run of this session is in progress$/)
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
 })

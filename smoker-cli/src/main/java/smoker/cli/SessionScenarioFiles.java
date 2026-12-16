@@ -243,6 +243,9 @@ final class SessionScenarioFiles {
         if (name == null || !RecordSession.NAME.matcher(name).matches()) {
             throw new SessionIgnore.Invalid(area + ": the name \"" + name + "\" is not valid: use 1 to 64 letters, digits, - and _", "name");
         }
+        if (SessionRuns.isReserved(name)) {
+            throw new SessionIgnore.Invalid(area + ": the name \"" + name + "\" is reserved: a run folder uses it", "name");
+        }
         String low = name.toLowerCase(Locale.ROOT);
         for (String k : keyed.keySet()) {
             if (k.toLowerCase(Locale.ROOT).equals(low)) throw new SessionWrite.Refused(area + ": the scenario " + k + " exists", "name");

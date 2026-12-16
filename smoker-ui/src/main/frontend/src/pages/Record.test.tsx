@@ -412,7 +412,8 @@ test('theRunButtonIsEnabledAtOnceWhenTheEndReloadsTheSession', async () => {
   finished = true
   es.state(state)
   es.end()
-  expect(await screen.findByRole('button', { name: 'Run this scenario' })).toBeEnabled()
+  // The button can show before the reloaded session enables it: wait for the enabled state, not for the first render.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Run this scenario' })).toBeEnabled())
 })
 
 test('endedWithoutASaveOffersNoRun', async () => {

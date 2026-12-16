@@ -14,7 +14,7 @@ import { useLiveRun } from '../lib/liveRun.tsx'
 import { needsAction, newestEntry, type ActionItem } from '../lib/needsAction.ts'
 import { paths } from '../lib/paths.ts'
 import { failedScenario, orderScenarios, scenarioValue, verdict, type Entry } from '../lib/runView.ts'
-import { nameOf, originBuild, plural } from '../lib/text.ts'
+import { nameOf, originBuild, plural, withoutPrefix } from '../lib/text.ts'
 import { formatTime, formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RunDetail, RunSummary, SessionDetail } from '../types.ts'
@@ -248,7 +248,7 @@ export function WorkplacePage() {
         {runsError !== undefined && summary.state === 'ok' ? (
           <div className="arow arow--fail" role="alert">
             <AlertMark kind="fail" />
-            <span className="arow__text">{runsError instanceof Error ? runsError.message : 'The runs were not readable.'}</span>
+            <span className="arow__text">{runsError instanceof Error ? withoutPrefix(runsError.message) : 'The runs were not readable.'}</span>
           </div>
         ) : null}
         {runs.length > 0 ? (

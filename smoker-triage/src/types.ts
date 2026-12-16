@@ -12,7 +12,7 @@ export type Status = 'PASS' | 'FAIL' | 'HANG' | 'ERROR' | 'NO_GOLDEN' | 'SKIPPED
 export interface JobStep { id: string; name: string; group?: string; status: Status }
 
 export interface JobScenario {
-  key: string; dir: string | null; name: string; status: Status; note?: string | null;
+  key: string; dir: string | null; name?: string; status: Status; note?: string | null;
   error?: string | null; skippedSteps?: number | null; skipReason?: string | null; stopped?: boolean | null;
   warnings?: string[]; steps?: JobStep[];
 }

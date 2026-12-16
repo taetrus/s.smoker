@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { removeSession } from '../api.ts'
+import { withoutPrefix } from '../lib/text.ts'
 import { Icon } from './Icon.tsx'
 
 /** `Remove from the list` with an inline confirm. The server removes the entry, not the files. */
@@ -37,7 +38,7 @@ export function RemoveFromList({ id, name, onRemoved }: { id: string; name: stri
       await removeSession(id)
       onRemoved()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Something went wrong.')
+      setError(failure instanceof Error ? withoutPrefix(failure.message) : 'Something went wrong.')
       setBusy(false)
     }
   }

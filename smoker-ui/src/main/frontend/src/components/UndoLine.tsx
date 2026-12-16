@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { UndoInfo } from '../types.ts'
 import { withoutPrefix } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
@@ -13,6 +13,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
 
   async function send() {
     setBusy(true)
@@ -32,7 +33,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
       <p className="undo__line">
         <span>{`Last change in the UI: ${undo.text} · ${formatTime(undo.at, Date.now())}`}</span>
         {undo.can && !asking ? (
-          <button type="button" className="btn btn--plain" onClick={() => setAsking(true)}>
+          <button type="button" className="btn btn--plain" ref={undoButton} onClick={() => setAsking(true)}>
             Undo
           </button>
         ) : null}
@@ -47,6 +48,7 @@ export function UndoLine({ undo, onUndo }: { undo: UndoInfo; onUndo: () => Promi
           error={error}
           onConfirm={() => void send()}
           onCancel={() => setAsking(false)}
+          opener={undoButton}
         />
       ) : null}
     </div>

@@ -498,6 +498,21 @@ test('aClearedLimitShowsAnErrorAndSendsNothing', async () => {
   expect(putBodies(fetchMock)).toHaveLength(0)
 })
 
+// F-54: after a failed save, each key press in another field gave the focus back to the field with the problem.
+test('anEditOfAnotherFieldKeepsTheFocusAfterAFailedSave', async () => {
+  editor(editData([step('s001')]), () => json(saved))
+  await ready()
+  await userEvent.click(within(panel3()).getByRole('tab', { name: 'Scenario settings' }))
+  await userEvent.clear(screen.getByLabelText('Quiet time (ms)'))
+  await userEvent.click(button('Save'))
+  await waitFor(() => expect(screen.getByLabelText('Quiet time (ms)')).toHaveFocus())
+  const description = screen.getByLabelText('Description')
+  await userEvent.click(description)
+  await userEvent.type(description, 'abc')
+  expect(description).toHaveFocus()
+  expect(description).toHaveValue('abc')
+})
+
 test('theScenarioSettingsAreATab', async () => {
   editor(editData([step('s001')], {}, { description: 'Orders of a customer' }), () =>
     json({ error: 'scenario: quietMs', fields: [{ field: 'quietMs', message: 'quietMs must be above 0' }] }, 400),

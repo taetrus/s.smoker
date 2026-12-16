@@ -31,7 +31,12 @@ final class SessionWrite {
      * @throws Refused when a run of the session is in progress
      */
     static void noRun(SessionFile s, UiRuns runs, String area) throws Refused {
-        if (runs.sessionRunning(SessionFile.runs(s.folder))) throw new Refused(area + ": a run of this session is in progress");
+        noRun(s.folder, runs, area);
+    }
+
+    /** As {@link #noRun(SessionFile, UiRuns, String)}, for a session folder whose {@code session.json} is not read yet. */
+    static void noRun(java.nio.file.Path folder, UiRuns runs, String area) throws Refused {
+        if (runs.sessionRunning(SessionFile.runs(folder))) throw new Refused(area + ": a run of this session is in progress");
     }
 
     /**
@@ -42,7 +47,12 @@ final class SessionWrite {
      * @throws Refused when a recording of the session is in progress
      */
     static void noRecording(SessionFile s, UiRuns runs, String area) throws Refused {
-        if (runs.sessionRecording(s.folder)) throw new Refused(recordingText(area));
+        noRecording(s.folder, runs, area);
+    }
+
+    /** As {@link #noRecording(SessionFile, UiRuns, String)}, for a session folder. */
+    static void noRecording(java.nio.file.Path folder, UiRuns runs, String area) throws Refused {
+        if (runs.sessionRecording(folder)) throw new Refused(recordingText(area));
     }
 
     /** The text of the record rule, for a refusal and for the states of the pages. */

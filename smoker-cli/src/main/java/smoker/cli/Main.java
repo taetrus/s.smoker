@@ -93,6 +93,9 @@ public final class Main {
         } catch (java.nio.file.InvalidPathException e) {
             System.err.println(e.getInput().replace('\0', '?') + " is not a path." + CodePage.questionMarkHint(e.getInput()));
             System.exit(2);
+        } catch (ParseError e) {
+            System.err.println(e.getMessage());
+            System.exit(2);
         }
     }
 
@@ -115,6 +118,35 @@ public final class Main {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /** The error text for the first scenario whose result folder would have the name of a file of the run folder, or null (F-49). */
+    static String reservedName(List<Path> scenarioFiles) {
+        for (Path p : scenarioFiles) {
+            String name = stripExt(p.getFileName().toString());
+            if (SessionRuns.isReserved(name)) return "run: the scenario name " + name + " is reserved";
+        }
+        return null;
+    }
+
+    /** The options that become keys of the agent configuration ({@link #agentConfig}). */
+    private static final java.util.List<String> AGENT_OPTIONS = Arrays.asList("log", "screenshots", "failRegex", "allowRegex",
+            "logPattern", "failLevel", "logCharset", "stopTimeoutMs", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize");
+    private static final java.util.Collection<String> RUN_OPTIONS = withAgentOptions("agent", "app", "scenarios", "out", "strict", "timeout");
+    private static final java.util.Collection<String> RECORD_OPTIONS = withAgentOptions("agent", "app", "scenario");
+    private static final java.util.Collection<String> APPROVE_OPTIONS = Arrays.asList("run", "scenario", "steps");
+    private static final java.util.Collection<String> LINT_OPTIONS = Arrays.asList("run", "session", "emit-patch", "baseline", "write-baseline");
+
+    private static java.util.Collection<String> withAgentOptions(String... own) {
+        List<String> all = new ArrayList<String>(Arrays.asList(own));
+        all.addAll(AGENT_OPTIONS);
+        return all;
+    }
+
+    /** The error text of the first option that the command does not know, or null (F-52). */
+    static String unknownOption(Map<String, String> o, String command, java.util.Collection<String> allowed) {
+        for (String k : o.keySet()) if (!allowed.contains(k)) return command + ": unknown option --" + k;
+        return null;
     }
 
     private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label", "build", "origin");
@@ -175,6 +207,13 @@ public final class Main {
             suite = SuiteFile.read(Paths.get(o.get("suite")));
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
+            return 2;
+        }
+        List<Path> named = new ArrayList<Path>(suite.scenarios);
+        if (suite.resetScenario != null) named.add(suite.resetScenario);
+        String reserved = reservedName(named);
+        if (reserved != null) {
+            System.err.println(reserved);
             return 2;
         }
         Path build;
@@ -321,12 +360,10 @@ public final class Main {
             }
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
-            for (Path p : named) {
-                String name = stripExt(p.getFileName().toString());
-                if (SessionRuns.isReserved(name)) {
-                    System.err.println("run: the scenario name " + name + " is reserved");
-                    return 2;
-                }
+            String reserved = reservedName(named);
+            if (reserved != null) {
+                System.err.println(reserved);
+                return 2;
             }
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
@@ -532,13 +569,19 @@ public final class Main {
             System.err.println("run: --run-id needs --session");
             return 2;
         }
-        for (String k : new String[] {"wait", "home", "origin", "copy-to"}) {
+        for (String k : new String[] {"wait", "home", "origin", "copy-to", "only"}) {
             if (o.containsKey(k)) {
                 System.err.println("run: --" + k + " needs --session");
                 return 2;
             }
         }
         if (o.containsKey("suite")) return runSuite(o);
+        String error = unknownOption(o, "run", RUN_OPTIONS);
+        if (error == null && o.containsKey("timeout") && !isWhole(o.get("timeout"))) error = "run: --timeout must be a whole number of seconds";
+        if (error != null) {
+            System.err.println(error);
+            return 2;
+        }
         String label = o.get("label");
         if (o.containsKey("label") && checkLabel(label) != null) {
             System.err.println(checkLabel(label));
@@ -568,6 +611,11 @@ public final class Main {
             System.err.println(e.getMessage());
             return 2;
         }
+        String reserved = reservedName(scenarios);
+        if (reserved != null) {
+            System.err.println(reserved);
+            return 2;
+        }
         Files.createDirectories(out);
         List<RunResult> results = new ArrayList<RunResult>();
         List<String> keys = new ArrayList<String>();
@@ -584,7 +632,7 @@ public final class Main {
             ConfigFile.write(cfgFile, cfg);
             Scenario scenario = parsed.get(sc);
             long budgetMs = budgetMs(scenario);
-            if (o.containsKey("timeout")) budgetMs = Long.parseLong(o.get("timeout")) * 1000;
+            if (o.containsKey("timeout")) budgetMs = Long.parseLong(o.get("timeout")) * 1000;   // checked in run()
 
             System.out.println("== " + name);
             // An old result must not look like the result of this run.
@@ -604,7 +652,7 @@ public final class Main {
         }
         JUnitXmlWriter.write(out.resolve("junit.xml"), results);
         HtmlReportWriter.write(out.resolve("report.html"), results);
-        Json.write(out.resolve(JobResult.FILE), JobResult.of(label, keys, dirs, results));
+        Json.writeAtomic(out.resolve(JobResult.FILE), JobResult.of(label, keys, dirs, results));
         System.out.println("\n" + results.size() + " scenario(s), " + failures + " failed. Report: " + out.resolve("report.html"));
         return failures == 0 ? 0 : 1;
     }
@@ -704,6 +752,11 @@ public final class Main {
             System.err.println("record: --running needs --session");
             return 2;
         }
+        String error = unknownOption(o, "record", RECORD_OPTIONS);
+        if (error != null) {
+            System.err.println(error);
+            return 2;
+        }
         String conditions = checkConditions(o, "record");
         if (conditions != null) {
             System.err.println(conditions);
@@ -773,6 +826,11 @@ public final class Main {
     // ---- approve -------------------------------------------------------------------------------
 
     static int approve(Map<String, String> o) throws Exception {
+        String error = unknownOption(o, "approve", APPROVE_OPTIONS);
+        if (error != null) {
+            System.err.println(error);
+            return 2;
+        }
         Path runDir = Paths.get(req(o, "run"));
         Path scFile = Paths.get(req(o, "scenario"));
         List<String> only = o.containsKey("steps") ? Arrays.asList(o.get("steps").split(",")) : null;
@@ -802,6 +860,11 @@ public final class Main {
     // ---- lint ----------------------------------------------------------------------------------
 
     static int lint(Map<String, String> o) throws Exception {
+        String error = unknownOption(o, "lint", LINT_OPTIONS);
+        if (error != null) {
+            System.err.println(error);
+            return 2;
+        }
         SessionFile session = null;
         Path dir;
         Lint.Loaded loaded;
@@ -966,7 +1029,7 @@ public final class Main {
         Process p = start(appCmd, agentJar, configFile, workDir, outputLog);
         if (budgetMs == Long.MAX_VALUE) return p.waitFor();
         if (!p.waitFor(budgetMs, TimeUnit.MILLISECONDS)) {
-            p.destroyForcibly();
+            Processes.stopTree(p);   // the children too, as SuiteRunner.watch (F-51)
             p.waitFor(10, TimeUnit.SECONDS);
             return -999;
         }
@@ -997,10 +1060,35 @@ public final class Main {
         return out;
     }
 
+    /** A word of the command line that is not an option or its value (F-52). */
+    static final class ParseError extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        ParseError(String message) {
+            super(message);
+        }
+    }
+
+    /** True for a whole number of 0 or more that fits a {@code long}. */
+    static boolean isWhole(String text) {
+        try {
+            return Long.parseLong(text) >= 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The options of a command: {@code --name value}, or {@code --name} alone for {@code true}.
+     *
+     * @throws ParseError for a word that has no option before it
+     */
     static Map<String, String> parse(String[] args) {
         Map<String, String> m = new LinkedHashMap<String, String>();
         for (int i = 0; i < args.length; i++) {
-            if (!args[i].startsWith("--")) continue;
+            if (!args[i].startsWith("--")) {
+                throw new ParseError("unexpected word: " + args[i] + " (each value needs an option --<name> before it)");
+            }
             String k = args[i].substring(2);
             if (i + 1 < args.length && !args[i + 1].startsWith("--")) m.put(k, args[++i]);
             else m.put(k, "true");

@@ -124,12 +124,13 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
   const session = useSession()
   const builds = session.builds ?? NO_BUILDS
   const [asking, setAsking] = useState(false)
+  const moreButton = useRef<HTMLButtonElement>(null)
   const { start, working, failure } = useStart(id, builds, record.running === true, () => ({ scenario: scenarioKey }))
   if (!record.canRecord) return <Reason record={record} />
   if (!asking) {
     return (
       <div className="recordstart">
-        <button type="button" className="btn btn--small" onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn--small" ref={moreButton} onClick={() => setAsking(true)}>
           Record more steps
         </button>
       </div>
@@ -145,6 +146,7 @@ export function RecordMore({ id, scenarioKey, record }: { id: string; scenarioKe
       error={failure ? withoutPrefix(failure.message) : undefined}
       onConfirm={() => void start()}
       onCancel={() => setAsking(false)}
+      opener={moreButton}
     >
       {record.running ? <InApplication app={session.app} /> : <BuildSelect id={id} builds={builds} />}
     </Ask>

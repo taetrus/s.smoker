@@ -171,6 +171,10 @@ final class UiRecord {
         }
         boolean isNew = newName != null;
         String key = isNew ? newName : scenarioKey;
+        if (key.startsWith("--")) { // the child reads the name as an option (F-58)
+            throw new Invalid("record: the name \"" + key + "\" starts with --; the command line reads it as an option",
+                    isNew ? "newScenario" : "scenario");
+        }
         Map<String, Path> keyed = SessionData.keyedFiles(s);
         if (isNew) {
             for (String k : keyed.keySet()) {
@@ -180,6 +184,9 @@ final class UiRecord {
             }
             if (!RecordSession.NAME.matcher(key).matches()) {
                 throw new Invalid("record: the name \"" + key + "\" is not valid: use 1 to 64 letters, digits, - and _", "newScenario");
+            }
+            if (SessionRuns.isReserved(key)) {
+                throw new Invalid("record: the name \"" + key + "\" is reserved: a run folder uses it", "newScenario");
             }
         } else if (keyed.get(key) == null) {
             throw new SessionData.NotFound("record: no scenario " + key);
