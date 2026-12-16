@@ -12,7 +12,7 @@ import java.nio.file.StandardOpenOption;
 /**
  * Framework-agnostic log observation (R-10): tails a file and gives its lines to an {@link EventJoiner}.
  * A file that exists at construction is read from its end; a file that appears later is read from 0 (WP-04).
- * Rotation (the size shrinks) restarts at 0. Works for Logback/Log4j output produced inside OSGi bundles
+ * Rotation (the size shrinks, or the first bytes change, F-48) restarts at 0. Works for Logback/Log4j output produced inside OSGi bundles
  * that the agent cannot reach via classloaders.
  * The poll thread and {@link #drain()} read under one lock, so the joiner sees each line once and in order.
  */
@@ -24,6 +24,9 @@ final class LogTailer extends Thread {
     private final Object lock = new Object();
     private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
     private long pos;
+    /** The first bytes of the file, at most {@link #HEAD} of them, as read up to {@link #pos}. */
+    private byte[] head = new byte[0];
+    static final int HEAD = 64;
     private volatile boolean running = true;
 
     LogTailer(Path file, Charset cs, EventJoiner joiner) {
@@ -33,7 +36,15 @@ final class LogTailer extends Thread {
         this.joiner = joiner;
         long start = 0;
         try {
-            if (Files.exists(file)) start = Files.size(file);
+            if (Files.exists(file)) {
+                FileChannel in = open(file);
+                try {
+                    start = in.size();
+                    head = firstBytes(in, (int) Math.min(HEAD, start));
+                } finally {
+                    in.close();
+                }
+            }
         } catch (IOException e) {
             // read from 0 when it can be read
         }
@@ -88,9 +99,10 @@ final class LogTailer extends Thread {
         FileChannel in = open(file);
         try {
             long len = in.size();
-            if (len < pos) {                      // rotated/truncated
+            if (len < pos || !sameStart(in)) {   // rotated/truncated, or a new file (F-48)
                 pos = 0;
                 partial.reset();
+                head = new byte[0];
             }
             byte[] buf = new byte[1 << 16];
             while (pos < len) {
@@ -107,9 +119,32 @@ final class LogTailer extends Thread {
                     emit(now);
                 }
             }
+            keepHead(in);
         } finally {
             in.close();
         }
+    }
+
+    /**
+     * True when the file still starts with {@link #head}. A file that only grows keeps its start; a new file after a
+     * rollover has other first bytes (its first line has another time), also when it is already larger than
+     * {@link #pos} (F-48).
+     */
+    private boolean sameStart(FileChannel in) throws IOException {
+        return java.util.Arrays.equals(head, firstBytes(in, head.length));
+    }
+
+    /** The first {@code n} bytes of the file, or fewer when it is shorter. */
+    private static byte[] firstBytes(FileChannel in, int n) throws IOException {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(n);
+        while (b.hasRemaining() && in.read(b, b.position()) > 0) { /* read on */ }
+        return java.util.Arrays.copyOf(b.array(), b.position());
+    }
+
+    /** Keeps the first bytes that were read, at most {@link #HEAD}. Caller holds {@link #lock}. */
+    private void keepHead(FileChannel in) throws IOException {
+        int n = (int) Math.min(HEAD, pos);
+        if (head.length < n) head = firstBytes(in, n);
     }
 
     private void emit(long now) {

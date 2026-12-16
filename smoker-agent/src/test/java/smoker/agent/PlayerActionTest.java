@@ -104,6 +104,51 @@ public class PlayerActionTest {
         assertEquals(1, uncaught);
     }
 
+    /**
+     * A refusal of the tool after a modal dialog is no exception of the application: it gives ERROR to the step in
+     * work and no uncaught hit. Here a listener asks "Discard?" and puts the old selection back.
+     */
+    @Test
+    public void aRefusalOfTheToolAfterAModalDialogIsAnErrorAndNoHit() throws Exception {
+        SwingUtilities.invokeAndWait(new Runnable() {
+            public void run() {
+                final javax.swing.JList<String> list = new javax.swing.JList<String>(new String[] {"a", "b", "c"});
+                list.setName("p.list");
+                list.setSelectedIndex(0);
+                final boolean[] asked = {false};
+                list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
+                    public void valueChanged(javax.swing.event.ListSelectionEvent e) {
+                        if (e.getValueIsAdjusting() || asked[0]) return;
+                        asked[0] = true;
+                        dialog = new JDialog(frame, "Discard?", true);
+                        JButton ok = new JButton("OK");
+                        ok.setName("p.ok");
+                        ok.addActionListener(new ActionListener() {
+                            public void actionPerformed(ActionEvent e2) {
+                                dialog.dispose();
+                            }
+                        });
+                        dialog.getContentPane().add(ok);
+                        dialog.pack();
+                        dialog.setVisible(true);
+                        list.setSelectedIndex(0);
+                    }
+                });
+                panel.add(list);
+                panel.validate();
+            }
+        });
+        Action select = new Action();
+        select.type = Action.Type.SELECT;
+        select.locator = loc("p.list");
+        select.values = java.util.Arrays.asList("1", "2");
+        RunResult r = play(new Step("s001", "select", select), new Step("s002", "ok", Action.click(loc("p.ok"))));
+        RunResult.StepResult ok = r.steps.get(2);
+        assertEquals(ok.error, Status.ERROR, ok.status);
+        assertTrue(ok.error, ok.error.startsWith("the action of step s001 failed after its modal dialog closed: the list did not take"));
+        for (RunResult.LogHit h : ok.logHits) assertTrue(h.line, !h.source.endsWith("uncaught"));
+    }
+
     /** WAIT holds the player, not the application: its timers run. */
     @Test
     public void waitDoesNotBlockTheApplication() throws Exception {
@@ -128,15 +173,15 @@ public class PlayerActionTest {
                 during[0] = ticks.get();
             }
         });
-        Scenario sc = scenario(new Step("s001", "start", Action.click(loc("p.start"))), new Step("s002", "wait", pause("2000")),
+        Scenario sc = scenario(new Step("s001", "start", Action.click(loc("p.start"))), new Step("s002", "wait", pause("4000")),
                 new Step("s003", "stop", Action.click(loc("p.stop"))));
-        sc.stepTimeoutMs = 1000;   // the wait is longer than the limit of a step: it is not a hang
+        sc.stepTimeoutMs = 3000;   // the wait is longer than the limit of a step: it is not a hang
         long t0 = System.currentTimeMillis();
         RunResult r = play(sc, null);
         assertEquals(String.valueOf(r.steps.get(r.steps.size() - 1).error), 4, r.steps.size());
         assertEquals(Status.NO_GOLDEN, r.steps.get(2).status);
-        assertTrue("the step takes the time of the WAIT", System.currentTimeMillis() - t0 >= 2000);
-        assertTrue("ticks during the wait: " + during[0], during[0] >= 20);
+        assertTrue("the step takes the time of the WAIT", System.currentTimeMillis() - t0 >= 4000);
+        assertTrue("ticks during the wait: " + during[0], during[0] >= 40);
     }
 
     @Test
@@ -157,7 +202,9 @@ public class PlayerActionTest {
         stopper.start();
         long t0 = System.currentTimeMillis();
         RunResult r = play(scenario(new Step("s001", "wait", pause("60000"))), cfg);
-        assertTrue("the wait ended at the stop request", System.currentTimeMillis() - t0 < 20_000);
+        long took = System.currentTimeMillis() - t0;
+        assertTrue("the wait ended at the stop request: " + took, took < 20_000);
+        assertTrue("the stop came during the WAIT, not before it: " + took, took >= 1500);
         assertEquals(Status.ERROR, r.status);
         assertEquals("a stopped WAIT is no step, as for WAIT_FOR", 1, r.steps.size());
         assertEquals(Player.STOPPED_ERROR, r.error);
@@ -200,11 +247,11 @@ public class PlayerActionTest {
         Player.snapshotLimitMs = 500;
         try {
             Scenario sc = scenario(new Step("s001", "wait", pause("1")));
-            sc.stepTimeoutMs = 1000;
+            sc.stepTimeoutMs = 3000;
             RunResult r = play(sc, null);
             assertEquals(Status.HANG, r.status);
             RunResult.StepResult last = r.steps.get(r.steps.size() - 1);
-            assertTrue(last.error, last.error.contains("the snapshot did not complete within 1000 ms"));
+            assertTrue(last.error, last.error.contains("the snapshot did not complete within 3000 ms"));
             assertNotNull(last.threadDump);
         } finally {
             Player.snapshotLimitMs = limit;

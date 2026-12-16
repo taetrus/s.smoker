@@ -190,7 +190,8 @@ Use `WAIT_FOR` when the application needs time after a step. The player polls ea
 - A component in a closed or hidden window gives `<component not found>`, not `visible = false`.
 - After a timeout the step still has a snapshot. `approve` after a timed-out run approves the state before the answer.
 - The step before a `WAIT_FOR` has no snapshot and no golden. Its status is PASS, unless its action fails or the log has a hit.
-- Prefer `WAIT_FOR` to `WAIT`. `WAIT` always sleeps the full time. `WAIT_FOR` continues as soon as the condition is true.
+- Prefer `WAIT_FOR` to `WAIT`. `WAIT` always waits the full time. `WAIT_FOR` continues as soon as the condition is true.
+- The application goes on during a `WAIT` (F-41). A `WAIT` can be longer than `stepTimeoutMs`.
 
 To record a `WAIT_FOR` step:
 
@@ -209,6 +210,12 @@ Wait until the condition holds before the next input.
 `{"name": "orders.save"}` — from `component.setName("orders.save")`, the only stable key. Fallback
 `{"windowTitle": "Orders", "className": "JButton", "text": "Save", "index": 0}`. Unnamed interactive components are
 listed in the report ("locator lint"). Convention: `<view>.<widget>`.
+
+`index` counts inside one window when the locator has `windowTitle` (F-40). Without `windowTitle` (for example in a dialog
+without a title), `index` counts over all windows. When two open windows have the same title, the replay uses the front
+window if it has the component. If not, it uses the first window that has it. For a step that acts on the component, the
+agent then writes a line to its log: `2 windows have the component ...`. `KEY` and `WAIT_FOR` write no such line.
+Give the component a name to prevent this.
 
 ## Automatic names
 

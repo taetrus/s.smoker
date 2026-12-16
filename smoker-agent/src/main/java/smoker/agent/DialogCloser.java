@@ -26,7 +26,8 @@ final class DialogCloser {
      * while a round closed a dialog, at most {@code maxRounds} times.
      *
      * @param edtTimeoutMs the time limit of each call to the EDT
-     * @return null, or the title of a dialog that still shows after the last round, or {@link #EDT_SILENT}
+     * @return null, or the title of a dialog that still shows after the last round, or {@link #EDT_SILENT}, or
+     *         {@code (an exception in the round: ...)}
      */
     static String closeAll(int maxRounds, long edtTimeoutMs) {
         String closed = null;
@@ -46,8 +47,9 @@ final class DialogCloser {
                             titles.add(title == null ? "" : title);
                             try {
                                 w.dispose();
-                            } catch (RuntimeException e) { // of the application: the next round sees if the dialog still shows
-                                SmokerAgent.log("the dialog \"" + title + "\" threw in dispose: " + e);
+                            } catch (RuntimeException e) { // of the application: a hit, as without the tool (F-45)
+                                Thread edt = Thread.currentThread();
+                                edt.getUncaughtExceptionHandler().uncaughtException(edt, e);
                             }
                         }
                         return titles;
@@ -56,7 +58,9 @@ final class DialogCloser {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return EDT_SILENT;
-            } catch (Exception e) { // timeout or failure
+            } catch (java.util.concurrent.ExecutionException e) { // the round threw: no hang (F-45)
+                return "(an exception in the round: " + e.getCause() + ")";
+            } catch (Exception e) { // timeout
                 return EDT_SILENT;
             }
             if (titles.isEmpty()) return null;

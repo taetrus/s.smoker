@@ -181,22 +181,26 @@ public class RecorderStepsTest {
     @Test
     public void aSaveReplacesTheFilesAndDoesNotWriteIntoThem() throws Exception {
         java.nio.file.Path file = Paths.get(FILE);
-        java.nio.file.Path golden = ScenarioFiles.goldenPath(file);
+        java.nio.file.Path[] files = {file, ScenarioFiles.goldenPath(file), file.resolveSibling("recorder-steps-test.lint.json")};
         addWithSnapshot("a");
         recorder.save();
-        java.nio.file.Path[] links = {file.resolveSibling("recorder-steps-link.json"), file.resolveSibling("recorder-steps-link.golden.json")};
-        byte[][] before = {java.nio.file.Files.readAllBytes(file), java.nio.file.Files.readAllBytes(golden)};
+        java.nio.file.Path[] links = new java.nio.file.Path[files.length];
+        byte[][] before = new byte[files.length][];
         try {
-            for (java.nio.file.Path p : links) java.nio.file.Files.deleteIfExists(p);
-            java.nio.file.Files.createLink(links[0], file);
-            java.nio.file.Files.createLink(links[1], golden);
+            for (int i = 0; i < files.length; i++) {
+                links[i] = file.resolveSibling("recorder-steps-link-" + i);
+                java.nio.file.Files.deleteIfExists(links[i]);
+                before[i] = java.nio.file.Files.readAllBytes(files[i]);
+                java.nio.file.Files.createLink(links[i], files[i]);
+            }
             addWithSnapshot("b");
             recorder.save();
             assertFalse(Arrays.equals(before[0], java.nio.file.Files.readAllBytes(file)));
-            assertTrue("the old scenario file is whole", Arrays.equals(before[0], java.nio.file.Files.readAllBytes(links[0])));
-            assertTrue("the old golden file is whole", Arrays.equals(before[1], java.nio.file.Files.readAllBytes(links[1])));
+            for (int i = 0; i < files.length; i++) {
+                assertTrue("the old file is whole: " + files[i], Arrays.equals(before[i], java.nio.file.Files.readAllBytes(links[i])));
+            }
         } finally {
-            for (java.nio.file.Path p : links) java.nio.file.Files.deleteIfExists(p);
+            for (java.nio.file.Path p : links) if (p != null) java.nio.file.Files.deleteIfExists(p);
         }
     }
 

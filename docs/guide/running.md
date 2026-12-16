@@ -94,7 +94,7 @@ Format rules:
 | `resetScenario` | scenario that the agent replays between two scenarios, without a snapshot (see ["Suite file"](#suite-file)) | — |
 | `stopTimeoutMs` | time to wait after each stage of the stop of the application, in ms (see ["Stop of the application"](#stop-of-the-application)) | 10000 |
 | `aliveFile` | file that the CLI touches each second; the agent stops the application when the file is older than 10 s (see ["Suite file"](#suite-file)) | — |
-| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see ["Stop of a session run"](sessions-and-ci.md#stop-of-a-session-run)). Tested in the unit tests, and on macOS in a `run --session` with the demo application. In record mode with `controlDir`, the file stops the recording too: the agent prints the same line, writes `phase` `stopping` to `events.jsonl` and stops the application in the three stages. Tested in the unit tests of `smoker-agent` only. | — |
+| `stopFile` | path of a stop file. When the file exists, the agent ends the scenario after the step in work (status ERROR, error `run stopped by the user`), runs no other scenario, and stops the application in the three stages. A `WAIT_FOR` step in work ends at its next poll and is not a step of the result. The same is true for a `WAIT` step (F-41). The agent prints `[smoker] stop request; stopping the application` one time. A file that cannot be looked at is no request. Without the key, nothing changes. The CLI sets the key for a session run only (see ["Stop of a session run"](sessions-and-ci.md#stop-of-a-session-run)). Tested in the unit tests, and on macOS in a `run --session` with the demo application. In record mode with `controlDir`, the file stops the recording too: the agent prints the same line, writes `phase` `stopping` to `events.jsonl` and stops the application in the three stages. Tested in the unit tests of `smoker-agent` only. | — |
 | `controlDir` | only with `mode=record`: the folder of `commands.jsonl` and `events.jsonl`. With this key the recorder shows no toolbar. The web UI sends commands and reads events through these files. The agent sends `alive` each 2 s. The key with `mode=play` gives the error `controlDir needs mode=record`. Tested in the unit tests of `smoker-agent` only | — |
 | `stopOnFail` | `true`: no step of a scenario runs after a `FAIL` step (see ["A replay acts on the application"](#a-replay-acts-on-the-application)) | false |
 | `label` | label of the job; the agent writes it to the field `label` of `run-result.json` (see ["Matrix report"](sessions-and-ci.md#matrix-report)) | — |
@@ -364,6 +364,13 @@ The next scenario starts a fresh JVM.
 - A step on a window that a modal dialog blocks gives `ERROR` with `blocked by the dialog "<title>"` (F-34). The action does
   not run, and the scenario stops. `WAIT` and `WAIT_FOR` do not check this. When two modal dialogs have the same owner and
   none is active, the tool does not know which one is in front. Then it allows the step.
+- An exception that a listener throws after its modal dialog closed is a log hit (F-39). It is in the step that is in work at
+  that time: usually the step that closes the dialog, or the `reset` step when the dialog stayed open at the end of a
+  scenario. That step gets `FAIL`.
+- A check of the tool that fails after a modal dialog closed (for example `the list did not take the selection`, when a
+  listener asked a question and put the old selection back) gives `ERROR` to the step in work. The error starts with
+  `the action of step <id> failed after its modal dialog closed:`. It is no log hit.
+- A snapshot that does not end in 15 s (or `stepTimeoutMs`, the larger one) gives `HANG` (F-45).
 - **After a `FAIL` step, the player runs the steps that remain**, unless `stopOnFail` is set. It can thus press `Save` or `Send` in a wrong state.
   A step without a golden never gives a `FAIL` for a difference, so a first run has no such check at all.
 - `stopOnFail` ends the scenario after a `FAIL` step (R-58). Set `"stopOnFail": true` in `agentConfig` of the suite, or use

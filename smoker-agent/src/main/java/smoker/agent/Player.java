@@ -683,7 +683,9 @@ final class Player {
             // 1. action on the EDT, bounded so a hung EDT cannot hang the player
             ActionCall call = null;
             if (step.action != null && step.action.type == Action.Type.WAIT) {
-                if (!pause(Long.parseLong(step.action.value))) {
+                long ms = Long.parseLong(step.action.value);
+                if (ms < 0) throw new IllegalArgumentException("WAIT needs 0 or more ms: " + ms);
+                if (!pause(ms)) {
                     sr.status = RunResult.Status.ERROR;
                     sr.error = STOPPED_ERROR;
                     stopped = true;
@@ -691,14 +693,15 @@ final class Player {
                     return sr;
                 }
             } else if (step.action == null || step.action.type != Action.Type.WAIT_FOR) {
-                call = new ActionCall(step.action);
+                call = new ActionCall(step.action, step.id);
                 SwingUtilities.invokeLater(call);
             }
             // A ping posted after the action is serviced when the action has finished OR when it opened a
             // modal dialog (nested event loop). Both mean "the UI is alive again"; only silence means a hang.
             if (!Quiescence.edtResponds(owner.stepTimeoutMs)) {
-                if (call != null) call.leave();
-                return hang(sr, t0, "action did not complete within " + owner.stepTimeoutMs + " ms");
+                Throwable late = call == null ? null : call.leave();
+                return hang(sr, t0, "action did not complete within " + owner.stepTimeoutMs + " ms"
+                        + (late == null ? "" : "; the action failed: " + late));
             }
             Throwable failure = null;
             if (call != null) {
@@ -715,6 +718,13 @@ final class Player {
             // 2. settle
             boolean quiet = Quiescence.await(owner.quietMs, owner.stepTimeoutMs);
             if (!quiet && watchdog.hangDetected()) return hang(sr, t0, "EDT blocked after action");
+            String refusal = lateRefusal.getAndSet(null);
+            if (refusal != null) {
+                sr.status = RunResult.Status.ERROR;
+                sr.error = refusal;
+                finish(sr, t0);
+                return sr;
+            }
 
             if (!takeSnapshot) {
                 SmokerAgent.log("step " + step.id + ": no snapshot, the next step is WAIT_FOR");
@@ -754,6 +764,9 @@ final class Player {
         return sr;
     }
 
+    /** A refusal of the tool in an action that the player did not wait for any more (F-39). */
+    private final AtomicReference<String> lateRefusal = new AtomicReference<String>();
+
     /** The least time limit of a snapshot: a large window can need longer than a short {@code stepTimeoutMs}. */
     static long snapshotLimitMs = 15_000;
 
@@ -773,14 +786,16 @@ final class Player {
      * opened a modal dialog goes on after the player left; its exception then goes to the uncaught-exception handler,
      * as in the application without the tool, and becomes a hit of the step in work (F-39).
      */
-    private static final class ActionCall implements Runnable {
+    private final class ActionCall implements Runnable {
         private final Action action;
+        private final String stepId;
         final CountDownLatch done = new CountDownLatch(1);
         private Throwable failure;
         private boolean left;
 
-        ActionCall(Action action) {
+        ActionCall(Action action, String stepId) {
             this.action = action;
+            this.stepId = stepId;
         }
 
         @Override
@@ -793,8 +808,14 @@ final class Player {
                     failure = t;
                     late = left;
                 }
+                if (!late) return;
+                if (t instanceof ActionExecutor.Refused) {
+                    // a refusal of the tool is no exception of the application: it gives ERROR to the step in work
+                    lateRefusal.set("the action of step " + stepId + " failed after its modal dialog closed: " + t.getMessage());
+                    return;
+                }
                 Thread edt = Thread.currentThread();
-                if (late) edt.getUncaughtExceptionHandler().uncaughtException(edt, t);
+                edt.getUncaughtExceptionHandler().uncaughtException(edt, t);
             } finally {
                 done.countDown();
             }
