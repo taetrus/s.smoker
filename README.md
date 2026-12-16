@@ -31,7 +31,8 @@ The module `smoker-ui` builds the web UI.
 The build downloads Node.js v26.13.1 into `smoker-ui/target/node`, runs `npm ci`, and runs `npm run build`.
 `npm run build` runs the type check, the lint (Biome, no format rules), the Vitest tests and the Vite build.
 `.nvmrc` names the same Node.js version for a shell (`nvm use`) and for the CI.
-The build needs the npm package `@biomejs/biome` 2.6.11 and its platform package (for Windows `@biomejs/cli-win32-x64`) in Nexus (not tested).
+The build needs the npm package `@biomejs/biome` 2.6.11 and its platform package in Nexus: `@biomejs/cli-win32-x64` on Windows,
+`@biomejs/cli-linux-x64` for the GitLab job on the Linux image (not tested). Without the platform package `biome lint` fails, and no jar is built.
 The Vitest tests need no network.
 Vite writes the files to `smoker-ui/target/classes/smoker/ui/static`.
 The shade step copies them to `smoker-cli.jar`. `smoker-agent.jar` has none.
@@ -133,5 +134,8 @@ A push to `master`, and a change only to Markdown files, `docs/**`, `.impeccable
 `.github/workflows/checks.yml` runs on Ubuntu for each pull request: the type check, the lint and the tests of `smoker-triage`,
 and `scripts/check_docs.py`.
 `.gitattributes` gives LF line ends in the work tree on each OS (CRLF only for `*.bat`).
+Git does not write the files of a clone again when the attributes change: on a Windows clone made before, run
+`git rm -r -q --cached .` and `git reset --hard` in a clean work tree, or clone again.
+A new test file that needs CRLF must have the attribute `-text`.
 
 Do not add a self-hosted runner while the repository is public: a pull request can run any code on it.

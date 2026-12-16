@@ -96,7 +96,8 @@ public class UiApiTest {
      * The contract of the web UI (PR 4): the answers of the main GET routes have the shape of the samples in the frontend
      * ({@code src/contract}). The shape is the keys and the value types, recursively; values are not compared. The frontend
      * renders its pages with the same samples ({@code contract.test.tsx}). After an intended change of an answer, write
-     * the samples again: {@code mvn -pl smoker-cli test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples -Dcontract.write=true}.
+     * the samples again: {@code mvn -B -pl smoker-cli -am test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples
+     * -Dsurefire.failIfNoSpecifiedTests=false -Dcontract.write=true} ({@code -am} builds smoker-core and smoker-ui first).
      */
     @Test
     public void theAnswersHaveTheShapeOfTheContractSamples() throws Exception {

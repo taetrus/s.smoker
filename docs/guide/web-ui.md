@@ -338,10 +338,14 @@ The server writes the lint baseline of a session and takes back its last change 
 - `smoker-ui/src/main/frontend/src/contract/` holds real answers of 8 GET routes (the session list, a session, the runs,
   a run, a scenario of a run, the scenario list, a scenario, the editor data), made from the fixture of `UiApiTest`.
 - `UiApiTest.theAnswersHaveTheShapeOfTheContractSamples` fails when an answer gets another shape (keys and value types).
-  `contract.test.tsx` renders the pages from the samples. A renamed key fails a test on one of the two sides (tested by hand
-  with a renamed key, 2026-12-17).
+  `contract.test.tsx` renders the pages from the samples. A renamed key of a sample failed 2 frontend tests and the Java
+  test (tested by hand, 2026-12-17).
+- Limits: the samples hold only the keys of the fixture. The server leaves out a null value, so an optional key (for example
+  `run.waiting`, `summary.error`) and the elements of an empty array (`warnings`, `golden`) are not compared.
+  Nothing compares the samples with `types.ts`: a server change with new samples and an old `types.ts` can pass both sides.
 - After an intended change of an answer, update `types.ts` and write the samples again:
-  `mvn -B -pl smoker-cli test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples -Dcontract.write=true`.
+  `mvn -B -pl smoker-cli -am test -Dtest=UiApiTest#theAnswersHaveTheShapeOfTheContractSamples -Dsurefire.failIfNoSpecifiedTests=false -Dcontract.write=true`.
+  `-am` builds `smoker-core` and `smoker-ui` first; `npm run build` of `smoker-ui` then runs `contract.test.tsx` on the old samples.
 
 ### Editor requests
 
