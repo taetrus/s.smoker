@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { ApiFailure, approveSteps } from '../api.ts'
 import { withoutPrefix } from '../lib/text.ts'
 import type { ApproveResult, ApproveState } from '../types.ts'
@@ -67,16 +67,6 @@ export function ApproveControl({
   const button = useRef<HTMLButtonElement>(null)
   const writesId = useId()
 
-  // After a cancel the button has the focus again.
-  const moved = useRef(false)
-  useEffect(() => {
-    if (asking) moved.current = true
-    else if (moved.current) {
-      moved.current = false
-      button.current?.focus()
-    }
-  }, [asking])
-
   async function send() {
     if (sending.current) return
     sending.current = true
@@ -84,7 +74,6 @@ export function ApproveControl({
     setError(null)
     try {
       const result = await approveSteps(sessionId, runId, scenarioKey, stepIds)
-      moved.current = false
       setApproved(result.approved.length)
       setAsking(false)
       onApproved(result)
@@ -125,6 +114,7 @@ export function ApproveControl({
         error={error}
         onConfirm={() => void send()}
         onCancel={() => setAsking(false)}
+        opener={button}
         confirmPrimary={primary}
       >
         {state.sharedJvm ? <p className="ask__extra">{SHARED_JVM}</p> : null}

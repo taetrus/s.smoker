@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
@@ -59,4 +60,38 @@ test('afterAFailedRequestTheFocusGoesBackToTheCancelButton', async () => {
   rerender(<Ask {...props} busy />)
   rerender(<Ask {...props} busy={false} error="It did not work." />)
   expect(screen.getByRole('button', { name: 'Leave' })).toHaveFocus()
+})
+
+// F-55: a cancel removed the question and the focus went to the body: a keyboard user had to start again at the top.
+function Opener({ confirmCloses = true }: { confirmCloses?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  return open ? (
+    <Ask question="Take it?" confirm="Take" cancel="Leave" opener={opener} onConfirm={() => setOpen(!confirmCloses)} onCancel={() => setOpen(false)} />
+  ) : (
+    <button type="button" ref={opener} onClick={() => setOpen(true)}>
+      Open
+    </button>
+  )
+}
+
+test('aCancelGivesTheFocusBackToTheOpener', async () => {
+  render(<Opener />)
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Leave' }))
+  expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
+})
+
+test('escapeGivesTheFocusBackToTheOpener', async () => {
+  render(<Opener />)
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus()
+})
+
+test('aConfirmDoesNotMoveTheFocusToTheOpener', async () => {
+  render(<Opener />)
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Take' }))
+  expect(screen.getByRole('button', { name: 'Open' })).not.toHaveFocus()
 })

@@ -32,6 +32,17 @@ describe('startCheck', () => {
     startCheck(readRunFolder(c.run), c.out, c.source, false);
   });
 
+  // F-57: a job-result.json of another format was cast and gave a TypeError later.
+  it('a job-result.json without a list of scenarios refuses', () => {
+    const c = copy();
+    for (const text of ['{}', '{"scenarios": 3}', '{"scenarios": [7]}', '{"scenarios": [{"name": "a"}]}', '[]']) {
+      fs.writeFileSync(path.join(c.run, 'job-result.json'), text);
+      expect(refusal(() => readRunFolder(c.run))).toBe(
+        `triage: ${c.run}: job-result.json has not the format of the tool (a list "scenarios" with "key", "name" and "status")`,
+      );
+    }
+  });
+
   it('job-progress.json in the run refuses', () => {
     const c = copy();
     fs.writeFileSync(path.join(c.run, 'job-progress.json'), '{}');

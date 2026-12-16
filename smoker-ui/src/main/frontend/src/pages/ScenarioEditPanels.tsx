@@ -171,10 +171,13 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   const [problems, setProblems] = useState<Problems>(noProblems)
   const [limitErrors, setLimitErrors] = useState<Partial<Record<LimitName, string>>>({})
   const [fieldsError, setFieldsError] = useState<string | undefined>()
+  // Counts the saves that failed with a problem at a field: only such a save moves the focus (F-54).
+  const [focusAsk, setFocusAsk] = useState(0)
   const [tab, setTab] = useState('step')
   const [list, setList] = useState<{ components: Components | null; loading: boolean }>({ components: null, loading: false })
   const sending = useRef(false)
   const leaving = useRef(false)
+  const saveButton = useRef<HTMLButtonElement>(null)
 
   const changed = isChanged(draft)
   const changedRef = useRef(changed)
@@ -193,13 +196,15 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     return () => window.removeEventListener('beforeunload', ask)
   }, [changed])
 
-  // The first problem gets the focus. The focus scrolls only the control into view; the field box also holds the problem
-  // text below the control, so the box scrolls too (P-1 of the F-35 Windows check: the last field of the tab).
+  // After a failed save, the first problem gets the focus. An edit does not move the focus (F-54). The focus scrolls only
+  // the control into view; the field box also holds the problem text below the control, so the box scrolls too (P-1 of
+  // the F-35 Windows check: the last field of the tab).
   useEffect(() => {
+    if (focusAsk === 0) return
     const first = document.querySelector<HTMLElement>('[data-problem]')
     first?.focus()
     first?.closest('.field')?.scrollIntoView?.({ block: 'nearest' })
-  }, [problems, limitErrors, fieldsError])
+  }, [focusAsk])
 
   // The list of components loads when a form opens, not when the page loads. A row without a form loads none.
   const draftRef = useRef(draft)
@@ -272,6 +277,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
         setTab('settings')
       }
       setProblems(next)
+      setFocusAsk((n) => n + 1)
       // The form of the first row with a problem opens in panel 3, so the problem shows at its field.
       const first = [...next.byRow.keys()][0]
       const firstRow = draft.rows.find((r) => r.uid === first)
@@ -317,6 +323,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
     setFieldsError(fieldsBad)
     if (Object.keys(bad).length > 0 || fieldsBad) {
       setTab('settings')
+      setFocusAsk((n) => n + 1)
       return
     }
     void guarded(async () => {
@@ -472,6 +479,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
               className={edit.canSave ? 'btn btn--small btn--primary' : 'btn btn--small'}
               disabled={!changed || busy || removedGoldens !== null}
               aria-describedby={changed ? 'edit-writes' : undefined}
+              ref={saveButton}
               onClick={save}
             >
               Save
@@ -539,6 +547,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
               busy={busy}
               onConfirm={() => void guarded(write)}
               onCancel={() => setRemovedGoldens(null)}
+              opener={saveButton}
             />
           </div>
         ) : null}

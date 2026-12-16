@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { withoutPrefix } from '../lib/text.ts'
 import { useLoaderData, useRevalidator } from 'react-router'
 import { ApiFailure, namesPatchUrl, undoBaseline, writeBaseline } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
@@ -76,6 +77,7 @@ function baselineQuestion({ baseline }: Names): string {
 function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
   const { revalidate } = useRevalidator()
   const [asking, setAsking] = useState(false)
+  const writeButton = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -87,7 +89,7 @@ function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
       setAsking(false)
       await revalidate()
     } catch (failure) {
-      setError(failure instanceof ApiFailure || failure instanceof Error ? failure.message : 'The baseline was not written.')
+      setError(failure instanceof ApiFailure || failure instanceof Error ? withoutPrefix(failure.message) : 'The baseline was not written.')
     } finally {
       setBusy(false)
     }
@@ -105,6 +107,7 @@ function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
           error={error}
           onConfirm={() => void write()}
           onCancel={() => setAsking(false)}
+          opener={writeButton}
         />
       ) : (
         <>
@@ -113,6 +116,7 @@ function Baseline({ names, sessionId }: { names: Names; sessionId: string }) {
             className="btn btn--plain"
             disabled={!names.canWrite}
             aria-describedby={names.canWrite ? 'baseline-writes' : undefined}
+            ref={writeButton}
             onClick={() => {
               setError(null)
               setAsking(true)

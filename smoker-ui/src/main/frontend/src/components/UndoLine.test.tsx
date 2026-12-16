@@ -44,3 +44,11 @@ test('aChangeThatCannotBeTakenBackShowsTheReason', () => {
   expect(screen.getByText('orders.json changed after this change')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
 })
+
+// F-55: a cancel gives the focus back to `Undo`.
+test('cancelGivesTheFocusBackToUndo', async () => {
+  render(<UndoLine undo={info()} onUndo={vi.fn()} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+})

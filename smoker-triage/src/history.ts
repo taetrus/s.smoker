@@ -55,7 +55,7 @@ export function historyLines(run: RunFolder, c: Case): string[] {
   for (const id of ids) {
     let f: RunFolder;
     try {
-      f = id === run.id ? run : readRunFolder(path.join(run.session.dir, 'runs', id));
+      f = id === run.id ? run : readRunFolder(path.join(run.session.dir, 'runs', id), false);
     } catch {
       lines.push(`${id} (damaged job-result.json)`);
       continue;

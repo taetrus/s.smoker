@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ignoreAttribute } from '../api.ts'
 import type { DiffLine } from '../lib/diffLine.ts'
 import { withoutPrefix } from '../lib/text.ts'
@@ -30,16 +30,6 @@ export function IgnoreControl({ diff, describedBy, sessionId, runId, scenarioKey
   const sending = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
 
-  // After a cancel the button has the focus again.
-  const moved = useRef(false)
-  useEffect(() => {
-    if (asking) moved.current = true
-    else if (moved.current) {
-      moved.current = false
-      button.current?.focus()
-    }
-  }, [asking])
-
   async function send() {
     if (sending.current) return
     sending.current = true
@@ -48,7 +38,6 @@ export function IgnoreControl({ diff, describedBy, sessionId, runId, scenarioKey
     try {
       // The attribute goes as the difference line has it (`items[3]`); the server maps it.
       await ignoreAttribute(sessionId, runId, scenarioKey, diff.path, diff.attr)
-      moved.current = false
       setDone(true)
       setAsking(false)
       onIgnored()
@@ -79,6 +68,7 @@ export function IgnoreControl({ diff, describedBy, sessionId, runId, scenarioKey
         error={error}
         onConfirm={() => void send()}
         onCancel={() => setAsking(false)}
+        opener={button}
         confirmPrimary={false}
       >
         {/* In the question only: a step with many differences shows the text one time. */}

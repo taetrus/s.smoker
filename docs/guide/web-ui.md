@@ -313,6 +313,13 @@ The server writes the lint baseline of a session and takes back its last change 
 - Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error.
   Tested (macOS, `SelfTestIT`, demo application): the baseline of the server has the same bytes as the file of `lint --session --write-baseline`, and its undo deletes the file; the undo of an approve puts back the bytes of the golden file. Not tested: Windows.
 
+- A change of the session settings (`PUT /api/v1/sessions/{id}`) gives 409 `session: a run of this session is in progress`
+  or `session: a recording of this session is in progress` while a run or a recording of the session is in progress (F-50).
+- A refusal shows without the prefix of the server (for example `session: `) in the baseline question, `Remove from the
+  list` and the runs list of the workplace (F-56).
+- After `Cancel` or Escape in a question, the focus goes back to the button that opened it (F-55). In the scenario editor
+  the focus goes to the first field with a problem only after a save that failed; an edit does not move it (F-54).
+
 ### Editor requests
 
 The server gives the data of the scenario editor and saves a scenario file (WP-12, R-60). Each path needs the token. `PUT` needs the own `Origin` and `Content-Type: application/json`.
