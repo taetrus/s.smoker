@@ -1218,6 +1218,14 @@ public class UiApiTest {
         assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(folder.resolve("suite.json"))));
     }
 
+    /** The run rule of F-50 reads only the folder: a damaged session.json stays a 400 of the change, as before. */
+    @Test
+    public void aChangeOfADamagedSessionStaysA400() throws Exception {
+        Files.write(folder.resolve("session.json"), bytes("{not json"));
+        UiApi.Response r = api.handle("PUT", BASE + "/sessions/s1", bytes("{\"app\":\"java -jar other.jar\"}"));
+        assertEquals(400, r.status);
+    }
+
     @Test
     public void aChangeOfTheSessionDuringARecordingGives409() throws Exception {
         byte[] before = Files.readAllBytes(folder.resolve("suite.json"));

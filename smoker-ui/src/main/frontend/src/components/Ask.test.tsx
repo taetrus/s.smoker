@@ -95,3 +95,22 @@ test('aConfirmDoesNotMoveTheFocusToTheOpener', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Take' }))
   expect(screen.getByRole('button', { name: 'Open' })).not.toHaveFocus()
 })
+
+test('withoutAnOpenerTheFocusGoesBackToTheElementThatHadIt', async () => {
+  function Leave() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Go away
+        </button>
+        {open ? <Ask question="Drop it?" confirm="Drop" cancel="Keep" onConfirm={() => undefined} onCancel={() => setOpen(false)} /> : null}
+      </>
+    )
+  }
+  render(<Leave />)
+  await userEvent.click(screen.getByRole('button', { name: 'Go away' }))
+  expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('button', { name: 'Go away' })).toHaveFocus()
+})

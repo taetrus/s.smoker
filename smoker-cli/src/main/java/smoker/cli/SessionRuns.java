@@ -37,11 +37,15 @@ final class SessionRuns {
 
     /** The names of the files that the CLI writes at the top of a run folder, besides the folder of each scenario. */
     private static final java.util.Set<String> FILES = new java.util.HashSet<String>(java.util.Arrays.asList(LOCK, STOP,
-            PROGRESS, CLI_OUTPUT, RESULT, "cli-alive", "agent.cfg", "ack.json", "app-output.log", "junit.xml", "report.html",
-            "suite-result.json"));
-    /** The numbered files of a shared JVM: one for each application start (SuiteRunner). */
-    private static final java.util.regex.Pattern NUMBERED =
-            java.util.regex.Pattern.compile("agent-end-[0-9]+|agent-[0-9]+\\.cfg|ack-[0-9]+\\.json|app-output-[0-9]+\\.log");
+            PROGRESS, CLI_OUTPUT, RESULT, "cli-alive", "junit.xml", "report.html", "suite-result.json"));
+    /**
+     * The numbered and derived names: the files of each application start (SuiteRunner, {@code run --scenarios}), the logs
+     * of the suite commands (SuiteCommands), the temporary file of an atomic write ({@code Json.writeAtomic}) and the
+     * folder of a first attempt in a shared JVM ({@code <name>.shared}).
+     */
+    private static final java.util.regex.Pattern DERIVED = java.util.regex.Pattern.compile(
+            "agent-end-[0-9]+|agent-[0-9]+\\.cfg|ack-[0-9]+\\.json|app-output-[0-9]+\\.log"
+                    + "|(before|after|reset-[0-9]+)-[0-9]+\\.log|.*\\.tmp|.*\\.shared");
 
     /**
      * True when a scenario name is the name of a file at the top of a run folder, without regard to case. The result
@@ -49,7 +53,7 @@ final class SessionRuns {
      */
     static boolean isReserved(String scenarioName) {
         String n = scenarioName.toLowerCase(Locale.ROOT);
-        return FILES.contains(n) || NUMBERED.matcher(n).matches();
+        return FILES.contains(n) || DERIVED.matcher(n).matches();
     }
 
     private SessionRuns() {

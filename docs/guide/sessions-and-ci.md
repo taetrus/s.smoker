@@ -54,10 +54,11 @@ It writes nothing while a run of the session is in progress. While a recording o
    The folder `runs/<id>` can exist before the call. When `runs/<id>` is not a plain folder, the exit code is 2 (`run: runs/<id> is not a folder`).
    `run --run-id` without `--session` gives exit code 2.
    A scenario of the suite (or the reset scenario) whose name is the name of a file at the top of a run folder, in any case,
-   gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder (F-49). The names are
-   `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`, `job-result.json`, `cli-alive`, `agent.cfg`, `ack.json`,
-   `app-output.log`, `junit.xml`, `report.html`, `suite-result.json`, and `agent-end-<n>`, `agent-<n>.cfg`, `ack-<n>.json`,
-   `app-output-<n>.log`. Rename, duplicate and a new recording (from the UI and with `record --session`) refuse these names
+   gives exit code 2 (`run: the scenario name <name> is reserved`) before the tool makes a folder (F-49). `run --suite` and
+   `run --scenarios` refuse these names too. The names are `run.lock`, `stop-request`, `job-progress.json`, `cli-output.log`,
+   `job-result.json`, `cli-alive`, `junit.xml`, `report.html`, `suite-result.json`, `agent-end-<n>`, `agent-<n>.cfg`,
+   `ack-<n>.json`, `app-output-<n>.log`, `before-<n>.log`, `after-<n>.log`, `reset-<k>-<n>.log`, each name that ends with
+   `.tmp` (an atomic write) and each name that ends with `.shared` (a first attempt in a shared JVM). Rename, duplicate and a new recording (from the UI and with `record --session`) refuse these names
    with `<area>: the name "<name>" is reserved: a run folder uses it`.
    The tool checks the options and the suite file before it makes a folder, so a wrong option or suite file leaves no new folder.
 4. It makes the folder `runs/<id>` when it does not exist, and takes an exclusive lock on `runs/<id>/run.lock`.
@@ -119,10 +120,11 @@ The tool deletes the file after it wrote `job-result.json`. It also replaces an 
 
 `run --session <folder> --agent <agent jar> --only <key>[,<key>...]` runs only the named scenarios of the suite. Use it to try a new recording without the other scenarios.
 
-1. `<key>` is the file name of the scenario without `.json`, as in the scenario list of the UI. Give one option with a comma list: `--only orders,invoices`. The scenarios run in the order of the suite, not in the order of the list.
+1. `<key>` is the file name of the scenario without `.json`, as in the scenario list of the UI. Give one option with a comma list: `--only "orders,invoices"`. In PowerShell, keep the quotes: without them PowerShell gives two words, and the CLI refuses the second (`unexpected word`; from the PowerShell rules, not tested). The scenarios run in the order of the suite, not in the order of the list.
 2. The command checks each key before it takes the machine lock. A key that is not in the suite gives exit code 2 and `run: no scenario <key> in the suite`. An empty key (for example `--only orders,`) gives exit code 2 and `run: --only needs scenario names, separated by commas`. Then no run folder is made.
    The web UI cannot run alone a scenario whose key has a comma: the start gives 400 with `field` `only` and
-   `run: the scenario key <key> has a comma; rename the scenario to run it alone` (F-53).
+   `run: the scenario key <key> has a comma; rename the scenario to run it alone` (F-53). A key that starts with `--` gives
+   `run: the scenario key <key> starts with --; rename the scenario to run it alone` (F-58): the child reads it as an option.
 3. A named scenario with `"skip": true` runs: you asked for it by name. The skipped steps of that scenario stay skipped.
 4. The `before`, `reset` and `after` commands and the reset scenario run as in a full run. With `--running` the run uses the running application (tested in `SuiteRunnerTest.onlyAfterRunningKeepsBothEffects` with a fake agent; not tested with a real application).
 5. A scenario that is not named has no result folder and no entry in `job-result.json`. `job-result.json` has the field `only` (the keys as you gave them). A full run has no field `only`.

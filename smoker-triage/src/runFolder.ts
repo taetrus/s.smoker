@@ -41,8 +41,9 @@ function isJobResult(job: unknown): job is JobResult {
     Array.isArray(scenarios) &&
     scenarios.every((s: unknown) => {
       if (s === null || typeof s !== 'object') return false;
-      const e = s as { key?: unknown; name?: unknown; status?: unknown };
-      return typeof e.key === 'string' && typeof e.name === 'string' && typeof e.status === 'string';
+      // `name` is optional: a scenario file without it gives a job scenario without it.
+      const e = s as { key?: unknown; status?: unknown };
+      return typeof e.key === 'string' && typeof e.status === 'string';
     })
   );
 }
@@ -58,7 +59,7 @@ export function readRunFolder(dir: string, checkFormat = true): RunFolder {
   if (job === undefined || typeof job !== 'object') throw new TriageError(`triage: ${dir}: job-result.json is not JSON`, 2);
   if (checkFormat && !isJobResult(job)) {
     throw new TriageError(
-      `triage: ${dir}: job-result.json has not the format of the tool (a list "scenarios" with "key", "name" and "status")`,
+      `triage: ${dir}: job-result.json has not the format of the tool (a list "scenarios" with "key" and "status")`,
       2,
     );
   }

@@ -120,6 +120,15 @@ public final class Main {
         }
     }
 
+    /** The error text for the first scenario whose result folder would have the name of a file of the run folder, or null (F-49). */
+    static String reservedName(List<Path> scenarioFiles) {
+        for (Path p : scenarioFiles) {
+            String name = stripExt(p.getFileName().toString());
+            if (SessionRuns.isReserved(name)) return "run: the scenario name " + name + " is reserved";
+        }
+        return null;
+    }
+
     /** The options that become keys of the agent configuration ({@link #agentConfig}). */
     private static final java.util.List<String> AGENT_OPTIONS = Arrays.asList("log", "screenshots", "failRegex", "allowRegex",
             "logPattern", "failLevel", "logCharset", "stopTimeoutMs", "stopOnFail", "label", "locale", "timeZone", "lookAndFeel", "windowSize");
@@ -198,6 +207,13 @@ public final class Main {
             suite = SuiteFile.read(Paths.get(o.get("suite")));
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
+            return 2;
+        }
+        List<Path> named = new ArrayList<Path>(suite.scenarios);
+        if (suite.resetScenario != null) named.add(suite.resetScenario);
+        String reserved = reservedName(named);
+        if (reserved != null) {
+            System.err.println(reserved);
             return 2;
         }
         Path build;
@@ -344,12 +360,10 @@ public final class Main {
             }
             List<Path> named = new ArrayList<Path>(suite.scenarios);
             if (suite.resetScenario != null) named.add(suite.resetScenario);
-            for (Path p : named) {
-                String name = stripExt(p.getFileName().toString());
-                if (SessionRuns.isReserved(name)) {
-                    System.err.println("run: the scenario name " + name + " is reserved");
-                    return 2;
-                }
+            String reserved = reservedName(named);
+            if (reserved != null) {
+                System.err.println(reserved);
+                return 2;
             }
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
@@ -595,6 +609,11 @@ public final class Main {
             }
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
+            return 2;
+        }
+        String reserved = reservedName(scenarios);
+        if (reserved != null) {
+            System.err.println(reserved);
             return 2;
         }
         Files.createDirectories(out);

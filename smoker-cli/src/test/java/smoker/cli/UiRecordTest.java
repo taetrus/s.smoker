@@ -208,6 +208,25 @@ public class UiRecordTest {
         assertEquals(0, starter.count());
     }
 
+    /** F-58: the child reads a name that starts with -- as an option; an old scenario file can have such a name. */
+    @Test
+    public void aNameWithTwoLeadingDashesGives400() throws Exception {
+        invalid("record: the name \"--x\" starts with --; the command line reads it as an option", new Call() {
+            @Override
+            public void call() throws Exception {
+                record.start(entry("s1"), null, "--x");
+            }
+        });
+        Files.copy(folder.resolve("scenarios").resolve("a.json"), folder.resolve("scenarios").resolve("--y.json"));
+        try {
+            record.start(entry("s1"), "--y", null);
+            fail("Invalid expected");
+        } catch (UiRecord.Invalid e) {
+            assertEquals("scenario", e.field);
+            assertEquals("record: the name \"--y\" starts with --; the command line reads it as an option", e.getMessage());
+        }
+    }
+
     /** F-49: a scenario name that a run folder uses for its own files. */
     @Test
     public void aReservedNewNameGives400() throws Exception {

@@ -237,7 +237,9 @@ All paths are below `/api/v1/sessions/{id}`. Each path needs the token. Each `PO
   Tested in the unit tests (`UiRecordSaveTest`, `UiApiTest`) with a thread as the agent. Not tested with a real agent, and not on Windows.
 - Start. Give one of the two members. The server holds its lock for changes during the checks and the start. The checks, in this order:
   1. 409 with the `error` of the session summary: the session or its suite is not valid. A suite without a scenario is valid here, so a new session can record its first scenario.
-  2. 400 with `field` `newScenario`: `record: the scenario <key> exists` (the test ignores the case), or `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.
+  2. 400 with `field` `newScenario`: `record: the scenario <key> exists` (the test ignores the case), or `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`,
+     or `record: the name "<name>" is reserved: a run folder uses it` (F-49).
+     400 with `field` `newScenario` or `scenario`: `record: the name "<name>" starts with --; the command line reads it as an option` (F-58).
      404: `record: no scenario <key>` for a `scenario` that is not a key of the suite.
   3. 409: `record: a recording is in progress`, `record: a run is in progress`, `record: the server knows no agent jar; start ui with --agent`,
      and for `newScenario` `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.`
@@ -313,12 +315,22 @@ The server writes the lint baseline of a session and takes back its last change 
 - Tested (macOS, `SessionBaselineTest`, `SessionDataTest`, `UiApiTest`): the same bytes as the command line, the undo of a first and a second write, the refusals, a read error.
   Tested (macOS, `SelfTestIT`, demo application): the baseline of the server has the same bytes as the file of `lint --session --write-baseline`, and its undo deletes the file; the undo of an approve puts back the bytes of the golden file. Not tested: Windows.
 
-- A change of the session settings (`PUT /api/v1/sessions/{id}`) gives 409 `session: a run of this session is in progress`
-  or `session: a recording of this session is in progress` while a run or a recording of the session is in progress (F-50).
+### Change of the session settings
+
+- `PUT /api/v1/sessions/{id}` gives 409 `session: a run of this session is in progress` or
+  `session: a recording of this session is in progress` while a run or a recording of the session is in progress (F-50).
+  The check reads only the session folder: a damaged `session.json` still gives the 400 of the change.
+  Tested: `UiApiTest`.
+
+### Questions and refusal texts
+
+- After `Cancel` or Escape in a question, the focus goes back to the button that opened it (F-55). For a question without
+  such a button (`Drop the changes of this page?`), it goes back to the element that had the focus before, when that element
+  is still on the page. Limit: after the 409 `needs no approve` of `Approve`, the page loads again and the focus is not moved.
+- In the scenario editor the focus goes to the first field with a problem only after a save that failed; an edit does not move it (F-54).
 - A refusal shows without the prefix of the server (for example `session: `) in the baseline question, `Remove from the
-  list` and the runs list of the workplace (F-56).
-- After `Cancel` or Escape in a question, the focus goes back to the button that opened it (F-55). In the scenario editor
-  the focus goes to the first field with a problem only after a save that failed; an edit does not move it (F-54).
+  list` and the runs list of the workplace (F-56). The new session page and the settings page still show it.
+- Tested: Vitest (`Ask`, `UndoLine`, `ScenarioEditPanels`, `Names`, `Home`, `Workplace`). Not tested: a browser, a screen reader.
 
 ### Editor requests
 
@@ -432,7 +444,8 @@ The scenario page sets and takes away the skip of a scenario, runs one scenario,
   A scenario of a folder entry (the default `"scenarios"`) does not change the suite. The server changes only the array `scenarios` and writes the suite with the writer of the tool (two spaces), so the first write can change the layout of the suite file.
 - Refusals of delete, rename and duplicate (each text starts with `delete: `, `rename: ` or `duplicate: `):
   - 404 `<area>: no scenario <key>`.
-  - 400 with `field` `name`: `<area>: name must be a text`, or `<area>: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`.
+  - 400 with `field` `name`: `<area>: name must be a text`, `<area>: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`,
+    or `<area>: the name "<name>" is reserved: a run folder uses it` (F-49).
   - 409 with `field` `name`: `<area>: the scenario <key> exists` (also when only the case differs), or `<area>: the file <file> exists` (a golden, lint or record log file of the new name is in the folder).
   - 409 `<area>: the reset scenario cannot be deleted or renamed` (a duplicate of the reset scenario is allowed); 409 `delete: the suite needs one scenario`.
   - 409 `<area>: the scenario is outside the session folder and cannot be taken back`: delete and rename need a scenario file in the session folder or in the folder of the suite, because the undo store keeps only files of these folders. Move such a file by hand.

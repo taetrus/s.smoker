@@ -413,3 +413,11 @@ it('after a run of one scenario, Needs action keeps the failures and approves of
   const last = await panel(/Last run/)
   expect(within(last).getByText('only table')).toBeInTheDocument()
 })
+
+// F-56: the text of the server showed with its prefix (`session: `).
+it('an unreadable run list shows the text without the server prefix', async () => {
+  mockApi({ [SESSION]: () => json(detail()), [RUNS]: () => json({ error: 'session: the runs folder is not readable' }, 404) })
+  open('/sessions/s')
+  const runs = await panel('Runs')
+  expect(await within(runs).findByRole('alert')).toHaveTextContent(/^the runs folder is not readable$/)
+})

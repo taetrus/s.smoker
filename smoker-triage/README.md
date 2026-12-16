@@ -69,7 +69,7 @@ Run with no argument: exit code 2 and the usage text (seen).
 The tool refuses to start (exit code 2) when:
 
 - the run folder has no `job-result.json`, or has `job-progress.json`;
-- `job-result.json` has not the format of the tool: a list `scenarios` whose entries have the texts `key`, `name` and `status` (F-57). An older run of the history can have no list: its line shows dashes;
+- `job-result.json` has not the format of the tool: a list `scenarios` whose entries have the texts `key` and `status` (F-57; `name` is optional, as in a scenario file without a name). An older run of the history can have no list: its line shows dashes;
 - another run folder of the session has `job-progress.json` (use `--ignore-unfinished`);
 - `record/record.json` exists without `record/record-result.json` (a recording is in progress);
 - `--out` is in the session folder or in the source folder;

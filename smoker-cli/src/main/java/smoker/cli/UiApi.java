@@ -215,9 +215,10 @@ final class UiApi {
                 SessionList.Entry e = entry(r.get(1));
                 JsonObject o = object(body);
                 synchronized (changes) {
-                    SessionFile s = session(r.get(1));
-                    SessionWrite.noRun(s, runs, "session");   // the suite file is a file of the session (F-50)
-                    SessionWrite.noRecording(s, runs, "session");
+                    // The suite file is a file of the session (F-50). The folder only: a damaged session.json stays a 400 of the change.
+                    Path folder = Paths.get(e.path).toAbsolutePath().normalize();   // as SessionFile.read
+                    SessionWrite.noRun(folder, runs, "session");
+                    SessionWrite.noRecording(folder, runs, "session");
                     SessionEdit.change(e, o);
                     return json(200, sessionDetail(e));
                 }

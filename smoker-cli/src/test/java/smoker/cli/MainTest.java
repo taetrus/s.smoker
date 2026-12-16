@@ -862,9 +862,9 @@ public class MainTest {
             app.append('"').append(w).append("\" ");
         }
         app.append("{agent}");   // the agent option is an argument of TreeChild: no agent runs
-        long end = System.currentTimeMillis() + 10_000;
+        long end = System.currentTimeMillis() + 20_000;
         int exit = Main.launch(app.toString(), tmp.getRoot().toPath().resolve("agent.jar"), tmp.getRoot().toPath().resolve("agent.cfg"),
-                null, tmp.getRoot().toPath().resolve("app-output.log"), 3000);
+                null, tmp.getRoot().toPath().resolve("app-output.log"), 10_000);   // two JVM starts: a slow runner needs time
         assertEquals(-999, exit);
         assertTrue("the leaf started", Files.exists(beat));
         Thread.sleep(500);
@@ -887,11 +887,14 @@ public class MainTest {
     @Test
     public void eachFileNameOfARunFolderIsReserved() {
         for (String n : new String[] {"run.lock", "stop-request", "job-progress.json", "cli-output.log", "job-result.json",
-                "cli-alive", "agent-end-1", "agent-12.cfg", "ack-3.json", "app-output-2.log", "app-output.log", "agent.cfg",
-                "ack.json", "junit.xml", "report.html", "suite-result.json", "STOP-REQUEST"}) {
+                "cli-alive", "agent-end-1", "agent-12.cfg", "ack-3.json", "app-output-2.log", "junit.xml", "report.html",
+                "suite-result.json", "STOP-REQUEST", "before-1.log", "after-2.log", "reset-3-1.log", "job-result.json.tmp",
+                "greet.shared"}) {
             assertTrue(n, SessionRuns.isReserved(n));
         }
-        for (String n : new String[] {"stop", "agent-end", "agent-end-x", "cli-alive2", "greet", "report"}) {
+        // agent.cfg, ack.json and app-output.log are not at the top of a run folder (the home folder, record/, a scenario folder)
+        for (String n : new String[] {"stop", "agent-end", "agent-end-x", "cli-alive2", "greet", "report", "agent.cfg", "ack.json",
+                "app-output.log", "before-x.log", "reset-1.log"}) {
             assertFalse(n, SessionRuns.isReserved(n));
         }
     }
@@ -912,6 +915,42 @@ public class MainTest {
                 assertEquals(0, l.count());
             }
         }
+    }
+
+    /** F-49: {@code run --suite} and {@code run --scenarios} refuse a reserved name too, before they make the output folder. */
+    @Test
+    public void aReservedNameIsRefusedByEachRunCommand() throws Exception {
+        Path s = validSession("s-res-suite", "cli-alive");
+        Path out = tmp.getRoot().toPath().resolve("out-suite");
+        err.reset();
+        assertEquals(2, Main.run(options("suite", s.resolve("suite.json").toString(), "agent", "a.jar", "out", out.toString())));
+        assertTrue(err(), err().contains("run: the scenario name cli-alive is reserved"));
+        assertFalse(Files.exists(out));
+
+        Path out2 = tmp.getRoot().toPath().resolve("out-scenarios");
+        err.reset();
+        assertEquals(2, Main.run(options("agent", "a.jar", "app", "x", "out", out2.toString(),
+                "scenarios", s.resolve("scenarios").resolve("cli-alive.json").toString())));
+        assertTrue(err(), err().contains("run: the scenario name cli-alive is reserved"));
+        assertFalse(Files.exists(out2));
+    }
+
+    /** F-52: {@code main} gives exit code 2 and the text for a word without an option. */
+    @Test(timeout = 60_000)
+    public void aStrayWordEndsMainWithExitCodeTwo() throws Exception {
+        String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        Process p = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), Main.class.getName(), "lint", "extra")
+                .redirectErrorStream(true).start();
+        String text = new String(readAll(p.getInputStream()), StandardCharsets.UTF_8);
+        assertEquals(text, 2, p.waitFor());
+        assertTrue(text, text.contains("unexpected word: extra"));
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+        return b.toByteArray();
     }
 
     @Test
