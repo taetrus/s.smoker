@@ -10,12 +10,12 @@
 
 - [ ] `mvn -B verify`
 - [ ] `mvn -B verify -Plocale-tr`
-- [ ] Windows CI passes (`default`, `locale-tr`, `locale-tr-jre8`)
+- [ ] Windows CI passes (`default`, `locale-tr-jre8`)
 - Windows check on a pilot application: <!-- the report in docs/, or "not needed" and why -->
 
 ## Format change
 
-- [ ] This change alters the scenario or golden file format. `README.md` and the demo scenarios are updated in this pull request.
+- [ ] This change alters the scenario or golden file format. `docs/guide/scenarios.md` and the demo scenarios are updated in this pull request.
 
 ## Not tested
 

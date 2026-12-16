@@ -179,7 +179,7 @@ Use Chrome on the second monitor. The application runs full screen and always on
     - Findings, each with a step number.
     - A list "Not tested". It includes at least: Linux, a browser other than Chrome, a screen reader, a touch screen.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-18. In `CLAUDE.md`, section "State on 2026-12-05 (WP-16)", write the result and a link to the report.
+18. In `docs/history.md`, section "State on 2026-12-05 (WP-16)", write the result and a link to the report.
 
 ## Follow-up check of N-1, N-2, N-4 and N-6
 

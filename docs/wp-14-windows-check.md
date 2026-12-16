@@ -217,7 +217,7 @@ Put the browser (Chrome) on the second monitor. The application runs full screen
     - For each failed check: the first lines of the output, and the paths `$Session\runs` and `C:\smoke\wp14`.
     - "Not tested": a runner that operates as a Windows service (Session 0), a real GitLab runner, a build folder on a network drive, Linux, a browser other than Chrome.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-17. In `CLAUDE.md`, section "State on 2026-12-06 (WP-14)", write the result and a link to the report.
+17. In `docs/history.md`, section "State on 2026-12-06 (WP-14)", write the result and a link to the report.
 
 ## Clean up
 

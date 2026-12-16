@@ -200,7 +200,7 @@ The browser steps need no PowerShell window. Use two screens when you can: the b
     - For each failed check: the first lines of the output, and the path `C:\smoke\wp12`.
     - "Not tested": Linux, a browser other than yours, a remote desktop (if you did not use one), and a build behind Nexus.
     Write in Simplified Technical English. Use short sentences, the active voice, and one term for one thing.
-18. In `CLAUDE.md`, section "State on 2026-12-02 (WP-12)", write the result and a link to the report.
+18. In `docs/history.md`, section "State on 2026-12-02 (WP-12)", write the result and a link to the report.
 
 ## Clean up
 
