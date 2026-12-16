@@ -98,13 +98,23 @@ public final class Main {
 
     // ---- run -----------------------------------------------------------------------------------
 
-    /** Time limit of one application run: startup, one limit per step, plus the timeout of each WAIT_FOR. */
+    /** Time limit of one application run: startup, one limit per step, plus the timeout of each WAIT_FOR and the time of each WAIT. */
     static long budgetMs(Scenario s) {
         long ms = s.startupTimeoutMs + (s.steps.size() + 1) * (s.stepTimeoutMs + 2000) + 10_000;
         for (Step st : s.steps) {
             if (st.action != null && st.action.type == Action.Type.WAIT_FOR) ms += st.action.waitTimeoutMs();
+            if (st.action != null && st.action.type == Action.Type.WAIT) ms += pauseMs(st.action.value);
         }
         return ms;
+    }
+
+    /** The time of a WAIT step, at most one day; 0 for a value that is not a number (the step then gives ERROR). */
+    private static long pauseMs(String value) {
+        try {
+            return Math.max(0, Math.min(Long.parseLong(value), 86_400_000L));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static final java.util.Collection<String> SUITE_OPTIONS = Arrays.asList("suite", "agent", "out", "strict", "timeout", "label", "build", "origin");

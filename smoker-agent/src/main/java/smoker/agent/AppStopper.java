@@ -11,8 +11,6 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Stops the application in three stages (WP-05, F-10, R-38): WINDOW_CLOSING to the frames, stop of the OSGi system
@@ -123,22 +121,18 @@ final class AppStopper {
     }
 
     private static boolean aMainWindowShows(long maxWaitMs) {
-        FutureTask<Boolean> task = new FutureTask<Boolean>(new Callable<Boolean>() {
-            @Override
-            public Boolean call() {
-                for (Window w : Window.getWindows()) if (Player.isMainWindow(w)) return true;
-                return false;
-            }
-        });
-        SwingUtilities.invokeLater(task);
         try {
-            return task.get(maxWaitMs, TimeUnit.MILLISECONDS);
+            return Quiescence.onEdt(new Callable<Boolean>() {
+                @Override
+                public Boolean call() {
+                    for (Window w : Window.getWindows()) if (Player.isMainWindow(w)) return true;
+                    return false;
+                }
+            }, maxWaitMs);
         } catch (InterruptedException e) {
-            task.cancel(false);
             Thread.currentThread().interrupt();
             return true;
         } catch (Exception e) { // timeout or failure: do not end the wait early
-            task.cancel(false);
             return true;
         }
     }
@@ -169,22 +163,20 @@ final class AppStopper {
     /** Finds the system bundle through the windows, then through EclipseStarter. Null when there is none. */
     static Object findSystemBundle() {
         final Set<ClassLoader> loaders = Collections.synchronizedSet(new LinkedHashSet<ClassLoader>());
-        FutureTask<Void> task = new FutureTask<Void>(new Callable<Void>() {
-            @Override
-            public Void call() {
-                for (Window w : Window.getWindows()) {
-                    if (!w.isShowing()) continue;
-                    loaders.add(w.getClass().getClassLoader());
-                    collect(w, loaders);
-                }
-                return null;
-            }
-        });
-        SwingUtilities.invokeLater(task);
         try {
-            task.get(1, TimeUnit.SECONDS);
+            Quiescence.onEdt(new Callable<Void>() {
+                @Override
+                public Void call() {
+                    for (Window w : Window.getWindows()) {
+                        if (!w.isShowing()) continue;
+                        loaders.add(w.getClass().getClassLoader());
+                        collect(w, loaders);
+                    }
+                    return null;
+                }
+            }, 1000);
         } catch (Exception e) {
-            task.cancel(false);
+            // the loaders found so far are used
         }
         Set<ClassLoader> copy;
         synchronized (loaders) {

@@ -36,6 +36,21 @@ import java.util.Locale;
  */
 final class ActionExecutor {
 
+    /**
+     * A refusal of the tool, not an exception of the application. The text stays that of an
+     * {@code IllegalStateException}: step errors and tests show it. The player tells the two apart after a modal dialog (F-39).
+     */
+    static final class Refused extends IllegalStateException {
+        Refused(String message) {
+            super(message);
+        }
+
+        @Override
+        public String toString() {
+            return IllegalStateException.class.getName() + ": " + getMessage();
+        }
+    }
+
     private ActionExecutor() {}
 
     /** Must be called on the EDT. */
@@ -46,16 +61,20 @@ final class ActionExecutor {
             case SELECT: select(require(a.locator), a); break;
             case SET_CELL: setCell(require(a.locator), a); break;
             case KEY: key(a); break;
-            case WAIT: Thread.sleep(Long.parseLong(a.value)); break;
+            case WAIT: throw new Refused("WAIT runs in the player");
             case CLOSE_WINDOW: closeWindow(a.locator); break;
-            case WAIT_FOR: throw new IllegalStateException("WAIT_FOR runs in the player");
+            case WAIT_FOR: throw new Refused("WAIT_FOR runs in the player");
             default: throw new IllegalArgumentException("unknown action " + a.type);
         }
     }
 
     private static Component require(Locator l) {
-        Component c = Locators.find(l);
-        if (c == null) throw new IllegalStateException("component not found: " + l);
+        java.util.List<Component> found = Locators.candidates(l, Locators.frontWindow());
+        Component c = found.isEmpty() ? null : found.get(0);
+        if (found.size() > 1 && !l.isNamed()) {
+            SmokerAgent.log(found.size() + " windows have the component " + l + "; the step uses the first one, the front window if it has it");
+        }
+        if (c == null) throw new Refused("component not found: " + l);
         ModalGuard.check(c);
         return c;
     }
@@ -130,13 +149,13 @@ final class ActionExecutor {
             setSpinner((JSpinner) c, text);
             return;
         }
-        throw new IllegalStateException("SET_TEXT not supported on " + c.getClass().getSimpleName());
+        throw new Refused("SET_TEXT not supported on " + c.getClass().getSimpleName());
     }
 
     /** Sets the text of the editor field, then commits it (spec 6.5). A refused text leaves the old text. */
     private static void setSpinner(JSpinner s, String text) {
         if (!(s.getEditor() instanceof JSpinner.DefaultEditor)) {
-            throw new IllegalStateException("SET_TEXT needs the default editor of a JSpinner, not "
+            throw new Refused("SET_TEXT needs the default editor of a JSpinner, not "
                     + s.getEditor().getClass().getSimpleName());
         }
         JFormattedTextField f = ((JSpinner.DefaultEditor) s.getEditor()).getTextField();
@@ -146,24 +165,24 @@ final class ActionExecutor {
             s.commitEdit();
         } catch (ParseException e) {
             f.setText(old);
-            throw new IllegalStateException("the spinner refused the value \"" + text + "\"");
+            throw new Refused("the spinner refused the value \"" + text + "\"");
         }
     }
 
     /** Selects and edits the cell, sets the value in the editor component and stops the edit (spec 6.4). */
     private static void setCell(Component c, Action a) {
-        if (!(c instanceof JTable)) throw new IllegalStateException("SET_CELL not supported on " + c.getClass().getSimpleName());
+        if (!(c instanceof JTable)) throw new Refused("SET_CELL not supported on " + c.getClass().getSimpleName());
         JTable t = (JTable) c;
         String value = a.value == null ? "" : a.value;
         int col = Places.columnOf(t, a.column);
-        if (a.row == null || a.row < 0 || a.row >= t.getRowCount()) throw new IllegalStateException("row not found: " + a.row);
+        if (a.row == null || a.row < 0 || a.row >= t.getRowCount()) throw new Refused("row not found: " + a.row);
         Places.reveal(t, a);
         if (!t.isCellEditable(a.row, col)) {
-            throw new IllegalStateException("cell not editable: row " + a.row + ", column " + a.column);
+            throw new Refused("cell not editable: row " + a.row + ", column " + a.column);
         }
         t.changeSelection(a.row, col, false, false);   // a real edit selects the cell (Ruling 7)
         if (!t.editCellAt(a.row, col)) {
-            throw new IllegalStateException("cell not editable: row " + a.row + ", column " + a.column);
+            throw new Refused("cell not editable: row " + a.row + ", column " + a.column);
         }
         Component ed = t.getEditorComponent();
         boolean accepted = false;
@@ -177,7 +196,7 @@ final class ActionExecutor {
             } else if (ed instanceof JComboBox) {
                 accepted = chooseItem((JComboBox<?>) ed, value);
             } else {
-                throw new IllegalStateException("SET_CELL not supported on editor "
+                throw new Refused("SET_CELL not supported on editor "
                         + (ed == null ? "null" : ed.getClass().getSimpleName()));
             }
             // a combo box editor may end the edit itself when it takes an item
@@ -185,7 +204,7 @@ final class ActionExecutor {
         } finally {
             if (!accepted && t.getCellEditor() != null) t.getCellEditor().cancelCellEditing();
         }
-        if (!accepted) throw new IllegalStateException("the cell editor refused the value \"" + value + "\"");
+        if (!accepted) throw new Refused("the cell editor refused the value \"" + value + "\"");
     }
 
     /** An editable combo box takes the text; another one takes the item whose text equals it. */
@@ -208,16 +227,16 @@ final class ActionExecutor {
         if (a.values != null) {
             if (c instanceof JList) selectAll((JList<?>) c, a.values);
             else if (c instanceof JTable) selectRows((JTable) c, a.values);
-            else throw new IllegalStateException("SELECT with values needs a JList or a JTable, not " + c.getClass().getSimpleName());
+            else throw new Refused("SELECT with values needs a JList or a JTable, not " + c.getClass().getSimpleName());
             return;
         }
         if (c instanceof JTree && a.path == null && a.paths != null) {
             selectPaths((JTree) c, a.paths);
             return;
         }
-        if (a.paths != null) throw new IllegalStateException("SELECT with paths needs a JTree, not " + c.getClass().getSimpleName());
+        if (a.paths != null) throw new Refused("SELECT with paths needs a JTree, not " + c.getClass().getSimpleName());
         if (c instanceof JTree) {
-            if (a.path == null) throw new IllegalStateException("JTree SELECT needs a path");
+            if (a.path == null) throw new Refused("JTree SELECT needs a path");
             JTree t = (JTree) c;
             TreePath p = Places.findPath(t, a.path);
             t.setSelectionPath(p);
@@ -231,27 +250,27 @@ final class ActionExecutor {
             for (int i = 0; i < cb.getItemCount(); i++) if (value.equals(String.valueOf(cb.getItemAt(i)))) { cb.setSelectedIndex(i); return; }
             if (idx != null) cb.setSelectedIndex(idx);
             else if (cb.isEditable()) setText(cb, value);
-            else throw new IllegalStateException("item not found in combo: " + value);
+            else throw new Refused("item not found in combo: " + value);
         } else if (c instanceof JList) {
             JList<?> l = (JList<?>) c;
             if (idx != null) l.setSelectedIndex(idx);
             else {
                 for (int i = 0; i < l.getModel().getSize(); i++) if (value.equals(String.valueOf(l.getModel().getElementAt(i)))) { l.setSelectedIndex(i); return; }
-                throw new IllegalStateException("item not found in list: " + value);
+                throw new Refused("item not found in list: " + value);
             }
         } else if (c instanceof JTabbedPane) {
             JTabbedPane tp = (JTabbedPane) c;
             if (idx != null) tp.setSelectedIndex(idx);
             else {
                 int i = tp.indexOfTab(value);
-                if (i < 0) throw new IllegalStateException("tab not found: " + value);
+                if (i < 0) throw new Refused("tab not found: " + value);
                 tp.setSelectedIndex(i);
             }
         } else if (c instanceof JTable) {
-            if (idx == null) throw new IllegalStateException("JTable SELECT needs a row index");
+            if (idx == null) throw new Refused("JTable SELECT needs a row index");
             ((JTable) c).setRowSelectionInterval(idx, idx);
         } else {
-            throw new IllegalStateException("SELECT not supported on " + c.getClass().getSimpleName());
+            throw new Refused("SELECT not supported on " + c.getClass().getSimpleName());
         }
     }
 
@@ -261,7 +280,7 @@ final class ActionExecutor {
      */
     private static void selectAll(JList<?> l, java.util.List<String> values) {
         if (values.size() > 1 && l.getSelectionMode() == javax.swing.ListSelectionModel.SINGLE_SELECTION) {
-            throw new IllegalStateException("the list allows one selected item");
+            throw new Refused("the list allows one selected item");
         }
         int[] indices = new int[values.size()];
         for (int k = 0; k < indices.length; k++) indices[k] = listIndex(l, values.get(k));
@@ -276,7 +295,7 @@ final class ActionExecutor {
         int[] sorted = indices.clone();
         java.util.Arrays.sort(sorted);
         if (!java.util.Arrays.equals(distinct(sorted), l.getSelectedIndices())) {
-            throw new IllegalStateException("the list did not take the selection " + values);
+            throw new Refused("the list did not take the selection " + values);
         }
     }
 
@@ -284,12 +303,12 @@ final class ActionExecutor {
     private static void selectRows(JTable t, java.util.List<String> values) {
         javax.swing.ListSelectionModel sm = t.getSelectionModel();
         if (values.size() > 1 && sm.getSelectionMode() == javax.swing.ListSelectionModel.SINGLE_SELECTION) {
-            throw new IllegalStateException("the table allows one selected row");
+            throw new Refused("the table allows one selected row");
         }
         int[] rows = new int[values.size()];
         for (int k = 0; k < rows.length; k++) {
             Integer r = asInt(values.get(k));
-            if (r == null || r < 0 || r >= t.getRowCount()) throw new IllegalStateException("row not found in table: " + values.get(k));
+            if (r == null || r < 0 || r >= t.getRowCount()) throw new Refused("row not found in table: " + values.get(k));
             rows[k] = r;
         }
         sm.setValueIsAdjusting(true);
@@ -302,20 +321,20 @@ final class ActionExecutor {
         int[] sorted = rows.clone();
         java.util.Arrays.sort(sorted);
         if (!java.util.Arrays.equals(distinct(sorted), t.getSelectedRows())) {
-            throw new IllegalStateException("the table did not take the selection " + values);
+            throw new Refused("the table did not take the selection " + values);
         }
     }
 
     /** F-37: selects the nodes of {@code paths} in their order, so the last one is the lead. */
     private static void selectPaths(JTree t, java.util.List<java.util.List<String>> paths) {
         if (paths.size() > 1 && t.getSelectionModel().getSelectionMode() == javax.swing.tree.TreeSelectionModel.SINGLE_TREE_SELECTION) {
-            throw new IllegalStateException("the tree allows one selected node");
+            throw new Refused("the tree allows one selected node");
         }
         TreePath[] found = new TreePath[paths.size()];
         for (int k = 0; k < found.length; k++) found[k] = Places.findPath(t, paths.get(k));
         t.setSelectionPaths(found);
         for (TreePath p : found) {
-            if (!t.isPathSelected(p)) throw new IllegalStateException("the tree did not take the selection " + paths);
+            if (!t.isPathSelected(p)) throw new Refused("the tree did not take the selection " + paths);
         }
         t.scrollPathToVisible(found[found.length - 1]);
     }
@@ -326,10 +345,10 @@ final class ActionExecutor {
         int size = l.getModel().getSize();
         if (idx != null) {
             if (idx >= 0 && idx < size) return idx;
-            throw new IllegalStateException("item not found in list: " + value);
+            throw new Refused("item not found in list: " + value);
         }
         for (int i = 0; i < size; i++) if (value.equals(String.valueOf(l.getModel().getElementAt(i)))) return i;
-        throw new IllegalStateException("item not found in list: " + value);
+        throw new Refused("item not found in list: " + value);
     }
 
     private static int[] distinct(int[] sorted) {
@@ -351,7 +370,7 @@ final class ActionExecutor {
             if (target == null && front instanceof javax.swing.RootPaneContainer) target = ((javax.swing.RootPaneContainer) front).getRootPane();
             if (target == null) target = front;
         }
-        if (target == null) throw new IllegalStateException("no focus owner for KEY " + a.value);
+        if (target == null) throw new Refused("no focus owner for KEY " + a.value);
         KeyStroke ks = KeyStroke.getKeyStroke("pressed " + a.value);
         if (ks == null) throw new IllegalArgumentException("unknown key: " + a.value);
         int mods = a.modifiers == null ? 0 : a.modifiers;
@@ -386,8 +405,8 @@ final class ActionExecutor {
                 return;
             }
         }
-        if (blocker != null) throw new IllegalStateException(ModalGuard.message(blocker));
-        throw new IllegalStateException("window not found: " + (l == null ? "<front>" : l.windowTitle));
+        if (blocker != null) throw new Refused(ModalGuard.message(blocker));
+        throw new Refused("window not found: " + (l == null ? "<front>" : l.windowTitle));
     }
 
     private static Integer asInt(String s) {

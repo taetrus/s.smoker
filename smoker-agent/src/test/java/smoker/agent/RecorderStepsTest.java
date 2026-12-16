@@ -145,6 +145,82 @@ public class RecorderStepsTest {
         }
     }
 
+    /** F-44: the snapshot thread takes no golden for a step that the user deleted while it was pending. */
+    @Test
+    public void aRemovedPendingStepGetsNoGolden() throws Exception {
+        recorder.close();
+        Scenario sc = new Scenario();
+        sc.quietMs = 500;
+        recorder = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
+        final Step s = add(Action.click(textLocator("gone")));
+        remove(s);
+        assertFalse(recorder.isPending(s));
+        Thread.sleep(1500);
+        assertFalse(recorder.hasSnapshot(s));
+    }
+
+    /** F-43: a WAIT_FOR that is not pending any more does not hold the snapshots of the steps after it. */
+    @Test
+    public void aWaitForThatIsNotPendingDoesNotBlockTheNextSnapshot() throws Exception {
+        recorder.close();
+        Scenario sc = new Scenario();
+        sc.quietMs = 100;
+        recorder = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
+        Locator l = new Locator();
+        l.name = "t.status";
+        Step wait = add(Action.waitFor(l, "text", "never", 20_000L));
+        Thread.sleep(300);   // the snapshot thread polls the condition now
+        remove(wait);
+        Step next = add(Action.click(textLocator("next")));
+        long end = System.currentTimeMillis() + 5000;
+        while (!recorder.hasSnapshot(next) && System.currentTimeMillis() < end) Thread.sleep(50);
+        assertTrue("the next step has its snapshot", recorder.hasSnapshot(next));
+    }
+
+    /** F-42: a save replaces the files, so a stop of the JVM in the middle leaves the old file. A hard link shows it. */
+    @Test
+    public void aSaveReplacesTheFilesAndDoesNotWriteIntoThem() throws Exception {
+        java.nio.file.Path file = Paths.get(FILE);
+        java.nio.file.Path[] files = {file, ScenarioFiles.goldenPath(file), file.resolveSibling("recorder-steps-test.lint.json")};
+        addWithSnapshot("a");
+        recorder.save();
+        java.nio.file.Path[] links = new java.nio.file.Path[files.length];
+        byte[][] before = new byte[files.length][];
+        try {
+            for (int i = 0; i < files.length; i++) {
+                links[i] = file.resolveSibling("recorder-steps-link-" + i);
+                java.nio.file.Files.deleteIfExists(links[i]);
+                before[i] = java.nio.file.Files.readAllBytes(files[i]);
+                java.nio.file.Files.createLink(links[i], files[i]);
+            }
+            addWithSnapshot("b");
+            recorder.save();
+            assertFalse(Arrays.equals(before[0], java.nio.file.Files.readAllBytes(file)));
+            for (int i = 0; i < files.length; i++) {
+                assertTrue("the old file is whole: " + files[i], Arrays.equals(before[i], java.nio.file.Files.readAllBytes(links[i])));
+            }
+        } finally {
+            for (java.nio.file.Path p : links) if (p != null) java.nio.file.Files.deleteIfExists(p);
+        }
+    }
+
+    private Step add(final Action a) throws Exception {
+        return onEdt(new Callable<Step>() {
+            public Step call() {
+                return recorder.addForTest(a);
+            }
+        });
+    }
+
+    private void remove(final Step s) throws Exception {
+        onEdt(new Callable<Void>() {
+            public Void call() {
+                recorder.remove(s);
+                return null;
+            }
+        });
+    }
+
     @Test
     public void moveAtTheBorderDoesNothing() throws Exception {
         Step a = addWithSnapshot("a");

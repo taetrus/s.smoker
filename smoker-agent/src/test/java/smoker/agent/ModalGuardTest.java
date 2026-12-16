@@ -178,15 +178,6 @@ public class ModalGuardTest {
         assertAllowed(Action.click(loc("g.save")));
     }
 
-    @Test
-    public void waitIsNotChanged() throws Exception {
-        dialog("Settings", frame, Dialog.ModalityType.APPLICATION_MODAL, "g.ok");
-        Action a = new Action();
-        a.type = Action.Type.WAIT;
-        a.value = "1";
-        assertAllowed(a);
-    }
-
     /** The player: the step that opens the dialog passes the guard, the next step gives ERROR, the last does not run. */
     @Test
     public void thePlayerStopsAtTheBlockedStep() throws Exception {

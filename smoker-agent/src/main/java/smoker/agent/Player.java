@@ -20,8 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.FutureTask;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -128,7 +129,7 @@ final class Player {
                     continue;
                 }
                 RunResult.StepResult sr = runStep(current, !skipsSnapshot(scenario, i), current.id, scenario);
-                if (stopped) break; // a WAIT_FOR that the stop ended is no step: it did not pass and did not fail
+                if (stopped) break; // a WAIT or WAIT_FOR that the stop ended is no step: it did not pass and did not fail
                 addStep(sr);
                 // Continue after FAIL, so that one approve covers all steps (F-21). The key stopOnFail changes that.
                 // After HANG or ERROR the state of the UI is not known: stop (R-35).
@@ -569,22 +570,18 @@ final class Player {
 
     /** Scans the windows on the EDT. An EDT that does not answer within maxWaitMs counts as "no main window". */
     static boolean mainWindowShown(long maxWaitMs) {
-        FutureTask<Boolean> task = new FutureTask<Boolean>(new Callable<Boolean>() {
-            @Override
-            public Boolean call() {
-                for (Window w : Window.getWindows()) if (isMainWindow(w)) return true;
-                return false;
-            }
-        });
-        SwingUtilities.invokeLater(task);
         try {
-            return task.get(maxWaitMs, TimeUnit.MILLISECONDS);
+            return Quiescence.onEdt(new Callable<Boolean>() {
+                @Override
+                public Boolean call() {
+                    for (Window w : Window.getWindows()) if (isMainWindow(w)) return true;
+                    return false;
+                }
+            }, maxWaitMs);
         } catch (InterruptedException e) {
-            task.cancel(false);
             Thread.currentThread().interrupt();
             return false;
         } catch (Exception e) { // timeout or failure
-            task.cancel(false);
             return false;
         }
     }
@@ -684,31 +681,36 @@ final class Player {
                 }
             }
             // 1. action on the EDT, bounded so a hung EDT cannot hang the player
-            final Throwable[] failure = new Throwable[1];
-            final CountDownLatch done = new CountDownLatch(1);
-            if (step.action != null && step.action.type == Action.Type.WAIT_FOR) {
-                done.countDown();
-            } else SwingUtilities.invokeLater(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        ActionExecutor.execute(step.action);
-                    } catch (Throwable t) {
-                        failure[0] = t;
-                    } finally {
-                        done.countDown();
-                    }
+            ActionCall call = null;
+            if (step.action != null && step.action.type == Action.Type.WAIT) {
+                long ms = Long.parseLong(step.action.value);
+                if (ms < 0) throw new IllegalArgumentException("WAIT needs 0 or more ms: " + ms);
+                if (!pause(ms)) {
+                    sr.status = RunResult.Status.ERROR;
+                    sr.error = STOPPED_ERROR;
+                    stopped = true;
+                    finish(sr, t0);
+                    return sr;
                 }
-            });
+            } else if (step.action == null || step.action.type != Action.Type.WAIT_FOR) {
+                call = new ActionCall(step.action, step.id);
+                SwingUtilities.invokeLater(call);
+            }
             // A ping posted after the action is serviced when the action has finished OR when it opened a
             // modal dialog (nested event loop). Both mean "the UI is alive again"; only silence means a hang.
             if (!Quiescence.edtResponds(owner.stepTimeoutMs)) {
-                return hang(sr, t0, "action did not complete within " + owner.stepTimeoutMs + " ms");
+                Throwable late = call == null ? null : call.leave();
+                return hang(sr, t0, "action did not complete within " + owner.stepTimeoutMs + " ms"
+                        + (late == null ? "" : "; the action failed: " + late));
             }
-            done.await(50, TimeUnit.MILLISECONDS);
-            if (failure[0] != null) {
+            Throwable failure = null;
+            if (call != null) {
+                call.done.await(50, TimeUnit.MILLISECONDS);
+                failure = call.leave();
+            }
+            if (failure != null) {
                 sr.status = RunResult.Status.ERROR;
-                sr.error = String.valueOf(failure[0]);
+                sr.error = String.valueOf(failure);
                 finish(sr, t0);
                 return sr;
             }
@@ -716,6 +718,13 @@ final class Player {
             // 2. settle
             boolean quiet = Quiescence.await(owner.quietMs, owner.stepTimeoutMs);
             if (!quiet && watchdog.hangDetected()) return hang(sr, t0, "EDT blocked after action");
+            String refusal = lateRefusal.getAndSet(null);
+            if (refusal != null) {
+                sr.status = RunResult.Status.ERROR;
+                sr.error = refusal;
+                finish(sr, t0);
+                return sr;
+            }
 
             if (!takeSnapshot) {
                 SmokerAgent.log("step " + step.id + ": no snapshot, the next step is WAIT_FOR");
@@ -725,12 +734,19 @@ final class Player {
             }
 
             // 3. observe
-            sr.actual = Quiescence.onEdt(new Callable<Snapshot>() {
-                @Override
-                public Snapshot call() {
-                    return taker.take();
-                }
-            });
+            long limit = Math.max(owner.stepTimeoutMs, snapshotLimitMs);
+            try {
+                sr.actual = Quiescence.onEdt(new Callable<Snapshot>() {
+                    @Override
+                    public Snapshot call() {
+                        return taker.take();
+                    }
+                }, limit);
+            } catch (TimeoutException e) {
+                return hang(sr, t0, "the snapshot did not complete within " + limit + " ms");
+            } catch (ExecutionException e) {
+                throw e.getCause();   // the step gets ERROR with the exception of the snapshot
+            }
             if (cfg.screenshots) sr.screenshot = shots.capture(outDir, step.id);
 
             // 4. compare
@@ -746,6 +762,70 @@ final class Player {
             finish(sr, t0);
         }
         return sr;
+    }
+
+    /** A refusal of the tool in an action that the player did not wait for any more (F-39). */
+    private final AtomicReference<String> lateRefusal = new AtomicReference<String>();
+
+    /** The least time limit of a snapshot: a large window can need longer than a short {@code stepTimeoutMs}. */
+    static long snapshotLimitMs = 15_000;
+
+    /** A WAIT step: the player waits, the application goes on. False when a stop request came. */
+    private boolean pause(long ms) throws InterruptedException {
+        long end = System.currentTimeMillis() + ms;
+        while (true) {
+            if (stopRequested()) return false;
+            long left = end - System.currentTimeMillis();
+            if (left <= 0) return true;
+            Thread.sleep(Math.min(left, 100));
+        }
+    }
+
+    /**
+     * One action on the EDT. The player takes the exception of the action only while it waits for it. An action that
+     * opened a modal dialog goes on after the player left; its exception then goes to the uncaught-exception handler,
+     * as in the application without the tool, and becomes a hit of the step in work (F-39).
+     */
+    private final class ActionCall implements Runnable {
+        private final Action action;
+        private final String stepId;
+        final CountDownLatch done = new CountDownLatch(1);
+        private Throwable failure;
+        private boolean left;
+
+        ActionCall(Action action, String stepId) {
+            this.action = action;
+            this.stepId = stepId;
+        }
+
+        @Override
+        public void run() {
+            try {
+                ActionExecutor.execute(action);
+            } catch (Throwable t) {
+                boolean late;
+                synchronized (this) {
+                    failure = t;
+                    late = left;
+                }
+                if (!late) return;
+                if (t instanceof ActionExecutor.Refused) {
+                    // a refusal of the tool is no exception of the application: it gives ERROR to the step in work
+                    lateRefusal.set("the action of step " + stepId + " failed after its modal dialog closed: " + t.getMessage());
+                    return;
+                }
+                Thread edt = Thread.currentThread();
+                edt.getUncaughtExceptionHandler().uncaughtException(edt, t);
+            } finally {
+                done.countDown();
+            }
+        }
+
+        /** The player does not wait any more. Gives the exception of the action, or null when there is none yet. */
+        synchronized Throwable leave() {
+            left = true;
+            return failure;
+        }
     }
 
     private RunResult.StepResult hang(RunResult.StepResult sr, long t0, String why) {

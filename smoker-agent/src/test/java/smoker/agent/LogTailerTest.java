@@ -52,6 +52,21 @@ public class LogTailerTest {
         return obs.takeHits(Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
+    /** F-47: Logback renames the log file at a rollover. On Windows a file that is open for a read can refuse that. */
+    @Test
+    public void theApplicationCanRenameTheFileDuringARead() throws Exception {
+        append("a line\n", StandardCharsets.UTF_8);
+        Path rolled = file.resolveSibling("app.1.log");
+        java.nio.channels.FileChannel in = LogTailer.open(file);
+        try {
+            assertTrue("rename", file.toFile().renameTo(rolled.toFile()));
+            assertEquals(7, in.size());
+        } finally {
+            in.close();
+        }
+        assertFalse(Files.exists(file));
+    }
+
     @Test(timeout = 20000)
     public void r10aHundredRepetitions() throws Exception {
         append("", StandardCharsets.UTF_8);
@@ -99,6 +114,32 @@ public class LogTailerTest {
         assertEquals(1, hits.size());
         assertEquals("ERROR new", hits.get(0).line);
         assertTrue(all().isEmpty());
+    }
+
+    /** F-48: the new file is already larger than the read position in the old one. Its start must still be read. */
+    @Test
+    public void aNewFileThatIsLargerThanTheOldPositionIsReadFromTheStart() throws Exception {
+        obs.tail(file, StandardCharsets.UTF_8);
+        append("ERROR one\n", StandardCharsets.UTF_8);
+        assertEquals(1, all().size());
+        Files.move(file, file.resolveSibling("app.1.log"));
+        append("ERROR new, a line that is longer than the old file\n", StandardCharsets.UTF_8);
+        List<RunResult.LogHit> hits = all();
+        assertEquals(1, hits.size());
+        assertEquals("ERROR new, a line that is longer than the old file", hits.get(0).line);
+        assertTrue(all().isEmpty());
+    }
+
+    /** F-48: a file that only grows keeps its start. Each line is read one time. */
+    @Test
+    public void aFileThatGrowsIsNotReadAgain() throws Exception {
+        obs.tail(file, StandardCharsets.UTF_8);
+        append("ERR", StandardCharsets.UTF_8);   // a part line: the start of the file is shorter than the fingerprint
+        assertTrue(all().isEmpty());
+        append("OR one\n", StandardCharsets.UTF_8);
+        assertEquals(1, all().size());
+        for (int i = 0; i < 20; i++) append("ERROR more " + i + "\n", StandardCharsets.UTF_8);
+        assertEquals(20, all().size());
     }
 
     @Test(timeout = 10000)

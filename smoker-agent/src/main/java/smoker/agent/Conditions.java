@@ -3,15 +3,12 @@ package smoker.agent;
 import smoker.core.model.RunResult;
 
 import javax.swing.LookAndFeel;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.Frame;
 import java.awt.Window;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
 /**
  * The stable conditions of a run (WP-07, R-34): locale, time zone, look and feel and size of the main window from
@@ -192,16 +189,12 @@ final class Conditions {
          * modal dialog of the application or a blocked EDT does not block the caller. Null on a timeout or a failure.
          */
         private static <T> T onEdt(Callable<T> c) {
-            FutureTask<T> task = new FutureTask<T>(c);
-            SwingUtilities.invokeLater(task);
             try {
-                return task.get(EDT_WAIT_MS, TimeUnit.MILLISECONDS);
+                return Quiescence.onEdt(c, EDT_WAIT_MS);
             } catch (InterruptedException e) {
-                task.cancel(false);
                 Thread.currentThread().interrupt();
                 return null;
             } catch (Exception e) { // timeout or failure
-                task.cancel(false);
                 SmokerAgent.log("conditions: no answer of the EDT: " + e);
                 return null;
             }

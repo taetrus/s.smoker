@@ -130,7 +130,7 @@ sequenceDiagram
   P->>E: invokeLater(ping)
   Note over P,E: ping serviced ⇒ action done OR a modal dialog's nested loop is pumping.<br/>No ping within stepTimeoutMs ⇒ HANG + thread dump (EdtWatchdog)
   P->>P: Quiescence.await(quietMs): queue empty + EDT responsive for quietMs
-  P->>E: invokeAndWait(SnapshotTaker.take())
+  P->>E: Quiescence.onEdt(SnapshotTaker.take(), limit)
   P->>P: Screenshots.capture() (evidence)
   P->>P: SnapshotDiff.diff(expected, actual, ignore)
   P->>O: drain(), then takeHits(lastEnd, now) → log/console/JUL/uncaught hits
@@ -140,6 +140,11 @@ sequenceDiagram
 **Modal dialogs** are the classic trap: `doClick()` on a menu item that opens `JOptionPane` never returns until the
 dialog closes. The player therefore never waits for the action `Runnable` itself; it waits for a *subsequent ping*,
 which a modal dialog's secondary loop services. Only true silence is a hang.
+The player takes an exception of the action only while it waits. A later one goes to the uncaught-exception handler and is
+a hit of the step in work (F-39).
+
+**EDT calls with a time limit.** `Quiescence.onEdt(task, ms)` is the one call for this (F-45). A timeout and an exception of
+the task are two different results. A `WAIT` step does not use the EDT: the player waits (F-41).
 
 **Wait for a condition.** A `WAIT_FOR` step uses `WaitCondition`. The player polls one attribute of one component each
 100 ms, with every Swing read on the EDT, until the value matches or `timeoutMs` ends. A timeout is FAIL.
@@ -328,7 +333,7 @@ It checks each quote of the answer against the files. An answer without a verifi
 
 | Source | Mechanism | Reaches Logback-in-a-bundle? |
 |---|---|---|
-| Log files | `LogTailer`: tail from the current end (a new file from 0), rotation-aware, `drain()` reads to the end before each step closes; `EventJoiner` and `FailRule` make the hits | **Yes** — primary mechanism |
+| Log files | `LogTailer`: tail from the current end (a new file from 0), rotation-aware (the size shrinks, or the first 64 bytes change, F-48), `drain()` reads to the end before each step closes; `EventJoiner` and `FailRule` make the hits | **Yes** — primary mechanism |
 | Uncaught exceptions | `Thread.setDefaultUncaughtExceptionHandler` + `sun.awt.exception.handler` (Java 8 EDT) | n/a |
 | stdout, stderr | `ConsoleTee` on `System.out` and `System.err` | catches `printStackTrace()` and Equinox console errors (F-22) |
 | java.util.logging | root `Handler`: level ≥ `failLevel` or a thrown exception | only JUL users |
@@ -343,6 +348,9 @@ sub-second attribution and MDC fields if needed.
   `OptionPane.button`, `frame0` are rejected) else `[window] Class('text')[index]` + window-relative x/y.
 - Menu items are reached through `JMenu.getMenuComponents()` even while the popup is closed; popup items
   (combo lists, context menus) resolve their window through `JPopupMenu.getInvoker()`.
+- `Locators.find` counts the index of an unnamed locator inside one window, as `resolve` does (F-40). `candidates` gives one
+  component for each window with the title, the front window first.
+- `Locators.isSmokerUi` finds the windows of the tool, with their popups and tool tips (F-46).
 - `SnapshotTaker` walks only visible components and skips LAF internals (`javax.swing.plaf.*`, combo arrow buttons,
   scroll-bar buttons, table-header internals) so Metal-on-Linux and Windows-LAF goldens agree.
 - Paths: `[Title]/#orders.table`, `[#orders.frame]/#orders.panel/JButton[0]` (WP-02 design, section 4.2); `IgnoreRules.paths` are regexes on this string.
