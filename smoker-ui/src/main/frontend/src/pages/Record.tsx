@@ -278,7 +278,7 @@ export function RecordPage() {
   // the phase, saved or not, Save, End (WP-16 Windows check N-1: the title is visible)
   const phase =
     view === 'ready'
-      ? { text: state.recording ? 'Recording' : 'Paused', mark: (state.recording ? 'RUNNING' : 'WAITING') as StatusValue }
+      ? { text: state.recording ? 'Records each action' : 'Paused', mark: (state.recording ? 'RUNNING' : 'WAITING') as StatusValue }
       : view === 'starting' && state.phase === 'resetting'
         ? { text: 'The application resets…', mark: 'WAITING' as StatusValue }
         : PHASES[view]
