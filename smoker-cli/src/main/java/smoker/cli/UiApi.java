@@ -7,9 +7,7 @@ import smoker.core.io.Json;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -859,7 +857,7 @@ final class UiApi {
     private static JsonObject object(byte[] body) {
         JsonElement tree;
         try {
-            tree = Json.parse(strictUtf8(body == null ? new byte[0] : body));
+            tree = Json.parse(StrictUtf8.decode(body == null ? new byte[0] : body));
         } catch (CharacterCodingException e) {
             throw new IllegalArgumentException("ui: the body is not valid UTF-8");
         } catch (RuntimeException e) {
@@ -902,16 +900,10 @@ final class UiApi {
             }
         }
         try {
-            return strictUtf8(bytes.toByteArray());
+            return StrictUtf8.decode(bytes.toByteArray());
         } catch (CharacterCodingException e) {
             throw badEscape();
         }
-    }
-
-    /** Decodes UTF-8 and refuses wrong bytes. */
-    private static String strictUtf8(byte[] bytes) throws CharacterCodingException {
-        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static IllegalArgumentException badEscape() {

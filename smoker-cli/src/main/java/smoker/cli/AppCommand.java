@@ -197,21 +197,12 @@ final class AppCommand {
         }
     }
 
-    /** Takes the machine lock for {@code start} and {@code close}. Null when it failed; the exit code is in {@code code[0]}. */
+    /**
+     * Takes the machine lock for {@code start} and {@code close}. Null when it failed; the exit code is in {@code code[0]}.
+     * The uses FRESH and CONTROL never give {@link MachineLock.NoRunningApp}.
+     */
     private static Closeable take(Path home, RunningApp.CleanUp cleanUp, MachineLock.Use use, Path session, PrintStream err, int[] code) throws IOException {
-        try {
-            return MachineLock.take(home, 0, null, err, use, session, cleanUp, "app");
-        } catch (MachineLock.Busy e) {
-            err.println("app: " + e.getMessage());
-            if (e instanceof MachineLock.AppBusy && RunningApp.NO_RECORD.equals(((MachineLock.AppBusy) e).session)) err.println(RunningApp.HELD_TEXT);
-            code[0] = Main.EXIT_BUSY;
-        } catch (InterruptedIOException e) {
-            throw e;
-        } catch (IOException e) {
-            err.println("app: cannot take the machine lock in " + home + ": " + Main.reason(e));
-            code[0] = 2;
-        }
-        return null;
+        return MachineLockTake.take(home, 0, null, err, use, session, cleanUp, "app", true, code);
     }
 
     // ---- app start ------------------------------------------------------------------------------

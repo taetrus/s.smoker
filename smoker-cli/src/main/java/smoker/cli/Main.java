@@ -374,22 +374,10 @@ public final class Main {
         info.origin = o.get("origin");
         info.build = build == null ? null : build.toString();
         info.since = System.currentTimeMillis();
-        Closeable machine;
-        try {
-            machine = MachineLock.take(home, waitS, info, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
-                    session.folder, AppCommand.CLEAN_UP, "run");
-        } catch (MachineLock.Busy e) {
-            System.err.println("run: " + e.getMessage());
-            return EXIT_BUSY;
-        } catch (MachineLock.NoRunningApp e) {
-            System.err.println("run: " + e.getMessage());
-            return 2;
-        } catch (java.io.InterruptedIOException e) {
-            throw e;
-        } catch (IOException e) {
-            System.err.println("run: cannot take the machine lock in " + home + ": " + reason(e));
-            return 2;
-        }
+        int[] code = new int[1];
+        Closeable machine = MachineLockTake.take(home, waitS, info, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                session.folder, AppCommand.CLEAN_UP, "run", false, code);
+        if (machine == null) return code[0];
         try {
             RunningApp.Record record = null;
             if (running) {

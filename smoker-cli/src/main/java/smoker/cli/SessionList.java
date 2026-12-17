@@ -6,10 +6,7 @@ import com.google.gson.JsonObject;
 import smoker.core.io.Json;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -108,7 +105,7 @@ final class SessionList {
                 continue;
             }
             try {
-                List<Entry> list = parse(Json.parse(decode(bytes)));
+                List<Entry> list = parse(Json.parse(StrictUtf8.decode(bytes)));
                 known = true;
                 return list;
             } catch (RuntimeException | CharacterCodingException e) {
@@ -120,12 +117,6 @@ final class SessionList {
 
     private ReadError readError(IOException e) {
         return new ReadError("The session list cannot be read: " + file.getFileName() + " (" + e.getClass().getSimpleName() + ")", e);
-    }
-
-    /** Strict UTF-8: a byte that is not UTF-8 is an error. A byte order mark stays; the JSON parser skips it. */
-    private static String decode(byte[] bytes) throws CharacterCodingException {
-        return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private void pause() {

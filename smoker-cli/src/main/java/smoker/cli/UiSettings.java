@@ -5,10 +5,7 @@ import com.google.gson.JsonObject;
 import smoker.core.io.Json;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -65,8 +62,7 @@ final class UiSettings {
             return damaged("(" + e + ")");
         }
         try {
-            String text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+            String text = StrictUtf8.decode(bytes);
             JsonElement tree = Json.parse(text);
             reported = null;
             return tree != null && tree.isJsonObject() ? tree.getAsJsonObject() : null;

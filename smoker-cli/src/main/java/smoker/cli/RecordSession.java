@@ -99,7 +99,7 @@ final class RecordSession {
                 if (!LOCK.equals(p.getFileName().toString())) entries.add(p);
             }
         }
-        for (Path p : entries) SessionRuns.deleteTree(p);
+        for (Path p : entries) FileTrees.delete(p);
     }
 
     /** The folder for a new scenario, or null (the first folder entry of the suite, as {@link ScenarioViews#firstFolder} gives it). */
@@ -190,20 +190,10 @@ final class RecordSession {
         } catch (java.nio.file.InvalidPathException e) {
             return error("record: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
         }
-        Closeable machine;
-        try {
-            machine = MachineLock.take(home, 0, null, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
-                    session.folder, AppCommand.CLEAN_UP, "record");
-        } catch (MachineLock.Busy e) {
-            System.err.println("record: " + e.getMessage());
-            return Main.EXIT_BUSY;
-        } catch (MachineLock.NoRunningApp e) {
-            return error("record: " + e.getMessage());
-        } catch (java.io.InterruptedIOException e) {
-            throw e;
-        } catch (IOException e) {
-            return error("record: cannot take the machine lock in " + home + ": " + Main.reason(e));
-        }
+        int[] code = new int[1];
+        Closeable machine = MachineLockTake.take(home, 0, null, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                session.folder, AppCommand.CLEAN_UP, "record", false, code);
+        if (machine == null) return code[0];
         try {
             RunningApp.Record app = null;
             if (running) {
