@@ -14,6 +14,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -102,6 +103,7 @@ final class UiApi {
         this.record = runs.record();
         if (runs.app() == null) runs.appCheck(new UiApp(runs.home(), agentJar, NO_RECORDING, null, list));
         this.app = runs.app();
+        routeTable();
     }
 
     /** The starter of a server that was made without recordings: a start fails (status 500). */
@@ -186,6 +188,101 @@ final class UiApi {
         return new Response(status, JSON, Json.toString(value).getBytes(StandardCharsets.UTF_8), null);
     }
 
+    /** One handler of a route and a method: the decoded parts after {@code /api/v1}, the raw query and the body. */
+    private interface Handler {
+        Response handle(List<String> r, String rawQuery, byte[] body) throws IOException;
+    }
+
+    /** A {@code GET} handler of a route below {@code /sessions/{id}}: it gets the session file of the listed session. */
+    private interface SessionGet {
+        Response handle(SessionFile s, List<String> r, String rawQuery) throws IOException;
+    }
+
+    /**
+     * The route table: for each route of {@link #routeOf}, its methods and their handlers. A route with another method gives 405,
+     * before the body or the session is read.
+     */
+    private final Map<String, Map<String, Handler>> routes = new LinkedHashMap<String, Map<String, Handler>>();
+
+    /** Fills the route table: one line for each route and method. The constructor calls it. */
+    private void routeTable() {
+        route("settings", "GET", (r, q, body) -> settingsJson());
+        route("settings", "PUT", (r, q, body) -> putSettings(body));
+        route("app", "GET", (r, q, body) -> json(200, app.state(null)));
+        route("appProcesses", "GET", (r, q, body) -> appProcesses());
+        for (String a : new String[] {"appClose", "appDisconnect", "appRestart", "appStart", "appConnect"}) {
+            route(a, "POST", (r, q, body) -> appRequest(a, r, body));
+        }
+        route("sessions", "GET", (r, q, body) -> listSessions());
+        route("sessions", "POST", (r, q, body) -> createSession(body));
+        route("session", "GET", (r, q, body) -> json(200, sessionDetail(entry(r.get(1)))));
+        route("session", "PUT", (r, q, body) -> changeSession(r, body));
+        route("session", "DELETE", (r, q, body) -> deleteSession(r));
+        route("runs", "POST", (r, q, body) -> startRun(r, body));
+        route("runStop", "POST", (r, q, body) -> stopRun(r, body));
+        route("record", "POST", (r, q, body) -> startRecord(r, body));
+        route("recordStop", "POST", (r, q, body) -> stopRecord(r, body));
+        route("recordCommands", "POST", (r, q, body) -> recordCommand(r, body));
+        route("recordSave", "POST", (r, q, body) -> saveRecord(r, body));
+        route("approve", "POST", (r, q, body) -> approve(r, body));
+        route("ignore", "POST", (r, q, body) -> ignore(r, body));
+        route("baseline", "POST", (r, q, body) -> baseline(r, body));
+        route("baselineUndo", "POST", (r, q, body) -> baselineUndo(r, body));
+        route("scenarioUndo", "POST", (r, q, body) -> scenarioUndo(r, body));
+        route("scenario", "PUT", (r, q, body) -> saveScenario(r, body));
+        route("scenarioSkip", "PUT", (r, q, body) -> skipScenario(r, body));
+        route("scenario", "DELETE", (r, q, body) -> deleteScenario(r));
+        route("scenarioRename", "POST", (r, q, body) -> renameScenario(r, body));
+        route("scenarioDuplicate", "POST", (r, q, body) -> duplicateScenario(r, body));
+        route("scenarioFilesUndo", "POST", (r, q, body) -> scenarioFilesUndo(r, body));
+        get("builds", (s, r, q) -> json(200, SessionBuild.list(s)));
+        get("scenarios", (s, r, q) -> json(200, ScenarioViews.scenarios(s)));
+        get("scenario", (s, r, q) -> json(200, scenarioData(s, r.get(1), r.get(3))));
+        get("scenarioStep", (s, r, q) -> json(200, ScenarioViews.scenarioStep(s, r.get(3), r.get(5))));
+        get("scenarioEdit", (s, r, q) -> json(200, SessionScenarioEdit.load(s, r.get(3), runs)));
+        get("components", (s, r, q) -> json(200, SessionScenarioEdit.components(s, r.get(3), queryValue(q, "before"), runs)));
+        get("names", (s, r, q) -> json(200, namesData(s, r.get(1))));
+        get("patch", (s, r, q) -> new Response(200, "text/plain; charset=utf-8",
+                ScenarioViews.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch"));
+        get("record", (s, r, q) -> json(200, recordState(s)));
+        get("recordEvents", (s, r, q) -> {
+            recordState(s);
+            return new Response(recordEvents(s));
+        });
+        get("runs", (s, r, q) -> json(200, RunViews.runs(s, runs)));
+        get("run", (s, r, q) -> json(200, RunViews.run(s, r.get(3), runs)));
+        get("runEvents", (s, r, q) -> new Response(events(s, r.get(3))));
+        get("runScenario", (s, r, q) -> json(200, RunViews.runScenario(s, r.get(3), r.get(5), runs)));
+        get("runStep", (s, r, q) -> {
+            String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
+            return json(200, RunViews.runStep(s, r.get(3), r.get(5), r.get(7), prefix, runs));
+        });
+        get("file", (s, r, q) -> {
+            Path png = RunFiles.screenshot(s, r.get(3), r.get(5), r.get(6));
+            return new Response(200, "image/png", Files.readAllBytes(png), null);
+        });
+    }
+
+    private void route(String route, String method, Handler h) {
+        Map<String, Handler> methods = routes.get(route);
+        if (methods == null) {
+            methods = new LinkedHashMap<String, Handler>();
+            routes.put(route, methods);
+        }
+        methods.put(method, h);
+    }
+
+    private void get(String route, SessionGet h) {
+        route(route, "GET", (r, q, body) -> h.handle(session(r.get(1)), r, q));
+    }
+
+    /** The routes of the table and their methods: for the tests. */
+    Map<String, java.util.Set<String>> routes() {
+        Map<String, java.util.Set<String>> out = new LinkedHashMap<String, java.util.Set<String>>();
+        for (Map.Entry<String, Map<String, Handler>> e : routes.entrySet()) out.put(e.getKey(), e.getValue().keySet());
+        return out;
+    }
+
     private Response dispatch(String method, String rawPath, String rawQuery, byte[] body) throws IOException {
         List<String> parts = parts(rawPath);
         if (parts == null || parts.size() < 3 || !"api".equals(parts.get(0)) || !"v1".equals(parts.get(1))) {
@@ -194,146 +291,104 @@ final class UiApi {
         List<String> r = parts.subList(2, parts.size());
         String route = routeOf(r);
         if (route == null) return error(404, "ui: no such path", "");
-        boolean get = "GET".equals(method);
-        if (route.equals("settings")) return settings(method, body);
-        if (isAppRoute(route)) return appRequest(route, method, r, body);
-        if (route.equals("sessions")) {
-            if (get) return listSessions();
-            if ("POST".equals(method)) {
-                JsonObject o = object(body);
-                synchronized (changes) {
-                    return json(201, SessionData.summary(SessionEdit.create(list, o), runs));
-                }
-            }
-            return notAllowed(method);
+        Handler h = routes.get(route).get(method);
+        if (h == null) return notAllowed(method);
+        return h.handle(r, rawQuery, body);
+    }
+
+    /** {@code POST /api/v1/sessions}: makes or adds a session. */
+    private Response createSession(byte[] body) throws IOException {
+        JsonObject o = object(body);
+        synchronized (changes) {
+            return json(201, SessionData.summary(SessionEdit.create(list, o), runs));
         }
-        if (route.equals("session")) {
-            if (get) return json(200, sessionDetail(entry(r.get(1))));
-            if ("PUT".equals(method)) {
-                SessionList.Entry e = entry(r.get(1));
-                JsonObject o = object(body);
-                synchronized (changes) {
-                    // The suite file is a file of the session (F-50). The folder only: a damaged session.json stays a 400 of the change.
-                    Path folder = Paths.get(e.path).toAbsolutePath().normalize();   // as SessionFile.read
-                    SessionWrite.noRun(folder, runs, "session");
-                    SessionWrite.noRecording(folder, runs, "session");
-                    SessionEdit.change(e, o);
-                    return json(200, sessionDetail(e));
-                }
-            }
-            if ("DELETE".equals(method)) {
-                synchronized (changes) {
-                    if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
-                    undo.forget(r.get(1));
-                }
-                return new Response(204, JSON, new byte[0], null);
-            }
-            return notAllowed(method);
+    }
+
+    /** {@code PUT /api/v1/sessions/{id}}: changes the fields of a session. */
+    private Response changeSession(List<String> r, byte[] body) throws IOException {
+        SessionList.Entry e = entry(r.get(1));
+        JsonObject o = object(body);
+        synchronized (changes) {
+            // The suite file is a file of the session (F-50). The folder only: a damaged session.json stays a 400 of the change.
+            Path folder = Paths.get(e.path).toAbsolutePath().normalize();   // as SessionFile.read
+            SessionWrite.noRun(folder, runs, "session");
+            SessionWrite.noRecording(folder, runs, "session");
+            SessionEdit.change(e, o);
+            return json(200, sessionDetail(e));
         }
-        if (route.equals("runs") && "POST".equals(method)) {
-            JsonObject req = object(body);
-            String build = buildName(req);
-            List<String> only = onlyKeys(req);
-            SessionList.Entry e = entry(r.get(1));
-            // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
-            // It waits for the start of a recording too: both check "one application at a time" (WP-13).
-            synchronized (changes) {
-                return json(201, idOf(runs.start(e, build, only)));
-            }
+    }
+
+    /** {@code DELETE /api/v1/sessions/{id}}: removes the session from the list. */
+    private Response deleteSession(List<String> r) throws IOException {
+        synchronized (changes) {
+            if (!list.remove(r.get(1))) throw new SessionData.NotFound("session: no session with the id " + r.get(1));
+            undo.forget(r.get(1));
         }
-        if (route.equals("runStop") && "POST".equals(method)) {
-            object(body);
-            // The stop needs only the folder: a run of a session with a damaged session.json blocks each start.
-            SessionList.Entry e = entry(r.get(1));
-            Path runsFolder;
-            try {
-                runsFolder = SessionFile.runs(Paths.get(e.path).toAbsolutePath().normalize());
-            } catch (InvalidPathException ex) {
-                throw new SessionData.NotFound("session: the path of the session is not a path");
-            }
-            String runId = r.get(3);
-            if (!SessionRuns.isRunId(runId) || !SessionRuns.isPlainDirectory(runsFolder.resolve(runId))) {
-                throw new SessionData.NotFound("run: no run with the id " + runId);
-            }
-            runs.stop(runsFolder, runId);
-            return json(202, new JsonObject());
+        return new Response(204, JSON, new byte[0], null);
+    }
+
+    /** {@code POST .../runs}: starts a run. */
+    private Response startRun(List<String> r, byte[] body) throws IOException {
+        JsonObject req = object(body);
+        String build = buildName(req);
+        List<String> only = onlyKeys(req);
+        SessionList.Entry e = entry(r.get(1));
+        // A start waits for a write request: a write checks "no run" and writes under this lock (WP-12).
+        // It waits for the start of a recording too: both check "one application at a time" (WP-13).
+        synchronized (changes) {
+            return json(201, idOf(runs.start(e, build, only)));
         }
-        if (route.equals("record") && "POST".equals(method)) return startRecord(r, body);
-        if (route.equals("recordStop") && "POST".equals(method)) {
-            object(body);
-            record.stop(session(r.get(1)));
-            return json(202, new JsonObject());
+    }
+
+    /** {@code POST .../runs/{runId}/stop}: asks a run to stop. */
+    private Response stopRun(List<String> r, byte[] body) throws IOException {
+        object(body);
+        // The stop needs only the folder: a run of a session with a damaged session.json blocks each start.
+        SessionList.Entry e = entry(r.get(1));
+        Path runsFolder;
+        try {
+            runsFolder = SessionFile.runs(Paths.get(e.path).toAbsolutePath().normalize());
+        } catch (InvalidPathException ex) {
+            throw new SessionData.NotFound("session: the path of the session is not a path");
         }
-        if (route.equals("recordCommands") && "POST".equals(method)) return recordCommand(r, body);
-        if (route.equals("recordSave") && "POST".equals(method)) {
-            object(body);
-            return json(200, record.save(session(r.get(1)), r.get(1), undo, changes));
+        String runId = r.get(3);
+        if (!SessionRuns.isRunId(runId) || !SessionRuns.isPlainDirectory(runsFolder.resolve(runId))) {
+            throw new SessionData.NotFound("run: no run with the id " + runId);
         }
-        if (route.equals("approve") && "POST".equals(method)) return approve(r, body);
-        if (route.equals("ignore") && "POST".equals(method)) return ignore(r, body);
-        if (route.equals("baseline") && "POST".equals(method)) return baseline(r, body);
-        if (route.equals("baselineUndo") && "POST".equals(method)) return baselineUndo(r, body);
-        if (route.equals("scenarioUndo") && "POST".equals(method)) return scenarioUndo(r, body);
-        if (route.equals("scenario") && "PUT".equals(method)) return saveScenario(r, body);
-        if (route.equals("scenarioSkip") && "PUT".equals(method)) return skipScenario(r, body);
-        if (route.equals("scenario") && "DELETE".equals(method)) return deleteScenario(r);
-        if (route.equals("scenarioRename") && "POST".equals(method)) return renameScenario(r, body);
-        if (route.equals("scenarioDuplicate") && "POST".equals(method)) return duplicateScenario(r, body);
-        if (route.equals("scenarioFilesUndo") && "POST".equals(method)) return scenarioFilesUndo(r, body);
-        if (!get || route.equals("runStop") || route.equals("approve") || route.equals("ignore") || route.equals("baseline")
-                || route.equals("baselineUndo") || route.equals("scenarioUndo") || route.equals("scenarioSkip") || route.equals("recordStop") || route.equals("recordCommands") || route.equals("recordSave")
-                || route.equals("scenarioRename") || route.equals("scenarioDuplicate") || route.equals("scenarioFilesUndo")) {
-            return notAllowed(method);
+        runs.stop(runsFolder, runId);
+        return json(202, new JsonObject());
+    }
+
+    /** {@code POST .../record/stop}. */
+    private Response stopRecord(List<String> r, byte[] body) throws IOException {
+        object(body);
+        record.stop(session(r.get(1)));
+        return json(202, new JsonObject());
+    }
+
+    /** {@code POST .../record/save}. */
+    private Response saveRecord(List<String> r, byte[] body) throws IOException {
+        object(body);
+        return json(200, record.save(session(r.get(1)), r.get(1), undo, changes));
+    }
+
+    /** {@code GET /api/v1/app/processes}: the Java processes that {@code app connect} can take (WP-15). */
+    private Response appProcesses() throws IOException {
+        JsonArray out = new JsonArray();
+        for (Attach.Vm v : app.processes()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("pid", v.pid);
+            o.addProperty("name", v.name);
+            out.add(o);
         }
-        SessionFile s = session(r.get(1));
-        if (route.equals("builds")) return json(200, SessionBuild.list(s));
-        if (route.equals("scenarios")) return json(200, ScenarioViews.scenarios(s));
-        if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
-        if (route.equals("scenarioStep")) return json(200, ScenarioViews.scenarioStep(s, r.get(3), r.get(5)));
-        if (route.equals("scenarioEdit")) return json(200, SessionScenarioEdit.load(s, r.get(3), runs));
-        if (route.equals("components")) {
-            return json(200, SessionScenarioEdit.components(s, r.get(3), queryValue(rawQuery, "before"), runs));
-        }
-        if (route.equals("names")) return json(200, namesData(s, r.get(1)));
-        if (route.equals("patch")) {
-            return new Response(200, "text/plain; charset=utf-8",
-                    ScenarioViews.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
-        }
-        if (route.equals("record")) return json(200, recordState(s));
-        if (route.equals("recordEvents")) {
-            recordState(s);
-            return new Response(recordEvents(s));
-        }
-        if (route.equals("runs")) return json(200, RunViews.runs(s, runs));
-        if (route.equals("run")) return json(200, RunViews.run(s, r.get(3), runs));
-        if (route.equals("runEvents")) return new Response(events(s, r.get(3)));
-        if (route.equals("runScenario")) return json(200, RunViews.runScenario(s, r.get(3), r.get(5), runs));
-        if (route.equals("runStep")) {
-            String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
-            return json(200, RunViews.runStep(s, r.get(3), r.get(5), r.get(7), prefix, runs));
-        }
-        Path png = RunFiles.screenshot(s, r.get(3), r.get(5), r.get(6));
-        return new Response(200, "image/png", Files.readAllBytes(png), null);
+        return json(200, out);
     }
 
     /**
      * The requests of the running application (WP-15, R-84). A start or a connect names a build by a name of the list and a
      * process by a process id of the present list; each other request has no data. Each {@code POST} gives 202 and an empty object.
      */
-    private Response appRequest(String route, String method, List<String> r, byte[] body) throws IOException {
-        if (route.equals("app") || route.equals("appProcesses")) {
-            if (!"GET".equals(method)) return notAllowed(method);
-            if (route.equals("app")) return json(200, app.state(null));
-            JsonArray out = new JsonArray();
-            for (Attach.Vm v : app.processes()) {
-                JsonObject o = new JsonObject();
-                o.addProperty("pid", v.pid);
-                o.addProperty("name", v.name);
-                out.add(o);
-            }
-            return json(200, out);
-        }
-        if (!"POST".equals(method)) return notAllowed(method);
+    private Response appRequest(String route, List<String> r, byte[] body) throws IOException {
         JsonObject o = object(body);
         if (route.equals("appClose")) {
             app.close();
@@ -355,11 +410,6 @@ final class UiApi {
         return json(202, new JsonObject());
     }
 
-    private static boolean isAppRoute(String route) {
-        return route.equals("app") || route.equals("appProcesses") || route.equals("appClose") || route.equals("appDisconnect")
-                || route.equals("appRestart") || route.equals("appStart") || route.equals("appConnect");
-    }
-
     private static long pidOf(JsonObject o) throws UiRecord.Invalid {
         JsonElement v = o.get("pid");
         if (v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()) {
@@ -373,10 +423,8 @@ final class UiApi {
         throw new UiRecord.Invalid("app: pid must be a whole number", "pid");
     }
 
-    /** {@code GET} and {@code PUT /api/v1/settings}: {@code {"theme":"system|dark|light"}} (WP-16, R-67). */
-    private Response settings(String method, byte[] body) throws IOException {
-        if ("GET".equals(method)) return settingsJson();
-        if (!"PUT".equals(method)) return notAllowed(method);
+    /** {@code PUT /api/v1/settings}: {@code {"theme":"system|dark|light"}} (WP-16, R-67). {@code GET} is {@link #settingsJson}. */
+    private Response putSettings(byte[] body) throws IOException {
         JsonObject o = object(body);
         JsonElement t = o.get("theme");
         String theme = t != null && t.isJsonPrimitive() && t.getAsJsonPrimitive().isString() ? t.getAsString() : null;
