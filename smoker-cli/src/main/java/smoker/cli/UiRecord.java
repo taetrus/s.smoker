@@ -172,8 +172,7 @@ final class UiRecord {
         boolean isNew = newName != null;
         String key = isNew ? newName : scenarioKey;
         if (key.startsWith("--")) { // the child reads the name as an option (F-58)
-            throw new Invalid("record: the name \"" + key + "\" starts with --; the command line reads it as an option",
-                    isNew ? "newScenario" : "scenario");
+            throw new Invalid("record: " + RecordSession.dashesText(key), isNew ? "newScenario" : "scenario");
         }
         Map<String, Path> keyed = ScenarioViews.keyedFiles(s);
         if (isNew) {

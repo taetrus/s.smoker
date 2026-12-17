@@ -460,6 +460,7 @@ The scenario page sets and takes away the skip of a scenario, runs one scenario,
 - Refusals of delete, rename and duplicate (each text starts with `delete: `, `rename: ` or `duplicate: `):
   - 404 `<area>: no scenario <key>`.
   - 400 with `field` `name`: `<area>: name must be a text`, `<area>: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _`,
+    `<area>: the name "<name>" starts with --; the command line reads it as an option` (F-61),
     or `<area>: the name "<name>" is reserved: a run folder uses it` (F-49).
   - 409 with `field` `name`: `<area>: the scenario <key> exists` (also when only the case differs), or `<area>: the file <file> exists` (a golden, lint or record log file of the new name is in the folder).
   - 409 `<area>: the reset scenario cannot be deleted or renamed` (a duplicate of the reset scenario is allowed); 409 `delete: the suite needs one scenario`.

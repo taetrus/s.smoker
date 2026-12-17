@@ -240,6 +240,9 @@ final class SessionScenarioFiles {
      * only the case differs. The file check reads the folder, so it holds on a file system that ignores the case too.
      */
     private static void checkName(Map<String, Path> keyed, String area, String name, Path dir) throws IOException {
+        if (name != null && name.startsWith("--")) {
+            throw new SessionIgnore.Invalid(area + ": " + RecordSession.dashesText(name), "name"); // F-61
+        }
         if (name == null || !RecordSession.NAME.matcher(name).matches()) {
             throw new SessionIgnore.Invalid(area + ": the name \"" + name + "\" is not valid: use 1 to 64 letters, digits, - and _", "name");
         }

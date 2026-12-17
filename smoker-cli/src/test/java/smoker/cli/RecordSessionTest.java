@@ -173,6 +173,8 @@ public class RecordSessionTest {
         assertTwoAndNoFile(options("scenario", "greet", "new", "true"), "record: the scenario greet exists");
         assertTwoAndNoFile(options("scenario", "a b", "new", "true"),
                 "record: the name \"a b\" is not valid: use 1 to 64 letters, digits, - and _");
+        assertTwoAndNoFile(options("scenario", "--x", "new", "true"), // F-61
+                "record: the name \"--x\" starts with --; the command line reads it as an option");
         assertTwoAndNoFile(options("scenario", "stop-request", "new", "true"),
                 "record: the name \"stop-request\" is reserved: a run folder uses it");
         Map<String, String> noSession = options("scenario", "greet");
@@ -205,6 +207,10 @@ public class RecordSessionTest {
         Arrays.fill(c64, 'a');
         assertTrue(RecordSession.NAME.matcher(new String(c64)).matches());
         assertTrue(RecordSession.NAME.matcher("orders-create_2").matches());
+        assertFalse(RecordSession.NAME.matcher("--x").matches()); // F-61
+        assertFalse(RecordSession.NAME.matcher("---x").matches());
+        assertTrue(RecordSession.NAME.matcher("-x").matches());
+        assertTrue(RecordSession.NAME.matcher("a--x").matches());
     }
 
     @Test

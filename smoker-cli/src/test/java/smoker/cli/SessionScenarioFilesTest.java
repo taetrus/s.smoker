@@ -284,6 +284,34 @@ public class SessionScenarioFilesTest {
         assertEquals(before, snapshot());
     }
 
+    /** F-61: the command line reads a name that starts with -- as an option, so a new name must not. */
+    @Test
+    public void aNameWithTwoLeadingDashesGives400() throws Exception {
+        Map<String, String> before = snapshot();
+        for (String area : new String[] {"rename", "duplicate"}) {
+            try {
+                if (area.equals("rename")) rename("a", "--x");
+                else duplicate("a", "--x");
+                fail("400 expected for " + area);
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("name", e.field);
+                assertEquals(area + ": the name \"--x\" starts with --; the command line reads it as an option", e.getMessage());
+            }
+        }
+        assertEquals(before, snapshot());
+        assertEquals("a--x", rename("a", "a--x").key); // -- inside the name stays valid
+        assertEquals("-y", rename("a--x", "-y").key); // one leading dash stays valid
+    }
+
+    /** F-61: an old file with a leading -- stays, and a rename gives it a valid name. */
+    @Test
+    public void anOldNameWithTwoLeadingDashesCanBeRenamed() throws Exception {
+        Path old = folder.resolve("scenarios").resolve("--x.json");
+        Files.copy(folder.resolve("scenarios").resolve("a.json"), old);
+        assertEquals("x2", rename("--x", "x2").key);
+        assertFalse(Files.exists(old));
+    }
+
     @Test
     public void duplicateCopiesTheGoldenAndAddsTheEntryAfterTheSource() throws Exception {
         SessionScenarioFiles.Result r = duplicate("c", "c2");
