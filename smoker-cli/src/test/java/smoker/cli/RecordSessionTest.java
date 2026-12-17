@@ -207,6 +207,10 @@ public class RecordSessionTest {
         Arrays.fill(c64, 'a');
         assertTrue(RecordSession.NAME.matcher(new String(c64)).matches());
         assertTrue(RecordSession.NAME.matcher("orders-create_2").matches());
+        assertFalse(RecordSession.NAME.matcher("--x").matches()); // F-61
+        assertFalse(RecordSession.NAME.matcher("---x").matches());
+        assertTrue(RecordSession.NAME.matcher("-x").matches());
+        assertTrue(RecordSession.NAME.matcher("a--x").matches());
     }
 
     @Test

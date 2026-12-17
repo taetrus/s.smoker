@@ -299,7 +299,17 @@ public class SessionScenarioFilesTest {
             }
         }
         assertEquals(before, snapshot());
-        assertEquals("a-x", rename("a", "a-x").key); // one dash, or -- inside the name, stays valid
+        assertEquals("a--x", rename("a", "a--x").key); // -- inside the name stays valid
+        assertEquals("-y", rename("a--x", "-y").key); // one leading dash stays valid
+    }
+
+    /** F-61: an old file with a leading -- stays, and a rename gives it a valid name. */
+    @Test
+    public void anOldNameWithTwoLeadingDashesCanBeRenamed() throws Exception {
+        Path old = folder.resolve("scenarios").resolve("--x.json");
+        Files.copy(folder.resolve("scenarios").resolve("a.json"), old);
+        assertEquals("x2", rename("--x", "x2").key);
+        assertFalse(Files.exists(old));
     }
 
     @Test
