@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { shellSafe } from './shell.ts'
 
+// biome-ignore lint/suspicious/noTemplateCurlyInString: `${x}` is a test value: a text that a shell would expand
 test.each(['/work/a"b', '/work/a`b', '/work/50%', '/work/a\tb', '/work/a$(x)', '/work/a$HOME', '/work/${x}', '/work/a\u201cb', '/work/a\u201db', '/work/a\u201eb', '/work/a!b', 'C:\\x\\'])(
   '%j is not safe',
   (text) => expect(shellSafe(text)).toBe(false),

@@ -20,7 +20,10 @@ function setHidden(hidden: boolean) {
 }
 
 async function mount() {
-  const router = createMemoryRouter([{ path: '/', loader: () => (loads++, null), element: <Probe /> }])
+  const router = createMemoryRouter([{ path: '/', loader: () => {
+    loads++
+    return null
+  }, element: <Probe /> }])
   render(<RouterProvider router={router} />)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0)

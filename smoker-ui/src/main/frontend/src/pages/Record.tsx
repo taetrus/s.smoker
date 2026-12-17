@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { Ask } from '../components/Ask.tsx'
 import { Diffs } from '../components/Diffs.tsx'
@@ -11,9 +11,10 @@ import { RunThisScenario } from '../components/ScenarioActions.tsx'
 import { StatusMark, type StatusValue, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
 import { plural } from '../lib/text.ts'
+import { focusLost, useFocusBack } from '../lib/useFocusBack.ts'
+import { useRecordMessage } from '../lib/useRecordMessage.ts'
 import { type Editing, useRecording } from '../lib/useRecording.ts'
 import { useTitle } from '../lib/useTitle.ts'
-import type { RecordState, SaveAnswer } from '../types.ts'
 import { WaitingLine } from '../components/WaitingLine.tsx'
 import { useSession } from './SessionLayout.tsx'
 
@@ -104,56 +105,6 @@ function AlertRow({ kind, role, children }: { kind: 'warn' | 'fail'; role?: 'ale
   )
 }
 
-type Message = { kind: 'saved' | 'error' | 'agent'; text: string; mode?: RecordState['picking'] }
-
-/**
- * The save text of the recorder (`saved <draft file> (<n> steps, <m> snapshots); …`, `Recorder.save`). It names the draft files
- * and can come on the stream after the save answer, so the message line does not show it: `Saved. …` of the answer says the counts.
- */
-const SAVE_TEXT = /^saved /
-
-/**
- * Texts of the agent that the page shows already (WP-16 browser pass D-5): `recording` and `paused` are the phase of the state
- * line, and the select mode of `Wait for…` has its hint in the side panel.
- */
-const SHOWN_ELSEWHERE = /^(recording|paused|Wait for: click a named component.*)$/
-
-/**
- * The message line (spec section 11): the newest of the save answer, the error of a request and the text of the agent.
- * A new message replaces the old one. `Saved.` goes at the first change after the save, an error when the next request starts
- * (the rules of WP-13). A text of the agent that came in a mode (`Wait for: …`) goes when the mode ends (WP-13 audit).
- * The save text of the agent does not show (`SAVE_TEXT`), nor a text that the page shows already (`SHOWN_ELSEWHERE`).
- */
-function useMessage(state: RecordState | null, saved: SaveAnswer | null, alert: string | null): Message | null {
-  const [message, setMessage] = useState<Message | null>(null)
-  const statusN = state?.status?.n
-  const statusText = state?.status?.text ?? ''
-  const picking = state?.picking ?? 'off'
-  const lastN = useRef<number | undefined>(undefined)
-  useEffect(() => {
-    if (statusN === undefined || statusN === lastN.current) return
-    lastN.current = statusN
-    if (statusText !== '' && !SAVE_TEXT.test(statusText) && !SHOWN_ELSEWHERE.test(statusText)) setMessage({ kind: 'agent', text: statusText, mode: picking })
-  }, [statusN, statusText, picking])
-  useEffect(() => {
-    setMessage((m) => (m?.kind === 'agent' && m.mode !== 'off' && m.mode !== picking ? null : m))
-  }, [picking])
-  useEffect(() => {
-    if (saved) setMessage({ kind: 'saved', text: `Saved. ${plural(saved.steps, 'step')}, ${plural(saved.snapshots, 'golden')}.` })
-    else setMessage((m) => (m?.kind === 'saved' ? null : m))
-  }, [saved])
-  useEffect(() => {
-    if (alert) setMessage({ kind: 'error', text: alert })
-    else setMessage((m) => (m?.kind === 'error' ? null : m))
-  }, [alert])
-  return message
-}
-
-const focusLost = () => {
-  const active = document.activeElement
-  return active === null || active === document.body || !active.isConnected
-}
-
 type View = 'missing' | 'loading' | 'ended' | 'stopping' | 'starting' | 'ready'
 const PHASES: Record<'ended' | 'stopping' | 'starting', { text: string; mark: StatusValue }> = {
   starting: { text: 'The application starts…', mark: 'WAITING' },
@@ -174,33 +125,13 @@ export function RecordPage() {
     command, stepCommand, addWaitFor, save, stop, saveAndEnd, finishEdit, closeEdit,
   } = useRecording(id)
   useTitle('Recording')
-  const message = useMessage(state, saved, alert)
+  const message = useRecordMessage(state, saved, alert)
 
   const saveButton = useRef<HTMLButtonElement>(null)
   const endButton = useRef<HTMLButtonElement>(null)
   const waitForButton = useRef<HTMLButtonElement>(null)
 
-  // The focus after a control or a form went (spec section 11): back to the control that opened it, or to the selected step
-  // row (the list box) or the heading of the steps when that control is gone. It waits while the control is not available
-  // (`Saving…`) and while the end question is open (`afterAsk`). It gives up when the user put the focus on another element, and
-  // when the focus never left the opener and the target is available again (so a later loss does not pull the focus to it).
-  const focusBack = useRef<{ target: () => HTMLElement | null; from: Element | null; afterAsk: boolean } | null>(null)
-  function giveFocusBack(target: () => HTMLElement | null, afterAsk = false) {
-    focusBack.current = { target, from: document.activeElement, afterAsk }
-  }
-  useEffect(() => {
-    const back = focusBack.current
-    if (back === null || (back.afterAsk && asking)) return
-    if (!focusLost()) {
-      const target = back.target()
-      if (document.activeElement !== back.from || (target !== null && (target as HTMLButtonElement).disabled !== true)) focusBack.current = null
-      return
-    }
-    const element = back.target() ?? listRef.current ?? stepsHead.current
-    if (element === null || (element as HTMLButtonElement).disabled === true) return
-    focusBack.current = null
-    element.focus()
-  })
+  const giveFocusBack = useFocusBack(asking, listRef, stepsHead)
 
   // The form of `Wait for…` closes when the state leaves the mode (after `Add step`, `Cancel`, or ESC in the application).
   const picking = state?.picking ?? 'off'

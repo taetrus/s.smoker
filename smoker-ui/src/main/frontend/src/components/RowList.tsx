@@ -33,7 +33,7 @@ export function RowList({ label, children }: { label: string; children: ReactNod
 
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     const links = rowLinks(event.currentTarget)
-    const at = links.findIndex((l) => l === (event.target as Element))
+    const at = links.indexOf(event.target as HTMLAnchorElement)
     if (at < 0) return
     const next =
       event.key === 'ArrowDown' ? Math.min(at + 1, links.length - 1)

@@ -1,6 +1,6 @@
 import { ACTION_TYPES } from './actionFields.ts'
 import { formatFieldRules, parseFieldRules } from './fieldRules.ts'
-import type { IgnoreLists, SaveBody, ScenarioEdit, StepTree } from '../types.ts'
+import type { FieldProblem, IgnoreLists, SaveBody, ScenarioEdit, StepTree } from '../types.ts'
 
 /** A step of the page. `origin` is the index in the loaded file; a new step has none. A removed loaded step stays until the save. */
 export type Row = { uid: number; step: StepTree; origin?: number; removed: boolean }
@@ -143,6 +143,35 @@ export function limitProblems(d: Draft): Partial<Record<keyof Draft['limits'], s
     if (!/^[0-9]+$/.test(d.limits[name].trim()) || Number(d.limits[name]) <= 0) out[name] = 'Enter a whole number above 0.'
   }
   return out
+}
+
+/** Where the problems of a refused save show: at the row of a step, or in the list of the page. */
+export type Problems = { byRow: Map<number, FieldProblem[]>; other: FieldProblem[] }
+export const noProblems = (): Problems => ({ byRow: new Map(), other: [] })
+
+/**
+ * The problems of a refused save (400 with `fields`), each at its place: at the row of its step (by the step id, else by
+ * the index), the first problem of the field rules as one text (`fields`), at the field of a limit, or in the list of the page.
+ */
+export function problemsOf(d: Draft, list: FieldProblem[]): Problems & { limits: Partial<Record<keyof Draft['limits'], string>>; fields?: string } {
+  // The index counts the steps of the request: the rows that are not removed.
+  const sent = d.rows.filter((r) => !r.removed)
+  const next = noProblems()
+  const limits: Partial<Record<keyof Draft['limits'], string>> = {}
+  let fieldsMessage: string | undefined
+  for (const problem of list) {
+    const row =
+      problem.step !== undefined
+        ? sent.find((r) => r.step.id === problem.step)
+        : problem.index !== undefined
+          ? sent[problem.index]
+          : undefined
+    if (row) next.byRow.set(row.uid, [...(next.byRow.get(row.uid) ?? []), problem])
+    else if (problem.field.startsWith('ignore.fields')) fieldsMessage ??= `${problem.field}: ${problem.message}`
+    else if (Object.keys(DEFAULT_LIMITS).includes(problem.field)) limits[problem.field as keyof Draft['limits']] = problem.message
+    else next.other.push(problem)
+  }
+  return { ...next, limits, fields: fieldsMessage }
 }
 
 /**

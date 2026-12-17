@@ -23,7 +23,9 @@ export function useBuildChoice(id: string): [string | undefined, (name: string |
     (name: string | undefined) => {
       if (name === undefined) choices.delete(id)
       else choices.set(id, name)
-      listeners.forEach((listener) => listener())
+      listeners.forEach((listener) => {
+        listener()
+      })
     },
     [id],
   )

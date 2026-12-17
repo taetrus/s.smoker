@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { Panel } from './Panel.tsx'
 
 test('thePanelIsARegionWithTheNameOfItsHead', () => {
-  render(<Panel label="Scenarios" count="12" actions={<button>Go</button>}><p>body</p></Panel>)
+  render(<Panel label="Scenarios" count="12" actions={<button type="button">Go</button>}><p>body</p></Panel>)
   const region = screen.getByRole('region', { name: 'Scenarios' })
   expect(region).toContainElement(screen.getByRole('heading', { level: 2, name: 'Scenarios' }))
   expect(region).toHaveTextContent('12')

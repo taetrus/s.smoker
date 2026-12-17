@@ -51,7 +51,7 @@ test('aQuietRowKeepsItsText', () => {
 })
 
 test('a failing row has its class and actions stay outside the link', () => {
-  show(<RowList label="x"><Row to="/a" name="one" failing actions={<button>Approve</button>} /></RowList>)
+  show(<RowList label="x"><Row to="/a" name="one" failing actions={<button type="button">Approve</button>} /></RowList>)
   const li = screen.getByRole('link').closest('li')!
   expect(li).toHaveClass('r--fail')
   expect(screen.getByRole('link')).not.toContainElement(screen.getByRole('button', { name: 'Approve' }))

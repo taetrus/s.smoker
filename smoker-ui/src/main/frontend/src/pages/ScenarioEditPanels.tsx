@@ -3,7 +3,6 @@ import { AlertMark, StatusMark, statusWords } from '../components/StatusMark.tsx
 import { type ShouldRevalidateFunctionArgs, useBlocker, useLoaderData, useNavigate, useParams, useRevalidator } from 'react-router'
 import { ApiFailure, getComponents, saveScenario } from '../api.ts'
 import { Ask } from '../components/Ask.tsx'
-import { Field } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { StepForm } from '../components/StepForm.tsx'
@@ -21,6 +20,9 @@ import {
   limitProblems,
   markOf,
   move,
+  noProblems,
+  type Problems,
+  problemsOf,
   type Row,
   remove,
   replaceStep,
@@ -28,22 +30,12 @@ import {
 } from '../lib/scenarioEdit.ts'
 import { nameOf, withoutPrefix } from '../lib/text.ts'
 import { useTitle } from '../lib/useTitle.ts'
-import type { Components, FieldProblem, ScenarioEdit, StepTree } from '../types.ts'
+import type { Components, ScenarioEdit, StepTree } from '../types.ts'
 import { BackToScenarioSteps, SCENARIO_STEPS_ID } from './ScenarioPanels.tsx'
+import { type LimitName, SettingsTab } from './ScenarioSettingsTab.tsx'
 import { useSession } from './SessionLayout.tsx'
 import { scrollRowIntoView } from '../lib/scroll.ts'
 
-type LimitName = keyof Draft['limits']
-const LIMITS: { name: LimitName; label: string }[] = [
-  { name: 'startupTimeoutMs', label: 'Startup time limit (ms)' },
-  { name: 'quietMs', label: 'Quiet time (ms)' },
-  { name: 'stepTimeoutMs', label: 'Step time limit (ms)' },
-]
-const IGNORE: { name: Exclude<keyof Draft['ignore'], 'fields'>; label: string }[] = [
-  { name: 'paths', label: 'Ignored paths' },
-  { name: 'attributes', label: 'Ignored attributes' },
-  { name: 'valuePatterns', label: 'Ignored value patterns' },
-]
 const TABS = [
   { id: 'step', label: 'Step' },
   { id: 'settings', label: 'Scenario settings' },
@@ -59,10 +51,6 @@ function actionLine(step: StepTree): string {
     .map((k) => String(a[k]))
   return [typeof a.type === 'string' ? a.type : '?', target, ...values].filter(Boolean).join(' ')
 }
-
-/** Where the problems of a refused save show: at the row of a step, or in the list of the page. */
-type Problems = { byRow: Map<number, FieldProblem[]>; other: FieldProblem[] }
-const noProblems = (): Problems => ({ byRow: new Map(), other: [] })
 
 /** True while the editor asked for a load of the same address (`Load again`). */
 let reloadAsked = false
@@ -254,23 +242,8 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
   function fail(failure: unknown) {
     setRemovedGoldens(null)
     if (failure instanceof ApiFailure && failure.status === 400 && failure.fields?.length) {
-      // The index counts the steps of the request: the rows that are not removed.
-      const sent = draft.rows.filter((r) => !r.removed)
-      const next = noProblems()
-      const limits: Partial<Record<LimitName, string>> = {}
-      let fieldsMessage: string | undefined
-      for (const problem of failure.fields) {
-        const row =
-          problem.step !== undefined
-            ? sent.find((r) => r.step.id === problem.step)
-            : problem.index !== undefined
-              ? sent[problem.index]
-              : undefined
-        if (row) next.byRow.set(row.uid, [...(next.byRow.get(row.uid) ?? []), problem])
-        else if (problem.field.startsWith('ignore.fields')) fieldsMessage ??= `${problem.field}: ${problem.message}`
-        else if (LIMITS.some((l) => l.name === problem.field)) limits[problem.field as LimitName] = problem.message
-        else next.other.push(problem)
-      }
+      const { byRow, other, limits, fields: fieldsMessage } = problemsOf(draft, failure.fields)
+      const next: Problems = { byRow, other }
       setFieldsError(fieldsMessage)
       if (Object.keys(limits).length > 0 || fieldsMessage) {
         setLimitErrors(limits)
@@ -568,68 +541,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
           {tab === 'step' ? (
             detail
           ) : (
-            <div className="edset">
-              <Field id="edit-description" label="Description">
-                {(p) => <input {...p} type="text" value={draft.description} onChange={(e) => change({ ...draft, description: e.target.value })} />}
-              </Field>
-              <div className="checks">
-                <label>
-                  <input type="checkbox" checked={draft.skip} onChange={(e) => change({ ...draft, skip: e.target.checked })} />
-                  Skip this scenario
-                </label>
-              </div>
-              <Field id="edit-skipReason" label="Reason">
-                {(p) => <input {...p} type="text" value={draft.skipReason} onChange={(e) => change({ ...draft, skipReason: e.target.value })} />}
-              </Field>
-              {LIMITS.map(({ name: limit, label }) => (
-                <Field key={limit} id={`edit-${limit}`} label={label} error={limitErrors[limit]}>
-                  {(p) => (
-                    <input
-                      {...p}
-                      className="narrow"
-                      type="text"
-                      inputMode="numeric"
-                      value={draft.limits[limit]}
-                      data-problem={limitErrors[limit] ? true : undefined}
-                      onChange={(e) => {
-                        setLimitErrors({})
-                        change({ ...draft, limits: { ...draft.limits, [limit]: e.target.value } })
-                      }}
-                    />
-                  )}
-                </Field>
-              ))}
-              {IGNORE.map(({ name: list, label }) => (
-                <Field key={list} id={`edit-ignore-${list}`} label={label} hint="One entry on each line.">
-                  {(p) => (
-                    <textarea
-                      {...p}
-                      className="mono"
-                      rows={3}
-                      value={draft.ignore[list]}
-                      onChange={(e) => change({ ...draft, ignore: { ...draft.ignore, [list]: e.target.value } })}
-                    />
-                  )}
-                </Field>
-              ))}
-              <Field
-                id="edit-ignore-fields"
-                label="Ignored attributes of a component"
-                hint={'One rule on each line: the attributes, a space, the path regex. Example: text @SettingsDialog\\.modelField$'}
-                error={fieldsError}
-              >
-                {(p) => (
-                  <textarea
-                    {...p}
-                    className="mono"
-                    rows={3}
-                    value={draft.ignore.fields}
-                    data-problem={fieldsError ? true : undefined}
-                    onChange={(e) => change({ ...draft, ignore: { ...draft.ignore, fields: e.target.value } })}
-                  />
-                )}
-              </Field>
-            </div>
+            <SettingsTab draft={draft} change={change} limitErrors={limitErrors} clearLimitErrors={() => setLimitErrors({})} fieldsError={fieldsError} />
           )}
         </TabPanel>
       </Panel>
