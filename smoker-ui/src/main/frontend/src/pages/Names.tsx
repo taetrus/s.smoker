@@ -196,6 +196,7 @@ export function NamesPage() {
           <>
             <ul className="nrows">
               {names.entries.map((entry, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the server gives the results no id, and two results can be equal; the list does not change order
                 <Entry key={index} item={entry} baseline={names.baseline.present} />
               ))}
             </ul>

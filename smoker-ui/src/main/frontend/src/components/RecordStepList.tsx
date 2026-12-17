@@ -70,6 +70,7 @@ export function RecordStepList({
       {blocks(steps).map((block, n) => {
         const headId = `${base}-g${n}`
         return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the place of a block; a key of a step id changes which rows React keeps after a delete
           <ul key={n} className="rl" role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
             {block.group ? (
               <li role="presentation" id={headId} className="grp">

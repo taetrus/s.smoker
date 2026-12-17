@@ -40,6 +40,7 @@ function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: stri
   scenario.steps.forEach((s: Step, i) => {
     if (s.group) {
       items.push(
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group header has no id of its own, and a hand-edited file can omit or repeat a step id
         <li key={`group-${i}`} className="grp cap">
           {s.group}
         </li>,
@@ -161,6 +162,7 @@ export function ScenarioFacts() {
         value: (
           <ul className="plainlist">
             {values.map((value, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the values of one field have no id and can repeat
               <li key={index} className="mono">
                 {value}
               </li>

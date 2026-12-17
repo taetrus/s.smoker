@@ -93,6 +93,7 @@ function FileSteps({ s, file }: { s: LiveScenario; file: ScenarioDetail }) {
   steps.forEach((step, i) => {
     if (step.group && step.group !== group) {
       items.push(
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group header has no id of its own, and a hand-edited file can omit or repeat a step id
         <li key={`group-${i}`} className="grp cap">
           {step.group}
         </li>,

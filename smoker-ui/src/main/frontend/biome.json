@@ -31,7 +31,6 @@
         "useExhaustiveDependencies": "off"
       },
       "suspicious": {
-        "noArrayIndexKey": "off"
       }
     }
   }
