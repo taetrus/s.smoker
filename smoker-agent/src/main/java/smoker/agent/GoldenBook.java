@@ -49,7 +49,7 @@ final class GoldenBook {
     private final Map<String, Integer> changeCount = new LinkedHashMap<String, Integer>();
     /** Ids of the steps whose golden a move removed. Guarded by {@code snapshots}. */
     private final Set<String> goldenRemoved = new HashSet<String>();
-    /** Set by {@link #close}: the snapshot thread ends. */
+    /** Set by {@link #markClosed}: the snapshot thread ends. */
     private volatile boolean closed;
     private final Thread snapshotThread;
 
@@ -69,9 +69,16 @@ final class GoldenBook {
         snapshotThread.start();
     }
 
-    /** Stops the snapshot thread. A pending step gets no snapshot after this call. See {@link Recorder#close}. */
-    void close() {
+    /**
+     * The first step of {@link Recorder#close}: a pending step gets no snapshot after this call. {@link #stopThread}
+     * is the last step; the two calls keep the order of the close before the split (PR 5).
+     */
+    void markClosed() {
         closed = true;
+    }
+
+    /** The last step of {@link Recorder#close}: wakes the snapshot thread, which then ends. */
+    void stopThread() {
         snapshotThread.interrupt();
     }
 

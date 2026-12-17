@@ -121,9 +121,10 @@ final class Recorder implements AWTEventListener {
      * pings the EDT while it waits, and the pings of other threads delay the quiet wait.
      */
     void close() {
-        golden.close();
+        golden.markClosed();
         recording = false;
         Toolkit.getDefaultToolkit().removeAWTEventListener(this); // R-85: nothing stays in the application
+        golden.stopThread();
     }
 
     void setListener(Listener l) {
