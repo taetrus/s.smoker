@@ -256,7 +256,7 @@ final class SessionScenarioEdit {
                 if (nextGolden.isEmpty()) {
                     Files.deleteIfExists(goldenFile);
                 } else {
-                    String name = oldScenario.name != null ? oldScenario.name : Main.stripExt(file.getFileName().toString());
+                    String name = oldScenario.name != null ? oldScenario.name : CommandOptions.stripExt(file.getFileName().toString());
                     ScenarioFiles.writeGoldenAtomic(file, name, nextGolden);
                 }
             }

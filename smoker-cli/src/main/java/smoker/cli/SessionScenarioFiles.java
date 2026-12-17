@@ -265,7 +265,7 @@ final class SessionScenarioFiles {
 
     /** The scenario file, its golden, lint and record log files, in this order (spec section 9.2). */
     private static List<Path> family(Path scenario) {
-        String key = Main.stripExt(scenario.getFileName().toString());
+        String key = CommandOptions.stripExt(scenario.getFileName().toString());
         return Arrays.asList(scenario, ScenarioFiles.goldenPath(scenario), ScenarioFiles.lintPath(scenario),
                 scenario.resolveSibling(key + LOG_EXT));
     }

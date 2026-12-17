@@ -64,7 +64,7 @@ final class ScenarioViews {
     static Map<String, Path> keyedFiles(SessionFile s) {
         Map<String, Path> out = new LinkedHashMap<String, Path>();
         for (Path f : s.scenarioFiles()) {
-            String key = Main.stripExt(f.getFileName().toString());
+            String key = CommandOptions.stripExt(f.getFileName().toString());
             if (!out.containsKey(key)) out.put(key, f);
         }
         return out;

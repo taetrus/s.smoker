@@ -121,7 +121,7 @@ final class AppCommand {
 
     /**
      * @param attacher null when the Java of the tool has no module {@code jdk.attach}
-     * @return the exit code: 0, 2, or {@link Main#EXIT_BUSY}
+     * @return the exit code: 0, 2, or {@link RunSuiteCommand#EXIT_BUSY}
      */
     static int run(String sub, Map<String, String> o, Attach.Attacher attacher, PrintStream out, PrintStream err) throws Exception {
         if (!SUBS.contains(sub)) {
@@ -192,7 +192,7 @@ final class AppCommand {
             for (Attach.Vm v : connectable(attacher)) out.println(v.pid + " " + v.name);
             return 0;
         } catch (IOException e) {
-            err.println("app: " + Main.reason(e));
+            err.println("app: " + CommandOptions.reason(e));
             return 2;
         }
     }
@@ -274,9 +274,9 @@ final class AppCommand {
             cfg.put("agentId", AgentCall.agentId(agent));
             ConfigFile.write(cfgFile, cfg);
             Files.deleteIfExists(ack);
-            p = Main.start(suite.app, agent, cfgFile, suite.workDir, dir.resolve(LOG), true);
+            p = AppLaunch.start(suite.app, agent, cfgFile, suite.workDir, dir.resolve(LOG), true);
         } catch (IOException e) {
-            cmds.fail("cannot start the application: " + Main.reason(e));
+            cmds.fail("cannot start the application: " + CommandOptions.reason(e));
             return failed(cmds, err, null);
         }
         final Process app = p;
@@ -334,7 +334,7 @@ final class AppCommand {
         try {
             RunningApp.write(home, r);
         } catch (IOException e) {
-            cmds.fail("cannot write the record of the application: " + Main.reason(e));
+            cmds.fail("cannot write the record of the application: " + CommandOptions.reason(e));
             return failed(cmds, err, app);
         }
         out.println("app: started, pid " + answer.pid + " (" + dir.resolve(LOG) + ")");
@@ -432,7 +432,7 @@ final class AppCommand {
                 }
             }
         } catch (IOException e) {
-            err.println("app: " + Main.reason(e));
+            err.println("app: " + CommandOptions.reason(e));
             return 2;
         }
         if (!listed) {
@@ -476,7 +476,7 @@ final class AppCommand {
         try {
             RunningApp.write(home, r);
         } catch (IOException e) {
-            err.println("app: cannot write the record of the application: " + Main.reason(e) + "; "
+            err.println("app: cannot write the record of the application: " + CommandOptions.reason(e) + "; "
                     + leaveText(leave(attacher, pid, agent, dir), "the agent"));
             return 2;
         }
@@ -485,7 +485,7 @@ final class AppCommand {
     }
 
     private static String reasonOf(Exception e) {
-        return e instanceof IOException ? Main.reason((IOException) e) : text(e);
+        return e instanceof IOException ? CommandOptions.reason((IOException) e) : text(e);
     }
 
     // ---- app disconnect -------------------------------------------------------------------------
@@ -524,7 +524,7 @@ final class AppCommand {
         try {
             for (Attach.Vm v : connectable(attacher)) if (v.pid == pid) listed = true;
         } catch (IOException e) {
-            err.println("app: " + Main.reason(e));
+            err.println("app: " + CommandOptions.reason(e));
             return 2;
         }
         if (!listed) {
@@ -746,7 +746,7 @@ final class AppCommand {
                 AgentCall.call(attacher, r.pid, agent, dir.resolve("agent.cfg"), cfg, dir.resolve("ack.json"), callLimitMs);
                 called = true;
             } catch (IOException | RuntimeException e) {
-                err.println("app: the stop call failed: " + (e instanceof IOException ? Main.reason((IOException) e) : text(e)) + (r.launcher != null || r.pidStarted != null ? "; the application is stopped by force" : ""));
+                err.println("app: the stop call failed: " + (e instanceof IOException ? CommandOptions.reason((IOException) e) : text(e)) + (r.launcher != null || r.pidStarted != null ? "; the application is stopped by force" : ""));
             }
             if (called) waitForFreeLock(home, waitMs(stopTimeoutMs));
         }

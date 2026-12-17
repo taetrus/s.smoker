@@ -429,7 +429,7 @@ final class UiRecord {
                 // Step 7: the golden first, then the scenario, then the lint.
                 Files.createDirectories(target.getParent());
                 if (hasGolden) {
-                    String name = sc.name != null ? sc.name : Main.stripExt(target.getFileName().toString());
+                    String name = sc.name != null ? sc.name : CommandOptions.stripExt(target.getFileName().toString());
                     ScenarioFiles.writeGoldenAtomic(target, name, golden);
                 } else {
                     Files.deleteIfExists(goldenFile);

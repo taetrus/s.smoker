@@ -17,7 +17,7 @@ final class MachineLockTake {
 
     /**
      * Takes the machine lock. Null when it failed: the text is written to {@code err} and the exit code is in {@code code[0]}
-     * ({@link Main#EXIT_BUSY} when the machine is busy, else 2).
+     * ({@link RunSuiteCommand#EXIT_BUSY} when the machine is busy, else 2).
      *
      * @param command the name of the command for the texts and for {@link MachineLock#take} ({@code run}, {@code record}, {@code app})
      * @param heldText true to add {@link RunningApp#HELD_TEXT} when a held lock without a record makes the machine busy
@@ -32,14 +32,14 @@ final class MachineLockTake {
             if (heldText && e instanceof MachineLock.AppBusy && RunningApp.NO_RECORD.equals(((MachineLock.AppBusy) e).session)) {
                 err.println(RunningApp.HELD_TEXT);
             }
-            code[0] = Main.EXIT_BUSY;
+            code[0] = RunSuiteCommand.EXIT_BUSY;
         } catch (MachineLock.NoRunningApp e) {
             err.println(command + ": " + e.getMessage());
             code[0] = 2;
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            err.println(command + ": cannot take the machine lock in " + home + ": " + Main.reason(e));
+            err.println(command + ": cannot take the machine lock in " + home + ": " + CommandOptions.reason(e));
             code[0] = 2;
         }
         return null;

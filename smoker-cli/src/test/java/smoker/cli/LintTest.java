@@ -90,7 +90,7 @@ public class LintTest {
         Json.write(tmp.getRoot().toPath().resolve("walk.lint.json"), f);
         Map<String, String> o = new LinkedHashMap<String, String>();
         o.put("run", tmp.getRoot().toPath().toString());
-        assertEquals(0, Main.lint(o));
+        assertEquals(0, LintCommand.run(o));
     }
 
     @Test
@@ -190,7 +190,7 @@ public class LintTest {
     public void lintWithoutRunResultsExitsTwo() throws Exception {
         Map<String, String> o = new LinkedHashMap<String, String>();
         o.put("run", tmp.getRoot().toPath().toString());
-        assertEquals(2, Main.lint(o));
+        assertEquals(2, LintCommand.run(o));
     }
 
     @Test
@@ -200,7 +200,7 @@ public class LintTest {
         Map<String, String> o = new LinkedHashMap<String, String>();
         o.put("run", tmp.getRoot().toPath().toString());
         o.put("emit-patch", patch.toString());
-        assertEquals(0, Main.lint(o));
+        assertEquals(0, LintCommand.run(o));
         assertTrue(new String(Files.readAllBytes(patch), StandardCharsets.UTF_8).contains("saveButton.setName"));
     }
 
@@ -226,7 +226,7 @@ public class LintTest {
         Map<String, String> o = new LinkedHashMap<String, String>();
         o.put("run", tmp.getRoot().toPath().resolve("a").toString());
         o.put("emit-patch", blocker.resolve("p.txt").toString());
-        assertEquals(2, Main.lint(o));
+        assertEquals(2, LintCommand.run(o));
     }
 
     /** WP-07 (R-41): the three forms of the baseline key ignore the window and the proposal. */

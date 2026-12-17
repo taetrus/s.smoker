@@ -176,7 +176,7 @@ final class MachineLock {
                 try {
                     cleanUp.run(home, r, out);
                 } catch (Exception e) {
-                    out.println(command + ": clean-up failed: " + (e instanceof IOException ? Main.reason((IOException) e) : String.valueOf(e.getMessage())));
+                    out.println(command + ": clean-up failed: " + (e instanceof IOException ? CommandOptions.reason((IOException) e) : String.valueOf(e.getMessage())));
                 }
                 RunningApp.delete(home);
                 state = RunningApp.State.NONE;

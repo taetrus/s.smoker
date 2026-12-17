@@ -174,7 +174,7 @@ final class SessionFile {
             for (JsonElement e : (JsonArray) list) {
                 if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) continue;
                 Path p = base.resolve(e.getAsString()).toAbsolutePath().normalize();
-                if (Files.isDirectory(p)) out.addAll(Main.scenariosIn(p));
+                if (Files.isDirectory(p)) out.addAll(RunScenariosCommand.scenariosIn(p));
                 else if (Files.isRegularFile(p)) out.add(p);
             }
         } catch (IOException e) {

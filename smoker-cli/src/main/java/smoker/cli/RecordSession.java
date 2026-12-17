@@ -167,7 +167,7 @@ final class RecordSession {
         if (!isNew) {
             if (scenario == null) return error("record: no scenario " + key);
             try {
-                Main.validated(scenario);
+                RunScenariosCommand.validated(scenario);
             } catch (IllegalArgumentException e) {
                 return error("record: " + e.getMessage());
             }
@@ -397,7 +397,7 @@ final class RecordSession {
                     try {
                         error = callAndWatch();
                     } catch (IOException e) {
-                        error = Main.reason(e);
+                        error = CommandOptions.reason(e);
                         System.err.println("record: " + error);
                         code = 2;
                     }
@@ -491,7 +491,7 @@ final class RecordSession {
             Process p;
             synchronized (guard) {
                 if (ended) return NO_EXIT;
-                p = Main.start(suite.app, agent, cfg, suite.workDir, folder.resolve(APP_OUTPUT));
+                p = AppLaunch.start(suite.app, agent, cfg, suite.workDir, folder.resolve(APP_OUTPUT));
                 app = p;
             }
             long forceAt = Long.MAX_VALUE;

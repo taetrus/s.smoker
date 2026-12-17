@@ -82,7 +82,7 @@ public class MainTest {
         file("greet.json", "{'schemaVersion': 2, 'name': 'greet', 'steps': []}");
         file("greet.golden.json", "{'scenario': 'greet', 'steps': []}");
         file("greet.lint.json", "{'scenarioName': 'greet', 'lint': []}");
-        List<Path> found = Main.scenariosIn(tmp.getRoot().toPath());
+        List<Path> found = RunScenariosCommand.scenariosIn(tmp.getRoot().toPath());
         assertEquals(found.toString(), Arrays.asList(tmp.getRoot().toPath().resolve("greet.json")), found);
     }
 
@@ -98,7 +98,7 @@ public class MainTest {
         e.source = "field";
         f.lint.add(e);
         Json.write(ScenarioFiles.lintPath(sc), f);
-        Main.printRecordLint(sc, System.currentTimeMillis() - 1000);
+        RecordCommand.printRecordLint(sc, System.currentTimeMillis() - 1000);
         assertTrue(out(), out().contains("lint file: " + ScenarioFiles.lintPath(sc)));
         assertTrue(out(), out().contains("1 unnamed interactive component(s), 1 with a proposed name (100 %"));
     }
@@ -110,9 +110,9 @@ public class MainTest {
         Json.write(ScenarioFiles.lintPath(sc), new LintFile());
         Files.setLastModifiedTime(ScenarioFiles.lintPath(sc),
                 java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60000));
-        Main.printRecordLint(sc, System.currentTimeMillis());
+        RecordCommand.printRecordLint(sc, System.currentTimeMillis());
         assertEquals("", out());
-        Main.printRecordLint(tmp.getRoot().toPath().resolve("none.json"), 0);
+        RecordCommand.printRecordLint(tmp.getRoot().toPath().resolve("none.json"), 0);
         assertEquals("", out() + err());
     }
 
@@ -140,20 +140,20 @@ public class MainTest {
 
     @Test
     public void checkLabel() {
-        assertNull(Main.checkLabel("jre8"));
-        assertNull(Main.checkLabel("a.b_c-1"));
+        assertNull(CommandOptions.checkLabel("jre8"));
+        assertNull(CommandOptions.checkLabel("a.b_c-1"));
         String error = "run: --label must have 1 to 40 characters of letters, digits, '.', '_' and '-'";
-        assertEquals(error, Main.checkLabel(""));
-        assertEquals(error, Main.checkLabel("a b"));
-        assertEquals(error, Main.checkLabel("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
-        assertEquals(error, Main.checkLabel("\u00e4"));
+        assertEquals(error, CommandOptions.checkLabel(""));
+        assertEquals(error, CommandOptions.checkLabel("a b"));
+        assertEquals(error, CommandOptions.checkLabel("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        assertEquals(error, CommandOptions.checkLabel("\u00e4"));
     }
 
     @Test
     public void agentConfigHasTheLabel() {
-        Map<String, String> c = Main.agentConfig(options("label", "jre8"), Arrays.asList(tmp.getRoot().toPath()), null);
+        Map<String, String> c = CommandOptions.agentConfig(options("label", "jre8"), Arrays.asList(tmp.getRoot().toPath()), null);
         assertEquals("jre8", c.get("label"));
-        assertFalse(Main.agentConfig(options(), Arrays.asList(tmp.getRoot().toPath()), null).containsKey("label"));
+        assertFalse(CommandOptions.agentConfig(options(), Arrays.asList(tmp.getRoot().toPath()), null).containsKey("label"));
     }
 
     @Test
@@ -191,13 +191,13 @@ public class MainTest {
 
     @Test
     public void agentConfigPassesTheConditions() {
-        Map<String, String> c = Main.agentConfig(options("locale", "en-US", "timeZone", "UTC", "lookAndFeel", "system",
+        Map<String, String> c = CommandOptions.agentConfig(options("locale", "en-US", "timeZone", "UTC", "lookAndFeel", "system",
                 "windowSize", "1280x800"), Arrays.asList(tmp.getRoot().toPath()), null);
         assertEquals("en-US", c.get("locale"));
         assertEquals("UTC", c.get("timeZone"));
         assertEquals("system", c.get("lookAndFeel"));
         assertEquals("1280x800", c.get("windowSize"));
-        Map<String, String> none = Main.agentConfig(options(), Arrays.asList(tmp.getRoot().toPath()), null);
+        Map<String, String> none = CommandOptions.agentConfig(options(), Arrays.asList(tmp.getRoot().toPath()), null);
         for (String k : new String[] {"locale", "timeZone", "lookAndFeel", "windowSize"}) assertFalse(k, none.containsKey(k));
     }
 
@@ -206,7 +206,7 @@ public class MainTest {
         String agent = tmp.getRoot().toPath().resolve("none.jar").toString();
         assertEquals(2, Main.run(options("agent", agent, "app", "x", "scenarios", "s", "locale", "_US")));
         assertTrue(err(), err().contains("run: locale: '_US' is not a language tag (example: en-US)"));
-        assertEquals(2, Main.record(options("agent", agent, "app", "x", "scenario",
+        assertEquals(2, RecordCommand.run(options("agent", agent, "app", "x", "scenario",
                 tmp.getRoot().toPath().resolve("r.json").toString(), "locale", "_US")));
         assertTrue(err(), err().contains("record: locale: '_US' is not a language tag (example: en-US)"));
     }
@@ -214,10 +214,10 @@ public class MainTest {
     @Test
     public void stopOnFailOption() throws Exception {
         List<Path> scenarios = Arrays.asList(tmp.getRoot().toPath());
-        assertEquals("true", Main.agentConfig(options("stopOnFail", "true"), scenarios, null).get("stopOnFail"));
-        assertFalse(Main.agentConfig(options(), scenarios, null).containsKey("stopOnFail"));
+        assertEquals("true", CommandOptions.agentConfig(options("stopOnFail", "true"), scenarios, null).get("stopOnFail"));
+        assertFalse(CommandOptions.agentConfig(options(), scenarios, null).containsKey("stopOnFail"));
         // An option without a value has the value true.
-        assertEquals("true", Main.agentConfig(Main.parse(new String[] {"--stopOnFail"}), scenarios, null).get("stopOnFail"));
+        assertEquals("true", CommandOptions.agentConfig(Main.parse(new String[] {"--stopOnFail"}), scenarios, null).get("stopOnFail"));
         String agent = tmp.getRoot().toPath().resolve("none.jar").toString();
         assertEquals(2, Main.run(options("agent", agent, "app", "x", "scenarios", "s", "stopOnFail", "yes")));
         assertTrue(err(), err().contains("run: stopOnFail: 'yes' is not true or false"));
@@ -230,7 +230,7 @@ public class MainTest {
         String agent = tmp.getRoot().toPath().resolve("none.jar").toString();
         assertEquals(2, Main.run(options("agent", agent, "app", "x", "scenarios", "s", "windowSize", "big")));
         assertTrue(err(), err().contains("run: windowSize: 'big' is not <width>x<height> (example: 1280x800)"));
-        assertEquals(2, Main.record(options("agent", agent, "app", "x", "scenario",
+        assertEquals(2, RecordCommand.run(options("agent", agent, "app", "x", "scenario",
                 tmp.getRoot().toPath().resolve("r.json").toString(), "windowSize", "0x5")));
         assertTrue(err(), err().contains("record: windowSize: '0x5' is not <width>x<height> (example: 1280x800)"));
     }
@@ -240,7 +240,7 @@ public class MainTest {
         RunResult r = new RunResult();
         r.status = RunResult.Status.PASS;
         r.warnings.add("locale is tr-TR, not the configured en-US");
-        Main.printResult(r);
+        RunScenariosCommand.printResult(r);
         assertTrue(out(), out().contains("   warning: locale is tr-TR, not the configured en-US"));
     }
 
@@ -249,10 +249,10 @@ public class MainTest {
     @Test
     public void validatedReadsScenarioAndGolden() throws Exception {
         Path sc = file("greet.json", "{'schemaVersion': 2, 'name': 'greet', 'steps': []}");
-        assertEquals("greet", Main.validated(sc).name);
+        assertEquals("greet", RunScenariosCommand.validated(sc).name);
         file("greet.golden.json", "{'scenario': 'greet', 'steps': []}");
         try {
-            Main.validated(sc);
+            RunScenariosCommand.validated(sc);
             fail("old golden format accepted");
         } catch (IllegalArgumentException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("old scenario format"));
@@ -265,7 +265,7 @@ public class MainTest {
     @Test
     public void recordRefusesAnOldScenarioBeforeTheApplicationStarts() throws Exception {
         Path sc = file("old.json", "{'name': 'old', 'steps': []}");
-        int code = Main.record(options("agent", "agent.jar", "app", "no-such-command-smoker", "scenario", sc.toString()));
+        int code = RecordCommand.run(options("agent", "agent.jar", "app", "no-such-command-smoker", "scenario", sc.toString()));
         assertEquals(2, code);
         assertTrue(err(), err().contains(sc + ": old scenario format"));
         assertFalse(Files.exists(tmp.getRoot().toPath().resolve("old.record.log")));
@@ -275,7 +275,7 @@ public class MainTest {
     @Test
     public void recordCreatesTheScenarioFolder() throws Exception {
         Path sc = tmp.getRoot().toPath().resolve("names/new/walk.json");
-        assertEquals(0, Main.record(options("agent", "agent.jar", "app", FakeCommand.line("exit", "0"),
+        assertEquals(0, RecordCommand.run(options("agent", "agent.jar", "app", FakeCommand.line("exit", "0"),
                 "scenario", sc.toString())));
         assertTrue(Files.isDirectory(sc.getParent()));
         assertTrue(Files.exists(sc.getParent().resolve("walk.record.log")));
@@ -286,7 +286,7 @@ public class MainTest {
     @Test
     public void recordWithAFileAsScenarioFolderExitsTwo() throws Exception {
         Path blocker = file("blocker", "x");
-        assertEquals(2, Main.record(options("agent", "agent.jar", "app", "no-such-command-smoker",
+        assertEquals(2, RecordCommand.run(options("agent", "agent.jar", "app", "no-such-command-smoker",
                 "scenario", blocker.resolve("walk.json").toString())));
         assertTrue(err(), err().contains("record: cannot create " + blocker));
     }
@@ -295,7 +295,7 @@ public class MainTest {
     public void recordRefusesAnOldGoldenBeforeTheApplicationStarts() throws Exception {
         Path sc = file("g.json", "{'schemaVersion': 2, 'name': 'g', 'steps': []}");
         file("g.golden.json", "{'scenario': 'g', 'steps': []}");
-        assertEquals(2, Main.record(options("agent", "agent.jar", "app", "no-such-command-smoker", "scenario", sc.toString())));
+        assertEquals(2, RecordCommand.run(options("agent", "agent.jar", "app", "no-such-command-smoker", "scenario", sc.toString())));
         assertTrue(err(), err().contains("old scenario format"));
     }
 
@@ -335,7 +335,7 @@ public class MainTest {
         ScenarioFiles.writeGolden(sc, "greet", old);
         Path run = run("all", snap(node("[W]/#a", "a")), snap(node("[W]/#a", "c"), node("[W]/#b", "new")));
 
-        assertEquals(0, Main.approve(options("run", run.toString(), "scenario", sc.toString())));
+        assertEquals(0, ApproveCommand.run(options("run", run.toString(), "scenario", sc.toString())));
         String o = out();
         String nl = System.lineSeparator();
         assertTrue(o, o.contains("approved 2 step(s) into " + ScenarioFiles.goldenPath(sc) + nl));
@@ -352,7 +352,7 @@ public class MainTest {
         RunResult r = Json.read(run.resolve("run-result.json"), RunResult.class);
         r.sharedJvm = true;
         Json.write(run.resolve("run-result.json"), r);
-        assertEquals(0, Main.approve(options("run", run.toString(), "scenario", sc.toString())));
+        assertEquals(0, ApproveCommand.run(options("run", run.toString(), "scenario", sc.toString())));
         assertTrue(err(), err().contains("approve: warning: the run used a shared JVM; the golden holds the state after other scenarios"));
     }
 
@@ -360,7 +360,7 @@ public class MainTest {
     public void approveWarnsForAStepThatIsNotInTheRun() throws Exception {
         Path sc = scenario("all");
         Path run = run("all", snap(node("[W]/#a", "a")), snap(node("[W]/#a", "b")));
-        assertEquals(0, Main.approve(options("run", run.toString(), "scenario", sc.toString(), "steps", "s002,s009")));
+        assertEquals(0, ApproveCommand.run(options("run", run.toString(), "scenario", sc.toString(), "steps", "s002,s009")));
         assertTrue(err(), err().contains("approve: step s009 is not in the run"));
         assertFalse(err(), err().contains("s002"));
         assertTrue(out(), out().contains("approved 1 step(s) into "));
@@ -370,7 +370,7 @@ public class MainTest {
     public void approveRefusesARunWithAnotherCompareMode() throws Exception {
         Path sc = scenario("named");
         Path run = run("all", snap(node("[W]/#a", "a")), snap(node("[W]/#a", "b")));
-        assertEquals(2, Main.approve(options("run", run.toString(), "scenario", sc.toString())));
+        assertEquals(2, ApproveCommand.run(options("run", run.toString(), "scenario", sc.toString())));
         assertTrue(err(), err().contains("approve: run used compare=all, scenario has compare=named; golden would not match"));
         assertFalse(Files.exists(ScenarioFiles.goldenPath(sc)));
     }
@@ -379,9 +379,9 @@ public class MainTest {
     public void changedComponentsCountsAddedRemovedAndChangedPaths() {
         Snapshot before = snap(node("[W]/#same", "x"), node("[W]/#changed", "a"), node("[W]/#removed", "r"));
         Snapshot after = snap(node("[W]/#same", "x"), node("[W]/#changed", "b"), node("[W]/#added", "n"));
-        assertEquals(3, Main.changedComponents(before, after));
-        assertEquals(0, Main.changedComponents(before, before));
-        assertEquals(2, Main.changedComponents(null, snap(node("[W]/#a", "a"), node("[W]/#b", "b"))));
+        assertEquals(3, ApproveCommand.changedComponents(before, after));
+        assertEquals(0, ApproveCommand.changedComponents(before, before));
+        assertEquals(2, ApproveCommand.changedComponents(null, snap(node("[W]/#a", "a"), node("[W]/#b", "b"))));
     }
 
     @Test
@@ -390,10 +390,10 @@ public class MainTest {
         l.name = "x";
         Scenario sc = new Scenario();
         sc.steps.add(new Step("s001", "a", smoker.core.model.Action.click(l)));
-        long base = Main.budgetMs(sc);
+        long base = RunScenariosCommand.budgetMs(sc);
         sc.steps.add(new Step("s002", "b", smoker.core.model.Action.waitFor(l, "text", "a", 20000L)));
         long old = sc.startupTimeoutMs + (sc.steps.size() + 1) * (sc.stepTimeoutMs + 2000) + 10_000;
-        assertEquals(old + 20000, Main.budgetMs(sc));
+        assertEquals(old + 20000, RunScenariosCommand.budgetMs(sc));
         assertTrue(base > 0);
     }
 
@@ -405,11 +405,11 @@ public class MainTest {
         a.type = Action.Type.WAIT;
         a.value = "0";
         sc.steps.add(new Step("s001", "wait", a));
-        long base = Main.budgetMs(sc);
+        long base = RunScenariosCommand.budgetMs(sc);
         a.value = "60000";
-        assertEquals(base + 60_000, Main.budgetMs(sc));
+        assertEquals(base + 60_000, RunScenariosCommand.budgetMs(sc));
         a.value = "soon";
-        assertEquals(base, Main.budgetMs(sc));
+        assertEquals(base, RunScenariosCommand.budgetMs(sc));
     }
 
     // ---- WP-04: unfinished results, log options, approve without a result ---------------------
@@ -424,7 +424,7 @@ public class MainTest {
     public void approveWithoutRunResultGivesExitCode2() throws Exception {
         Path dir = tmp.newFolder().toPath();
         Path sc = file("a.json", "{'schemaVersion':2,'steps':[]}");
-        assertEquals(2, Main.approve(options("run", dir.toString(), "scenario", sc.toString())));
+        assertEquals(2, ApproveCommand.run(options("run", dir.toString(), "scenario", sc.toString())));
         assertTrue(err(), err().contains("approve: no run-result.json in " + dir));
         assertFalse(err(), err().contains("Exception"));
         assertFalse(err(), err().contains("\tat "));
@@ -434,10 +434,10 @@ public class MainTest {
     public void unfinishedResultNamesTheStep() throws Exception {
         Path dir = runDirWith("{'scenarioName':'x','status':'PASS','currentStep':'s003','finishedAt':0}");
         Path sc = tmp.getRoot().toPath().resolve("x.json");
-        RunResult r = Main.resultOf(dir, "x", sc, 7, 5000, "app-output.log");
+        RunResult r = RunScenariosCommand.resultOf(dir, "x", sc, 7, 5000, "app-output.log");
         assertEquals(RunResult.Status.ERROR, r.status);
         assertEquals("the application stopped during step s003; exit code 7", r.error);
-        RunResult k = Main.resultOf(dir, "x", sc, -999, 5000, "app-output.log");
+        RunResult k = RunScenariosCommand.resultOf(dir, "x", sc, -999, 5000, "app-output.log");
         assertEquals(RunResult.Status.HANG, k.status);
         assertTrue(k.error, k.error.contains("s003"));
     }
@@ -446,7 +446,7 @@ public class MainTest {
     public void hookResultGetsTheExitCode() throws Exception {
         Path dir = runDirWith("{'scenarioName':'x','status':'ERROR','finishedAt':5,"
                 + "'error':'the application exited during step s001'}");
-        RunResult r = Main.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 7, 5000, "app-output.log");
+        RunResult r = RunScenariosCommand.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 7, 5000, "app-output.log");
         assertEquals(RunResult.Status.ERROR, r.status);
         assertEquals("the application exited during step s001; exit code 7", r.error);
     }
@@ -454,7 +454,7 @@ public class MainTest {
     @Test
     public void finishedResultIsKept() throws Exception {
         Path dir = runDirWith("{'scenarioName':'x','status':'PASS','finishedAt':5}");
-        RunResult r = Main.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 0, 5000, "app-output.log");
+        RunResult r = RunScenariosCommand.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 0, 5000, "app-output.log");
         assertEquals(RunResult.Status.PASS, r.status);
         assertEquals(null, r.error);
     }
@@ -462,10 +462,10 @@ public class MainTest {
     @Test
     public void missingResultKeepsTheOldMessage() throws Exception {
         Path dir = runDirWith(null);
-        RunResult r = Main.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 7, 5000, "app-output.log");
+        RunResult r = RunScenariosCommand.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), 7, 5000, "app-output.log");
         assertEquals(RunResult.Status.ERROR, r.status);
         assertEquals("no run-result.json produced; app exit code 7 \u2014 see app-output.log", r.error);
-        RunResult k = Main.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), -999, 5000, "app-output.log");
+        RunResult k = RunScenariosCommand.resultOf(dir, "x", tmp.getRoot().toPath().resolve("x.json"), -999, 5000, "app-output.log");
         assertEquals(RunResult.Status.HANG, k.status);
         assertEquals("application did not exit within 5000 ms (killed)", k.error);
     }
@@ -474,20 +474,20 @@ public class MainTest {
     public void agentConfigCarriesTheOptions() throws Exception {
         Path sc = tmp.getRoot().toPath().resolve("x.json");
         Path out = tmp.getRoot().toPath().resolve("out");
-        Map<String, String> c = Main.agentConfig(options("logPattern", "%d;%msg%n", "failLevel", "WARN", "logCharset", "UTF-8"),
+        Map<String, String> c = CommandOptions.agentConfig(options("logPattern", "%d;%msg%n", "failLevel", "WARN", "logCharset", "UTF-8"),
                 Arrays.asList(sc), out);
         assertEquals(out.toString(), c.get("out"));
         assertEquals(sc.toAbsolutePath().toString(), c.get("scenario.1"));
         assertEquals("%d;%msg%n", c.get("logPattern"));
         assertEquals("WARN", c.get("failLevel"));
         assertEquals("UTF-8", c.get("logCharset"));
-        assertFalse(Main.agentConfig(options(), Arrays.asList(sc), out).containsKey("logPattern"));
+        assertFalse(CommandOptions.agentConfig(options(), Arrays.asList(sc), out).containsKey("logPattern"));
     }
 
     @Test
     public void agentConfigNumbersTheLogFiles() throws Exception {
         Path sc = tmp.getRoot().toPath().resolve("x.json");
-        Map<String, String> c = Main.agentConfig(options("log", "a.log,b.log"), Arrays.asList(sc), tmp.getRoot().toPath());
+        Map<String, String> c = CommandOptions.agentConfig(options("log", "a.log,b.log"), Arrays.asList(sc), tmp.getRoot().toPath());
         assertEquals("a.log", c.get("log.1"));
         assertEquals("b.log", c.get("log.2"));
         assertFalse(c.containsKey("log"));
@@ -530,7 +530,7 @@ public class MainTest {
     }
 
     private int lint(String... args) throws Exception {
-        return Main.lint(Main.parse(args));
+        return LintCommand.run(Main.parse(args));
     }
 
     private Path writeBaseline(Path run) throws Exception {
@@ -827,7 +827,7 @@ public class MainTest {
             err.reset();
             Map<String, String> o = valid.get(c);
             o.put("bogus", "1");
-            int code = "run".equals(c) ? Main.run(o) : "record".equals(c) ? Main.record(o) : "approve".equals(c) ? Main.approve(o) : Main.lint(o);
+            int code = "run".equals(c) ? Main.run(o) : "record".equals(c) ? RecordCommand.run(o) : "approve".equals(c) ? ApproveCommand.run(o) : LintCommand.run(o);
             assertEquals(c, 2, code);
             assertTrue(err(), err().contains(c + ": unknown option --bogus"));
         }
@@ -863,7 +863,7 @@ public class MainTest {
         }
         app.append("{agent}");   // the agent option is an argument of TreeChild: no agent runs
         long end = System.currentTimeMillis() + 20_000;
-        int exit = Main.launch(app.toString(), tmp.getRoot().toPath().resolve("agent.jar"), tmp.getRoot().toPath().resolve("agent.cfg"),
+        int exit = AppLaunch.launch(app.toString(), tmp.getRoot().toPath().resolve("agent.jar"), tmp.getRoot().toPath().resolve("agent.cfg"),
                 null, tmp.getRoot().toPath().resolve("app-output.log"), 10_000);   // two JVM starts: a slow runner needs time
         assertEquals(-999, exit);
         assertTrue("the leaf started", Files.exists(beat));
@@ -958,13 +958,13 @@ public class MainTest {
         Path folder = tmp.newFolder("rf1").toPath();
         Files.write(folder.resolve(SessionRuns.LOCK), new byte[0]);
         Files.write(folder.resolve("other.txt"), new byte[0]);
-        assertTrue(Main.removeIfOnlyLock(folder));
+        assertTrue(RunSuiteCommand.removeIfOnlyLock(folder));
         assertTrue(Files.exists(folder.resolve(SessionRuns.LOCK)));
         assertTrue(Files.exists(folder.resolve("other.txt")));
         Files.delete(folder.resolve("other.txt"));
-        assertTrue(Main.removeIfOnlyLock(folder));
+        assertTrue(RunSuiteCommand.removeIfOnlyLock(folder));
         assertFalse(Files.exists(folder));
-        assertTrue("a missing folder is finished", Main.removeIfOnlyLock(folder));
+        assertTrue("a missing folder is finished", RunSuiteCommand.removeIfOnlyLock(folder));
     }
 
     @Test
@@ -1619,7 +1619,7 @@ public class MainTest {
             assertTrue(v + err(), err().contains("run: --origin must have 1 to 200 characters and no control character"));
         }
         assertEquals(0, runFolders(s));
-        assertNull(Main.checkOrigin("pipeline 4711, a1b2c3d"));
+        assertNull(RunSuiteCommand.checkOrigin("pipeline 4711, a1b2c3d"));
     }
 
     @Test
@@ -1902,7 +1902,7 @@ public class MainTest {
         int[] code = new int[1];
         String err = errOf(new java.util.concurrent.Callable<Integer>() {
             public Integer call() throws Exception {
-                return Main.runSession(o, new NoAttach());
+                return RunSuiteCommand.runSession(o, new NoAttach());
             }
         }, code);
         assertEquals(2, code[0]);
@@ -1930,7 +1930,7 @@ public class MainTest {
         int[] code = new int[1];
         String err = errOf(new java.util.concurrent.Callable<Integer>() {
             public Integer call() throws Exception {
-                return Main.runSession(o, new NoAttach());
+                return RunSuiteCommand.runSession(o, new NoAttach());
             }
         }, code);
         assertEquals(2, code[0]);
@@ -1944,7 +1944,7 @@ public class MainTest {
         int[] code = new int[1];
         String err = errOf(new java.util.concurrent.Callable<Integer>() {
             public Integer call() throws Exception {
-                return Main.runSession(o, null);
+                return RunSuiteCommand.runSession(o, null);
             }
         }, code);
         assertEquals(2, code[0]);
@@ -1986,7 +1986,7 @@ public class MainTest {
             final RefusingAttach a = attach;
             errOf(new java.util.concurrent.Callable<Integer>() {
                 public Integer call() throws Exception {
-                    return Main.runSession(o, a);
+                    return RunSuiteCommand.runSession(o, a);
                 }
             }, code);
             return code[0];
@@ -2066,7 +2066,7 @@ public class MainTest {
         Charset old = CodePage.testCharset;
         CodePage.testCharset = Charset.forName("windows-1252");
         try {
-            List<String> lines = Main.startLines("java -jar C:\\\u00c7a\u011fr\u0131\\app.jar {agent}", Paths.get("a.jar"),
+            List<String> lines = AppLaunch.startLines("java -jar C:\\\u00c7a\u011fr\u0131\\app.jar {agent}", Paths.get("a.jar"),
                     Paths.get("c.cfg"), CodePage.testCharset);
             assertTrue(lines.get(0), lines.get(0).startsWith("warning: app: the code page windows-1252 "));
             assertTrue(lines.get(lines.size() - 1).startsWith("   $ "));
@@ -2103,10 +2103,10 @@ public class MainTest {
 
     @Test
     public void aSessionThatIsNotAPathGivesTheTextOfT3ForRunAndLint() throws Exception {
-        assertEquals(2, Main.runSession(options("session", "a\u0000b", "agent", "a.jar")));
+        assertEquals(2, RunSuiteCommand.runSession(options("session", "a\u0000b", "agent", "a.jar")));
         assertTrue(err(), err().contains("run: --session is not a path: a?b"));
         err.reset();
-        assertEquals(2, Main.lint(options("session", "a\u0000b")));
+        assertEquals(2, LintCommand.run(options("session", "a\u0000b")));
         assertTrue(err(), err().contains("lint: --session is not a path: a?b"));
         assertFalse(err(), err().contains("Nul character"));
     }
