@@ -6,8 +6,6 @@ import smoker.core.io.ScenarioFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.DirectoryIteratorException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -462,20 +460,10 @@ class SessionUndo {
     }
 
     /** Deletes a folder or file in the store. Never leaves the store. */
-    private void deleteTree(Path p) throws IOException {
+    void deleteTree(Path p) throws IOException {
         Path n = p.toAbsolutePath().normalize();
         if (!n.startsWith(store) || n.equals(store)) throw new IOException("undo: path is not in the store");
         if (!Files.exists(n, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
-        if (Files.isDirectory(n, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            DirectoryStream<Path> ds = Files.newDirectoryStream(n);
-            try {
-                for (Path c : ds) deleteTree(c);
-            } catch (DirectoryIteratorException e) {
-                throw e.getCause();
-            } finally {
-                ds.close();
-            }
-        }
-        Files.delete(n);
+        FileTrees.delete(n); // a link or a junction is removed as an entry; its target stays (F-60)
     }
 }

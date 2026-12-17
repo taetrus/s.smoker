@@ -52,6 +52,20 @@ public class SessionUndoTest {
         p.commit();
     }
 
+    /** F-60: the delete in the store removes a junction as an entry; its target stays (Windows only). */
+    @Test
+    public void deleteTreeRemovesAJunctionAndKeepsItsTarget() throws Exception {
+        Path dir = home.resolve("undo").resolve("s1").resolve("slot");
+        Files.createDirectories(dir);
+        Path outside = tmp.newFolder("junction-outside").toPath();
+        Files.write(outside.resolve("keep.txt"), new byte[] {1});
+        Files.write(dir.resolve("old.json"), new byte[] {2});
+        SessionRunsTest.junction(dir.resolve("j"), outside);
+        store.deleteTree(dir);
+        assertFalse(Files.exists(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Files.exists(outside.resolve("keep.txt")));
+    }
+
     @Test
     public void undoPutsBackTheBytes() throws Exception {
         Files.write(a, bytes("A0"));

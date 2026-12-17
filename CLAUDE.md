@@ -73,7 +73,7 @@ after every change to `smoker-agent` or `smoker-core`.
 ## Open now
 
 - Project review of 2026-12-16 (F-39 to F-59): the fixes and the CI setup are merged step by step. Open: F-59 (9 Biome rules
-  stay off in the frontend: a fix changes behavior) and F-60 (the tree delete of `SuiteRunner` and a Windows junction; not tested).
+  stay off in the frontend: a fix changes behavior).
 - WP-17 (failure triage agent, an experiment) is merged (PR #75). Open: the owner check of two reports (`docs/wp-17-triage-experiment-report.md` section 7),
   the use by hand of plan Task 11 step 3, and the work round at the company (`docs/wp-17-work-check.md`, J-1 to J-8; not done).
 - The field phase (decision 8): Milestone 1, WP-06 tasks 1 and 8, WP-07 task 4. The owner has no pilot team now. F-13, F-14 and F-21 stay open until then.
