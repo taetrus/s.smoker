@@ -54,15 +54,18 @@ function Help({ entry, type }: { entry: ComponentEntry; type: string }) {
             <tr>
               <th />
               {Array.from({ length: width }, (_, c) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the columns of the table; the position is the identity
                 <th key={c} scope="col">{`column ${c}`}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {entry.cells.map((cells, r) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the rows of the table; the position is the identity
               <tr key={r}>
                 <th scope="row">{`row ${r}`}</th>
                 {cells.map((cell, c) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the cells of a row; the position is the identity
                   <td key={c}>{cell}</td>
                 ))}
               </tr>
@@ -79,6 +82,7 @@ function Help({ entry, type }: { entry: ComponentEntry; type: string }) {
       <div className="helpbox">
         <ul aria-label={`${tree ? 'Rows' : 'Items'} of ${entry.name}`}>
           {entry.items.map((item, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the items of one value have no id and can repeat
             <li key={i}>{item}</li>
           ))}
         </ul>
@@ -500,6 +504,7 @@ export function StepForm({
       {leftover.length > 0 ? (
         <ul className="alert alert--fail stepform__leftover" role="alert" data-form-problem tabIndex={-1}>
           {leftover.map((p, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the problems of the last save have no id and can repeat; a save replaces the whole list
             <li key={i}>
               <Icon name="alert" /> <span className="mono">{p.field}</span> <span>{p.message}</span>
             </li>

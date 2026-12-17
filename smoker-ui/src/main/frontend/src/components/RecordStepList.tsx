@@ -70,7 +70,7 @@ export function RecordStepList({
       {blocks(steps).map((block, n) => {
         const headId = `${base}-g${n}`
         return (
-          <ul key={n} className="rl" role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
+          <ul key={block.steps[0].id} className="rl" role={block.group ? 'group' : 'none'} aria-labelledby={block.group ? headId : undefined}>
             {block.group ? (
               <li role="presentation" id={headId} className="grp">
                 {block.group}

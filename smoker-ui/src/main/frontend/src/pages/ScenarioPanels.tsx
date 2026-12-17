@@ -37,10 +37,10 @@ type Step = ScenarioDetail['steps'][number]
 function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: string | undefined }) {
   const { summary } = useSession()
   const items: ReactNode[] = []
-  scenario.steps.forEach((s: Step, i) => {
+  scenario.steps.forEach((s: Step) => {
     if (s.group) {
       items.push(
-        <li key={`group-${i}`} className="grp cap">
+        <li key={`group-${s.id}`} className="grp cap">
           {s.group}
         </li>,
       )
@@ -161,6 +161,7 @@ export function ScenarioFacts() {
         value: (
           <ul className="plainlist">
             {values.map((value, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the values of one field have no id and can repeat
               <li key={index} className="mono">
                 {value}
               </li>

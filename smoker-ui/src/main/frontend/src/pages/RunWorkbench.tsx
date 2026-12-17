@@ -90,6 +90,7 @@ function Details({ run }: { run: RunDetail }) {
     rows.push({
       label: 'Command errors',
       value: run.commandErrors.map((e, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: texts of one result have no id, can repeat and do not change order
         <pre key={i} className="longtext mono">
           {e}
         </pre>
@@ -155,6 +156,7 @@ export function ScenarioAlerts({ entry }: { entry: { note?: string; warnings: st
         </div>
       ) : null}
       {entry.warnings.map((w, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: texts of one result have no id, can repeat and do not change order
         <div key={i} className="arow arow--warn">
           <AlertMark kind="warn" />
           <span>{w}</span>
@@ -176,10 +178,10 @@ export function StepRows({ entry, stepId }: { entry: { key: string; stepList: Ru
   const runId = useRunId()
   const items: ReactNode[] = []
   let group: string | undefined
-  entry.stepList.forEach((s, i) => {
+  entry.stepList.forEach((s) => {
     if (s.group && s.group !== group) {
       items.push(
-        <li key={`group-${i}`} className="grp cap">
+        <li key={`group-${s.id}`} className="grp cap">
           {s.group}
         </li>,
       )

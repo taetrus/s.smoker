@@ -44,6 +44,7 @@ function LogHits({ hits }: { hits: RunStep['logHits'] }) {
       {hits.map((hit, index) => {
         const text = hit.text ?? hit.line ?? ''
         return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the log hits of one step have no id and do not change order; StepBody gets a new key for each step
           <li key={index}>
             <details className="hit">
               <summary>

@@ -93,7 +93,7 @@ function FileSteps({ s, file }: { s: LiveScenario; file: ScenarioDetail }) {
   steps.forEach((step, i) => {
     if (step.group && step.group !== group) {
       items.push(
-        <li key={`group-${i}`} className="grp cap">
+        <li key={`group-${step.id}`} className="grp cap">
           {step.group}
         </li>,
       )

@@ -8,6 +8,7 @@ type Result = 'copied' | 'manual' | null
 
 /** A break chance after each `/` and `\\` of a path, so a long path wraps at a folder and not inside a name (WP-16 browser pass D-10). */
 function withPathBreaks(text: string): ReactNode[] {
+  // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text; the position is the identity
   return text.split(/(?<=[/\\])/).flatMap((piece, i) => (i === 0 ? [piece] : [<wbr key={i} />, piece]))
 }
 

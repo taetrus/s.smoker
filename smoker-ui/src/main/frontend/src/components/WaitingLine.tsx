@@ -39,6 +39,7 @@ export function WaitingLine({ waiting }: { waiting?: Waiting[] }) {
       <span>
         {one ? '1 run waits' : `${waiting.length} runs wait`} for this machine:{' '}
         {waiting.map((w, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the index only separates two equal entries of the server list
           <Fragment key={`${w.sessionName}-${w.since}-${i}`}>
             {i > 0 ? '; ' : null}
             <Entry w={w} />

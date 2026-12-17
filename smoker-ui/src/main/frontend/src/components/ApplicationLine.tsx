@@ -247,6 +247,7 @@ export function ApplicationLine({ id, session }: { id: string; session: SessionD
           <StatusMark value={mark} />
           <span>
             {parts.map((part, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the fixed parts of one line; the position is the identity
               <Fragment key={i}>
                 {i > 0 ? ' · ' : null}
                 {part}

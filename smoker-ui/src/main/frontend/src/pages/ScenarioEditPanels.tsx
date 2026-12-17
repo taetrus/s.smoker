@@ -380,6 +380,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
       />,
       ...(!formOpen
         ? rowProblems.map((problem, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the problems of the last save have no id and can repeat; a save replaces the whole list
             <li key={`${row.uid}-problem-${index}`} className="ed__problem field__error" data-problem tabIndex={-1}>
               <Icon name="alert" />
               <span className="mono">{problem.field}</span>
@@ -492,6 +493,7 @@ function Editor({ edit }: { edit: ScenarioEdit }) {
             <AlertMark kind="fail" />
             <ul className="arow__text plainlist" data-problem tabIndex={-1}>
               {problems.other.map((p, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the problems of the last save have no id and can repeat; a save replaces the whole list
                 <li key={i}>
                   <span className="mono">{p.field}</span> <span>{p.message}</span>
                 </li>

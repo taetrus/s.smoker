@@ -28,6 +28,7 @@ export function Diffs({
       {lines.map((line, index) => {
         const diff = parseDiffLine(line)
         return diff ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one result have no id and do not change order
           <li key={index} className="diff">
             <p className="mono diff__path" id={`${base}-${index}`}>
               {diff.path} <span className="muted">· {diff.attr}</span>
@@ -47,6 +48,7 @@ export function Diffs({
             {after ? <div className="diff__after">{after(diff, `${base}-${index}`)}</div> : null}
           </li>
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one result have no id and do not change order
           <li key={index} className="diff">
             <pre className="mono longtext">{line}</pre>
           </li>
