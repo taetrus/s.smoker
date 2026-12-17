@@ -462,7 +462,7 @@ class SessionUndo {
     }
 
     /** Deletes a folder or file in the store. Never leaves the store. */
-    private void deleteTree(Path p) throws IOException {
+    void deleteTree(Path p) throws IOException {
         Path n = p.toAbsolutePath().normalize();
         if (!n.startsWith(store) || n.equals(store)) throw new IOException("undo: path is not in the store");
         if (!Files.exists(n, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;

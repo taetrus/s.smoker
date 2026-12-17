@@ -177,7 +177,8 @@ public class SessionRunsTest {
         assertTrue(Files.exists(target.resolve("keep.txt")));
     }
 
-    private Path junction(Path link, Path target) throws Exception {
+    /** Makes a junction with {@code mklink /J}; the test is skipped on another system (Windows only). */
+    static Path junction(Path link, Path target) throws Exception {
         Assume.assumeTrue(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows"));
         Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
                 .redirectErrorStream(true).start();

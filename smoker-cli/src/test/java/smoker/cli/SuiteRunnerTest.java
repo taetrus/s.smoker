@@ -35,6 +35,20 @@ public class SuiteRunnerTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
+    /** F-60: the delete of an old result folder removes a junction as an entry; its target stays (Windows only). */
+    @Test
+    public void deleteTreeRemovesAJunctionAndKeepsItsTarget() throws Exception {
+        Path dir = tmp.newFolder("old-result").toPath();
+        Path outside = tmp.newFolder("junction-outside").toPath();
+        Files.write(outside.resolve("keep.txt"), new byte[] {1});
+        Files.write(dir.resolve("result.json"), new byte[] {2});
+        SessionRunsTest.junction(dir.resolve("j"), outside);
+        SuiteRunner.deleteTree(dir);
+        assertFalse(Files.exists(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+        assertTrue(Files.exists(outside.resolve("keep.txt")));
+        SuiteRunner.deleteTree(dir); // a missing folder gives no error
+    }
+
     private static String q(String s) {
         return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
