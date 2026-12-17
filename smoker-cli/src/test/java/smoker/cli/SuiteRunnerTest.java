@@ -38,6 +38,7 @@ public class SuiteRunnerTest {
     /** F-60: the delete of an old result folder removes a junction as an entry; its target stays (Windows only). */
     @Test
     public void deleteTreeRemovesAJunctionAndKeepsItsTarget() throws Exception {
+        SuiteRunner.deleteTree(tmp.getRoot().toPath().resolve("missing")); // a missing folder gives no error
         Path dir = tmp.newFolder("old-result").toPath();
         Path outside = tmp.newFolder("junction-outside").toPath();
         Files.write(outside.resolve("keep.txt"), new byte[] {1});
@@ -46,7 +47,6 @@ public class SuiteRunnerTest {
         SuiteRunner.deleteTree(dir);
         assertFalse(Files.exists(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS));
         assertTrue(Files.exists(outside.resolve("keep.txt")));
-        SuiteRunner.deleteTree(dir); // a missing folder gives no error
     }
 
     private static String q(String s) {

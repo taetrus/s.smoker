@@ -183,7 +183,7 @@ public class SessionRunsTest {
         Process p = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
                 .redirectErrorStream(true).start();
         p.getInputStream().close();
-        Assume.assumeTrue(p.waitFor() == 0);
+        assertEquals("mklink /J", 0, p.waitFor()); // on Windows a failed mklink is a failure, not a skip (F-60 review)
         return link;
     }
 
