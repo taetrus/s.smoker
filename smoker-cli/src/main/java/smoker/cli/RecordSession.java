@@ -102,12 +102,12 @@ final class RecordSession {
         for (Path p : entries) SessionRuns.deleteTree(p);
     }
 
-    /** The folder for a new scenario, or null (the first folder entry of the suite, as {@link SessionData#firstFolder} gives it). */
+    /** The folder for a new scenario, or null (the first folder entry of the suite, as {@link ScenarioViews#firstFolder} gives it). */
     static Path newScenarioFolder(SessionFile s) {
         try {
             JsonElement tree = Json.readTree(s.suite);
             if (tree == null || !tree.isJsonObject()) return null;
-            return SessionData.firstFolder(tree.getAsJsonObject(), s.suite.getParent());
+            return ScenarioViews.firstFolder(tree.getAsJsonObject(), s.suite.getParent());
         } catch (IOException e) {
             return null;
         } catch (RuntimeException e) {
@@ -162,7 +162,7 @@ final class RecordSession {
             suite.applyBuild(build);
         }
         // Step 2: the key.
-        Map<String, Path> keyed = SessionData.keyedFiles(session);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(session);
         Path scenario = keyed.get(key);
         if (!isNew) {
             if (scenario == null) return error("record: no scenario " + key);

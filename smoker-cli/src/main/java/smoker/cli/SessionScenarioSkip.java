@@ -34,7 +34,7 @@ final class SessionScenarioSkip {
                     UiRuns runs) throws IOException {
         SessionWrite.noRun(s, runs, "skip");
         SessionWrite.noRecording(s, runs, "skip");
-        Path file = SessionData.keyedFiles(s).get(key);
+        Path file = ScenarioViews.keyedFiles(s).get(key);
         if (file == null) throw new SessionData.NotFound("skip: no scenario " + key);
         if (skip && file.toAbsolutePath().normalize().equals(s.resetScenarioFile())) {
             throw new SessionWrite.Refused("skip: " + RESET);

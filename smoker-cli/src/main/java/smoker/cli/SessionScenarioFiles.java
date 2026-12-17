@@ -63,7 +63,7 @@ final class SessionScenarioFiles {
      * @throws SessionWrite.Refused (409) for a run or a recording in progress, the reset scenario, the last scenario
      */
     static Result delete(SessionFile s, String sessionId, String key, SessionUndo undo, UiRuns runs) throws IOException {
-        Map<String, Path> keyed = SessionData.keyedFiles(s);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(s);
         Path file = source(s, runs, keyed, "delete", key);
         if (keyed.size() == 1) throw new SessionWrite.Refused("delete: " + LAST);
         final List<Path> present = present(family(file));
@@ -97,7 +97,7 @@ final class SessionScenarioFiles {
      * @throws SessionWrite.Refused (409; field {@code name} when the new name exists) as {@link #delete}, without the last-scenario rule
      */
     static Result rename(SessionFile s, String sessionId, String key, String name, SessionUndo undo, UiRuns runs) throws IOException {
-        Map<String, Path> keyed = SessionData.keyedFiles(s);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(s);
         Path file = source(s, runs, keyed, "rename", key);
         checkName(keyed, "rename", name, file.getParent());
         JsonObject tree = scenarioTree(file, "rename");
@@ -140,7 +140,7 @@ final class SessionScenarioFiles {
     static Result duplicate(SessionFile s, String sessionId, String key, String name, SessionUndo undo, UiRuns runs) throws IOException {
         SessionWrite.noRun(s, runs, "duplicate");
         SessionWrite.noRecording(s, runs, "duplicate");
-        Map<String, Path> keyed = SessionData.keyedFiles(s);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(s);
         Path file = keyed.get(key);
         if (file == null) throw new SessionData.NotFound("duplicate: no scenario " + key);
         checkName(keyed, "duplicate", name, file.getParent());
@@ -188,10 +188,10 @@ final class SessionScenarioFiles {
     }
 
     /** The part {@code scenarioFilesUndo} of the session detail, or null when the slot is empty. */
-    static SessionData.FilesUndo undoState(SessionFile s, String sessionId, SessionUndo undo) {
+    static ApiReplies.FilesUndo undoState(SessionFile s, String sessionId, SessionUndo undo) {
         SessionUndo.Info info = undo.info(sessionId, SessionUndo.FILES_SLOT, slotFiles(s));
         if (info == null) return null;
-        SessionData.FilesUndo u = new SessionData.FilesUndo();
+        ApiReplies.FilesUndo u = new ApiReplies.FilesUndo();
         u.what = info.what;
         u.key = info.key;
         u.at = info.at;
@@ -207,7 +207,7 @@ final class SessionScenarioFiles {
         final Set<Path> dirs = new HashSet<Path>();
         dirs.add(s.folder.toAbsolutePath().normalize());
         dirs.add(suite.getParent());
-        for (Path f : SessionData.keyedFiles(s).values()) dirs.add(f.toAbsolutePath().normalize().getParent());
+        for (Path f : ScenarioViews.keyedFiles(s).values()) dirs.add(f.toAbsolutePath().normalize().getParent());
         return p -> {
             if (p.equals(suite)) return true;
             for (Path d : dirs) {

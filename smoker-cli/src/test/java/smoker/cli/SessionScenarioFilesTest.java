@@ -301,7 +301,7 @@ public class SessionScenarioFilesTest {
         assertArrayEquals(suite, Files.readAllBytes(f("suite.json")));
         assertEquals("b2", nameIn("scenarios/b2.json"));
         assertEquals("golden b", new String(Files.readAllBytes(f("scenarios/b2.golden.json")), StandardCharsets.UTF_8));
-        assertTrue(SessionData.keyedFiles(SessionFile.read(folder)).containsKey("b2"));
+        assertTrue(ScenarioViews.keyedFiles(SessionFile.read(folder)).containsKey("b2"));
     }
 
     @Test
@@ -427,7 +427,7 @@ public class SessionScenarioFilesTest {
     public void theUndoStateNamesTheOperationAndTheKey() throws Exception {
         assertNull(SessionScenarioFiles.undoState(session, "s1", undo));
         delete("a");
-        SessionData.FilesUndo u = SessionScenarioFiles.undoState(session, "s1", undo);
+        ApiReplies.FilesUndo u = SessionScenarioFiles.undoState(session, "s1", undo);
         assertEquals("delete", u.what);
         assertEquals("a", u.key);
         assertTrue(u.at > 0);
@@ -608,7 +608,7 @@ public class SessionScenarioFilesTest {
     @Test
     public void aFailureInTheMiddlePutsTheFilesBack() throws Exception {
         delete("b");
-        SessionData.FilesUndo slot = SessionScenarioFiles.undoState(SessionFile.read(folder), "s1", undo);
+        ApiReplies.FilesUndo slot = SessionScenarioFiles.undoState(SessionFile.read(folder), "s1", undo);
         session = SessionFile.read(folder);
         Map<String, String> before = snapshot();
         String[][] ops = {{"rename", "a", "n"}, {"duplicate", "a", "n"}, {"delete", "a", null}, {"delete", "c", null},
@@ -624,7 +624,7 @@ public class SessionScenarioFilesTest {
                 assertEquals("disk full", e.getCause().getMessage());
             }
             assertEquals(Arrays.toString(op), before, snapshot());
-            SessionData.FilesUndo now = SessionScenarioFiles.undoState(session, "s1", undo);
+            ApiReplies.FilesUndo now = SessionScenarioFiles.undoState(session, "s1", undo);
             assertEquals(Arrays.toString(op), slot.what, now.what);
             assertEquals(Arrays.toString(op), slot.at, now.at);
         }

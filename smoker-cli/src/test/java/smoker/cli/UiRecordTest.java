@@ -135,7 +135,7 @@ public class UiRecordTest {
     @Test
     public void aHeldMachineLockGivesTheReasonMachine() throws Exception {
         try (Closeable m = MachineLock.take(root.resolve("home"), 0, null, null)) {
-            SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
+            ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), SessionRuns.LOCKED));
             assertFalse(p.canRecord);
             assertEquals("machine", p.reason);
             refused("record: the machine is in use", new Call() {
@@ -380,7 +380,7 @@ public class UiRecordTest {
 
     @Test
     public void recordPartGivesEachReasonInItsSequence() throws Exception {
-        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertTrue(p.canRecord);
         assertNull(p.reason);
 
@@ -408,7 +408,7 @@ public class UiRecordTest {
     @Test
     public void anEmptySuiteCanRecordItsFirstScenario() throws Exception {
         Files.delete(folder.resolve("scenarios").resolve("a.json"));
-        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertTrue(p.reason, p.canRecord);
         assertEquals("first", record.start(entry("s1"), null, "first"));
     }
@@ -849,7 +849,7 @@ public class UiRecordTest {
     @Test
     public void theReasonIsApplicationForAForeignRunningApplication() throws Exception {
         appRunning("started", root.resolve("another"));
-        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertEquals("application", p.reason);
         assertFalse(p.canRecord);
         assertNull(p.running);
@@ -866,7 +866,7 @@ public class UiRecordTest {
         java.nio.file.Files.createDirectories(RunningApp.dir(root.resolve("home")));
         runs.appCheck(new UiApp(root.resolve("home"), agent, starter, null, list));
         locks.add(SessionRuns.lock(RunningApp.dir(root.resolve("home")), RunningApp.LOCK, 0));
-        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertEquals("application", p.reason);
         assertFalse(p.canRecord);
         refused("record: an application holds the application lock and has no record", new Call() {
@@ -894,7 +894,7 @@ public class UiRecordTest {
     @Test
     public void anOwnRunningApplicationAddsRunning() throws Exception {
         appRunning("connected", folder);
-        SessionData.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
+        ApiReplies.RecordPart p = record.recordPart(SessionData.summary(entry("s1"), runs));
         assertTrue(p.canRecord);
         assertEquals(Boolean.TRUE, p.running);
         record.start(entry("s1"), "a", null);

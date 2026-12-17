@@ -65,9 +65,9 @@ final class SessionIgnore {
         }
         SessionWrite.noRun(s, runs, "ignore");
         SessionWrite.noRecording(s, runs, "ignore");
-        Path file = SessionData.keyedFiles(s).get(key);
+        Path file = ScenarioViews.keyedFiles(s).get(key);
         if (file == null) throw new SessionData.NotFound("ignore: no scenario " + key);
-        String stale = SessionApprove.staleReason(s, runId, key, "ignore", false, new SessionData.Reads());
+        String stale = SessionApprove.staleReason(s, runId, key, "ignore", false, new RunFiles.Reads());
         if (stale != null) throw new SessionWrite.Refused(stale);
 
         JsonObject old = treeOf(file);

@@ -311,21 +311,21 @@ public class SessionIgnoreTest {
         assertArrayEquals(before, Files.readAllBytes(file));
     }
 
-    private SessionData.RunStep step(String id) {
-        return SessionData.runStep(session, R1, "a", id, "/x", runs);
+    private ApiReplies.RunStep step(String id) {
+        return RunViews.runStep(session, R1, "a", id, "/x", runs);
     }
 
     @Test
     public void canIgnoreStaysTrueAfterTheOwnWriteAndAfterTheUndo() throws Exception {
         assertTrue(step("s001").canIgnore);
         assertTrue(add(PATH, "text").added);
-        SessionData.RunStep after = step("s001");
+        ApiReplies.RunStep after = step("s001");
         assertEquals("refused", after.approve.state);
         assertTrue(after.canIgnore);
         // A second click on another step of the same run.
         assertTrue(SessionIgnore.add(session, "s1", R1, "a", "[F]/#f.other", "enabled", undo, runs).added);
         undo.undo("s1", SessionUndo.scenarioSlot("a"), SessionUndo.scenarioFiles(session, "a"));
-        SessionData.RunStep back = step("s002");
+        ApiReplies.RunStep back = step("s002");
         assertEquals("refused", back.approve.state);
         assertTrue(back.canIgnore);
     }

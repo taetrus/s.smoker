@@ -139,7 +139,7 @@ public class SessionDataTest {
 
     @Test
     public void missingFolderIsMissing() {
-        SessionData.SessionSummary s = SessionData.summary(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()), SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()), SessionRuns.LOCKED);
         assertEquals("missing", s.state);
         assertEquals("gone", s.name);
         assertEquals(0, s.scenarioCount);
@@ -155,7 +155,7 @@ public class SessionDataTest {
     @Test
     public void invalidSessionJsonGivesTheIdAsName() throws Exception {
         text(folder.resolve("session.json"), "{\"schemaVersion\":1}");
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", s.state);
         assertEquals("s1", s.name);
         assertTrue(s.error, s.error.startsWith("session: "));
@@ -165,7 +165,7 @@ public class SessionDataTest {
     public void invalidSessionJsonKeepsTheNameAndTheLastRun() throws Exception {
         text(folder.resolve("session.json"), "{\"oops\":1,\"schemaVersion\":1,\"name\":\"S1\"}");
         text(folder.resolve("runs/20261130-170707/job-result.json"), "{");
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", s.state);
         assertEquals("session: unknown field 'oops'", s.error);
         assertEquals("S1", s.name);
@@ -176,7 +176,7 @@ public class SessionDataTest {
     public void aNameThatIsNoTextGivesTheIdAsName() throws Exception {
         for (String json : new String[] {"{", "[]", "{\"name\":1}", "{\"name\":\" \"}", "{\"name\":null}"}) {
             text(folder.resolve("session.json"), json);
-            SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+            ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
             assertEquals(json, "invalid", s.state);
             assertEquals(json, "s1", s.name);
             assertNull(json, s.lastRun);
@@ -185,7 +185,7 @@ public class SessionDataTest {
 
     @Test
     public void newSessionIsInvalidWithTheSuiteTextAndTheNoScenarioFlag() throws Exception {
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", s.state);
         assertEquals("S1", s.name);
         assertEquals("suite: 'scenarios' has no scenario", s.error);
@@ -197,7 +197,7 @@ public class SessionDataTest {
     @Test
     public void otherDamageGivesNoNoScenarioFlag() throws Exception {
         suite("{\"app\":\"x\",\"scenarios\":[\"gone.json\"]}");
-        SessionData.SessionSummary missingFile = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary missingFile = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", missingFile.state);
         assertNull(missingFile.noScenario);
         assertEquals(0, missingFile.scenarioCount);
@@ -206,7 +206,7 @@ public class SessionDataTest {
         assertNull(SessionData.summary(entry, SessionRuns.LOCKED).noScenario);
         suite("{\"app\":\"x\",\"scenarios\":[\"scenarios\"]}");
         text(folder.resolve("session.json"), "{\"schemaVersion\":1,\"name\":\"S1\",\"extra\":1}");
-        SessionData.SessionSummary unknownField = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary unknownField = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", unknownField.state);
         assertNull(unknownField.noScenario);
     }
@@ -214,7 +214,7 @@ public class SessionDataTest {
     @Test
     public void aSessionWithAScenarioIsNotFlagged() throws Exception {
         scenario(scenarios, "a", "s001");
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("ok", s.state);
         assertNull(s.noScenario);
     }
@@ -222,7 +222,7 @@ public class SessionDataTest {
     @Test
     public void suiteThatIsNotJsonIsInvalid() throws Exception {
         suite("{");
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("invalid", s.state);
         assertTrue(s.error, s.error.startsWith("suite: "));
     }
@@ -233,7 +233,7 @@ public class SessionDataTest {
         scenario(scenarios, "b", "s001");
         run("20261129-100000", job("a", RunResult.Status.PASS));
         run("20261129-110000", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
-        SessionData.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
+        ApiReplies.SessionSummary s = SessionData.summary(entry, SessionRuns.LOCKED);
         assertEquals("ok", s.state);
         assertNull(s.error);
         assertEquals(2, s.scenarioCount);
@@ -246,7 +246,7 @@ public class SessionDataTest {
     @Test
     public void scenarioKeyIsTheFileNameWithoutExtension() throws Exception {
         scenario(scenarios, "greet", "s001", "s002");
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertEquals(1, list.size());
         assertEquals("greet", list.get(0).key);
         assertEquals("Name greet", list.get(0).name);
@@ -262,7 +262,7 @@ public class SessionDataTest {
         golden(a, "s001", "x");
         run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
         run("r2", job("a", RunResult.Status.PASS));
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertTrue(list.get(0).golden);
         assertFalse(list.get(1).golden);
         assertEquals(RunResult.Status.PASS, list.get(0).lastStatus);
@@ -282,7 +282,7 @@ public class SessionDataTest {
         scenario(scenarios, "c", "s001");
         run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.FAIL));
         run("r2", job("a", RunResult.Status.PASS), stopped(job("b", RunResult.Status.ERROR)), stopped(job("c", RunResult.Status.ERROR)));
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertEquals(RunResult.Status.PASS, list.get(0).lastStatus);
         assertEquals(RunResult.Status.FAIL, list.get(1).lastStatus);
         assertNull(list.get(2).lastStatus);
@@ -293,17 +293,17 @@ public class SessionDataTest {
         scenario(folder.resolve("one"), "a", "s001");
         scenario(folder.resolve("two"), "a", "s001", "s002");
         suite("{\"app\":\"x\",\"scenarios\":[\"one\",\"two\"]}");
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertEquals(1, list.size());
         assertEquals(1, list.get(0).steps);
-        assertEquals(folder.resolve("one").resolve("a.json").toString(), SessionData.scenario(session(), "a", null).file);
+        assertEquals(folder.resolve("one").resolve("a.json").toString(), ScenarioViews.scenario(session(), "a", null).file);
     }
 
     @Test
     public void damagedScenarioStaysInTheListWithItsKey() throws Exception {
         text(scenarios.resolve("bad.json"), "{\"steps\":[");
         text(scenarios.resolve("old.json"), "[]");
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertEquals(2, list.size());
         assertEquals("bad", list.get(0).name);
         assertEquals(0, list.get(0).steps);
@@ -311,7 +311,7 @@ public class SessionDataTest {
         final SessionFile sf = session();
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenario(sf, "bad", null);
+                ScenarioViews.scenario(sf, "bad", null);
             }
         });
     }
@@ -321,12 +321,12 @@ public class SessionDataTest {
         final SessionFile s = session();
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenario(s, "none", null);
+                ScenarioViews.scenario(s, "none", null);
             }
         });
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenarioStep(s, "none", "s001");
+                ScenarioViews.scenarioStep(s, "none", "s001");
             }
         });
     }
@@ -343,7 +343,7 @@ public class SessionDataTest {
         st.group = "G";
         sc.steps.add(st);
         Json.write(scenarios.resolve("n.json"), sc);
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "n", null);
+        ApiReplies.ScenarioDetail d = ScenarioViews.scenario(session(), "n", null);
         assertEquals("n", d.key);
         assertEquals(scenarios.resolve("n.json").toString(), d.file);
         assertEquals(123L, d.quietMs);
@@ -367,11 +367,11 @@ public class SessionDataTest {
         sc.ignore.fields = new java.util.ArrayList<FieldRule>(Collections.singletonList(rule));
         Json.write(scenarios.resolve("f.json"), sc);
         Json.write(scenarios.resolve("g.json"), new Scenario());
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "f", null);
+        ApiReplies.ScenarioDetail d = ScenarioViews.scenario(session(), "f", null);
         assertEquals(1, d.ignore.fields.size());
         assertEquals("#f$", d.ignore.fields.get(0).path);
         assertEquals(java.util.Arrays.asList("text", "enabled"), d.ignore.fields.get(0).attributes);
-        assertEquals(Collections.emptyList(), SessionData.scenario(session(), "g", null).ignore.fields);
+        assertEquals(Collections.emptyList(), ScenarioViews.scenario(session(), "g", null).ignore.fields);
     }
 
     private static Locator named(String n) {
@@ -386,7 +386,7 @@ public class SessionDataTest {
     public void goldenChangesCompareWithTheNearestEarlierSnapshot() throws Exception {
         Path f = scenario(scenarios, "a", "s001", "s002", "s003");
         golden(f, "s001", "one", "s003", "three");
-        SessionData.ScenarioStep s3 = SessionData.scenarioStep(session(), "a", "s003");
+        ApiReplies.ScenarioStep s3 = ScenarioViews.scenarioStep(session(), "a", "s003");
         assertEquals(Collections.singletonList("CHANGED [w]/#a .text: expected=\"one\" actual=\"three\""), s3.changes);
         assertEquals("CLICK #demo.s003", s3.action);
         assertEquals("step s003", s3.name);
@@ -396,7 +396,7 @@ public class SessionDataTest {
     public void stepWithoutGoldenSnapshotHasNoChanges() throws Exception {
         Path f = scenario(scenarios, "a", "s001", "s002", "s003");
         golden(f, "s001", "one", "s003", "three");
-        assertTrue(SessionData.scenarioStep(session(), "a", "s002").changes.isEmpty());
+        assertTrue(ScenarioViews.scenarioStep(session(), "a", "s002").changes.isEmpty());
     }
 
     @Test
@@ -404,22 +404,22 @@ public class SessionDataTest {
         Path f = scenario(scenarios, "a", "s001", "s002");
         golden(f, "s001", "one", "s002", "two");
         assertEquals(Collections.singletonList("first golden: no earlier step to compare"),
-                SessionData.scenarioStep(session(), "a", "s001").changes);
+                ScenarioViews.scenarioStep(session(), "a", "s001").changes);
     }
 
     @Test
     public void noGoldenFileGivesNoChanges() throws Exception {
         scenario(scenarios, "a", "s001");
-        assertTrue(SessionData.scenarioStep(session(), "a", "s001").changes.isEmpty());
+        assertTrue(ScenarioViews.scenarioStep(session(), "a", "s001").changes.isEmpty());
     }
 
     @Test
     public void damagedGoldenFileGivesOneLine() throws Exception {
         Path f = scenario(scenarios, "a", "s001", "s002");
         text(ScenarioFiles.goldenPath(f), "{\"steps\":");
-        assertEquals(Collections.singletonList("golden file is not readable"), SessionData.scenarioStep(session(), "a", "s002").changes);
+        assertEquals(Collections.singletonList("golden file is not readable"), ScenarioViews.scenarioStep(session(), "a", "s002").changes);
         text(ScenarioFiles.goldenPath(f), "[]");
-        assertEquals(Collections.singletonList("golden file is not readable"), SessionData.scenarioStep(session(), "a", "s002").changes);
+        assertEquals(Collections.singletonList("golden file is not readable"), ScenarioViews.scenarioStep(session(), "a", "s002").changes);
     }
 
     @Test
@@ -428,7 +428,7 @@ public class SessionDataTest {
         final SessionFile s = session();
         assertNotFound(new Runnable() {
             public void run() {
-                SessionData.scenarioStep(s, "a", "s009");
+                ScenarioViews.scenarioStep(s, "a", "s009");
             }
         });
     }
@@ -439,7 +439,7 @@ public class SessionDataTest {
         run("r1", job("a", RunResult.Status.PASS, "s001", "PASS", "s002", "PASS"));
         run("r2", job("a", RunResult.Status.FAIL, "s001", "PASS"));
         Files.createDirectories(folder.resolve("runs").resolve("r3"));
-        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s002").history;
+        List<ApiReplies.ScenarioStep.Entry> h = ScenarioViews.scenarioStep(session(), "a", "s002").history;
         assertEquals(3, h.size());
         assertEquals("r3", h.get(0).runId);
         assertEquals("NONE", h.get(0).status);
@@ -456,7 +456,7 @@ public class SessionDataTest {
         scenario(scenarios, "a", "s001");
         run("r1", job("a", RunResult.Status.PASS, "s001", "PASS"));
         run("r2", stopped(job("a", RunResult.Status.ERROR, "s001", "FAIL")));
-        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s001").history;
+        List<ApiReplies.ScenarioStep.Entry> h = ScenarioViews.scenarioStep(session(), "a", "s001").history;
         assertEquals(2, h.size());
         assertEquals("r2", h.get(0).runId);
         assertEquals("NONE", h.get(0).status);
@@ -467,7 +467,7 @@ public class SessionDataTest {
     public void stepHistoryHasTwentyEntriesAtMost() throws Exception {
         scenario(scenarios, "a", "s001");
         for (int i = 10; i < 35; i++) run("r" + i, job("a", RunResult.Status.PASS, "s001", "PASS"));
-        List<SessionData.ScenarioStep.Entry> h = SessionData.scenarioStep(session(), "a", "s001").history;
+        List<ApiReplies.ScenarioStep.Entry> h = ScenarioViews.scenarioStep(session(), "a", "s001").history;
         assertEquals(20, h.size());
         assertEquals("r34", h.get(0).runId);
         assertEquals("r15", h.get(19).runId);
@@ -478,7 +478,7 @@ public class SessionDataTest {
         scenario(scenarios, "a", "s001");
         text(folder.resolve("runs").resolve("r1").resolve(JobResult.FILE),
                 "{\"scenarios\":[{\"key\":\"a\",\"status\":\"PASS\",\"steps\":[null,{\"id\":\"s001\"}]}]}");
-        assertEquals("ERROR", SessionData.scenarioStep(session(), "a", "s001").history.get(0).status);
+        assertEquals("ERROR", ScenarioViews.scenarioStep(session(), "a", "s001").history.get(0).status);
     }
 
     // ---- names ----
@@ -508,7 +508,7 @@ public class SessionDataTest {
         LintEntry fresh = lint("saveButton", "main.save");
         lintFile(f, old, fresh);
         Json.write(folder.resolve("lint-baseline.json"), LintBaseline.of(Arrays.asList(old, lint("gone", "main.gone"))));
-        SessionData.Names n = SessionData.names(session(), null);
+        ApiReplies.Names n = ScenarioViews.names(session(), null);
         assertEquals(2, n.counts.unnamed);
         assertEquals(2, n.counts.proposed);
         assertTrue(n.baseline.present);
@@ -531,7 +531,7 @@ public class SessionDataTest {
         Path fresh = folder.resolve("runs").resolve("20250102-000000");
         Files.createDirectories(fresh);
         Files.write(fresh.resolve(SessionRuns.LOCK), new byte[0]);
-        SessionData.Names n = SessionData.names(session(), null);
+        ApiReplies.Names n = ScenarioViews.names(session(), null);
         assertEquals(1, n.entries.size());
         assertEquals("oldButton", n.entries.get(0).field);
     }
@@ -540,7 +540,7 @@ public class SessionDataTest {
     public void namesWithoutBaselineFile() throws Exception {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
-        SessionData.Names n = SessionData.names(session(), null);
+        ApiReplies.Names n = ScenarioViews.names(session(), null);
         assertFalse(n.baseline.present);
         assertEquals(0, n.baseline.newCount);
         assertEquals("none", n.entries.get(0).state);
@@ -551,24 +551,24 @@ public class SessionDataTest {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
         text(folder.resolve("lint-baseline.json"), "{\"entries\":");
-        assertFalse(SessionData.names(session(), null).baseline.present);
+        assertFalse(ScenarioViews.names(session(), null).baseline.present);
         text(folder.resolve("lint-baseline.json"), "[]");
-        assertFalse(SessionData.names(session(), null).baseline.present);
+        assertFalse(ScenarioViews.names(session(), null).baseline.present);
         text(folder.resolve("lint-baseline.json"), "{\"version\":1}");
-        assertFalse(SessionData.names(session(), null).baseline.present);
+        assertFalse(ScenarioViews.names(session(), null).baseline.present);
     }
 
     @Test
     public void namesPatchIsTheLintPatch() throws Exception {
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
-        assertTrue(SessionData.namesPatch(session()).contains("okButton.setName(\"main.ok\");"));
+        assertTrue(ScenarioViews.namesPatch(session()).contains("okButton.setName(\"main.ok\");"));
     }
 
     // ---- detail ----
 
     /** The detail with a server that starts no process. */
-    private SessionData.SessionDetail detail(SessionList.Entry e, java.nio.file.Path cli, java.nio.file.Path agent) throws Exception {
+    private ApiReplies.SessionDetail detail(SessionList.Entry e, java.nio.file.Path cli, java.nio.file.Path agent) throws Exception {
         SessionList sessions = new SessionList(tmp.newFolder().toPath());
         return SessionData.detail(e, cli, agent, new UiRuns(sessions, agent, UiRunsTest.REFUSE, tmp.newFolder().toPath()));
     }
@@ -582,7 +582,7 @@ public class SessionDataTest {
         suite("{\"app\":\"java -jar app.jar\",\"workDir\":\"/w\",\"agentConfig\":{\"log\":[\"a.log\",\"b.log\"],\"failLevel\":\"WARN\"},"
                 + "\"scenarios\":[\"scenarios\"]}");
         Path cli = Paths.get("cli.jar").toAbsolutePath();
-        SessionData.SessionDetail d = detail(entry, cli, null);
+        ApiReplies.SessionDetail d = detail(entry, cli, null);
         assertEquals("ok", d.summary.state);
         assertEquals("S1", d.session.name);
         assertEquals("suite.json", d.session.suite);
@@ -608,7 +608,7 @@ public class SessionDataTest {
 
     @Test
     public void detailOfANewSessionHasTheSessionAndTheBasicFields() throws Exception {
-        SessionData.SessionDetail d = detail(entry, Paths.get("c.jar").toAbsolutePath(), null);
+        ApiReplies.SessionDetail d = detail(entry, Paths.get("c.jar").toAbsolutePath(), null);
         assertEquals("invalid", d.summary.state);
         assertEquals("S1", d.session.name);
         assertEquals("java -jar app.jar", d.basic.app);
@@ -641,7 +641,7 @@ public class SessionDataTest {
     @Test
     public void detailWithASuiteThatIsNotJson() throws Exception {
         suite("{");
-        SessionData.SessionDetail d = detail(entry, Paths.get("c.jar"), null);
+        ApiReplies.SessionDetail d = detail(entry, Paths.get("c.jar"), null);
         assertEquals("invalid", d.summary.state);
         assertEquals("S1", d.session.name);
         assertNull(d.suite);
@@ -651,7 +651,7 @@ public class SessionDataTest {
 
     @Test
     public void detailOfAMissingSession() throws Exception {
-        SessionData.SessionDetail d = detail(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()),
+        ApiReplies.SessionDetail d = detail(new SessionList.Entry("gone", tmp.getRoot().toPath().resolve("nope").toString()),
                 Paths.get("c.jar"), null);
         assertEquals("missing", d.summary.state);
         assertNull(d.session);
@@ -666,7 +666,7 @@ public class SessionDataTest {
     @Test
     public void detailOfAnInvalidSessionJson() throws Exception {
         text(folder.resolve("session.json"), "{\"schemaVersion\":1}");
-        SessionData.SessionDetail d = detail(entry, Paths.get("c.jar"), null);
+        ApiReplies.SessionDetail d = detail(entry, Paths.get("c.jar"), null);
         assertEquals("invalid", d.summary.state);
         assertNull(d.session);
         assertNull(d.suite);
@@ -681,10 +681,10 @@ public class SessionDataTest {
         text(folder.resolve("lint-baseline.json"), "5");
         text(ScenarioFiles.goldenPath(f), "null");
         SessionFile s = session();
-        SessionData.scenarios(s);
-        SessionData.scenarioStep(s, "a", "s001");
-        SessionData.names(s, null);
-        SessionData.namesPatch(s);
+        ScenarioViews.scenarios(s);
+        ScenarioViews.scenarioStep(s, "a", "s001");
+        ScenarioViews.names(s, null);
+        ScenarioViews.namesPatch(s);
         detail(entry, Paths.get("c.jar"), null);
         SessionData.summary(entry, SessionRuns.LOCKED);
     }
@@ -693,17 +693,17 @@ public class SessionDataTest {
 
     @Test
     public void namesHasCanWriteFalseWithoutLintData() throws Exception {
-        assertFalse(SessionData.names(session(), null).canWrite);
+        assertFalse(ScenarioViews.names(session(), null).canWrite);
         Path f = scenario(scenarios, "a", "s001");
         lintFile(f, lint("okButton", "main.ok"));
-        assertTrue(SessionData.names(session(), null).canWrite);
+        assertTrue(ScenarioViews.names(session(), null).canWrite);
     }
 
     @Test
     public void aScenarioStepSaysIfItHasAGolden() throws Exception {
         Path f = scenario(scenarios, "a", "s001", "s002");
         golden(f, "s001", "x");
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "a", null);
+        ApiReplies.ScenarioDetail d = ScenarioViews.scenario(session(), "a", null);
         assertTrue(d.steps.get(0).golden);
         assertFalse(d.steps.get(1).golden);
     }
@@ -717,7 +717,7 @@ public class SessionDataTest {
         sc.steps.add(new Step("s002", "two", Action.waitFor(l, "text", "x", null)));
         sc.steps.add(new Step("s003", "three", Action.click(l)));
         Json.write(scenarios.resolve("w.json"), sc);
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "w", null);
+        ApiReplies.ScenarioDetail d = ScenarioViews.scenario(session(), "w", null);
         assertTrue(d.steps.get(0).beforeWait);
         assertFalse(d.steps.get(1).beforeWait);
         assertFalse(d.steps.get(2).beforeWait);
@@ -726,13 +726,13 @@ public class SessionDataTest {
     @Test
     public void theScenarioHasTheUndoOfItsSlot() throws Exception {
         scenario(scenarios, "a", "s001");
-        assertNull(SessionData.scenario(session(), "a", null).undo);
+        assertNull(ScenarioViews.scenario(session(), "a", null).undo);
         SessionUndo.Info i = new SessionUndo.Info();
         i.what = "approve";
         i.text = "approved s001";
         i.can = true;
-        assertEquals("approved s001", SessionData.scenario(session(), "a", i).undo.text);
-        assertEquals("approved s001", SessionData.names(session(), i).undo.text);
+        assertEquals("approved s001", ScenarioViews.scenario(session(), "a", i).undo.text);
+        assertEquals("approved s001", ScenarioViews.names(session(), i).undo.text);
     }
 
     @Test
@@ -740,7 +740,7 @@ public class SessionDataTest {
         scenario(scenarios, "a", "s001");
         run("r1", job("a", RunResult.Status.PASS, "s001", "PASS"));
         run("r2", job("a", RunResult.Status.SKIPPED));
-        assertEquals(RunResult.Status.SKIPPED, SessionData.scenarios(session()).get(0).lastStatus);
+        assertEquals(RunResult.Status.SKIPPED, ScenarioViews.scenarios(session()).get(0).lastStatus);
     }
 
     @Test
@@ -749,7 +749,7 @@ public class SessionDataTest {
         scenario(scenarios, "b", "s001");
         run("r1", job("a", RunResult.Status.FAIL), job("b", RunResult.Status.PASS));
         run("r2", job("b", RunResult.Status.SKIPPED));
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertEquals(RunResult.Status.FAIL, list.get(0).lastStatus);
         assertEquals(RunResult.Status.SKIPPED, list.get(1).lastStatus);
     }
@@ -764,11 +764,11 @@ public class SessionDataTest {
         sc.steps.get(1).skip = true;
         sc.steps.get(1).skipReason = "later";
         Json.write(a, sc);
-        List<SessionData.ScenarioSummary> list = SessionData.scenarios(session());
+        List<ApiReplies.ScenarioSummary> list = ScenarioViews.scenarios(session());
         assertTrue(list.get(0).skip);
         assertEquals("ticket 1", list.get(0).skipReason);
         assertFalse(list.get(1).skip);
-        SessionData.ScenarioDetail d = SessionData.scenario(session(), "a", null);
+        ApiReplies.ScenarioDetail d = ScenarioViews.scenario(session(), "a", null);
         assertTrue(d.skip);
         assertEquals("ticket 1", d.skipReason);
         assertFalse(d.steps.get(0).skip);
@@ -781,7 +781,7 @@ public class SessionDataTest {
         Path a = scenario(scenarios, "a", "s001");
         golden(a, "s001", "x");
         run("r1", job("a", RunResult.Status.PASS, "s001", "SKIPPED"));
-        assertEquals("SKIPPED", SessionData.scenarioStep(session(), "a", "s001").history.get(0).status);
+        assertEquals("SKIPPED", ScenarioViews.scenarioStep(session(), "a", "s001").history.get(0).status);
     }
 
     @Test
@@ -801,7 +801,7 @@ public class SessionDataTest {
         js.status = smoker.core.model.RunResult.Status.SKIPPED;
         j.scenarios.add(js);
         Json.write(run.resolve(smoker.core.model.JobResult.FILE), j);
-        SessionData.SessionDetail d = detail(entry, Paths.get("cli.jar").toAbsolutePath(), null);
+        ApiReplies.SessionDetail d = detail(entry, Paths.get("cli.jar").toAbsolutePath(), null);
         assertEquals(1, d.withoutGolden); // only c
     }
 }

@@ -317,7 +317,7 @@ public class UiRecordSaveTest {
         agent(draftOf("first", "first", 2, true, "new"));
         save();
         List<String> keys = new ArrayList<String>();
-        for (SessionData.ScenarioSummary s : SessionData.scenarios(session())) {
+        for (ApiReplies.ScenarioSummary s : ScenarioViews.scenarios(session())) {
             keys.add(s.key);
             if (s.key.equals("first")) {
                 assertEquals(2, s.steps);

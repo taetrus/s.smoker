@@ -26,7 +26,7 @@ import java.util.Map;
  * so the HTTP server can call {@link #handle} from more than one thread.
  *
  * <p>A decoded part of the path is only data. It is never resolved as a path here. The screenshot check is in
- * {@link SessionData#screenshot}.
+ * {@link RunFiles#screenshot}.
  */
 final class UiApi {
 
@@ -289,9 +289,9 @@ final class UiApi {
         }
         SessionFile s = session(r.get(1));
         if (route.equals("builds")) return json(200, SessionBuild.list(s));
-        if (route.equals("scenarios")) return json(200, SessionData.scenarios(s));
+        if (route.equals("scenarios")) return json(200, ScenarioViews.scenarios(s));
         if (route.equals("scenario")) return json(200, scenarioData(s, r.get(1), r.get(3)));
-        if (route.equals("scenarioStep")) return json(200, SessionData.scenarioStep(s, r.get(3), r.get(5)));
+        if (route.equals("scenarioStep")) return json(200, ScenarioViews.scenarioStep(s, r.get(3), r.get(5)));
         if (route.equals("scenarioEdit")) return json(200, SessionScenarioEdit.load(s, r.get(3), runs));
         if (route.equals("components")) {
             return json(200, SessionScenarioEdit.components(s, r.get(3), queryValue(rawQuery, "before"), runs));
@@ -299,22 +299,22 @@ final class UiApi {
         if (route.equals("names")) return json(200, namesData(s, r.get(1)));
         if (route.equals("patch")) {
             return new Response(200, "text/plain; charset=utf-8",
-                    SessionData.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
+                    ScenarioViews.namesPatch(s).getBytes(StandardCharsets.UTF_8), "names.patch");
         }
         if (route.equals("record")) return json(200, recordState(s));
         if (route.equals("recordEvents")) {
             recordState(s);
             return new Response(recordEvents(s));
         }
-        if (route.equals("runs")) return json(200, SessionData.runs(s, runs));
-        if (route.equals("run")) return json(200, SessionData.run(s, r.get(3), runs));
+        if (route.equals("runs")) return json(200, RunViews.runs(s, runs));
+        if (route.equals("run")) return json(200, RunViews.run(s, r.get(3), runs));
         if (route.equals("runEvents")) return new Response(events(s, r.get(3)));
-        if (route.equals("runScenario")) return json(200, SessionData.runScenario(s, r.get(3), r.get(5), runs));
+        if (route.equals("runScenario")) return json(200, RunViews.runScenario(s, r.get(3), r.get(5), runs));
         if (route.equals("runStep")) {
             String prefix = PREFIX + "/sessions/" + encode(r.get(1)) + "/runs/" + encode(r.get(3));
-            return json(200, SessionData.runStep(s, r.get(3), r.get(5), r.get(7), prefix, runs));
+            return json(200, RunViews.runStep(s, r.get(3), r.get(5), r.get(7), prefix, runs));
         }
-        Path png = SessionData.screenshot(s, r.get(3), r.get(5), r.get(6));
+        Path png = RunFiles.screenshot(s, r.get(3), r.get(5), r.get(6));
         return new Response(200, "image/png", Files.readAllBytes(png), null);
     }
 
@@ -515,12 +515,12 @@ final class UiApi {
         return e.getAsString();
     }
 
-    private SessionData.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
-        return SessionData.scenario(s, key, undoInfo(s, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key))));
+    private ApiReplies.ScenarioDetail scenarioData(SessionFile s, String id, String key) {
+        return ScenarioViews.scenario(s, key, undoInfo(s, undo.info(id, SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key))));
     }
 
-    private SessionData.Names namesData(SessionFile s, String id) {
-        SessionData.Names n = SessionData.names(s, undoInfo(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s))));
+    private ApiReplies.Names namesData(SessionFile s, String id) {
+        ApiReplies.Names n = ScenarioViews.names(s, undoInfo(s, undo.info(id, SessionUndo.BASELINE, SessionUndo.baselineFiles(s))));
         if (runs.sessionRecording(s.folder)) {
             n.canWrite = false;
             n.reason = SessionWrite.recordingText("names");
@@ -679,7 +679,7 @@ final class UiApi {
         synchronized (changes) {
             SessionFile s = session(r.get(1));
             String key = r.get(3);
-            if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
+            if (ScenarioViews.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
             SessionWrite.noRun(s, runs, "undo");
             SessionWrite.noRecording(s, runs, "undo");
             undo.undo(r.get(1), SessionUndo.scenarioSlot(key), SessionUndo.scenarioFiles(s, key));
@@ -688,8 +688,8 @@ final class UiApi {
     }
 
     /** The session detail with the undo state of the scenario files (F-38, spec section 9.4). */
-    private SessionData.SessionDetail sessionDetail(SessionList.Entry e) throws IOException {
-        SessionData.SessionDetail d = SessionData.detail(e, cliJar, agentJar, runs);
+    private ApiReplies.SessionDetail sessionDetail(SessionList.Entry e) throws IOException {
+        ApiReplies.SessionDetail d = SessionData.detail(e, cliJar, agentJar, runs);
         if (d.session == null) return d;
         try {
             SessionFile s = SessionFile.read(Paths.get(e.path).toAbsolutePath().normalize());
@@ -801,7 +801,7 @@ final class UiApi {
 
     /** The live state of a run for an event stream. */
     private UiStreams.Source events(final SessionFile s, final String runId) {
-        final Path folder = SessionData.runFolder(s, runId);
+        final Path folder = RunFiles.runFolder(s, runId);
         return new UiStreams.Source() {
             @Override
             public String state() {
@@ -821,7 +821,7 @@ final class UiApi {
     }
 
     private Response listSessions() throws IOException {
-        List<SessionData.SessionSummary> out = new ArrayList<SessionData.SessionSummary>();
+        List<ApiReplies.SessionSummary> out = new ArrayList<ApiReplies.SessionSummary>();
         for (SessionList.Entry e : list.entries()) out.add(SessionData.summary(e, runs));
         return json(200, out);
     }

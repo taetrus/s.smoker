@@ -68,20 +68,20 @@ final class SessionLive {
      * @throws SessionData.NotFound without the run folder
      */
     static Live state(SessionFile s, String runId, SessionRuns.Running running) {
-        Path folder = SessionData.runFolder(s, runId);
+        Path folder = RunFiles.runFolder(s, runId);
         Live l = new Live();
         l.id = runId;
         // First the lock, then the files: a run that ends gives its verdict before it releases the lock.
         l.running = running.is(folder);
         JobResult source = source(folder);
         l.stopRequested = Files.isRegularFile(folder.resolve(SessionRuns.STOP));
-        l.startedAt = SessionData.startedFromId(runId);
+        l.startedAt = RunFiles.startedFromId(runId);
         Set<String> keys = new HashSet<String>();
         List<String> only = source == null || source.only == null || source.only.isEmpty() ? null : source.only;
-        for (Map.Entry<String, Path> e : SessionData.keyedFiles(s).entrySet()) {
+        for (Map.Entry<String, Path> e : ScenarioViews.keyedFiles(s).entrySet()) {
             if (only != null && !only.contains(e.getKey())) continue; // F-38: a run of some scenarios shows only them
             keys.add(e.getKey());
-            Scenario sc = SessionData.readScenario(e.getValue());
+            Scenario sc = ScenarioViews.readScenario(e.getValue());
             l.scenarios.add(scenario(folder, e.getKey(), sc, entry(source, e.getKey())));
         }
         if (source != null) {
@@ -89,7 +89,7 @@ final class SessionLive {
                 if (js == null || js.key == null || !keys.add(js.key)) continue;
                 Live.Scenario o = scenario(folder, js.key, null, js);
                 if (js.name != null && !js.name.trim().isEmpty()) o.name = js.name;
-                o.steps = SessionData.jobSteps(js).size();
+                o.steps = RunFiles.jobSteps(js).size();
                 o.doneSteps = Math.min(o.doneSteps, o.steps);
                 l.scenarios.add(o);
             }
@@ -102,8 +102,8 @@ final class SessionLive {
      * progress file. So the progress file is read first: when it is gone, the result file is there.
      */
     static JobResult source(Path runFolder) {
-        JobResult j = SessionData.readJobFile(runFolder, SessionRuns.PROGRESS);
-        return j != null ? j : SessionData.readJobFile(runFolder, JobResult.FILE);
+        JobResult j = RunFiles.readJobFile(runFolder, SessionRuns.PROGRESS);
+        return j != null ? j : RunFiles.readJobFile(runFolder, JobResult.FILE);
     }
 
     private static JobResult.Scenario entry(JobResult source, String key) {
@@ -119,14 +119,14 @@ final class SessionLive {
         o.key = key;
         o.name = key;
         if (sc != null && sc.name != null && !sc.name.trim().isEmpty()) o.name = sc.name;
-        o.steps = sc == null ? 0 : SessionData.steps(sc).size();
-        boolean plain = SessionData.singleName(key);
+        o.steps = sc == null ? 0 : ScenarioViews.steps(sc).size();
+        boolean plain = RunFiles.singleName(key);
         boolean sharedFolder = plain && Files.isDirectory(folder.resolve(key + ".shared"));
         if (entry != null) {
             o.state = "done";
             o.status = entry.status == null ? RunResult.Status.ERROR : entry.status;
             String dir = entry.dir;
-            RunResult rr = SessionData.singleName(dir) ? SessionData.readRunResult(folder, dir) : null;
+            RunResult rr = RunFiles.singleName(dir) ? RunFiles.readRunResult(folder, dir) : null;
             o.doneSteps = rr != null ? ran(rr) : ranIn(entry);
             if (sc != null) o.doneSteps = Math.min(o.doneSteps, o.steps);
             o.firstFailedStep = firstFailed(rr);
@@ -186,14 +186,14 @@ final class SessionLive {
     /** The same for the steps of an entry of the progress file or the job result. */
     private static int ranIn(JobResult.Scenario js) {
         int n = 0;
-        for (JobResult.Step st : SessionData.jobSteps(js)) {
+        for (JobResult.Step st : RunFiles.jobSteps(js)) {
             if (isScenarioStep(st.id)) n++;
         }
         return n;
     }
 
     private static String firstFailed(RunResult rr) {
-        RunResult.StepResult st = SessionData.firstFailedStep(rr);
+        RunResult.StepResult st = RunFiles.firstFailedStep(rr);
         return st == null ? null : st.stepId;
     }
 
@@ -201,7 +201,7 @@ final class SessionLive {
         if ("startup".equals(id)) return "application start";
         if ("reset".equals(id)) return "reset";
         if (sc != null) {
-            for (Step st : SessionData.steps(sc)) {
+            for (Step st : ScenarioViews.steps(sc)) {
                 if (!id.equals(st.id)) continue;
                 if (st.name != null && !st.name.trim().isEmpty()) return st.name;
                 if (st.action != null) return ActionText.of(st.action);
