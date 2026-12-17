@@ -203,7 +203,7 @@ final class UiRuns implements SessionRuns.Running {
             throw new UiRecord.Invalid("run: --build cannot be used with the running application", "build");
         }
         Path build = running ? null : buildOf("run", e, buildName);
-        SessionData.SessionSummary summary = SessionData.summary(e, this);
+        ApiReplies.SessionSummary summary = SessionData.summary(e, this);
         RunPart part = runPart(summary);
         if (!part.canRun) throw new Refused(refusalText(part, summary));
         String jarProblem = CodePage.agentJarProblem("run", agentJar);
@@ -294,7 +294,7 @@ final class UiRuns implements SessionRuns.Running {
         } catch (IOException | RuntimeException ex) {
             return;
         }
-        java.util.Set<String> keys = SessionData.keyedFiles(s).keySet();
+        java.util.Set<String> keys = ScenarioViews.keyedFiles(s).keySet();
         for (String k : only) {
             if (!keys.contains(k)) throw new UiRecord.Invalid("run: no scenario " + k + " in the suite", "only");
         }
@@ -380,7 +380,7 @@ final class UiRuns implements SessionRuns.Running {
     }
 
     /** The {@code run} part for the detail of a session. The first rule that applies wins: active, activeRecord, machine, invalid, noAgent. */
-    RunPart runPart(SessionData.SessionSummary summary) throws IOException {
+    RunPart runPart(ApiReplies.SessionSummary summary) throws IOException {
         RunPart r = new RunPart();
         Active a = active();
         UiRecord rec = record;
@@ -479,7 +479,7 @@ final class UiRuns implements SessionRuns.Running {
         return out;
     }
 
-    private String refusalText(RunPart part, SessionData.SessionSummary summary) {
+    private String refusalText(RunPart part, ApiReplies.SessionSummary summary) {
         if ("active".equals(part.reason)) return "run: a run is in progress";
         if ("activeRecord".equals(part.reason)) return "run: a recording is in progress";
         if ("application".equals(part.reason)) return applicationText("run");
@@ -489,7 +489,7 @@ final class UiRuns implements SessionRuns.Running {
     }
 
     /** The refusal text of an invalid or missing session. */
-    static String invalidText(SessionData.SessionSummary summary) {
+    static String invalidText(ApiReplies.SessionSummary summary) {
         return summary.error != null ? summary.error : "session: no " + SessionFile.FILE + " in " + summary.path;
     }
 

@@ -23,7 +23,7 @@ public class AgentOptionTest {
     public void aPlainPathKeepsConfig() {
         Path jar = Paths.get("/opt/smoker/smoker-agent.jar");
         Path file = Paths.get("/tmp/a b/agent.cfg");
-        List<String> cmd = Main.appCommand("java -jar app.jar", jar, file);
+        List<String> cmd = AppLaunch.appCommand("java -jar app.jar", jar, file);
         assertEquals(Arrays.asList("java", "-javaagent:" + jar + "=config=" + file.toAbsolutePath(), "-jar", "app.jar"), cmd);
     }
 
@@ -31,7 +31,7 @@ public class AgentOptionTest {
     public void eachWordAfterTheJarIsPlain() {
         Path jar = Paths.get("/opt/smoker/smoker-agent.jar");
         Path file = tmp.getRoot().toPath().resolve("Çağrı Ö Š").resolve("agent.cfg");
-        List<String> cmd = Main.appCommand("java -jar app.jar", jar, file);
+        List<String> cmd = AppLaunch.appCommand("java -jar app.jar", jar, file);
         String prefix = "-javaagent:" + jar + "=configEncoded=";
         assertTrue(cmd.get(1), cmd.get(1).startsWith(prefix));
         String text = cmd.get(1).substring(prefix.length());
@@ -43,7 +43,7 @@ public class AgentOptionTest {
     public void theTokenSetsThePlaceOfTheOption() {
         Path jar = Paths.get("/opt/smoker/smoker-agent.jar");
         Path file = Paths.get("/tmp/agent.cfg");
-        List<String> cmd = Main.appCommand("p2.exe -vmargs {agent} -Dx=1", jar, file);
+        List<String> cmd = AppLaunch.appCommand("p2.exe -vmargs {agent} -Dx=1", jar, file);
         assertEquals(Arrays.asList("p2.exe", "-vmargs", "-javaagent:" + jar + "=config=" + file.toAbsolutePath(), "-Dx=1"), cmd);
     }
 }

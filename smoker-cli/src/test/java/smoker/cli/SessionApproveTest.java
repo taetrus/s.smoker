@@ -498,20 +498,20 @@ public class SessionApproveTest {
         String expected = state(R1, "a").reason;
         assertTrue(expected, expected.startsWith("approve: a.json: "));
         final int[] reads = {0};
-        SessionData.readHook = new java.util.function.Consumer<Path>() {
+        RunFiles.readHook = new java.util.function.Consumer<Path>() {
             @Override
             public void accept(Path p) {
                 if (p.getFileName().toString().equals("a.json")) reads[0]++;
             }
         };
         try {
-            SessionData.Reads shared = new SessionData.Reads();
+            RunFiles.Reads shared = new RunFiles.Reads();
             assertEquals(expected, SessionApprove.stepState(session, R1, "a", "s001", runs, shared).reason);
             assertNull(SessionApprove.newState(session, R1, "a", "s001", shared));
             assertEquals(1, reads[0]);
             assertEquals(1, shared.mostReadsOfOneFile());
         } finally {
-            SessionData.readHook = null;
+            RunFiles.readHook = null;
         }
     }
 

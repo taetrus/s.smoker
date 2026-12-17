@@ -98,7 +98,7 @@ final class Approve {
         for (Step s : sc.steps) {
             if (merged.containsKey(s.id)) golden.put(s.id, merged.get(s.id));
         }
-        String name = sc.name != null ? sc.name : Main.stripExt(scenarioFile.getFileName().toString());
+        String name = sc.name != null ? sc.name : CommandOptions.stripExt(scenarioFile.getFileName().toString());
         ScenarioFiles.writeGoldenAtomic(scenarioFile, name, golden);
         // Spec 4.5: how many steps changed and, for each step, the number of changed components.
         for (String id : res.approved) {

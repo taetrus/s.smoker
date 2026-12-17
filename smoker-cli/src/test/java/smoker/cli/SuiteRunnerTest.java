@@ -71,9 +71,9 @@ public class SuiteRunnerTest {
                 + " \"scenarios\": [\"a.json\"]}");
         SuiteFile suite = SuiteFile.read(suiteFile);
         Scenario s = scenario(1000, 2000, 3);
-        long budget = Main.budgetMs(s);
+        long budget = RunScenariosCommand.budgetMs(s);
         assertEquals(budget + 3 * 7000, SuiteRunner.limitMs(s, true, suite, 7000, null));
-        long resetBudget = Main.budgetMs(suite.parsedReset) - suite.parsedReset.startupTimeoutMs;
+        long resetBudget = RunScenariosCommand.budgetMs(suite.parsedReset) - suite.parsedReset.startupTimeoutMs;
         assertEquals(budget - 1000 + 35_000 + resetBudget + 3 * 7000, SuiteRunner.limitMs(s, false, suite, 7000, null));
     }
 

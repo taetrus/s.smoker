@@ -112,7 +112,7 @@ public class SessionDataRunsTest {
         job("20261129-100000", "a", 1, scenario("x", null, RunResult.Status.PASS));
         job("20261129-110000", "b", 2, scenario("x", null, RunResult.Status.PASS));
         job("20261129-110000-2", null, 3, scenario("x", null, RunResult.Status.PASS));
-        List<SessionData.RunSummary> runs = SessionData.runs(session, SessionRuns.LOCKED);
+        List<ApiReplies.RunSummary> runs = RunViews.runs(session, SessionRuns.LOCKED);
         assertEquals(Arrays.asList("20261129-110000-2", "20261129-110000", "20261129-100000"),
                 Arrays.asList(runs.get(0).id, runs.get(1).id, runs.get(2).id));
         assertEquals("b", runs.get(1).label);
@@ -127,10 +127,10 @@ public class SessionDataRunsTest {
         j.origin = "pipeline 7";
         j.build = "/b/4711";
         Json.write(runFolder("20261207-100000").resolve(JobResult.FILE), j);
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("pipeline 7", r.origin);
         assertEquals("/b/4711", r.build);
-        assertEquals("pipeline 7", SessionData.run(session, "20261207-100000", SessionRuns.LOCKED).summary.origin);
+        assertEquals("pipeline 7", RunViews.run(session, "20261207-100000", SessionRuns.LOCKED).summary.origin);
     }
 
     @Test
@@ -139,7 +139,7 @@ public class SessionDataRunsTest {
         j.origin = "pipeline 8";
         j.build = "/b/4712";
         Json.write(runFolder("20261207-110000").resolve(SessionRuns.PROGRESS), j);
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("NO_RESULT", r.status);
         assertEquals("pipeline 8", r.origin);
         assertEquals("/b/4712", r.build);
@@ -150,13 +150,13 @@ public class SessionDataRunsTest {
         JobResult j = new JobResult();
         j.only = java.util.Arrays.asList("b");
         Json.write(runFolder("20261207-110001").resolve(SessionRuns.PROGRESS), j);
-        assertEquals(java.util.Arrays.asList("b"), SessionData.runs(session, SessionRuns.LOCKED).get(0).only);
+        assertEquals(java.util.Arrays.asList("b"), RunViews.runs(session, SessionRuns.LOCKED).get(0).only);
     }
 
     @Test
     public void anOldRunHasNoField() throws Exception {
         job("20261207-120000", null, 1, scenario("x", null, RunResult.Status.PASS));
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertNull(r.origin);
         assertNull(r.build);
         String text = Json.toString(r);
@@ -174,12 +174,12 @@ public class SessionDataRunsTest {
         runFolder("r3");
         Path r4 = runFolder("r4");
         text(r4.resolve(JobResult.FILE), "{\"stopped\": false, \"scenarios\": []}");
-        List<SessionData.RunSummary> runs = SessionData.runs(session, SessionRuns.LOCKED);
+        List<ApiReplies.RunSummary> runs = RunViews.runs(session, SessionRuns.LOCKED);
         assertNull(runs.get(0).stopped);
         assertNull(runs.get(1).stopped);
         assertEquals(Boolean.TRUE, runs.get(2).stopped);
         assertNull(runs.get(3).stopped);
-        assertEquals(Boolean.TRUE, SessionData.run(session, "r2", SessionRuns.LOCKED).summary.stopped);
+        assertEquals(Boolean.TRUE, RunViews.run(session, "r2", SessionRuns.LOCKED).summary.stopped);
         assertFalse(Json.toString(runs.get(3)).contains("stopped"));
     }
 
@@ -187,7 +187,7 @@ public class SessionDataRunsTest {
     public void statusOfARunIsTheWorstScenarioStatus() throws Exception {
         job("r1", null, 1, scenario("a", null, RunResult.Status.PASS), scenario("b", null, RunResult.Status.FAIL),
                 scenario("c", null, RunResult.Status.HANG), scenario("d", null, RunResult.Status.NO_GOLDEN));
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("HANG", r.status);
         assertEquals(4, r.total);
         assertEquals(2, r.failed);
@@ -196,17 +196,17 @@ public class SessionDataRunsTest {
 
     @Test
     public void worstOrderAndEmptyCollection() {
-        assertEquals(RunResult.Status.PASS, SessionData.worst(Collections.<RunResult.Status>emptyList()));
-        assertEquals(RunResult.Status.NO_GOLDEN, SessionData.worst(Arrays.asList(RunResult.Status.PASS, RunResult.Status.NO_GOLDEN)));
-        assertEquals(RunResult.Status.FAIL, SessionData.worst(Arrays.asList(RunResult.Status.NO_GOLDEN, RunResult.Status.FAIL)));
-        assertEquals(RunResult.Status.HANG, SessionData.worst(Arrays.asList(RunResult.Status.FAIL, RunResult.Status.HANG)));
-        assertEquals(RunResult.Status.ERROR, SessionData.worst(Arrays.asList(RunResult.Status.HANG, RunResult.Status.ERROR)));
+        assertEquals(RunResult.Status.PASS, RunViews.worst(Collections.<RunResult.Status>emptyList()));
+        assertEquals(RunResult.Status.NO_GOLDEN, RunViews.worst(Arrays.asList(RunResult.Status.PASS, RunResult.Status.NO_GOLDEN)));
+        assertEquals(RunResult.Status.FAIL, RunViews.worst(Arrays.asList(RunResult.Status.NO_GOLDEN, RunResult.Status.FAIL)));
+        assertEquals(RunResult.Status.HANG, RunViews.worst(Arrays.asList(RunResult.Status.FAIL, RunResult.Status.HANG)));
+        assertEquals(RunResult.Status.ERROR, RunViews.worst(Arrays.asList(RunResult.Status.HANG, RunResult.Status.ERROR)));
     }
 
     @Test
     public void runWithNoScenarioIsPassWithTotalZero() throws Exception {
         job("r1", null, 1);
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("PASS", r.status);
         assertEquals(0, r.total);
         assertNull(r.firstFailed);
@@ -215,12 +215,12 @@ public class SessionDataRunsTest {
     @Test
     public void runWithoutJobResultIsNoResult() throws Exception {
         Path run = runFolder("20261129-101112-3");
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("NO_RESULT", r.status);
         assertEquals(0L, r.finishedAt);
         assertEquals(0, r.total);
         assertEquals(0, r.failed);
-        SessionData.RunDetail d = SessionData.run(session, "20261129-101112-3", SessionRuns.LOCKED);
+        ApiReplies.RunDetail d = RunViews.run(session, "20261129-101112-3", SessionRuns.LOCKED);
         assertEquals("NO_RESULT", d.summary.status);
         assertTrue(d.scenarios.isEmpty());
         assertTrue(Files.isDirectory(run));
@@ -231,20 +231,20 @@ public class SessionDataRunsTest {
         runFolder("20261129-101112-3");
         // 2026-11-29T10:11:12Z
         assertEquals(java.time.LocalDateTime.of(2026, 11, 29, 10, 11, 12).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),
-                SessionData.runs(session, SessionRuns.LOCKED).get(0).startedAt);
+                RunViews.runs(session, SessionRuns.LOCKED).get(0).startedAt);
     }
 
     @Test
     public void noResultStartedAtFallsBackToTheModificationTime() throws Exception {
         Path run = runFolder("odd-name");
         Files.setLastModifiedTime(run, java.nio.file.attribute.FileTime.fromMillis(123456000L));
-        assertEquals(123456000L, SessionData.runs(session, SessionRuns.LOCKED).get(0).startedAt);
+        assertEquals(123456000L, RunViews.runs(session, SessionRuns.LOCKED).get(0).startedAt);
     }
 
     @Test
     public void runWithAHalfWrittenJobResultIsNoResult() throws Exception {
         text(runFolder("r1").resolve(JobResult.FILE), "{\"scenarios\":[");
-        assertEquals("NO_RESULT", SessionData.runs(session, SessionRuns.LOCKED).get(0).status);
+        assertEquals("NO_RESULT", RunViews.runs(session, SessionRuns.LOCKED).get(0).status);
     }
 
     @Test
@@ -252,19 +252,19 @@ public class SessionDataRunsTest {
         text(runFolder("r1").resolve(JobResult.FILE), "null");
         text(runFolder("r2").resolve(JobResult.FILE), "{\"scenarios\":null}");
         text(runFolder("r3").resolve(JobResult.FILE), "[]");
-        for (SessionData.RunSummary r : SessionData.runs(session, SessionRuns.LOCKED)) assertEquals(r.id, "NO_RESULT", r.status);
+        for (ApiReplies.RunSummary r : RunViews.runs(session, SessionRuns.LOCKED)) assertEquals(r.id, "NO_RESULT", r.status);
     }
 
     @Test
     public void nullEntriesAreSkippedAndANullStatusIsError() throws Exception {
         text(runFolder("r1").resolve(JobResult.FILE),
                 "{\"scenarios\":[null,{\"key\":\"a\",\"status\":null,\"steps\":[null,{\"id\":\"s001\"}]},{\"key\":\"b\",\"status\":\"PASS\"}]}");
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("ERROR", r.status);
         assertEquals(2, r.total);
         assertEquals(1, r.failed);
         assertEquals("a", r.firstFailed);
-        SessionData.RunDetail d = SessionData.run(session, "r1", SessionRuns.LOCKED);
+        ApiReplies.RunDetail d = RunViews.run(session, "r1", SessionRuns.LOCKED);
         assertEquals(2, d.scenarios.size());
         assertEquals(RunResult.Status.ERROR, d.scenarios.get(0).status);
         assertEquals(1, d.scenarios.get(0).steps);
@@ -278,7 +278,7 @@ public class SessionDataRunsTest {
         sr.applicationStarts = 3;
         sr.commandErrors.add("before failed");
         Json.write(run.resolve("suite-result.json"), sr);
-        SessionData.RunDetail d = SessionData.run(session, "r1", SessionRuns.LOCKED);
+        ApiReplies.RunDetail d = RunViews.run(session, "r1", SessionRuns.LOCKED);
         assertEquals("1.8.0", d.javaVersion);
         assertEquals("Windows 10", d.os);
         assertEquals(Integer.valueOf(3), d.applicationStarts);
@@ -293,7 +293,7 @@ public class SessionDataRunsTest {
     public void damagedSuiteResultGivesNoStartsAndNoErrors() throws Exception {
         Path run = job("r1", null, 1, scenario("a", null, RunResult.Status.PASS));
         text(run.resolve("suite-result.json"), "{\"applicationStarts\":");
-        SessionData.RunDetail d = SessionData.run(session, "r1", SessionRuns.LOCKED);
+        ApiReplies.RunDetail d = RunViews.run(session, "r1", SessionRuns.LOCKED);
         assertNull(d.applicationStarts);
         assertTrue(d.commandErrors.isEmpty());
     }
@@ -301,7 +301,7 @@ public class SessionDataRunsTest {
     @Test
     public void missingSuiteResultGivesNoStarts() throws Exception {
         job("r1", null, 1, scenario("a", null, RunResult.Status.PASS));
-        assertNull(SessionData.run(session, "r1", SessionRuns.LOCKED).applicationStarts);
+        assertNull(RunViews.run(session, "r1", SessionRuns.LOCKED).applicationStarts);
     }
 
     @Test
@@ -311,7 +311,7 @@ public class SessionDataRunsTest {
         a.warnings.add("w1");
         Path run = job("r1", null, 1, a);
         runResult(run, "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
-        SessionData.RunScenario s = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario s = RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED);
         assertEquals(RunResult.Status.FAIL, s.status);
         assertEquals("failed in a shared JVM", s.note);
         assertEquals(Collections.singletonList("w1"), s.warnings);
@@ -323,7 +323,7 @@ public class SessionDataRunsTest {
     @Test
     public void scenarioWithoutDirHasNoDetails() throws Exception {
         job("r1", null, 1, scenario("a", null, RunResult.Status.PASS));
-        SessionData.RunScenario s = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario s = RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED);
         assertFalse(s.hasDetails);
         assertTrue(s.steps.isEmpty());
     }
@@ -332,10 +332,10 @@ public class SessionDataRunsTest {
     public void scenarioWithADirThatIsNotASingleNameHasNoDetails() throws Exception {
         Path run = job("r1", null, 1, scenario("a", "../a", RunResult.Status.PASS), scenario("b", "x/y", RunResult.Status.PASS));
         runResult(run.getParent(), "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
-        assertFalse(SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED).hasDetails);
-        assertFalse(SessionData.runScenario(session, "r1", "b", SessionRuns.LOCKED).hasDetails);
-        assertNull(SessionData.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).dir);
-        expectNotFound(() -> SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED));
+        assertFalse(RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED).hasDetails);
+        assertFalse(RunViews.runScenario(session, "r1", "b", SessionRuns.LOCKED).hasDetails);
+        assertNull(RunViews.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).dir);
+        expectNotFound(() -> RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED));
     }
 
     @Test
@@ -343,10 +343,10 @@ public class SessionDataRunsTest {
         Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.PASS));
         Files.createDirectories(run.resolve("a"));
         text(run.resolve("a").resolve("run-result.json"), "{\"steps\":[");
-        SessionData.RunScenario s = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario s = RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED);
         assertFalse(s.hasDetails);
         assertTrue(s.steps.isEmpty());
-        assertNull(SessionData.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep);
+        assertNull(RunViews.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep);
     }
 
     @Test
@@ -359,7 +359,7 @@ public class SessionDataRunsTest {
         h.source = "stdout";
         bad.logHits.add(h);
         runResult(run, "a", RunResult.Status.FAIL, step("s001", RunResult.Status.NO_GOLDEN), bad, step("s003", RunResult.Status.ERROR));
-        SessionData.RunDetail.FirstFailedStep f = SessionData.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep;
+        ApiReplies.RunDetail.FirstFailedStep f = RunViews.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep;
         assertEquals("s002", f.id);
         assertEquals("step s002", f.name);
         assertEquals(2, f.differences);
@@ -384,7 +384,7 @@ public class SessionDataRunsTest {
         bad.logHits.add(h);
         Path d = runResult(run, "a", RunResult.Status.FAIL, bad);
         Files.write(d.resolve("s001.png"), new byte[] {1});
-        SessionData.RunStep s = SessionData.runStep(session, "r1", "a", "s001", "/api/sessions/s1/runs/r1", SessionRuns.LOCKED);
+        ApiReplies.RunStep s = RunViews.runStep(session, "r1", "a", "s001", "/api/sessions/s1/runs/r1", SessionRuns.LOCKED);
         assertEquals("step s001", s.name);
         assertEquals("G", s.group);
         assertEquals(RunResult.Status.FAIL, s.status);
@@ -405,8 +405,8 @@ public class SessionDataRunsTest {
         st.screenshot = "a/s001.png";
         RunResult.StepResult st2 = step("s002", RunResult.Status.FAIL);
         runResult(run, "a", RunResult.Status.FAIL, st, st2);
-        assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
-        assertNull(SessionData.runStep(session, "r1", "a", "s002", "/p", SessionRuns.LOCKED).screenshot);
+        assertNull(RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
+        assertNull(RunViews.runStep(session, "r1", "a", "s002", "/p", SessionRuns.LOCKED).screenshot);
     }
 
     @Test
@@ -416,7 +416,7 @@ public class SessionDataRunsTest {
         st.screenshot = "..\\..\\s001.png";
         Path d = runResult(run, "a", RunResult.Status.FAIL, st);
         Files.write(d.resolve("s001.png"), new byte[] {1});
-        assertEquals("/p/files/a/s001.png", SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
+        assertEquals("/p/files/a/s001.png", RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
     }
 
     @Test
@@ -424,16 +424,16 @@ public class SessionDataRunsTest {
         Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.FAIL));
         runResult(run, "a", RunResult.Status.FAIL, step("s001", RunResult.Status.FAIL));
         text(runFolder("r2").resolve(JobResult.FILE), "{");
-        expectNotFound(() -> SessionData.run(session, "nope", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.run(session, "..", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.run(session, "r1/..", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.run(session, "", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.run(session, null, SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.run(session, "C:", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.runScenario(session, "r1", "zzz", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.runScenario(session, "r2", "a", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.runStep(session, "r1", "a", "s999", "/p", SessionRuns.LOCKED));
-        expectNotFound(() -> SessionData.runStep(session, "r1", "zzz", "s001", "/p", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, "nope", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, "..", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, "r1/..", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, "", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, null, SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.run(session, "C:", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.runScenario(session, "r1", "zzz", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.runScenario(session, "r2", "a", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.runStep(session, "r1", "a", "s999", "/p", SessionRuns.LOCKED));
+        expectNotFound(() -> RunViews.runStep(session, "r1", "zzz", "s001", "/p", SessionRuns.LOCKED));
     }
 
     @Test
@@ -443,7 +443,7 @@ public class SessionDataRunsTest {
         st.screenshot = "s 001+ü.png";
         Path d = runResult(run, "a b", RunResult.Status.FAIL, st);
         Files.write(d.resolve("s 001+ü.png"), new byte[] {1});
-        assertEquals("/p/files/a%20b/s%20001%2B%C3%BC.png", SessionData.runStep(session, "r1", "a b", "s001", "/p", SessionRuns.LOCKED).screenshot);
+        assertEquals("/p/files/a%20b/s%20001%2B%C3%BC.png", RunViews.runStep(session, "r1", "a b", "s001", "/p", SessionRuns.LOCKED).screenshot);
     }
 
     @Test
@@ -451,7 +451,7 @@ public class SessionDataRunsTest {
         Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.FAIL));
         Path d = runResult(run, "a", RunResult.Status.FAIL, step("s001", RunResult.Status.FAIL));
         Files.write(d.resolve("s001.PNG"), new byte[] {1});
-        assertEquals(d.resolve("s001.PNG"), SessionData.screenshot(session, "r1", "a", "s001.PNG"));
+        assertEquals(d.resolve("s001.PNG"), RunFiles.screenshot(session, "r1", "a", "s001.PNG"));
     }
 
     @Test
@@ -460,14 +460,14 @@ public class SessionDataRunsTest {
         Path d = runResult(run, "a", RunResult.Status.FAIL, step("s001", RunResult.Status.FAIL));
         Files.write(d.resolve("s001.png"), new byte[] {1});
         Files.write(folder.resolve("x.png"), new byte[] {1});
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "..", "x.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "../x.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "run-result.json"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a/b", "s001.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "s001.png:stream"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "missing.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "s001\0.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "nope", "a", "s001.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "..", "x.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "../x.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "run-result.json"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a/b", "s001.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "s001.png:stream"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "missing.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "s001\0.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "nope", "a", "s001.png"));
     }
 
     @Test
@@ -483,8 +483,8 @@ public class SessionDataRunsTest {
         } catch (UnsupportedOperationException | java.io.IOException e) {
             Assume.assumeNoException("no symbolic link", e);
         }
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "a", "link.png"));
-        expectNotFound(() -> SessionData.screenshot(session, "r1", "linkdir", "secret.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "a", "link.png"));
+        expectNotFound(() -> RunFiles.screenshot(session, "r1", "linkdir", "secret.png"));
     }
     // ---- corrections of Task 7 ----
 
@@ -495,13 +495,13 @@ public class SessionDataRunsTest {
         text(run.resolve("a").resolve("run-result.json"),
                 "{\"steps\":[{\"stepId\":\"s001\",\"status\":\"FAIL\",\"differences\":[null,\"d1\"],"
                         + "\"logHits\":[null,{\"source\":\"stdout\"},null]}]}");
-        SessionData.RunStep st = SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED);
+        ApiReplies.RunStep st = RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED);
         assertEquals(Collections.singletonList("d1"), st.differences);
         assertEquals(1, st.logHits.size());
-        SessionData.RunScenario sc = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario sc = RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED);
         assertEquals(1, sc.steps.get(0).differences);
         assertEquals(1, sc.steps.get(0).logHits);
-        SessionData.RunDetail.FirstFailedStep f = SessionData.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep;
+        ApiReplies.RunDetail.FirstFailedStep f = RunViews.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep;
         assertEquals(1, f.differences);
         assertEquals(1, f.logHits);
     }
@@ -512,9 +512,9 @@ public class SessionDataRunsTest {
         Files.createDirectories(run.resolve("a"));
         text(run.resolve("a").resolve("run-result.json"),
                 "{\"steps\":[{\"stepId\":\"s001\",\"status\":\"PASS\"},{\"stepId\":\"s002\",\"status\":null}]}");
-        assertEquals(RunResult.Status.ERROR, SessionData.runStep(session, "r1", "a", "s002", "/p", SessionRuns.LOCKED).status);
-        assertEquals(RunResult.Status.ERROR, SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED).steps.get(1).status);
-        assertEquals("s002", SessionData.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep.id);
+        assertEquals(RunResult.Status.ERROR, RunViews.runStep(session, "r1", "a", "s002", "/p", SessionRuns.LOCKED).status);
+        assertEquals(RunResult.Status.ERROR, RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED).steps.get(1).status);
+        assertEquals("s002", RunViews.run(session, "r1", SessionRuns.LOCKED).scenarios.get(0).firstFailedStep.id);
     }
 
     @Test
@@ -524,7 +524,7 @@ public class SessionDataRunsTest {
         st.screenshot = "run-result.json";
         Path d = runResult(run, "a", RunResult.Status.FAIL, st);
         assertTrue(Files.isRegularFile(d.resolve("run-result.json")));
-        assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
+        assertNull(RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).screenshot);
     }
 
     private void suiteWithScenario(String scenarioJson) throws Exception {
@@ -534,10 +534,10 @@ public class SessionDataRunsTest {
         if (scenarioJson != null) text(sc.resolve("a.json"), scenarioJson);
     }
 
-    private SessionData.RunStep stepOfRunA() throws Exception {
+    private ApiReplies.RunStep stepOfRunA() throws Exception {
         Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.PASS));
         runResult(run, "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
-        return SessionData.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p", SessionRuns.LOCKED);
+        return RunViews.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p", SessionRuns.LOCKED);
     }
 
     @Test
@@ -580,14 +580,14 @@ public class SessionDataRunsTest {
     public void aRunInProgressHasRunningInItsSummary() throws Exception {
         job("r1", null, 1, scenario("x", null, RunResult.Status.PASS));
         runFolder("r2");
-        List<SessionData.RunSummary> on = SessionData.runs(session, running(true));
+        List<ApiReplies.RunSummary> on = RunViews.runs(session, running(true));
         assertEquals("r2", on.get(0).id);
         assertEquals("NO_RESULT", on.get(0).status);
         assertEquals(Boolean.TRUE, on.get(0).running);
         assertEquals("the lock decides, also with a result", Boolean.TRUE, on.get(1).running);
-        assertEquals(Boolean.TRUE, SessionData.run(session, "r2", running(true)).summary.running);
-        assertNull(SessionData.runs(session, running(false)).get(0).running);
-        assertFalse(Json.toString(SessionData.runs(session, running(false)).get(0)).contains("running"));
+        assertEquals(Boolean.TRUE, RunViews.run(session, "r2", running(true)).summary.running);
+        assertNull(RunViews.runs(session, running(false)).get(0).running);
+        assertFalse(Json.toString(RunViews.runs(session, running(false)).get(0)).contains("running"));
     }
 
     @Test
@@ -595,11 +595,11 @@ public class SessionDataRunsTest {
         Path run = runFolder("r1");
         runResult(run, "x", RunResult.Status.FAIL, step("s001", RunResult.Status.PASS), step("s002", RunResult.Status.FAIL));
         progressFile(run, scenario("x", "x", RunResult.Status.FAIL));
-        SessionData.RunScenario o = SessionData.runScenario(session, "r1", "x", running(true));
+        ApiReplies.RunScenario o = RunViews.runScenario(session, "r1", "x", running(true));
         assertEquals("x", o.key);
         assertEquals(RunResult.Status.FAIL, o.status);
         assertEquals(2, o.steps.size());
-        assertEquals("s002", SessionData.runStep(session, "r1", "x", "s002", "/p", running(true)).id);
+        assertEquals("s002", RunViews.runStep(session, "r1", "x", "s002", "/p", running(true)).id);
     }
 
     @Test
@@ -610,7 +610,7 @@ public class SessionDataRunsTest {
         rr.finishedAt = 5;
         rr.scenarioName = "The X";
         Json.write(dir.resolve("run-result.json"), rr);
-        SessionData.RunScenario o = SessionData.runScenario(session, "r1", "x", running(true));
+        ApiReplies.RunScenario o = RunViews.runScenario(session, "r1", "x", running(true));
         assertEquals("The X", o.name);
         assertEquals(RunResult.Status.PASS, o.status);
         assertEquals(1, o.steps.size());
@@ -621,13 +621,13 @@ public class SessionDataRunsTest {
         Path run = runFolder("r1");
         runResult(run, "x", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
         try {
-            SessionData.runScenario(session, "r1", "x", running(true));
+            RunViews.runScenario(session, "r1", "x", running(true));
             fail("expected NotFound");
         } catch (SessionData.NotFound e) {
             assertEquals("the scenario is still in work", e.getMessage());
         }
         try {
-            SessionData.runStep(session, "r1", "y", "s001", "/p", running(true));
+            RunViews.runStep(session, "r1", "y", "s001", "/p", running(true));
             fail("expected NotFound");
         } catch (SessionData.NotFound e) {
             assertEquals("the scenario is still in work", e.getMessage());
@@ -635,7 +635,7 @@ public class SessionDataRunsTest {
         expectNotFound(new Runnable() {
             @Override
             public void run() {
-                SessionData.runScenario(session, "r1", "x", running(false));
+                RunViews.runScenario(session, "r1", "x", running(false));
             }
         });
     }
@@ -650,14 +650,14 @@ public class SessionDataRunsTest {
     public void aRunWithoutAResultGivesTheLastLinesOfTheCliOutput() throws Exception {
         Path run = runFolder("r1");
         text(run.resolve(SessionRuns.CLI_OUTPUT), lines(1, 50));
-        String out = SessionData.run(session, "r1", running(false)).cliOutput;
+        String out = RunViews.run(session, "r1", running(false)).cliOutput;
         assertEquals(lines(11, 50).trim(), out);
-        assertNull("in progress", SessionData.run(session, "r1", running(true)).cliOutput);
+        assertNull("in progress", RunViews.run(session, "r1", running(true)).cliOutput);
         runFolder("r2");
-        assertNull("no file", SessionData.run(session, "r2", running(false)).cliOutput);
+        assertNull("no file", RunViews.run(session, "r2", running(false)).cliOutput);
         job("r3", null, 3, scenario("x", null, RunResult.Status.PASS));
         text(folder.resolve("runs").resolve("r3").resolve(SessionRuns.CLI_OUTPUT), lines(1, 5));
-        assertNull("a run with a result", SessionData.run(session, "r3", running(false)).cliOutput);
+        assertNull("a run with a result", RunViews.run(session, "r3", running(false)).cliOutput);
     }
 
     @Test
@@ -667,21 +667,21 @@ public class SessionDataRunsTest {
         for (int i = 0; i < 20; i++) b.append("0123456789012345678901234567890123456789012345678901234567890123456789\n");
         b.append(lines(1, 3));
         text(run.resolve(SessionRuns.CLI_OUTPUT), b.toString());
-        String out = SessionData.run(session, "r1", running(false)).cliOutput;
+        String out = RunViews.run(session, "r1", running(false)).cliOutput;
         assertTrue(out.length() <= 8192);
         assertTrue(out.endsWith("line 3"));
         text(run.resolve(SessionRuns.CLI_OUTPUT), repeat("0123456789", 2200) + "\nlast\n");
-        out = SessionData.run(session, "r1", running(false)).cliOutput;
+        out = RunViews.run(session, "r1", running(false)).cliOutput;
         assertEquals("last", out);
         text(run.resolve(SessionRuns.CLI_OUTPUT), "");
-        assertNull(SessionData.run(session, "r1", running(false)).cliOutput);
+        assertNull(RunViews.run(session, "r1", running(false)).cliOutput);
     }
 
     @Test
     public void bytesThatAreNotInTheCharsetDoNotThrow() throws Exception {
         Path run = runFolder("r1");
         Files.write(run.resolve(SessionRuns.CLI_OUTPUT), new byte[] {'a', '\n', (byte) 0xff, (byte) 0xfe, 'b', '\n'});
-        assertTrue(SessionData.run(session, "r1", running(false)).cliOutput.endsWith("b"));
+        assertTrue(RunViews.run(session, "r1", running(false)).cliOutput.endsWith("b"));
     }
 
     private static String repeat(String s, int n) {
@@ -709,7 +709,7 @@ public class SessionDataRunsTest {
                 return true;
             }
         };
-        SessionData.RunSummary r = SessionData.runs(session, ends).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, ends).get(0);
         assertEquals("FAIL", r.status);
         assertEquals(Boolean.TRUE, r.running);
     }
@@ -717,16 +717,16 @@ public class SessionDataRunsTest {
     @Test
     public void aResultWithTheLockHeldIsStillRunning() throws Exception {
         job("r1", null, 1, scenario("x", null, RunResult.Status.FAIL));
-        SessionData.RunSummary on = SessionData.runs(session, running(true)).get(0);
+        ApiReplies.RunSummary on = RunViews.runs(session, running(true)).get(0);
         assertEquals(Boolean.TRUE, on.running);
         assertEquals("FAIL", on.status);
         assertEquals(1, on.failed);
-        SessionData.RunDetail d = SessionData.run(session, "r1", running(true));
+        ApiReplies.RunDetail d = RunViews.run(session, "r1", running(true));
         assertEquals(Boolean.TRUE, d.summary.running);
         assertEquals("FAIL", d.summary.status);
         assertNull(d.cliOutput);
-        assertNull(SessionData.runs(session, running(false)).get(0).running);
-        assertNull(SessionData.run(session, "r1", running(false)).summary.running);
+        assertNull(RunViews.runs(session, running(false)).get(0).running);
+        assertNull(RunViews.run(session, "r1", running(false)).summary.running);
     }
 
     @Test
@@ -739,7 +739,7 @@ public class SessionDataRunsTest {
         } catch (Exception | Error e) {
             Assume.assumeNoException(e);
         }
-        assertNull(SessionData.run(session, "r1", running(false)).cliOutput);
+        assertNull(RunViews.run(session, "r1", running(false)).cliOutput);
     }
 
     @Test
@@ -748,7 +748,7 @@ public class SessionDataRunsTest {
         Path run = runFolder("r1");
         Process p = new ProcessBuilder("mkfifo", run.resolve(SessionRuns.CLI_OUTPUT).toString()).start();
         Assume.assumeTrue(p.waitFor() == 0);
-        assertNull(SessionData.run(session, "r1", running(false)).cliOutput);
+        assertNull(RunViews.run(session, "r1", running(false)).cliOutput);
     }
 
     @Test
@@ -780,16 +780,16 @@ public class SessionDataRunsTest {
         s2.differences.add("WAIT_FOR timed out");
         runResult(run, "a", RunResult.Status.NO_GOLDEN, s1, s2);
         SessionFile sf = SessionFile.read(folder);
-        SessionData.RunScenario o = SessionData.runScenario(sf, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario o = RunViews.runScenario(sf, "r1", "a", SessionRuns.LOCKED);
         assertEquals("open", o.approve.state);
         assertEquals(Collections.singletonList("s001"), o.approve.steps);
         assertTrue(o.steps.get(0).needsApprove);
         assertFalse(o.steps.get(1).needsApprove);
-        SessionData.RunStep a = SessionData.runStep(sf, "r1", "a", "s001", "/p", SessionRuns.LOCKED);
+        ApiReplies.RunStep a = RunViews.runStep(sf, "r1", "a", "s001", "/p", SessionRuns.LOCKED);
         assertEquals("open", a.approve.state);
         assertEquals(Collections.singletonList("first golden: 0 components in 0 windows"), a.newState);
         assertNull(a.waitTimeout);
-        SessionData.RunStep b = SessionData.runStep(sf, "r1", "a", "s002", "/p", SessionRuns.LOCKED);
+        ApiReplies.RunStep b = RunViews.runStep(sf, "r1", "a", "s002", "/p", SessionRuns.LOCKED);
         assertEquals("none", b.approve.state);
         assertEquals(Boolean.TRUE, b.waitTimeout);
     }
@@ -798,10 +798,10 @@ public class SessionDataRunsTest {
     public void aRunWithoutAScenarioFileGivesARefusedApproveState() throws Exception {
         Path run = job("r1", null, 1, scenario("a", "a", RunResult.Status.PASS));
         runResult(run, "a", RunResult.Status.PASS, step("s001", RunResult.Status.PASS));
-        SessionData.RunScenario o = SessionData.runScenario(session, "r1", "a", SessionRuns.LOCKED);
+        ApiReplies.RunScenario o = RunViews.runScenario(session, "r1", "a", SessionRuns.LOCKED);
         assertEquals("refused", o.approve.state);
         assertFalse(o.steps.get(0).needsApprove);
-        assertNull(SessionData.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).newState);
+        assertNull(RunViews.runStep(session, "r1", "a", "s001", "/p", SessionRuns.LOCKED).newState);
     }
 
     // ---- the step list, the approve state, notRun and one read for each file (WP-16, R-68) ----
@@ -823,7 +823,7 @@ public class SessionDataRunsTest {
     @Test
     public void runGivesTheStepListOfEachScenario() throws Exception {
         runWithSteps("r1", "x");
-        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
+        ApiReplies.RunDetail.Scenario o = RunViews.run(session, "r1", running(false)).scenarios.get(0);
         assertEquals(2, o.steps);
         assertEquals(2, o.stepList.size());
         assertEquals("s002", o.stepList.get(1).id);
@@ -835,19 +835,19 @@ public class SessionDataRunsTest {
     public void theStepListHasTheActionOfThePresentScenarioFile() throws Exception {
         suiteWithScenario(ONE_STEP_SCENARIO);
         runWithSteps("r1", "a");
-        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
-        String fromStep = SessionData.runStep(session, "r1", "a", "s001", "/p", running(false)).action;
+        ApiReplies.RunDetail.Scenario o = RunViews.run(session, "r1", running(false)).scenarios.get(0);
+        String fromStep = RunViews.runStep(session, "r1", "a", "s001", "/p", running(false)).action;
         assertEquals("CLICK #a.b", fromStep);
         assertEquals(fromStep, o.stepList.get(0).action);
         assertNull(o.stepList.get(1).action);
-        assertEquals(fromStep, SessionData.runScenario(session, "r1", "a", running(false)).steps.get(0).action);
+        assertEquals(fromStep, RunViews.runScenario(session, "r1", "a", running(false)).steps.get(0).action);
     }
 
     @Test
     public void runGivesTheApproveStateOfEachScenario() throws Exception {
         suiteWithScenario(ONE_STEP_SCENARIO);
         runWithSteps("r1", "a");
-        SessionData.RunDetail.Scenario o = SessionData.run(session, "r1", running(false)).scenarios.get(0);
+        ApiReplies.RunDetail.Scenario o = RunViews.run(session, "r1", running(false)).scenarios.get(0);
         assertEquals(SessionApprove.state(session, "r1", "a", running(false)).state, o.approve.state);
     }
 
@@ -856,12 +856,12 @@ public class SessionDataRunsTest {
         JobResult.Scenario js = scenario("x", null, RunResult.Status.ERROR);
         js.error = SuiteRunner.NOT_RUN;
         job("r1", null, 1, js);
-        assertEquals(Boolean.TRUE, SessionData.run(session, "r1", running(false)).scenarios.get(0).notRun);
-        assertEquals(Boolean.TRUE, SessionData.runScenario(session, "r1", "x", running(false)).notRun);
+        assertEquals(Boolean.TRUE, RunViews.run(session, "r1", running(false)).scenarios.get(0).notRun);
+        assertEquals(Boolean.TRUE, RunViews.runScenario(session, "r1", "x", running(false)).notRun);
         js.error = "boom";
         job("r1", null, 1, js);
-        assertNull(SessionData.run(session, "r1", running(false)).scenarios.get(0).notRun);
-        assertNull(SessionData.runScenario(session, "r1", "x", running(false)).notRun);
+        assertNull(RunViews.run(session, "r1", running(false)).scenarios.get(0).notRun);
+        assertNull(RunViews.runScenario(session, "r1", "x", running(false)).notRun);
     }
 
     /** Three scenarios with files and run results in three runs: the approve rules read the newer runs too. */
@@ -880,7 +880,7 @@ public class SessionDataRunsTest {
     /** The count is made at the readers, so a call that bypasses {@code Reads} shows too. */
     private static java.util.Map<Path, Integer> countReads() {
         final java.util.Map<Path, Integer> counts = new java.util.HashMap<Path, Integer>();
-        SessionData.readHook = new java.util.function.Consumer<Path>() {
+        RunFiles.readHook = new java.util.function.Consumer<Path>() {
             @Override
             public void accept(Path p) {
                 Path k = p.toAbsolutePath().normalize();
@@ -905,14 +905,14 @@ public class SessionDataRunsTest {
         threeScenariosInThreeRuns();
         java.util.Map<Path, Integer> counts = countReads();
         try {
-            SessionData.Reads reads = new SessionData.Reads();
-            SessionData.RunDetail d = SessionData.run(SessionFile.read(folder), "r1", running(false), reads);
+            RunFiles.Reads reads = new RunFiles.Reads();
+            ApiReplies.RunDetail d = RunViews.run(SessionFile.read(folder), "r1", running(false), reads);
             assertEquals(3, d.scenarios.size());
             assertEquals(1, reads.mostReadsOfOneFile());
             assertEachFileOneTime(counts);
             assertTrue("files read: " + counts.size(), counts.size() >= 1 + 3 + 3);
         } finally {
-            SessionData.readHook = null;
+            RunFiles.readHook = null;
         }
     }
 
@@ -921,8 +921,8 @@ public class SessionDataRunsTest {
         threeScenariosInThreeRuns();
         java.util.Map<Path, Integer> counts = countReads();
         try {
-            SessionData.Reads reads = new SessionData.Reads();
-            SessionData.RunDetail d = SessionData.run(SessionFile.read(folder), "r3", running(false), reads);
+            RunFiles.Reads reads = new RunFiles.Reads();
+            ApiReplies.RunDetail d = RunViews.run(SessionFile.read(folder), "r3", running(false), reads);
             assertFalse(d.scenarios.get(0).approve.reason, "refused".equals(d.scenarios.get(0).approve.state));
             assertEquals(1, reads.mostReadsOfOneFile());
             assertEachFileOneTime(counts);
@@ -930,7 +930,7 @@ public class SessionDataRunsTest {
                 assertEquals(Integer.valueOf(1), counts.get(folder.resolve("scenarios").resolve(key + ".json").toAbsolutePath().normalize()));
             }
         } finally {
-            SessionData.readHook = null;
+            RunFiles.readHook = null;
         }
     }
 
@@ -939,17 +939,17 @@ public class SessionDataRunsTest {
         threeScenariosInThreeRuns();
         java.util.Map<Path, Integer> counts = countReads();
         try {
-            SessionData.Reads reads = new SessionData.Reads();
-            assertEquals("CLICK #a.b", SessionData.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p", running(false), reads).action);
+            RunFiles.Reads reads = new RunFiles.Reads();
+            assertEquals("CLICK #a.b", RunViews.runStep(SessionFile.read(folder), "r1", "a", "s001", "/p", running(false), reads).action);
             assertEquals(1, reads.mostReadsOfOneFile());
             assertEachFileOneTime(counts);
-            reads = new SessionData.Reads();
+            reads = new RunFiles.Reads();
             counts.clear();
-            SessionData.runScenario(SessionFile.read(folder), "r1", "a", running(false), reads);
+            RunViews.runScenario(SessionFile.read(folder), "r1", "a", running(false), reads);
             assertEquals(1, reads.mostReadsOfOneFile());
             assertEachFileOneTime(counts);
         } finally {
-            SessionData.readHook = null;
+            RunFiles.readHook = null;
         }
     }
 
@@ -958,12 +958,12 @@ public class SessionDataRunsTest {
         JobResult j = new JobResult();
         j.application = "connected";
         Json.write(runFolder("20261208-100000").resolve(JobResult.FILE), j);
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals("connected", r.application);
-        assertEquals("connected", SessionData.run(session, "20261208-100000", SessionRuns.LOCKED).summary.application);
+        assertEquals("connected", RunViews.run(session, "20261208-100000", SessionRuns.LOCKED).summary.application);
         job("20261208-110000", null, 1, scenario("x", null, RunResult.Status.PASS));
-        assertNull(SessionData.runs(session, SessionRuns.LOCKED).get(0).application);
-        assertFalse(Json.toString(SessionData.runs(session, SessionRuns.LOCKED).get(0)).contains("application"));
+        assertNull(RunViews.runs(session, SessionRuns.LOCKED).get(0).application);
+        assertFalse(Json.toString(RunViews.runs(session, SessionRuns.LOCKED).get(0)).contains("application"));
     }
 
     // ---- F-38, task 8: only and skip data of a run ----
@@ -982,17 +982,17 @@ public class SessionDataRunsTest {
         j.scenarios.add(a);
         j.scenarios.add(b);
         Json.write(runFolder("r1").resolve(JobResult.FILE), j);
-        SessionData.RunSummary r = SessionData.runs(session, SessionRuns.LOCKED).get(0);
+        ApiReplies.RunSummary r = RunViews.runs(session, SessionRuns.LOCKED).get(0);
         assertEquals(Arrays.asList("a", "b"), r.only);
         assertEquals(Integer.valueOf(1), r.skipped);
-        SessionData.RunDetail d = SessionData.run(session, "r1", SessionRuns.LOCKED);
+        ApiReplies.RunDetail d = RunViews.run(session, "r1", SessionRuns.LOCKED);
         assertEquals("flaky", d.scenarios.get(0).skipReason);
         assertNull(d.scenarios.get(0).skippedSteps);
         assertEquals(Integer.valueOf(2), d.scenarios.get(1).skippedSteps);
         assertNull(d.scenarios.get(1).skipReason);
         // A full run has neither field.
         job("r0", null, 0, scenario("a", "a", RunResult.Status.PASS));
-        SessionData.RunSummary full = SessionData.runs(session, SessionRuns.LOCKED).get(1);
+        ApiReplies.RunSummary full = RunViews.runs(session, SessionRuns.LOCKED).get(1);
         assertNull(full.only);
         assertNull(full.skipped);
     }

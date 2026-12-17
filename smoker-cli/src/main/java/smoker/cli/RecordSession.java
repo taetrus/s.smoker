@@ -99,15 +99,15 @@ final class RecordSession {
                 if (!LOCK.equals(p.getFileName().toString())) entries.add(p);
             }
         }
-        for (Path p : entries) SessionRuns.deleteTree(p);
+        for (Path p : entries) FileTrees.delete(p);
     }
 
-    /** The folder for a new scenario, or null (the first folder entry of the suite, as {@link SessionData#firstFolder} gives it). */
+    /** The folder for a new scenario, or null (the first folder entry of the suite, as {@link ScenarioViews#firstFolder} gives it). */
     static Path newScenarioFolder(SessionFile s) {
         try {
             JsonElement tree = Json.readTree(s.suite);
             if (tree == null || !tree.isJsonObject()) return null;
-            return SessionData.firstFolder(tree.getAsJsonObject(), s.suite.getParent());
+            return ScenarioViews.firstFolder(tree.getAsJsonObject(), s.suite.getParent());
         } catch (IOException e) {
             return null;
         } catch (RuntimeException e) {
@@ -162,12 +162,12 @@ final class RecordSession {
             suite.applyBuild(build);
         }
         // Step 2: the key.
-        Map<String, Path> keyed = SessionData.keyedFiles(session);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(session);
         Path scenario = keyed.get(key);
         if (!isNew) {
             if (scenario == null) return error("record: no scenario " + key);
             try {
-                Main.validated(scenario);
+                RunScenariosCommand.validated(scenario);
             } catch (IllegalArgumentException e) {
                 return error("record: " + e.getMessage());
             }
@@ -190,20 +190,10 @@ final class RecordSession {
         } catch (java.nio.file.InvalidPathException e) {
             return error("record: --home is not a path: " + o.get("home") + CodePage.questionMarkHint(o.get("home")));
         }
-        Closeable machine;
-        try {
-            machine = MachineLock.take(home, 0, null, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
-                    session.folder, AppCommand.CLEAN_UP, "record");
-        } catch (MachineLock.Busy e) {
-            System.err.println("record: " + e.getMessage());
-            return Main.EXIT_BUSY;
-        } catch (MachineLock.NoRunningApp e) {
-            return error("record: " + e.getMessage());
-        } catch (java.io.InterruptedIOException e) {
-            throw e;
-        } catch (IOException e) {
-            return error("record: cannot take the machine lock in " + home + ": " + Main.reason(e));
-        }
+        int[] code = new int[1];
+        Closeable machine = MachineLockTake.take(home, 0, null, System.err, running ? MachineLock.Use.RUNNING : MachineLock.Use.FRESH,
+                session.folder, AppCommand.CLEAN_UP, "record", false, code);
+        if (machine == null) return code[0];
         try {
             RunningApp.Record app = null;
             if (running) {
@@ -407,7 +397,7 @@ final class RecordSession {
                     try {
                         error = callAndWatch();
                     } catch (IOException e) {
-                        error = Main.reason(e);
+                        error = CommandOptions.reason(e);
                         System.err.println("record: " + error);
                         code = 2;
                     }
@@ -501,7 +491,7 @@ final class RecordSession {
             Process p;
             synchronized (guard) {
                 if (ended) return NO_EXIT;
-                p = Main.start(suite.app, agent, cfg, suite.workDir, folder.resolve(APP_OUTPUT));
+                p = AppLaunch.start(suite.app, agent, cfg, suite.workDir, folder.resolve(APP_OUTPUT));
                 app = p;
             }
             long forceAt = Long.MAX_VALUE;

@@ -118,7 +118,7 @@ final class SuiteFile {
             s.resetScenario = resolve(base, rs);
             s.parsedReset = readOne(s.resetScenario, false);
             if (s.parsedReset.skipped()) {
-                throw new IllegalArgumentException("suite: the reset scenario " + Main.stripExt(s.resetScenario.getFileName().toString()) + " is skipped");
+                throw new IllegalArgumentException("suite: the reset scenario " + CommandOptions.stripExt(s.resetScenario.getFileName().toString()) + " is skipped");
             }
         }
         if (!root.has("scenarios")) throw new IllegalArgumentException("suite: missing field 'scenarios'");
@@ -229,13 +229,13 @@ final class SuiteFile {
         List<Path> files = new ArrayList<Path>();
         for (JsonElement e : list) {
             Path p = resolve(base, text(e, "scenarios"));
-            if (Files.isDirectory(p)) files.addAll(Main.scenariosIn(p));
+            if (Files.isDirectory(p)) files.addAll(RunScenariosCommand.scenariosIn(p));
             else files.add(p);
         }
         if (files.isEmpty() && !noScenarioPermitted) throw new NoScenario();
         Map<String, Path> names = new HashMap<String, Path>();
         for (Path p : files) {
-            String name = Main.stripExt(p.getFileName().toString());
+            String name = CommandOptions.stripExt(p.getFileName().toString());
             if (names.put(name.toLowerCase(Locale.ROOT), p) != null) throw new IllegalArgumentException("suite: two scenarios have the name '" + name + "'");
             scenarios.add(p);
             parsed.put(p, readOne(p, true));
@@ -245,7 +245,7 @@ final class SuiteFile {
     private static Scenario readOne(Path p, boolean withGolden) throws IOException {
         if (!Files.isRegularFile(p)) throw new IllegalArgumentException("suite: scenario file not found: " + p);
         try {
-            return withGolden ? Main.validated(p) : ScenarioFiles.readScenario(p);
+            return withGolden ? RunScenariosCommand.validated(p) : ScenarioFiles.readScenario(p);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("suite: " + e.getMessage(), e);
         } catch (IOException e) {

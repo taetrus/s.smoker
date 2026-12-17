@@ -67,7 +67,7 @@ final class Lint {
             Path lint = ScenarioFiles.lintPath(scenario);
             if (Files.isRegularFile(lint) && !files.contains(lint)) files.add(lint);
         }
-        Set<String> keys = SessionData.keyedFiles(session).keySet();
+        Set<String> keys = ScenarioViews.keyedFiles(session).keySet();
         Set<String> covered = new HashSet<String>();
         boolean newest = true;
         List<Path> folders = SessionRuns.list(session.runs());
@@ -75,11 +75,11 @@ final class Lint {
             Path run = folders.get(i);
             if (!Files.isRegularFile(run.resolve(SessionRuns.RESULT))) continue;
             if (newest) files.addAll(runResultAndLintFiles(run));
-            JobResult job = SessionData.readJob(run);
+            JobResult job = RunFiles.readJob(run);
             if (job != null) {
                 for (JobResult.Scenario js : job.scenarios) {
-                    if (!SessionData.usableResult(js) || js.status == RunResult.Status.SKIPPED || !keys.contains(js.key) || !covered.add(js.key)) continue;
-                    if (!newest && SessionData.singleName(js.dir) && Files.isDirectory(run.resolve(js.dir))) {
+                    if (!RunFiles.usableResult(js) || js.status == RunResult.Status.SKIPPED || !keys.contains(js.key) || !covered.add(js.key)) continue;
+                    if (!newest && RunFiles.singleName(js.dir) && Files.isDirectory(run.resolve(js.dir))) {
                         files.addAll(runResultAndLintFiles(run.resolve(js.dir)));
                     }
                 }

@@ -729,7 +729,7 @@ public class UiRunsTest {
 
     @Test
     public void runPartTakesTheErrorOfTheSessionListToo() throws Exception {
-        SessionData.SessionSummary summary = SessionData.summary(entry("s1"), runs);
+        ApiReplies.SessionSummary summary = SessionData.summary(entry("s1"), runs);
         Path file = root.resolve("home").resolve("sessions.json");
         Files.delete(file);
         Files.createDirectory(file);

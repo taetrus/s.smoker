@@ -222,7 +222,7 @@ public class RecordSessionTest {
         write(golden, "{\"scenario\": \"greet\", \"steps\": []}");
         String text;
         try {
-            Main.validated(session().resolve("scenarios/greet.json"));
+            RunScenariosCommand.validated(session().resolve("scenarios/greet.json"));
             throw new AssertionError("the golden file must be refused");
         } catch (IllegalArgumentException e) {
             text = e.getMessage();
@@ -952,7 +952,7 @@ public class RecordSessionTest {
         o.put("app", "x");
         o.put("scenario", "s.json");
         o.put("running", "true");
-        assertEquals(2, Main.record(o));
+        assertEquals(2, RecordCommand.run(o));
         assertTrue(err(), err().contains("record: --running needs --session"));
     }
 

@@ -160,8 +160,8 @@ final class UiRecord {
             throw new Invalid("record: --build cannot be used with the running application", "build");
         }
         Path build = running ? null : UiRuns.buildOf("record", e, buildName);
-        SessionData.SessionSummary summary = SessionData.summary(e, runs);
-        SessionData.RecordPart part = recordPart(summary);
+        ApiReplies.SessionSummary summary = SessionData.summary(e, runs);
+        ApiReplies.RecordPart part = recordPart(summary);
         if ("invalid".equals(part.reason)) throw new UiRuns.Refused(UiRuns.invalidText(summary));
         SessionFile s;
         try {
@@ -175,7 +175,7 @@ final class UiRecord {
             throw new Invalid("record: the name \"" + key + "\" starts with --; the command line reads it as an option",
                     isNew ? "newScenario" : "scenario");
         }
-        Map<String, Path> keyed = SessionData.keyedFiles(s);
+        Map<String, Path> keyed = ScenarioViews.keyedFiles(s);
         if (isNew) {
             for (String k : keyed.keySet()) {
                 if (k.toLowerCase(Locale.ROOT).equals(key.toLowerCase(Locale.ROOT))) {
@@ -395,7 +395,7 @@ final class UiRecord {
             if (key == null) throw new Damaged(null);
             boolean isNew = rec != null && rec.get("newScenario") != null && rec.get("newScenario").isJsonPrimitive()
                     && rec.get("newScenario").getAsJsonPrimitive().isBoolean() && rec.get("newScenario").getAsBoolean();
-            Path target = isNew ? newTarget(s, key) : SessionData.keyedFiles(s).get(key);
+            Path target = isNew ? newTarget(s, key) : ScenarioViews.keyedFiles(s).get(key);
             if (target == null) throw new SessionWrite.Refused("record: the scenario " + key + " is not in the suite now");
             target = target.toAbsolutePath().normalize();
             // Step 5: the draft, with the readers of the tool.
@@ -429,7 +429,7 @@ final class UiRecord {
                 // Step 7: the golden first, then the scenario, then the lint.
                 Files.createDirectories(target.getParent());
                 if (hasGolden) {
-                    String name = sc.name != null ? sc.name : Main.stripExt(target.getFileName().toString());
+                    String name = sc.name != null ? sc.name : CommandOptions.stripExt(target.getFileName().toString());
                     ScenarioFiles.writeGoldenAtomic(target, name, golden);
                 } else {
                     Files.deleteIfExists(goldenFile);
@@ -592,8 +592,8 @@ final class UiRecord {
     }
 
     /** The {@code record} part of a session detail. The first rule that applies wins: active, activeRun, machine, invalid, noAgent. */
-    SessionData.RecordPart recordPart(SessionData.SessionSummary summary) throws IOException {
-        SessionData.RecordPart r = new SessionData.RecordPart();
+    ApiReplies.RecordPart recordPart(ApiReplies.SessionSummary summary) throws IOException {
+        ApiReplies.RecordPart r = new ApiReplies.RecordPart();
         Active a = active();
         if (a != null) {
             r.reason = "active";

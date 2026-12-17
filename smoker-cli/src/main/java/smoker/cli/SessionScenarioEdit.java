@@ -256,7 +256,7 @@ final class SessionScenarioEdit {
                 if (nextGolden.isEmpty()) {
                     Files.deleteIfExists(goldenFile);
                 } else {
-                    String name = oldScenario.name != null ? oldScenario.name : Main.stripExt(file.getFileName().toString());
+                    String name = oldScenario.name != null ? oldScenario.name : CommandOptions.stripExt(file.getFileName().toString());
                     ScenarioFiles.writeGoldenAtomic(file, name, nextGolden);
                 }
             }
@@ -335,7 +335,7 @@ final class SessionScenarioEdit {
         Path file = fileOf(s, key);
         Scenario sc = readScenario(file);
         List<String> ids = new ArrayList<String>();
-        for (Step st : SessionData.steps(sc)) {
+        for (Step st : ScenarioViews.steps(sc)) {
             if (st.id != null) ids.add(st.id);
         }
         int at = ids.size();
@@ -372,11 +372,11 @@ final class SessionScenarioEdit {
         Map<String, Snapshot> out = new HashMap<String, Snapshot>();
         List<Path> folders = SessionRuns.list(s.runs());
         for (int i = folders.size() - 1; i >= 0; i--) {
-            JobResult job = SessionData.readJob(folders.get(i));
+            JobResult job = RunFiles.readJob(folders.get(i));
             if (job == null) continue;
             for (JobResult.Scenario js : job.scenarios) {
-                if (!SessionData.usableResult(js) || !js.key.equals(key) || !SessionApprove.usableEntry(folders.get(i), js)) continue;
-                RunResult rr = SessionData.readRunResult(folders.get(i), js.dir);
+                if (!RunFiles.usableResult(js) || !js.key.equals(key) || !SessionApprove.usableEntry(folders.get(i), js)) continue;
+                RunResult rr = RunFiles.readRunResult(folders.get(i), js.dir);
                 if (rr == null) continue;
                 for (RunResult.StepResult sr : rr.steps) {
                     if (sr != null && sr.stepId != null && sr.actual != null) out.put(sr.stepId, sr.actual);
@@ -489,7 +489,7 @@ final class SessionScenarioEdit {
     // ---- files ----
 
     private static Path fileOf(SessionFile s, String key) {
-        Path file = key == null ? null : SessionData.keyedFiles(s).get(key);
+        Path file = key == null ? null : ScenarioViews.keyedFiles(s).get(key);
         if (file == null) throw new SessionData.NotFound("scenario: no scenario " + key);
         return file;
     }

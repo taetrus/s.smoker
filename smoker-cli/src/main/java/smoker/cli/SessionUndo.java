@@ -261,7 +261,7 @@ class SessionUndo {
 
     /** The files that the scenario slot of a key can hold: the scenario file and its golden. Empty for an unknown key. */
     static List<Path> scenarioFiles(SessionFile s, String key) {
-        Path f = SessionData.keyedFiles(s).get(key);
+        Path f = ScenarioViews.keyedFiles(s).get(key);
         if (f == null) return Collections.<Path>emptyList();
         return Arrays.asList(f, ScenarioFiles.goldenPath(f));
     }

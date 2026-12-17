@@ -389,7 +389,7 @@ public class SessionEditTest {
         SessionList.Entry e = newSession(SUITE);
         assertEquals(null, SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home"))).session.buildDefault);
         SessionEdit.change(e, body("{\"buildDefault\":\"cur\",\"buildDir\":\"builds\"}"));
-        SessionData.SessionDetail d = SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home")));
+        ApiReplies.SessionDetail d = SessionData.detail(e, Paths.get("cli.jar").toAbsolutePath(), null, new UiRuns(list, null, UiRunsTest.REFUSE, root.resolve("home")));
         assertEquals("cur", d.session.buildDefault);
         assertEquals("builds", d.session.buildDir);
     }

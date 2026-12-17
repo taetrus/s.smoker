@@ -53,10 +53,10 @@ final class SessionApprove {
 
     /** The state of the scenario of a run. */
     static State state(SessionFile s, String runId, String key, SessionRuns.Running runs) {
-        return state(s, runId, key, runs, new SessionData.Reads());
+        return state(s, runId, key, runs, new RunFiles.Reads());
     }
 
-    static State state(SessionFile s, String runId, String key, SessionRuns.Running runs, SessionData.Reads reads) {
+    static State state(SessionFile s, String runId, String key, SessionRuns.Running runs, RunFiles.Reads reads) {
         Target t = load(s, runId, key, runs, reads);
         if (t.reason != null) return refused(t.reason);
         if (!t.needed.isEmpty()) return open(t, t.needed);
@@ -68,11 +68,11 @@ final class SessionApprove {
 
     /** The state of one step of a run: the same rules for this step. */
     static State stepState(SessionFile s, String runId, String key, String stepId, SessionRuns.Running runs) {
-        return stepState(s, runId, key, stepId, runs, new SessionData.Reads());
+        return stepState(s, runId, key, stepId, runs, new RunFiles.Reads());
     }
 
     static State stepState(SessionFile s, String runId, String key, String stepId, SessionRuns.Running runs,
-                           SessionData.Reads reads) {
+                           RunFiles.Reads reads) {
         Target t = load(s, runId, key, runs, reads);
         if (t.reason != null) return refused(t.reason);
         if (t.needed.contains(stepId)) return open(t, Collections.singletonList(stepId));
@@ -84,10 +84,10 @@ final class SessionApprove {
 
     /** The lines of the new golden of a step that has no golden in the file, or null. */
     static List<String> newState(SessionFile s, String runId, String key, String stepId) {
-        return newState(s, runId, key, stepId, new SessionData.Reads());
+        return newState(s, runId, key, stepId, new RunFiles.Reads());
     }
 
-    static List<String> newState(SessionFile s, String runId, String key, String stepId, SessionData.Reads reads) {
+    static List<String> newState(SessionFile s, String runId, String key, String stepId, RunFiles.Reads reads) {
         Target t = new Target();
         if (!locate(s, runId, key, t, reads) || !read(t, reads)) return null;
         if (t.golden.containsKey(stepId)) return null;
@@ -98,7 +98,7 @@ final class SessionApprove {
         RunResult.StepResult cur = byId.get(stepId);
         if (cur == null || cur.actual == null || Approve.waitTimeout(cur)) return null;
         Snapshot earlier = null;
-        for (Step st : SessionData.steps(t.sc)) {
+        for (Step st : ScenarioViews.steps(t.sc)) {
             if (stepId.equals(st.id)) break;
             RunResult.StepResult sr = byId.get(st.id);
             if (sr != null && sr.actual != null) earlier = sr.actual;
@@ -124,8 +124,8 @@ final class SessionApprove {
                                   SessionUndo undo, UiRuns runs) throws IOException {
         SessionWrite.noRun(s, runs, "approve");
         SessionWrite.noRecording(s, runs, "approve");
-        if (SessionData.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
-        Target t = load(s, runId, key, runs, new SessionData.Reads());
+        if (ScenarioViews.keyedFiles(s).get(key) == null) throw new SessionData.NotFound("scenario: no scenario " + key);
+        Target t = load(s, runId, key, runs, new RunFiles.Reads());
         if (t.reason != null) throw new SessionWrite.Refused(t.reason);
         List<String> ids = new ArrayList<String>();
         if (steps == null) {
@@ -221,13 +221,13 @@ final class SessionApprove {
      * @return null, or the reason with the prefix {@code <area>: }
      */
     static String staleReason(SessionFile s, String runId, String key, String area, boolean checkFileTime,
-                              SessionData.Reads reads) {
+                              RunFiles.Reads reads) {
         return stale(s, runId, key, area, checkFileTime, reads, new Target());
     }
 
     private static String stale(SessionFile s, String runId, String key, String area, boolean checkFileTime,
-                                SessionData.Reads reads, Target t) {
-        if (SessionData.keyedFiles(s).get(key) == null) {
+                                RunFiles.Reads reads, Target t) {
+        if (ScenarioViews.keyedFiles(s).get(key) == null) {
             return area + ": the session has no scenario file for the key " + key;
         }
         if (!locate(s, runId, key, t, reads)) {
@@ -253,7 +253,7 @@ final class SessionApprove {
     }
 
     /** The refusals of the design, section 6.4, in their sequence, then the steps that need an approve. */
-    private static Target load(SessionFile s, String runId, String key, SessionRuns.Running runs, SessionData.Reads reads) {
+    private static Target load(SessionFile s, String runId, String key, SessionRuns.Running runs, RunFiles.Reads reads) {
         Target t = new Target();
         if (runs.sessionRunning(s.runs())) {
             t.reason = "approve: a run of this session is in progress";
@@ -279,43 +279,43 @@ final class SessionApprove {
 
     /** The one test of a usable result: a key, no stop request, a folder name in {@code dir} and its run-result.json. */
     static boolean usableEntry(Path runFolder, JobResult.Scenario js) {
-        return usableEntry(runFolder, js, new SessionData.Reads());
+        return usableEntry(runFolder, js, new RunFiles.Reads());
     }
 
-    static boolean usableEntry(Path runFolder, JobResult.Scenario js, SessionData.Reads reads) {
-        return SessionData.usableResult(js) && SessionData.singleName(js.dir)
+    static boolean usableEntry(Path runFolder, JobResult.Scenario js, RunFiles.Reads reads) {
+        return RunFiles.usableResult(js) && RunFiles.singleName(js.dir)
                 && reads.runResult(runFolder, js.dir) != null;
     }
 
-    private static boolean hasUsable(Path runFolder, JobResult job, String key, SessionData.Reads reads) {
+    private static boolean hasUsable(Path runFolder, JobResult job, String key, RunFiles.Reads reads) {
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.status != RunResult.Status.SKIPPED && js.key.equals(key)
+            if (RunFiles.usableResult(js) && js.status != RunResult.Status.SKIPPED && js.key.equals(key)
                     && usableEntry(runFolder, js, reads)) return true;
         }
         return false;
     }
 
     /** Finds the entry, the run result and the scenario file. False when the run has no usable result for the key. */
-    private static boolean locate(SessionFile s, String runId, String key, Target t, SessionData.Reads reads) {
-        t.file = SessionData.keyedFiles(s).get(key);
+    private static boolean locate(SessionFile s, String runId, String key, Target t, RunFiles.Reads reads) {
+        t.file = ScenarioViews.keyedFiles(s).get(key);
         if (t.file == null) return false;
-        Path folder = SessionData.runFolder(s, runId);
+        Path folder = RunFiles.runFolder(s, runId);
         JobResult job = reads.job(folder);
         if (job == null) return false;
         for (JobResult.Scenario js : job.scenarios) {
-            if (SessionData.usableResult(js) && js.key.equals(key)) {
+            if (RunFiles.usableResult(js) && js.key.equals(key)) {
                 t.js = js;
                 break;
             }
         }
-        if (t.js == null || !SessionData.singleName(t.js.dir)) return false;
+        if (t.js == null || !RunFiles.singleName(t.js.dir)) return false;
         t.runDir = folder.resolve(t.js.dir);
         t.rr = reads.runResult(folder, t.js.dir);
         return t.rr != null;
     }
 
     /** Reads the scenario and the golden file. A reader error gives the reason with its text. */
-    private static boolean read(Target t, SessionData.Reads reads) {
+    private static boolean read(Target t, RunFiles.Reads reads) {
         Path file = t.file;
         try {
             t.sc = reads.scenarioOrThrow(file);

@@ -127,7 +127,7 @@ final class SuiteRunner {
         String st = suite.agentConfig.get("stopTimeoutMs");
         this.stopTimeoutMs = st == null ? DEFAULT_STOP_TIMEOUT_MS : Long.parseLong(st);
         for (Path p : suite.scenarios) {
-            String name = Main.stripExt(p.getFileName().toString());
+            String name = CommandOptions.stripExt(p.getFileName().toString());
             names.add(name);
             files.put(name, p);
         }
@@ -139,14 +139,14 @@ final class SuiteRunner {
     private void buildPlan(List<String> named) {
         names.clear();
         for (Path p : suite.scenarios) {
-            String name = Main.stripExt(p.getFileName().toString());
+            String name = CommandOptions.stripExt(p.getFileName().toString());
             if (named == null || named.contains(name)) names.add(name);
         }
         this.plan = new SuitePlan(names);
         if (runningApp != null) plan.running();
         skipped.clear();
         for (Path p : suite.scenarios) {
-            String name = Main.stripExt(p.getFileName().toString());
+            String name = CommandOptions.stripExt(p.getFileName().toString());
             Scenario sc = suite.parsed.get(p);
             if (!names.contains(name) || (named != null && named.contains(name)) || sc == null || !sc.skipped()) continue;
             RunResult r = new RunResult();
@@ -203,11 +203,11 @@ final class SuiteRunner {
     static long limitMs(Scenario sc, boolean first, SuiteFile suite, long stopTimeoutMs, Long timeoutS) {
         long stop = 3 * stopTimeoutMs;
         if (timeoutS != null) return timeoutS * 1000 + stop;
-        long ms = Main.budgetMs(sc);
+        long ms = RunScenariosCommand.budgetMs(sc);
         if (first) return ms + stop;
         ms -= sc.startupTimeoutMs;
         for (SuiteFile.Command c : suite.reset) ms += c.timeoutS * 1000;
-        if (suite.parsedReset != null) ms += Main.budgetMs(suite.parsedReset) - suite.parsedReset.startupTimeoutMs;
+        if (suite.parsedReset != null) ms += RunScenariosCommand.budgetMs(suite.parsedReset) - suite.parsedReset.startupTimeoutMs;
         return ms + stop;
     }
 
@@ -456,7 +456,7 @@ final class SuiteRunner {
         } catch (AgentCall.Failed e) {
             return refusal(e.getMessage());
         } catch (IOException e) {
-            return refusal(Main.reason(e));
+            return refusal(CommandOptions.reason(e));
         }
         watchRunning(launched, endFile, alive);
         stopRequested(); // the job can end before the poll sees the file
@@ -553,7 +553,7 @@ final class SuiteRunner {
             }
             RunResult r;
             if (isFinal(runDir)) {
-                r = byUser ? stoppedResult(runDir, n, 0, "app-output.log") : Main.resultOf(runDir, n, files.get(n), 0, 0, "app-output.log");
+                r = byUser ? stoppedResult(runDir, n, 0, "app-output.log") : RunScenariosCommand.resultOf(runDir, n, files.get(n), 0, 0, "app-output.log");
             } else if (byUser) {
                 r = stoppedResult(runDir, n, 0, "app-output.log");
             } else {
@@ -615,7 +615,7 @@ final class SuiteRunner {
      * the stop, get the status and the error of the stop. Another final result stays.
      */
     private RunResult stoppedResult(Path runDir, String n, int exit, String outputLog) throws IOException {
-        RunResult r = Main.resultOf(runDir, n, files.get(n), exit, 0, outputLog);
+        RunResult r = RunScenariosCommand.resultOf(runDir, n, files.get(n), exit, 0, outputLog);
         if (isFinal(runDir) && !BY_USER.equals(r.error)) return r;
         r.status = RunResult.Status.ERROR;
         r.error = exit == Processes.TIMEOUT ? BY_FORCE : BY_USER;
@@ -690,7 +690,7 @@ final class SuiteRunner {
         Process p;
         synchronized (lock) {
             if (stopping) return null;
-            p = Main.start(suite.app, agentJar, cfgFile, suite.workDir, out.resolve("app-output-" + k + ".log"));
+            p = AppLaunch.start(suite.app, agentJar, cfgFile, suite.workDir, out.resolve("app-output-" + k + ".log"));
             app = p;
         }
         int exit = watch(p, launched, alive);
@@ -804,7 +804,7 @@ final class SuiteRunner {
             }
             String outputLog = "app-output-" + k + ".log";
             RunResult r = stopSeen ? stoppedResult(runDir, n, exit, outputLog)
-                    : Main.resultOf(runDir, n, files.get(n), exit, limitOf(launched, i), outputLog);
+                    : RunScenariosCommand.resultOf(runDir, n, files.get(n), exit, limitOf(launched, i), outputLog);
             results.put(n, r);
             if (r.status != RunResult.Status.PASS && r.status != RunResult.Status.NO_GOLDEN) stopped = true;
         }
@@ -873,7 +873,7 @@ final class SuiteRunner {
         int failures = 0;
         for (RunResult r : verdicts) {
             System.out.println("== " + r.scenarioName);
-            Main.printResult(r);
+            RunScenariosCommand.printResult(r);
             if (r.note != null) System.out.println("   note: " + r.note);
             if (r.status != RunResult.Status.PASS && r.status != RunResult.Status.SKIPPED
                     && !(r.status == RunResult.Status.NO_GOLDEN && !strict)) failures++;
