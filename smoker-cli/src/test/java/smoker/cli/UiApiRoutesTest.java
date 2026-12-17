@@ -99,11 +99,14 @@ public class UiApiRoutesTest {
         assertEquals(expected, actual);
     }
 
+    /**
+     * The methods come from the list of this test, not from the table under test. An allowed method is checked only for
+     * "not 405" and "not 404": {@code UiApiTest} covers the answer of each handler.
+     */
     @Test
     public void aMethodThatTheRouteDoesNotTakeIs405AndEachOtherIsNot() {
-        Map<String, Set<String>> table = api.routes();
         for (String[] r : ROUTES) {
-            Set<String> allowed = new HashSet<String>(table.get(r[0]));
+            Set<String> allowed = new HashSet<String>(Arrays.asList(r[2].split(" ")));
             for (String m : METHODS) {
                 UiApi.Response res = api.handle(m, BASE + r[1], null);
                 String what = m + " " + r[1];
