@@ -37,10 +37,11 @@ type Step = ScenarioDetail['steps'][number]
 function StepRows({ scenario, stepId }: { scenario: ScenarioDetail; stepId: string | undefined }) {
   const { summary } = useSession()
   const items: ReactNode[] = []
-  scenario.steps.forEach((s: Step) => {
+  scenario.steps.forEach((s: Step, i) => {
     if (s.group) {
       items.push(
-        <li key={`group-${s.id}`} className="grp cap">
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group header has no id of its own, and a hand-edited file can omit or repeat a step id
+        <li key={`group-${i}`} className="grp cap">
           {s.group}
         </li>,
       )

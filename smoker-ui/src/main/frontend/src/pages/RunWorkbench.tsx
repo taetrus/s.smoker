@@ -178,10 +178,11 @@ export function StepRows({ entry, stepId }: { entry: { key: string; stepList: Ru
   const runId = useRunId()
   const items: ReactNode[] = []
   let group: string | undefined
-  entry.stepList.forEach((s) => {
+  entry.stepList.forEach((s, i) => {
     if (s.group && s.group !== group) {
       items.push(
-        <li key={`group-${s.id}`} className="grp cap">
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group header has no id of its own, and a hand-edited file can omit or repeat a step id
+        <li key={`group-${i}`} className="grp cap">
           {s.group}
         </li>,
       )
