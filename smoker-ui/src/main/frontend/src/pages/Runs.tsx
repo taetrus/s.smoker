@@ -6,15 +6,13 @@ import { Panel } from '../components/Panel.tsx'
 import { isFailing, runStatus } from '../components/Status.tsx'
 import { StatusMark, statusWords } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
+import { isFinal } from '../lib/runView.ts'
 import { originBuild } from '../lib/text.ts'
 import { STACKED } from '../lib/scroll.ts'
 import { formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
 import type { RunSummary } from '../types.ts'
 import { useSession } from './SessionLayout.tsx'
-
-/** A run with a final count: not in progress, not stopped, with a result. */
-const final = (run: RunSummary) => !run.running && !run.stopped && run.status !== 'NO_RESULT'
 
 /**
  * The box of the table. Below 760 px the panels stack and the window scrolls: there the box scrolls alone, so a wide table does
@@ -87,8 +85,8 @@ export function RunsPage() {
                           {statusWords[status]}
                         </span>
                       </td>
-                      <td className="mono">{final(run) ? `${run.failed}/${run.total}` : ''}</td>
-                      <td>{final(run) && run.firstFailed ? run.firstFailed : ''}</td>
+                      <td className="mono">{isFinal(run) ? `${run.failed}/${run.total}` : ''}</td>
+                      <td>{isFinal(run) && run.firstFailed ? run.firstFailed : ''}</td>
                     </tr>
                   )
                 })}

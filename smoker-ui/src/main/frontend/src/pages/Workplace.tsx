@@ -13,7 +13,7 @@ import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { useLiveRun } from '../lib/liveRun.tsx'
 import { needsAction, newestEntry, type ActionItem } from '../lib/needsAction.ts'
 import { paths } from '../lib/paths.ts'
-import { failedScenario, orderScenarios, scenarioValue, verdict, type Entry } from '../lib/runView.ts'
+import { entryMark, failedScenario, isFinal, orderScenarios, scenarioValue, verdict } from '../lib/runView.ts'
 import { nameOf, originBuild, plural, withoutPrefix } from '../lib/text.ts'
 import { formatTime, formatTimes } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
@@ -55,7 +55,7 @@ export async function loadWorkplace(id: string): Promise<WorkplaceData> {
       } catch {
         break
       }
-      if (!r.only && final(r)) break
+      if (!r.only && isFinal(r)) break
     }
   }
   return { runs, last, earlier }
@@ -63,11 +63,6 @@ export async function loadWorkplace(id: string): Promise<WorkplaceData> {
 
 /** The runs that the panel `Runs` shows. */
 const NEWEST = 10
-
-const markOf = (e: Entry) => (e.notRun ? 'NOT_RUN' : e.status)
-
-/** A run with a final count: not in progress, not stopped, with a result. */
-const final = (run: RunSummary) => !run.running && !run.stopped && run.status !== 'NO_RESULT'
 
 /** The scenarios of a run, each a link to the scenario in the run. */
 function ScenarioRows({ id, run }: { id: string; run: RunDetail }) {
@@ -78,7 +73,7 @@ function ScenarioRows({ id, run }: { id: string; run: RunDetail }) {
         <Row
           key={e.key}
           to={paths.runScenario(id, run.summary.id, e.key)}
-          mark={markOf(e)}
+          mark={entryMark(e)}
           markLabel
           name={nameOf(e.name, e.key)}
           value={scenarioValue(e)}
@@ -105,7 +100,7 @@ function ActionRow({ item, runs }: { item: ActionItem; runs: RunDetail[] }) {
       return (
         <Row
           to={item.to}
-          mark={entry ? markOf(entry) : failed ? 'FAIL' : 'NO_GOLDEN'}
+          mark={entry ? entryMark(entry) : failed ? 'FAIL' : 'NO_GOLDEN'}
           markLabel
           name={item.name}
           value={failed ? (entry ? scenarioValue(entry) : '') : `Approve ${plural(item.steps, 'step')}`}
@@ -261,10 +256,10 @@ export function WorkplacePage() {
                   key={r.id}
                   to={paths.run(id, r.id)}
                   mark={status}
-                  markLabel={final(r)}
+                  markLabel={isFinal(r)}
                   name={<span className="mono">{times[i]}</span>}
                   sub={originBuild(r.origin, r.build, r.application, r.only)}
-                  value={final(r) ? `${r.failed}/${r.total}` : statusWords[status]}
+                  value={isFinal(r) ? `${r.failed}/${r.total}` : statusWords[status]}
                   quiet={status === 'PASS'}
                   failing={isFailing(status)}
                 />

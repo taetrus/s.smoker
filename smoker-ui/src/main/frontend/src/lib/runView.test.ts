@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { longAgo, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
-import type { RunDetail, RunStepEntry } from '../types.ts'
-import { failedScenario, failures, firstTarget, nextFailure, orderScenarios, scenarioValue, verdict } from './runView.ts'
+import type { RunDetail, RunStepEntry, RunSummary } from '../types.ts'
+import { entryMark, failedScenario, failures, firstTarget, nextFailure, isFinal, orderScenarios, scenarioValue, verdict } from './runView.ts'
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
   id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, ...extra,
@@ -134,4 +134,18 @@ it('a skipped scenario shows its reason, else the word, and its skipped steps', 
   expect(scenarioValue(runScenarioRow('a', { status: 'SKIPPED' }))).toBe('skipped')
   expect(scenarioValue(runScenarioRow('a', { steps: 4, skippedSteps: 1 }))).toBe('4 steps · 1 skipped')
   expect(failedScenario(runScenarioRow('a', { status: 'SKIPPED' }))).toBe(false)
+})
+
+it('gives NOT_RUN as the mark of a scenario that did not run, else its status', () => {
+  expect(entryMark(runScenarioRow('p1'))).toBe('PASS')
+  expect(entryMark(runScenarioRow('f1', { status: 'FAIL' }))).toBe('FAIL')
+  expect(entryMark(runScenarioRow('n1', { status: 'ERROR', notRun: true }))).toBe('NOT_RUN')
+})
+
+it('calls a run final only when it is not in progress, not stopped and has a result', () => {
+  const run: RunSummary = { id: 'r1', startedAt: 0, finishedAt: 1, status: 'FAIL', total: 2, failed: 1 }
+  expect(isFinal(run)).toBe(true)
+  expect(isFinal({ ...run, running: true })).toBe(false)
+  expect(isFinal({ ...run, stopped: true })).toBe(false)
+  expect(isFinal({ ...run, status: 'NO_RESULT' })).toBe(false)
 })

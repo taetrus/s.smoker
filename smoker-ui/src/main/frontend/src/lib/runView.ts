@@ -1,6 +1,6 @@
 import { isFailing } from '../components/Status.tsx'
 import { statusWords } from '../components/StatusMark.tsx'
-import type { RunDetail } from '../types.ts'
+import type { RunDetail, RunSummary } from '../types.ts'
 import { plural } from './text.ts'
 import { formatDuration } from './time.ts'
 
@@ -12,6 +12,12 @@ export type Target = { key: string; stepId?: string }
 
 /** A failed scenario. A scenario that did not run (the run was stopped) is not a failure (spec section 9.2). */
 export const failedScenario = (e: Entry) => isFailing(e.status) && !e.notRun
+
+/** The status mark of a scenario row: `NOT_RUN` for a scenario that did not run, else its status. */
+export const entryMark = (e: Entry) => (e.notRun ? 'NOT_RUN' : e.status)
+
+/** A run with a final count: not in progress, not stopped, with a result. */
+export const isFinal = (run: RunSummary) => !run.running && !run.stopped && run.status !== 'NO_RESULT'
 
 const rank = (e: Entry) => (e.notRun ? 3 : failedScenario(e) ? 0 : e.status === 'NO_GOLDEN' ? 1 : 2)
 

@@ -11,7 +11,7 @@ import { Row, RowList } from '../components/RowList.tsx'
 import { isFailing } from '../components/Status.tsx'
 import { statusWords, AlertMark } from '../components/StatusMark.tsx'
 import { paths } from '../lib/paths.ts'
-import { failedScenario, firstTarget, nextFailure, orderScenarios, scenarioValue, seconds, verdict, type Entry, type Target } from '../lib/runView.ts'
+import { entryMark, failedScenario, firstTarget, nextFailure, orderScenarios, scenarioValue, seconds, verdict, type Entry, type Target } from '../lib/runView.ts'
 import { counts, firstLine, nameOf, originText, plural } from '../lib/text.ts'
 import { formatTime } from '../lib/time.ts'
 import { useTitle } from '../lib/useTitle.ts'
@@ -32,8 +32,6 @@ function scenarioTarget(e: Entry): Target {
   const failed = failedScenario(e) ? e.stepList.find((s) => isFailing(s.status)) : undefined
   return failed ? { key: e.key, stepId: failed.id } : { key: e.key }
 }
-
-const markOf = (e: Entry) => (e.notRun ? 'NOT_RUN' : e.status)
 
 /** Panel 3 of the run workbench: a head with the title of the page (h1), and below 760 px the link back to the steps. */
 export function DetailPanel({ label, actions, children }: { label: ReactNode; actions?: ReactNode; children: ReactNode }) {
@@ -124,7 +122,7 @@ function ScenariosPanel({ run, selected }: { run: RunDetail; selected: string | 
             <Row
               key={e.key}
               to={pathOf(summary.id, run.summary.id, scenarioTarget(e))}
-              mark={markOf(e)}
+              mark={entryMark(e)}
               name={nameOf(e.name, e.key)}
               sub={failedScenario(e) && !e.firstFailedStep && e.error ? firstLine(e.error) : undefined}
               value={scenarioValue(e)}
