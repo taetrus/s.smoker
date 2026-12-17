@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { longAgo, RUN_ID, runDetail, runScenarioRow } from '../test-utils.tsx'
 import type { RunDetail, RunStepEntry, RunSummary } from '../types.ts'
-import { entryMark, failedScenario, failures, firstTarget, nextFailure, isFinal, orderScenarios, scenarioValue, verdict } from './runView.ts'
+import { entryMark, failedScenario, failures, firstTarget, isFinal, nextFailure, orderScenarios, scenarioValue, verdict } from './runView.ts'
 
 const step = (id: string, extra: Partial<RunStepEntry> = {}): RunStepEntry => ({
   id, status: 'PASS', durationMs: 100, differences: 0, logHits: 0, ...extra,
