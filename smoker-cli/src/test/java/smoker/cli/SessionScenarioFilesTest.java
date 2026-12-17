@@ -284,6 +284,24 @@ public class SessionScenarioFilesTest {
         assertEquals(before, snapshot());
     }
 
+    /** F-61: the command line reads a name that starts with -- as an option, so a new name must not. */
+    @Test
+    public void aNameWithTwoLeadingDashesGives400() throws Exception {
+        Map<String, String> before = snapshot();
+        for (String area : new String[] {"rename", "duplicate"}) {
+            try {
+                if (area.equals("rename")) rename("a", "--x");
+                else duplicate("a", "--x");
+                fail("400 expected for " + area);
+            } catch (SessionIgnore.Invalid e) {
+                assertEquals("name", e.field);
+                assertEquals(area + ": the name \"--x\" starts with --; the command line reads it as an option", e.getMessage());
+            }
+        }
+        assertEquals(before, snapshot());
+        assertEquals("a-x", rename("a", "a-x").key); // one dash, or -- inside the name, stays valid
+    }
+
     @Test
     public void duplicateCopiesTheGoldenAndAddsTheEntryAfterTheSource() throws Exception {
         SessionScenarioFiles.Result r = duplicate("c", "c2");

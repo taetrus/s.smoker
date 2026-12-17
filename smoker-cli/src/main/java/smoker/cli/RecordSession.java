@@ -57,8 +57,16 @@ final class RecordSession {
     private static final long ANSWER_MS = 10_000;
     private static final long END_POLL_MS = 250;
 
-    /** The name rule of a new scenario (spec section 9.2). */
-    static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    /**
+     * The name rule of a new scenario (spec section 9.2). No leading {@code --}: the command line of a child reads such a
+     * name as an option (F-58, F-61).
+     */
+    static final Pattern NAME = Pattern.compile("(?!--)[A-Za-z0-9_-]{1,64}");
+
+    /** The text of a name that starts with {@code --}, without the area prefix (F-58, F-61). */
+    static String dashesText(String name) {
+        return "the name \"" + name + "\" starts with --; the command line reads it as an option";
+    }
 
     private static final Collection<String> OPTIONS = Arrays.asList("session", "agent", "scenario", "new", "home", "build", "running");
     /** The agent keys that only a replay uses: a recording does not get them. */
@@ -175,6 +183,7 @@ final class RecordSession {
             for (String k : keyed.keySet()) {
                 if (k.toLowerCase(Locale.ROOT).equals(key.toLowerCase(Locale.ROOT))) return error("record: the scenario " + key + " exists");
             }
+            if (key.startsWith("--")) return error("record: " + dashesText(key));
             if (!NAME.matcher(key).matches()) {
                 return error("record: the name \"" + key + "\" is not valid: use 1 to 64 letters, digits, - and _");
             }

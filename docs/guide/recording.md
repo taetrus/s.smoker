@@ -123,6 +123,7 @@ the command stops it with force. Ctrl+C on the command stops the application, ru
 | a wrong session file, suite file or scenario file | `record: ` and the text of the check | 2 |
 | the key is not a scenario of the suite | `record: no scenario <key>` | 2 |
 | `--new`, and the key exists (case ignored) | `record: the scenario <key> exists` | 2 |
+| `--new`, and the name starts with `--` (F-61) | `record: the name "<name>" starts with --; the command line reads it as an option` | 2 |
 | `--new`, and the name breaks the rule | `record: the name "<name>" is not valid: use 1 to 64 letters, digits, - and _` | 2 |
 | `--new`, and the name is the name of a file of a run folder (F-49) | `record: the name "<name>" is reserved: a run folder uses it` | 2 |
 | `--new`, and the suite has no folder entry | `record: the suite names each scenario file. Add a folder to "scenarios" in suite.json, then record.` | 2 |
