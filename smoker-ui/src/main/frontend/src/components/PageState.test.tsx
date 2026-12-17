@@ -24,7 +24,7 @@ test('Loading is busy', () => {
 
 test('Empty shows its title, text and action', () => {
   render(
-    <PageState.Empty title="No session yet" action={<button>New session</button>}>
+    <PageState.Empty title="No session yet" action={<button type="button">New session</button>}>
       A session holds the scenarios.
     </PageState.Empty>,
   )

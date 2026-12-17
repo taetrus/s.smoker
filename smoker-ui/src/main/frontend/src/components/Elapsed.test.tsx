@@ -17,6 +17,7 @@ test('theTickRendersOnlyTheLeafAndNotItsParent', () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(42_000)
   let parentRenders = 0
+  // biome-ignore lint/correctness/noComponentHookFactories: the component of this test counts its renders in the counter of the test
   function Parent() {
     parentRenders += 1
     return <Elapsed since={0} stoppedAt={null} />

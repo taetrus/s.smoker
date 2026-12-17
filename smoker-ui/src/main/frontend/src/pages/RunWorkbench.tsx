@@ -216,18 +216,17 @@ function StepsPanel({ run, entry, stepId }: { run: RunDetail; entry: Entry | und
       label={entry ? `${nameOf(entry.name, entry.key)} · ${plural(entry.steps, 'step')}` : (at?.key ?? '')}
       className="p2"
       actions={
-        <>
-          <button
-            type="button"
-            className="btn btn--small"
-            aria-keyshortcuts="J"
-            disabled={next === null}
-            onClick={() => next && navigate(pathOf(summary.id, run.summary.id, next))}
-          >
-            Next failure
-            <kbd aria-hidden="true">J</kbd>
-          </button>
-        </>
+        <button
+          type="button"
+          className="btn btn--small"
+          aria-keyshortcuts="J"
+          disabled={next === null}
+          onClick={() => next && navigate(pathOf(summary.id, run.summary.id, next))}
+        >
+          Next failure
+          {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a kbd is not focusable; the key is in aria-keyshortcuts, so the name stays `Next failure` */}
+          <kbd aria-hidden="true">J</kbd>
+        </button>
       }
     >
       {entry ? (

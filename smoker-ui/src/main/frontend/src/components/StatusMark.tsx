@@ -58,6 +58,7 @@ export function StatusMark({ value, label }: { value: StatusValue; label?: boole
   const mark = marks[value]
   const { size, body } = drawings[mark.shape]
   return (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: with `label` the mark is an image named by aria-label, else it is aria-hidden beside its text
     <svg
       className={`m m--${mark.color}${mark.pulse ? ' pulse' : ''}`}
       data-mark={mark.shape}

@@ -104,7 +104,11 @@ export class FakeEventSource {
   }
   private emit(type: string, data?: string) {
     if (this.closed && type !== 'error') return
-    act(() => this.listeners.get(type)?.forEach((listener) => listener({ data })))
+    act(() =>
+      this.listeners.get(type)?.forEach((listener) => {
+        listener({ data })
+      }),
+    )
   }
   state(live: RunLive | RecordState) {
     this.emit('state', JSON.stringify(live))
