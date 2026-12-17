@@ -1,5 +1,9 @@
 package smoker.core.model;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 /** One user action, replayed semantically by default (R-31). */
 public class Action {
 
@@ -26,6 +30,10 @@ public class Action {
     }
 
     public static final long DEFAULT_WAIT_TIMEOUT_MS = 10_000;
+
+    /** The attributes that WAIT_FOR can read: the scenario check and the agent use this list. */
+    public static final List<String> WAIT_FOR_ATTRIBUTES = Collections.unmodifiableList(Arrays.asList(
+            "text", "title", "visible", "enabled", "selected", "rowCount", "itemCount", "selectedIndex"));
 
     public Type type;
     public Locator locator;

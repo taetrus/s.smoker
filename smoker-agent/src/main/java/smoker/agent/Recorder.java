@@ -1,5 +1,6 @@
 package smoker.agent;
 
+import smoker.agent.CellEditTracker.EndKey;
 import smoker.core.io.Json;
 import smoker.core.io.ScenarioFiles;
 import smoker.core.model.Action;
@@ -16,22 +17,18 @@ import javax.swing.JList;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPasswordField;
-import javax.swing.JPopupMenu;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
-import javax.swing.table.JTableHeader;
 import javax.swing.text.JTextComponent;
-import javax.swing.tree.TreePath;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Dialog;
 import java.awt.Frame;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
@@ -43,18 +40,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
-import java.util.function.BooleanSupplier;
-import java.util.regex.Pattern;
 
 /**
  * Records user actions through {@link Toolkit#addAWTEventListener} (R-20) and, after each action settles,
@@ -73,20 +65,13 @@ final class Recorder implements AWTEventListener {
     private final AgentConfig cfg;
     private final Scenario scenario;
     private final SnapshotTaker taker;
-    /** Golden snapshot per step id. The snapshot thread writes it, the EDT reads it: guard it with its own lock. */
-    private final LinkedHashMap<String, Snapshot> snapshots = new LinkedHashMap<String, Snapshot>();
-    /** Steps without a snapshot yet. Only the EDT removes a step from it (F-21), together with its snapshot. */
-    private final List<Step> pendingSnapshots = new LinkedList<Step>();
-    /** Change counter per step id, guarded by {@code pendingSnapshots}: {@link #changed} counts up (spec 6, Events). */
-    private final Map<String, Integer> changeCount = new LinkedHashMap<String, Integer>();
-    /** Ids of the steps whose golden a move removed. Guarded by {@code snapshots}. */
-    private final Set<String> goldenRemoved = new HashSet<String>();
+    /** The golden snapshots, the pending steps and the snapshot thread. */
+    final GoldenBook golden;
+    /** F-37: the selections of lists, tables and trees. EDT only. */
+    private final SelectionGestures selections = new SelectionGestures(this);
     private volatile boolean recording;
     /** True when the scenario or a golden changed since the last {@link #save}. */
     private volatile boolean unsaved;
-    /** Set by {@link #close}: the snapshot thread ends. */
-    private volatile boolean closed;
-    private final Thread snapshotThread;
     /** Set on any thread ({@link RecorderControl#close} sets null on the EDT): read it once into a local before use. */
     private volatile Listener listener;
     private int counter;
@@ -96,12 +81,6 @@ final class Recorder implements AWTEventListener {
     private String textAtFocusGain;
     /** The password warning was given since the last password field got the focus (F-19). */
     private boolean passwordWarned;
-    /** F-37: the selection of a list, table or tree before the press of the mouse on it. EDT only. */
-    private Selection pressSelection;
-    /** F-37: the selection of a list, table or tree before the first selection key of a key move on it. EDT only. */
-    private Selection keySelection;
-    /** F-37: the last step that a key move added or changed; the next key move changes only this step. EDT only. */
-    private Step keyStep;
     /** Table cell edits (spec 6.4). EDT only. */
     private final CellEditTracker cells = new CellEditTracker();
     /** The Enter or Tab key of the running edit, until its own check ran: an earlier check can find the end first (F-28). */
@@ -115,17 +94,25 @@ final class Recorder implements AWTEventListener {
     Recorder(AgentConfig cfg, Scenario scenario, Map<String, Snapshot> golden) {
         this.cfg = cfg;
         this.scenario = scenario;
-        this.snapshots.putAll(golden);
         this.taker = new SnapshotTaker(scenario.maxRows, "named".equals(scenario.compare));
         for (Step s : scenario.steps) counter = Math.max(counter, numberOf(s.id));
-        snapshotThread = new Thread(new Runnable() {
+        this.golden = new GoldenBook(scenario, taker, golden, new GoldenBook.Owner() {
             @Override
-            public void run() {
-                snapshotLoop();
+            public void goldenChanging() {
+                unsaved = true;
             }
-        }, "smoker-recorder-snapshots");
-        snapshotThread.setDaemon(true);
-        snapshotThread.start();
+
+            @Override
+            public void goldenStored(List<Step> steps) {
+                Listener l = listener;
+                if (l != null) for (Step s : steps) l.stepUpdated(s);
+            }
+
+            @Override
+            public void say(String text) {
+                Recorder.this.say(text);
+            }
+        });
     }
 
     /**
@@ -134,10 +121,10 @@ final class Recorder implements AWTEventListener {
      * pings the EDT while it waits, and the pings of other threads delay the quiet wait.
      */
     void close() {
-        closed = true;
+        golden.markClosed();
         recording = false;
         Toolkit.getDefaultToolkit().removeAWTEventListener(this); // R-85: nothing stays in the application
-        snapshotThread.interrupt();
+        golden.stopThread();
     }
 
     void setListener(Listener l) {
@@ -220,16 +207,12 @@ final class Recorder implements AWTEventListener {
     }
 
     boolean hasSnapshot(Step s) {
-        synchronized (snapshots) {
-            return snapshots.containsKey(s.id);
-        }
+        return golden.hasSnapshot(s);
     }
 
     /** The golden snapshot of {@code s}, or null while it is pending. */
     Snapshot snapshot(Step s) {
-        synchronized (snapshots) {
-            return snapshots.get(s.id);
-        }
+        return golden.snapshot(s);
     }
 
     /**
@@ -241,21 +224,15 @@ final class Recorder implements AWTEventListener {
     SaveResult save() throws Exception {
         Files.createDirectories(cfg.scenarios.get(0).toAbsolutePath().getParent());
         unsaved = false;   // a change during the write sets it again
-        LinkedHashMap<String, Snapshot> golden = new LinkedHashMap<String, Snapshot>();
-        synchronized (snapshots) {
-            for (Step s : scenario.steps) {
-                Snapshot snap = snapshots.get(s.id);
-                if (snap != null) golden.put(s.id, snap);
-            }
-        }
+        LinkedHashMap<String, Snapshot> goldens = golden.inOrder(scenario.steps);
         try {
             Json.writeAtomic(cfg.scenarios.get(0), scenario);
-            ScenarioFiles.writeGoldenAtomic(cfg.scenarios.get(0), scenario.name, golden);
+            ScenarioFiles.writeGoldenAtomic(cfg.scenarios.get(0), scenario.name, goldens);
         } catch (Exception | Error e) {
             unsaved = true;
             throw e;
         }
-        String saved = "saved " + cfg.scenarios.get(0) + " (" + scenario.steps.size() + " steps, " + golden.size() + " snapshots)";
+        String saved = "saved " + cfg.scenarios.get(0) + " (" + scenario.steps.size() + " steps, " + goldens.size() + " snapshots)";
         // A save without steps while paused: the person can think that the clicks were recorded (WP-09 Windows check).
         String hint = scenario.steps.isEmpty() && !recording ? "; no steps: the recorder is paused, click Record to record the clicks" : "";
         Path lintFile = ScenarioFiles.lintPath(cfg.scenarios.get(0));
@@ -270,7 +247,7 @@ final class Recorder implements AWTEventListener {
             message = saved + "; cannot write " + lintFile + ": " + e + hint;
         }
         say(message);
-        return new SaveResult(scenario.steps.size(), golden.size(), lintCount, message);
+        return new SaveResult(scenario.steps.size(), goldens.size(), lintCount, message);
     }
 
     /** What {@link #save} wrote (WP-13). */
@@ -309,9 +286,7 @@ final class Recorder implements AWTEventListener {
 
     /** True after a move removed the golden of {@code s}, until {@link #changed} clears the mark (spec 7.3). */
     boolean goldenRemoved(Step s) {
-        synchronized (snapshots) {
-            return goldenRemoved.contains(s.id);
-        }
+        return golden.goldenRemoved(s);
     }
 
     /** The snapshot of the nearest earlier step that has one, or null. Must run on the EDT. */
@@ -336,18 +311,9 @@ final class Recorder implements AWTEventListener {
     void changed(Step s, String nameBefore) {
         unsaved = true;
         if (s.name == null || s.name.equals(nameBefore)) s.name = s.action.toString();
-        synchronized (snapshots) {
-            snapshots.remove(s.id);
-            goldenRemoved.remove(s.id);
-        }
         int i = scenario.steps.indexOf(s);
         boolean beforeWait = i >= 0 && i + 1 < scenario.steps.size() && isWaitFor(scenario.steps.get(i + 1));
-        synchronized (pendingSnapshots) {
-            Integer n = changeCount.get(s.id);
-            changeCount.put(s.id, n == null ? 1 : n + 1);
-            if (!beforeWait && !pendingSnapshots.contains(s)) pendingSnapshots.add(s);
-            pendingSnapshots.notifyAll();
-        }
+        golden.changed(s, beforeWait);
         Listener l = listener;
         if (l != null) l.stepUpdated(s);
     }
@@ -379,13 +345,11 @@ final class Recorder implements AWTEventListener {
             boolean beforeWait = k + 1 < scenario.steps.size() && isWaitFor(scenario.steps.get(k + 1));
             boolean swapped = c == s || c == other;
             if (beforeWait) {
-                dropGolden(c, false);
+                golden.dropGolden(c, false);
             } else if (swapped) {
-                dropGolden(c, true);
+                golden.dropGolden(c, true);
             } else if (!hasSnapshot(c) && !isPending(c)) {
-                synchronized (snapshots) {
-                    goldenRemoved.add(c.id);
-                }
+                golden.markRemoved(c);
             }
         }
         Listener l = listener;
@@ -393,21 +357,7 @@ final class Recorder implements AWTEventListener {
     }
 
     boolean isPending(Step s) {
-        synchronized (pendingSnapshots) {
-            return pendingSnapshots.contains(s);
-        }
-    }
-
-    /** Removes the golden and the pending state of {@code s}; the mark "golden removed" is set or cleared. */
-    private void dropGolden(Step s, boolean mark) {
-        synchronized (pendingSnapshots) {
-            pendingSnapshots.remove(s);
-        }
-        synchronized (snapshots) {
-            snapshots.remove(s.id);
-            if (mark) goldenRemoved.add(s.id);
-            else goldenRemoved.remove(s.id);
-        }
+        return golden.isPending(s);
     }
 
     private static boolean isWaitFor(Step s) {
@@ -432,14 +382,7 @@ final class Recorder implements AWTEventListener {
     void remove(Step s) {
         unsaved = true;
         scenario.steps.remove(s);
-        synchronized (snapshots) {
-            snapshots.remove(s.id);
-            goldenRemoved.remove(s.id);
-        }
-        synchronized (pendingSnapshots) {
-            changeCount.remove(s.id);
-            pendingSnapshots.remove(s);   // else the snapshot thread stores a golden for a step that is gone (F-44)
-        }
+        golden.remove(s);
     }
 
     // ---- AWT events --------------------------------------------------------------------------
@@ -470,10 +413,10 @@ final class Recorder implements AWTEventListener {
             // Flush the typed text now, so that SET_TEXT comes before the click and has its own snapshot (F-21).
             flushText();
         }
-        if (id == MouseEvent.MOUSE_PRESSED) keySelection = null;   // F-37: a click ends a key move
+        if (id == MouseEvent.MOUSE_PRESSED) selections.endKeyMove();   // F-37: a click ends a key move
         if (id == MouseEvent.MOUSE_PRESSED || id == KeyEvent.KEY_PRESSED || id == FocusEvent.FOCUS_GAINED) {
             // First input of the next step: the component has not processed it yet (F-21).
-            takePendingSnapshots(id == FocusEvent.FOCUS_GAINED);
+            golden.takePendingSnapshots(id == FocusEvent.FOCUS_GAINED);
         }
         boolean watched = cells.active();
         if (watched) {
@@ -562,44 +505,9 @@ final class Recorder implements AWTEventListener {
     private void addWithoutGolden(int at, Step s) {
         unsaved = true;
         scenario.steps.add(at, s);
-        synchronized (snapshots) {
-            goldenRemoved.add(s.id);
-        }
+        golden.markRemoved(s);
         Listener l = listener;
         if (l != null) l.stepAdded(s);
-    }
-
-    /** An Enter or Tab key of a cell edit, and the lead cell of its table before the table processed the key. */
-    private static final class EndKey {
-        final Action key;
-        final JTable table;
-        final int row;
-        final int column;
-
-        private EndKey(Action key, JTable table) {
-            this.key = key;
-            this.table = table;
-            this.row = table.getSelectionModel().getLeadSelectionIndex();
-            this.column = table.getColumnModel().getSelectionModel().getLeadSelectionIndex();
-        }
-
-        /** The KEY step for a KEY_PRESSED of Enter or Tab in a table, else null. Must run on the EDT. */
-        static EndKey of(AWTEvent event, Component src) {
-            if (event.getID() != KeyEvent.KEY_PRESSED) return null;
-            KeyEvent k = (KeyEvent) event;
-            if (k.getKeyCode() != KeyEvent.VK_ENTER && k.getKeyCode() != KeyEvent.VK_TAB) return null;
-            JTable t = src instanceof JTable ? (JTable) src : (JTable) SwingUtilities.getAncestorOfClass(JTable.class, src);
-            if (t == null) return null;
-            Action a = Action.key(vkName(k.getKeyCode()), k.getModifiersEx());
-            a.locator = Locators.nameOf(t) != null ? Locators.resolve(t) : null;   // the rule of onKey
-            return new EndKey(a, t);
-        }
-
-        /** True if the key moved the lead cell, as JTable does for Enter and Tab with the focus on the table. */
-        boolean moved() {
-            return table.getSelectionModel().getLeadSelectionIndex() != row
-                    || table.getColumnModel().getSelectionModel().getLeadSelectionIndex() != column;
-        }
     }
 
     /** Emits SET_TEXT if the focused text component changed since focus gain. */
@@ -609,7 +517,7 @@ final class Recorder implements AWTEventListener {
         if (!Locators.eq(now, textAtFocusGain)) {
             JSpinner spinner = spinnerOf(editing);
             if (spinner == null) {
-                JComboBox<?> cb = comboOfEditor(editing);   // F-32: the inner field does not commit its text
+                JComboBox<?> cb = SelectionGestures.comboOfEditor(editing);   // F-32: the inner field does not commit its text
                 add(Action.setText(Locators.resolve(cb != null ? cb : editing), now));
             } else if (spinner.getEditor() instanceof JSpinner.DefaultEditor) {
                 spinnerValue(spinner, now, false);    // the locator is the spinner, not the field (spec 6.5)
@@ -673,7 +581,7 @@ final class Recorder implements AWTEventListener {
 
     private void onKey(KeyEvent e, Component src) {
         if (e.getID() == KeyEvent.KEY_RELEASED) {
-            onSelectionKeyRelease(src);
+            selections.onSelectionKeyRelease(src);
             return;
         }
         if (e.getID() != KeyEvent.KEY_PRESSED) return;
@@ -686,17 +594,17 @@ final class Recorder implements AWTEventListener {
         boolean special = code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE || code == KeyEvent.VK_TAB
                 || code == KeyEvent.VK_DELETE || (code >= KeyEvent.VK_F1 && code <= KeyEvent.VK_F12);
         boolean modifierKey = code == KeyEvent.VK_CONTROL || code == KeyEvent.VK_ALT || code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_META;
-        if (selects(src) && !modifierKey && (selectionKey(e) || !modifier && !special)) {
+        if (SelectionGestures.selects(src) && !modifierKey && (SelectionGestures.selectionKey(e) || !modifier && !special)) {
             // F-37: a key that can move the selection (or a letter of the search of a list or tree) gives no KEY step.
             // The release reads the selection; a changed one gives a SELECT.
-            if (keySelection == null || keySelection.component != src) keySelection = new Selection(src, selectionOf(src));
+            selections.keyPressed(src);
             return;
         }
         if (!modifier && !special) return;
         if (modifierKey) return;
         if (src == editing) {
             flushText();               // text first, then the key (e.g. ENTER in a field)
-            takePendingSnapshots(false);    // the field has not processed the key yet: this is the state after typing
+            golden.takePendingSnapshots(false);    // the field has not processed the key yet: this is the state after typing
         }
         // Only a named component (real or automatic name) is a KEY target; else the key goes to the focus owner.
         Locator target = Locators.nameOf(src) != null ? Locators.resolve(src) : null;
@@ -705,49 +613,6 @@ final class Recorder implements AWTEventListener {
         Action a = Action.key(vk, e.getModifiersEx());
         a.locator = target;
         add(a);
-    }
-
-    /**
-     * F-37: a key of the selection of a list, table or tree: an arrow, Home, End, Page Up or Page Down (with or without
-     * Shift, Ctrl or Command), Space with a key, and Ctrl+A or Command+A.
-     */
-    static boolean selectionKey(KeyEvent e) {
-        int code = e.getKeyCode();
-        boolean menu = (e.getModifiersEx() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0;
-        switch (code) {
-            case KeyEvent.VK_UP: case KeyEvent.VK_DOWN: case KeyEvent.VK_LEFT: case KeyEvent.VK_RIGHT:
-            case KeyEvent.VK_KP_UP: case KeyEvent.VK_KP_DOWN: case KeyEvent.VK_KP_LEFT: case KeyEvent.VK_KP_RIGHT:
-            case KeyEvent.VK_HOME: case KeyEvent.VK_END: case KeyEvent.VK_PAGE_UP: case KeyEvent.VK_PAGE_DOWN:
-                return true;
-            case KeyEvent.VK_SPACE:
-                return e.getModifiersEx() != 0;
-            case KeyEvent.VK_A:
-                return menu;
-            default:
-                return false;
-        }
-    }
-
-    /**
-     * F-37: the end of a key on the component of a key move. A selection that differs from the one before the first key
-     * gives a SELECT. It changes the last step when that is a SELECT of the same component, so five presses of Down give
-     * one step.
-     */
-    private void onSelectionKeyRelease(Component src) {
-        final Selection keys = keySelection;
-        if (keys == null || keys.component != src) return;
-        keySelection = null;
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() {
-                if (!recording) return;
-                Action a = selectionOf(keys.component);
-                if (a == null || sameSelection(keys.before, a)) return;
-                // A click before the keys keeps its own step (the owner, 2026-12-09): merge only into a step of keys.
-                Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
-                keyStep = recordSelection(a, last != null && last == keyStep);
-            }
-        });
     }
 
     /** True for a key that changes the text of a field: a printable character, Backspace or Delete. */
@@ -783,7 +648,7 @@ final class Recorder implements AWTEventListener {
             // Spec 6.3: the press records the right-click on each platform; isPopupTrigger is not read.
             if (e.getID() != MouseEvent.MOUSE_PRESSED) return;
             Component on = target != null ? target : src;
-            Action a = target == null ? headerClick(src, e.getPoint()) : null;
+            Action a = target == null ? SelectionGestures.headerClick(src, e.getPoint()) : null;
             if (a != null) {
                 a.button = 3;
                 add(a);
@@ -802,33 +667,34 @@ final class Recorder implements AWTEventListener {
             if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == MouseEvent.MOUSE_RELEASED) onSpinnerArrow(spinnerOf(src));
             return;
         }
-        JComboBox<?> combo = comboOfClick(src);
+        JComboBox<?> combo = SelectionGestures.comboOfClick(src);
         if (combo != null) {
             // F-32: the popup closes at the release, so a pick in the list gives no MOUSE_CLICKED.
-            if (e.getID() == MouseEvent.MOUSE_RELEASED) onComboRelease(combo, src instanceof JList);
+            if (e.getID() == MouseEvent.MOUSE_RELEASED) selections.onComboRelease(combo, src instanceof JList);
             return;
         }
         if (actsOnRelease(target)) {
             if (firesActionOnRelease(e, target)) add(Action.click(Locators.resolve(target)));
             return;
         }
-        if (selects(target)) {
+        if (SelectionGestures.selects(target)) {
             // F-37: a drag gives no MOUSE_CLICKED, and Shift or the menu key change the selection at the press. The
             // release sees the end state of each. Only the second click of a double-click goes on (spec 6.2).
-            if (e.getID() == MouseEvent.MOUSE_PRESSED) pressSelection = new Selection(target, selectionOf(target));
+            if (e.getID() == MouseEvent.MOUSE_PRESSED) selections.pressed(target);
             boolean adds = e.isShiftDown() || e.isControlDown() || e.isMetaDown();
-            boolean onRow = e.getClickCount() == 1 && onRow(target, SwingUtilities.convertPoint(src, e.getPoint(), target));
-            if (e.getID() == MouseEvent.MOUSE_RELEASED) onSelectionRelease(target, adds, onRow);
+            boolean onRow = e.getClickCount() == 1
+                    && SelectionGestures.onRow(target, SwingUtilities.convertPoint(src, e.getPoint(), target));
+            if (e.getID() == MouseEvent.MOUSE_RELEASED) selections.onSelectionRelease(target, adds, onRow);
             // A cell edit that starts at the press (a check box cell) takes the release: the click reads the selection.
-            if (e.getID() == MouseEvent.MOUSE_CLICKED && pressSelection != null && pressSelection.component == target) {
-                onSelectionRelease(target, adds, onRow);
+            if (e.getID() == MouseEvent.MOUSE_CLICKED && selections.pressedOn(target)) {
+                selections.onSelectionRelease(target, adds, onRow);
             }
             if (e.getID() != MouseEvent.MOUSE_CLICKED || e.getClickCount() != 2) return;
         }
         if (e.getID() != MouseEvent.MOUSE_CLICKED) return;
         boolean second = e.getClickCount() == 2;
         if (target == null) {
-            Action a = headerClick(src, e.getPoint());
+            Action a = SelectionGestures.headerClick(src, e.getPoint());
             if (a == null) a = Action.click(Locators.resolve(src));
             if (second) doubleClick(a);
             else add(a);
@@ -873,189 +739,9 @@ final class Recorder implements AWTEventListener {
         });
     }
 
-    /** F-37: a component whose selection the recorder reads at the end of a gesture: a list, a table or a tree. */
-    static boolean selects(Component c) {
-        return c instanceof JList || c instanceof JTable || c instanceof JTree;
-    }
-
-    /** True when {@code p} is on a row of a list, table or tree (not on the expand handle of a tree or below the rows). */
-    private static boolean onRow(Component c, Point p) {
-        if (c instanceof JList) {
-            JList<?> l = (JList<?>) c;
-            int i = l.locationToIndex(p);
-            Rectangle r = i < 0 ? null : l.getCellBounds(i, i);
-            return r != null && r.contains(p);
-        }
-        if (c instanceof JTable) return ((JTable) c).rowAtPoint(p) >= 0;
-        return c instanceof JTree && ((JTree) c).getPathForLocation(p.x, p.y) != null;
-    }
-
-    /** The selection of a component before a gesture: null when it had no selected item. */
-    private static final class Selection {
-        final Component component;
-        final Action before;
-
-        Selection(Component component, Action before) {
-            this.component = component;
-            this.before = before;
-        }
-    }
-
-    /**
-     * F-37: the selection after a release on a list, table or tree, read after Swing processed it. A selection that is
-     * the same as before the press gives no step (the expand handle of a tree, a click outside the rows, the second click
-     * of a double-click), except a single plain click on a row ({@code onRow}): it gives a new step, as a click on the
-     * selected row did before (the owner, 2026-12-09). With Shift, Ctrl or Command held, the new selection replaces that
-     * of the last step when it is a SELECT of the same component, so a series of clicks that builds a selection gives
-     * one step. A plain click or a drag gives a new step. An empty selection gives no step.
-     */
-    private void onSelectionRelease(final Component c, final boolean adds, final boolean onRow) {
-        final Selection press = pressSelection != null && pressSelection.component == c ? pressSelection : null;
-        pressSelection = null;
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() {
-                if (!recording) return;
-                Action a = selectionOf(c);
-                if (a == null) return;
-                if (press != null && sameSelection(press.before, a)) {
-                    if (onRow && !adds) add(a);
-                    return;
-                }
-                recordSelection(a, adds);
-            }
-        });
-    }
-
-    /**
-     * Adds {@code a}, or with {@code merge} changes the last step when it is a SELECT of the same component. A selection
-     * equal to that of the last step adds no step. Gives the step that holds the selection now.
-     */
-    private Step recordSelection(Action a, boolean merge) {
-        Step last = scenario.steps.isEmpty() ? null : scenario.steps.get(scenario.steps.size() - 1);
-        boolean same = last != null && last.action != null && last.action.type == Action.Type.SELECT
-                && sameLocator(last.action.locator, a.locator);
-        if (same && sameSelection(last.action, a)) return last;
-        if (same && merge) {
-            String before = last.action.toString();
-            last.action.value = a.value;
-            last.action.values = a.values;
-            last.action.path = a.path;
-            last.action.paths = a.paths;
-            changed(last, before);
-            return last;
-        }
-        add(a);
-        return scenario.steps.get(scenario.steps.size() - 1);
-    }
-
-    static boolean sameSelection(Action a, Action b) {
-        if (a == null || b == null) return a == b;
-        return Locators.eq(a.value, b.value) && Locators.eq(a.values, b.values) && Locators.eq(a.path, b.path)
-                && Locators.eq(a.paths, b.paths);
-    }
-
-    /**
-     * A SELECT with the selection of a list, table (rows) or tree. One item as {@code value} (a tree: {@code path}), more
-     * as {@code values} (a tree: {@code paths}): the others in ascending order (a tree: by row), the lead at the end. A
-     * lead that is not selected is not in it. Null for an empty selection or another component.
-     */
-    static Action selectionOf(Component c) {
-        Action a = new Action();
-        a.type = Action.Type.SELECT;
-        if (c instanceof JList) {
-            JList<?> l = (JList<?>) c;
-            if (!indices(a, l.getSelectedIndices(), l.getLeadSelectionIndex())) return null;
-        } else if (c instanceof JTable) {
-            JTable t = (JTable) c;
-            if (!indices(a, t.getSelectedRows(), t.getSelectionModel().getLeadSelectionIndex())) return null;
-        } else if (c instanceof JTree) {
-            if (!paths(a, (JTree) c)) return null;
-        } else {
-            return null;
-        }
-        a.locator = Locators.resolve(c);
-        return a;
-    }
-
-    private static boolean indices(Action a, int[] sel, int lead) {
-        if (sel.length == 0) return false;
-        if (sel.length == 1) {
-            a.value = String.valueOf(sel[0]);
-            return true;
-        }
-        List<String> values = new ArrayList<String>();
-        boolean leadSelected = false;
-        for (int i : sel) {
-            if (i == lead) leadSelected = true;
-            else values.add(String.valueOf(i));
-        }
-        if (leadSelected) values.add(String.valueOf(lead));
-        a.values = values;
-        return true;
-    }
-
-    private static boolean paths(Action a, final JTree tree) {
-        TreePath[] sel = tree.getSelectionPaths();
-        if (sel == null || sel.length == 0) return false;
-        if (sel.length == 1) {
-            a.path = Places.labels(tree, sel[0]);
-            return true;
-        }
-        TreePath lead = tree.getLeadSelectionPath();
-        List<TreePath> others = new ArrayList<TreePath>();
-        boolean leadSelected = false;
-        for (TreePath p : sel) {
-            if (p.equals(lead)) leadSelected = true;
-            else others.add(p);
-        }
-        Collections.sort(others, new java.util.Comparator<TreePath>() {
-            @Override
-            public int compare(TreePath x, TreePath y) {
-                // A node below a collapsed parent has no row (-1): it comes last.
-                int rx = tree.getRowForPath(x), ry = tree.getRowForPath(y);
-                return Integer.compare(rx < 0 ? Integer.MAX_VALUE : rx, ry < 0 ? Integer.MAX_VALUE : ry);
-            }
-        });
-        if (leadSelected) others.add(lead);
-        a.paths = new ArrayList<List<String>>();
-        for (TreePath p : others) a.paths.add(Places.labels(tree, p));
-        return true;
-    }
-
-    /** The combo box whose arrow, body or popup the mouse is on, or null. The editor field is typing, not a click. */
-    private static JComboBox<?> comboOfClick(Component src) {
-        JComboBox<?> cb = comboOf(src);
-        if (cb != null) return cb;
-        if (src instanceof JComboBox) return (JComboBox<?>) src;
-        return src instanceof JTextComponent ? null : (JComboBox<?>) SwingUtilities.getAncestorOfClass(JComboBox.class, src);
-    }
-
-    private static JComboBox<?> comboOfEditor(Component c) {
-        return (JComboBox<?>) SwingUtilities.getAncestorOfClass(JComboBox.class, c);
-    }
-
-    /**
-     * Opening the popup is not a step; the pick is. A release in the list that closes the popup is a pick, also of the
-     * same item. A drag from the arrow to the list has the arrow as source: then a changed item is the pick.
-     */
-    private void onComboRelease(final JComboBox<?> cb, final boolean inList) {
-        final Object before = cb.getSelectedItem();
-        SwingUtilities.invokeLater(new Runnable() {
-            @Override
-            public void run() {
-                if (!recording) return;
-                Object now = cb.getSelectedItem();
-                if (now == null || !(inList && !cb.isPopupVisible()) && Locators.eq(before, now)) return;
-                Action a = new Action();
-                a.type = Action.Type.SELECT;
-                a.locator = Locators.resolve(cb);
-                a.value = String.valueOf(now);
-                add(a);
-                // The pick sets the text of the editor: no SET_TEXT at the focus loss.
-                if (editing != null && comboOfEditor(editing) == cb) textAtFocusGain = editing.getText();
-            }
-        });
+    /** The pick of a combo box sets the text of its editor: no SET_TEXT at the focus loss. Must run on the EDT. */
+    void comboPicked(JComboBox<?> cb) {
+        if (editing != null && SelectionGestures.comboOfEditor(editing) == cb) textAtFocusGain = editing.getText();
     }
 
     /**
@@ -1066,7 +752,7 @@ final class Recorder implements AWTEventListener {
         if (!sentByTheQueue(new Throwable().getStackTrace())) return;
         if (!(w instanceof Dialog) && !anotherFrameShows(w)) return;
         if (editing != null) flushText();
-        takePendingSnapshots(false);
+        golden.takePendingSnapshots(false);
         Action a = new Action();
         a.type = Action.Type.CLOSE_WINDOW;
         a.locator = new Locator();
@@ -1097,12 +783,6 @@ final class Recorder implements AWTEventListener {
         return false;
     }
 
-    /** The combo box whose popup holds {@code c}, or null. */
-    static JComboBox<?> comboOf(Component c) {
-        JPopupMenu popup = (JPopupMenu) SwingUtilities.getAncestorOfClass(JPopupMenu.class, c);
-        return popup != null && popup.getInvoker() instanceof JComboBox ? (JComboBox<?>) popup.getInvoker() : null;
-    }
-
     /**
      * The second click on a component with no interactive ancestor (spec 6.2). If the last step is the plain click of
      * the first click, it becomes a double-click and is pending again: its snapshot showed the state between the two
@@ -1122,20 +802,7 @@ final class Recorder implements AWTEventListener {
         add(a);
     }
 
-    /** A click on the column of a table header: a CLICK on the table with the column and no row. Null for another component. */
-    private static Action headerClick(Component src, Point p) {
-        if (!(src instanceof JTableHeader)) return null;
-        JTableHeader h = (JTableHeader) src;
-        JTable t = h.getTable();
-        int col = h.columnAtPoint(p);
-        // The replay finds the header through the table.
-        if (t == null || t.getTableHeader() != h || col < 0) return null;
-        Action a = Action.click(Locators.resolve(t));
-        a.column = Places.columnKey(t, col);
-        return a;
-    }
-
-    private static boolean sameLocator(Locator a, Locator b) {
+    static boolean sameLocator(Locator a, Locator b) {
         if (a == null || b == null) return a == b;
         return Locators.eq(a.name, b.name) && Locators.eq(a.windowTitle, b.windowTitle)
                 && Locators.eq(a.className, b.className) && Locators.eq(a.text, b.text)
@@ -1176,16 +843,13 @@ final class Recorder implements AWTEventListener {
 
     // ---- steps -------------------------------------------------------------------------------
 
-    private void add(Action a) {
+    void add(Action a) {
         unsaved = true;
         Step s = newStep(a);
         scenario.steps.add(s);
         Listener l = listener;
         if (l != null) l.stepAdded(s);
-        synchronized (pendingSnapshots) {
-            pendingSnapshots.add(s);
-            pendingSnapshots.notifyAll();
-        }
+        golden.addPending(s);
     }
 
     private Step newStep(Action a) {
@@ -1200,158 +864,11 @@ final class Recorder implements AWTEventListener {
         unsaved = true;
         if (!scenario.steps.isEmpty()) {
             Step last = scenario.steps.get(scenario.steps.size() - 1);
-            synchronized (pendingSnapshots) {
-                pendingSnapshots.remove(last);
-            }
-            synchronized (snapshots) {
-                snapshots.remove(last.id);
-            }
+            golden.dropBeforeWaitFor(last);
             Listener l = listener;
             if (l != null) l.stepUpdated(last);
         }
         add(a);
-    }
-
-    /**
-     * On the EDT, at the first input of the next step: takes the snapshot of every pending step now, before the input
-     * changes the UI (F-21). Normally only the newest step is pending. An older pending step had no input after it
-     * either, so the current state is its state too: one snapshot serves all of them.
-     * <p>A WAIT_FOR step whose condition does not hold yet (WP-03):
-     * <ul>
-     * <li>FOCUS_GAINED: the step stays pending. A window that shows, or a modal dialog that closes, gives this event
-     * without input in the application. The snapshot thread takes the step after the match, as the player does.</li>
-     * <li>MOUSE_PRESSED, KEY_PRESSED: F-21 wins. The step gets the snapshot now, and the recorder gives a warning.</li>
-     * </ul>
-     *
-     * @param focusGained true for FOCUS_GAINED, false for a mouse press or a key press
-     */
-    private void takePendingSnapshots(boolean focusGained) {
-        List<Step> due = new ArrayList<Step>();
-        List<Step> early = new ArrayList<Step>();
-        synchronized (pendingSnapshots) {
-            for (Iterator<Step> it = pendingSnapshots.iterator(); it.hasNext(); ) {
-                Step s = it.next();
-                if (isWaiting(s)) {
-                    if (focusGained) continue;
-                    early.add(s);
-                }
-                due.add(s);
-                it.remove();
-            }
-        }
-        for (Step s : early) {
-            say("WAIT_FOR " + s.action.locator + " did not match before the next input: its golden shows the state"
-                    + " before the match");
-        }
-        if (due.isEmpty()) return;
-        try {
-            store(due, taker.take());
-        } catch (RuntimeException e) {
-            say("snapshot failed: " + e);
-        }
-    }
-
-    /** True for a WAIT_FOR step whose condition does not match now. Must run on the EDT. */
-    private static boolean isWaiting(Step s) {
-        if (s.action == null || s.action.type != Action.Type.WAIT_FOR) return false;
-        try {
-            Pattern p = WaitCondition.validate(s.action);
-            return !WaitCondition.matches(p, WaitCondition.read(s.action.locator, s.action.attribute));
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-    }
-
-    private void store(List<Step> steps, Snapshot snap) {
-        unsaved = true;
-        synchronized (snapshots) {
-            for (Step s : steps) {
-                if (!snapshots.containsKey(s.id)) snapshots.put(s.id, snap);
-            }
-        }
-        Listener l = listener;
-        if (l != null) for (Step s : steps) l.stepUpdated(s);
-    }
-
-    /**
-     * Off-EDT loop for the last step and for steps that become quiet in time: wait for the UI to settle, then store
-     * the golden snapshot. The step stays pending while the loop waits. The snapshot runs on the EDT and takes the
-     * step only if it is still pending: if an input came first, the EDT has already taken its snapshot.
-     */
-    private void snapshotLoop() {
-        while (true) {
-            final Step s;
-            final int changesBefore;
-            synchronized (pendingSnapshots) {
-                while (pendingSnapshots.isEmpty()) {
-                    if (closed) return;
-                    try { pendingSnapshots.wait(); } catch (InterruptedException e) { return; }
-                }
-                if (closed) return;
-                s = pendingSnapshots.get(0);
-                changesBefore = changeCountOf(s);
-            }
-            try {
-                if (s.action != null && s.action.type == Action.Type.WAIT_FOR) awaitCondition(s);
-                Quiescence.await(scenario.quietMs, scenario.stepTimeoutMs);
-                if (closed) return;
-                Quiescence.onEdt(new Callable<Void>() {
-                    @Override
-                    public Void call() {
-                        synchronized (pendingSnapshots) {
-                            if (!pendingSnapshots.contains(s)) return null;
-                            // changed() came during the quiet wait: wait again (the step stays pending)
-                            if (changeCountOf(s) != changesBefore) return null;
-                            pendingSnapshots.remove(s);
-                        }
-                        store(Collections.singletonList(s), taker.take());
-                        return null;
-                    }
-                });
-            } catch (Exception e) {
-                say("snapshot failed: " + e);
-            }
-        }
-    }
-
-    /** Must hold the lock of {@code pendingSnapshots}. */
-    private int changeCountOf(Step s) {
-        Integer n = changeCount.get(s.id);
-        return n == null ? 0 : n;
-    }
-
-    private static final BooleanSupplier NO_HANG = new BooleanSupplier() {
-        @Override
-        public boolean getAsBoolean() {
-            return false;
-        }
-    };
-
-    /**
-     * Waits until the condition of a WAIT_FOR step matches, so that its snapshot shows the awaited state. On a time-out
-     * the step keeps its place and gets the snapshot of the current state. Runs on the snapshot thread.
-     */
-    private void awaitCondition(final Step s) {
-        Pattern p;
-        try {
-            p = WaitCondition.validate(s.action);
-        } catch (IllegalArgumentException e) {
-            say("WAIT_FOR is not valid: " + e.getMessage());
-            return;
-        }
-        WaitCondition.Outcome o = WaitCondition.await(s.action, p, NO_HANG, new BooleanSupplier() {
-            @Override
-            public boolean getAsBoolean() {
-                return closed || !isPending(s);   // the step has its snapshot or is gone: do not hold the next steps (F-43)
-            }
-        });
-        boolean pending;
-        synchronized (pendingSnapshots) {
-            pending = pendingSnapshots.contains(s);
-        }
-        if (o.kind != WaitCondition.Kind.MATCHED && pending) {
-            say("WAIT_FOR did not match: " + WaitCondition.timeoutMessage(s.action, o.lastValue));
-        }
     }
 
     private void say(String s) {

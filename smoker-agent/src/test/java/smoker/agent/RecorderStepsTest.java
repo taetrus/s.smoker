@@ -94,9 +94,9 @@ public class RecorderStepsTest {
         final Scenario sc = new Scenario();
         sc.quietMs = 60_000;   // the step stays pending: the quiet wait cannot end before close()
         Recorder r = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
-        java.lang.reflect.Field f = Recorder.class.getDeclaredField("snapshotThread");
+        java.lang.reflect.Field f = GoldenBook.class.getDeclaredField("snapshotThread");
         f.setAccessible(true);
-        Thread t = (Thread) f.get(r);
+        Thread t = (Thread) f.get(r.golden);
         final Recorder fr = r;
         final Step s = onEdt(new Callable<Step>() {
             public Step call() {
@@ -117,9 +117,9 @@ public class RecorderStepsTest {
         final Scenario sc = new Scenario();
         sc.quietMs = 60_000;
         final Recorder r = new Recorder(recordConfig(), sc, new HashMap<String, Snapshot>());
-        java.lang.reflect.Field f = Recorder.class.getDeclaredField("snapshotThread");
+        java.lang.reflect.Field f = GoldenBook.class.getDeclaredField("snapshotThread");
         f.setAccessible(true);
-        Thread t = (Thread) f.get(r);
+        Thread t = (Thread) f.get(r.golden);
         onEdt(new Callable<Step>() {
             public Step call() {
                 return r.addForTest(Action.click(textLocator("pending")));

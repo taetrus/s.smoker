@@ -644,7 +644,7 @@ final class RecorderControl implements Recorder.Listener, WaitForPicker.Host, Cl
         formOpen = true;
         JsonObject values = new JsonObject();
         JsonArray cut = new JsonArray();
-        for (String attribute : WaitCondition.ATTRIBUTES) {
+        for (String attribute : Action.WAIT_FOR_ATTRIBUTES) {
             String v = WaitCondition.valueOf(c, attribute);   // the mask for a password field (F-19)
             if (v == null) continue;
             String sent = shorten(v);
